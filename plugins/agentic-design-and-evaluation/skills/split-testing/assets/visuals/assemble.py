@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections.abc import Iterable
 import html
 from html.parser import HTMLParser
 import json
@@ -307,12 +308,29 @@ def json_content(text: str, source: str) -> str:
     return text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
+def require_distinct_output(output: Path, inputs: Iterable[Path]) -> None:
+    """Refuse both path aliases and names hard-linked to an input."""
+    destination = output.resolve()
+    try:
+        output_stat = output.stat()
+    except FileNotFoundError:
+        output_stat = None
+    for filename in inputs:
+        same = filename.resolve() == destination
+        if not same and output_stat is not None:
+            try:
+                same = os.path.samestat(output_stat, filename.stat())
+            except FileNotFoundError:
+                pass  # The reader reports missing inputs with its own context.
+        if same:
+            raise PackagingError("output would overwrite an input; choose a separate HTML output path")
+
+
 def assemble(args: argparse.Namespace) -> str:
     asset_paths = named_paths(args.asset, "--asset")
     data_paths = named_paths(args.data, "--data")
     inputs = [args.body, *args.style, *args.script, *asset_paths.values(), *data_paths.values()]
-    if args.output.resolve() in {filename.resolve() for filename in inputs}:
-        raise PackagingError("output would overwrite an input; choose a separate HTML output path")
+    require_distinct_output(args.output, inputs)
     assets = {}
     for name, filename in asset_paths.items():
         content = filename.read_bytes()

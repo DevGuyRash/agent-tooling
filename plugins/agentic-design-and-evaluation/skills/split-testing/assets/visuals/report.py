@@ -1680,7 +1680,7 @@ def member_file(base: Path, name: str, label: str) -> Path:
     return target
 
 
-def load_collection(path: Path) -> dict:
+def load_collection(path: Path) -> tuple[dict, list[Path]]:
     """A collection with each member's files read in: a member's "trial", "comparison", "spec" or "narrative" given
     as a string is a JSON file named relative to the collection file and inside its directory."""
     # Packaging checks the reserialized collection, so validate raw JSON before
@@ -1688,16 +1688,18 @@ def load_collection(path: Path) -> dict:
     collection = load(path, "--collection", strict=True)
     if not isinstance(collection, dict) or not isinstance(collection.get("members"), list):
         raise assemble.PackagingError(f"{path} needs a \"members\" list; see catalog.md")
-    members = []
+    members, member_paths = [], []
     for i, member in enumerate(collection["members"]):
         if isinstance(member, dict):
             member = dict(member)
             for key in MEMBER_FILES:
                 if isinstance(member.get(key), str):
                     label = f"collection.members[{i}].{key}"
-                    member[key] = load(member_file(path.parent, member[key], label), label, strict=True)
+                    filename = member_file(path.parent, member[key], label)
+                    member[key] = load(filename, label, strict=True)
+                    member_paths.append(filename)
         members.append(member)
-    return {**collection, "members": members}
+    return {**collection, "members": members}, member_paths
 
 
 def ordinal_level_values(metric: dict) -> list[str | int | float]:
@@ -2730,6 +2732,7 @@ def main() -> int:
             raise assemble.PackagingError("--trial and --data/--csv each make a report of their own; pass one, or a --spec that uses both")
         if not args.output and not args.check:
             raise assemble.PackagingError("--output is required to write a report (or use --check to only check the inputs)")
+        source_paths = [path for path in (args.trial, args.data, args.csv, args.narrative, args.spec, args.collection) if path]
         data, title, problems, trial, comparison = [], args.title, [], None, None
         diagrams = False
         if args.trial:
@@ -2759,9 +2762,9 @@ def main() -> int:
             diagrams |= uses_diagrams(narrative)
             data.append(f"av-narrative={args.narrative}")
             title = args.title or (narrative.get("title") or narrative.get("question") if isinstance(narrative, dict) else None) or title
-        collection = None
+        collection, member_paths = None, []
         if args.collection:
-            collection = load_collection(args.collection)
+            collection, member_paths = load_collection(args.collection)
             diagrams |= uses_diagrams(collection)
             if not args.spec:
                 problems = validate_collection(collection)
@@ -2781,9 +2784,11 @@ def main() -> int:
             title = args.title or spec["title"]
         if args.check:
             print_problems(problems)
-            inputs = ", ".join(str(p) for p in (args.trial, args.data, args.csv, args.narrative, args.spec, args.collection) if p)
+            inputs = ", ".join(str(path) for path in source_paths)
             print(f"checked {inputs}: {counted(problems) if problems else 'no problems'}")
             return 1 if any(p["level"] == "error" for p in problems) else 0
+        # The packager only sees the temporary JSON for a collection or CSV merge.
+        assemble.require_distinct_output(args.output, [*source_paths, *member_paths])
         with tempfile.TemporaryDirectory(prefix="av-report-") as scratch:
             body = Path(scratch) / "body.html"
             body.write_text(BODY, encoding="utf-8")

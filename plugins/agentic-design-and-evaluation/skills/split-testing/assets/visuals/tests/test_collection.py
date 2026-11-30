@@ -161,6 +161,47 @@ class CollectionCliTest(unittest.TestCase):
                 self.assertEqual(page.stat().st_mtime_ns, before.st_mtime_ns)
                 self.assertEqual(bad.read_text(encoding="utf-8"), text)
 
+    def test_refuses_to_replace_collection_or_member_inputs(self) -> None:
+        for source_name in ("collection.json", "narratives/fictional-narrative.json"):
+            for alias in ("same-path", "symlink", "hardlink"):
+                with self.subTest(source=source_name, alias=alias):
+                    folder = self.dir / (Path(source_name).stem + "-" + alias)
+                    folder.mkdir()
+                    collection = write_collection(folder)
+                    protected = folder / source_name
+                    output = protected if alias == "same-path" else folder / "output.html"
+                    if alias == "symlink":
+                        output.symlink_to(protected)
+                    elif alias == "hardlink":
+                        output.hardlink_to(protected)
+
+                    previous = protected.read_bytes()
+                    protected_stat, output_stat = protected.stat(), output.lstat()
+                    checked = run_python(REPORT, "--check", "--collection", collection, "--output", output, "--replace")
+                    self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                    rendered = run_python(REPORT, "--collection", collection, "--output", output, "--replace")
+                    self.assertEqual(rendered.returncode, 1, rendered.stdout + rendered.stderr)
+                    self.assertIn("output would overwrite an input", rendered.stderr)
+                    self.assertEqual(protected.read_bytes(), previous)
+                    self.assertEqual(protected.stat().st_ino, protected_stat.st_ino)
+                    self.assertEqual(protected.stat().st_mtime_ns, protected_stat.st_mtime_ns)
+                    self.assertEqual(output.lstat().st_ino, output_stat.st_ino)
+                    self.assertEqual(output.lstat().st_mtime_ns, output_stat.st_mtime_ns)
+
+    def test_replaces_a_separate_output_without_changing_collection_inputs(self) -> None:
+        collection = write_collection(self.dir)
+        member = self.dir / "narratives/fictional-narrative.json"
+        previous_inputs = [path.read_bytes() for path in (collection, member)]
+        output = self.dir / "existing report.html"
+        output.write_text("An earlier report", encoding="utf-8")
+        refused = run_python(REPORT, "--collection", collection, "--output", output)
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertEqual(output.read_text(encoding="utf-8"), "An earlier report")
+        rendered = run_python(REPORT, "--collection", collection, "--output", output, "--replace")
+        self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
+        self.assertEqual(embedded(output, "av-collection")["members"][0]["narrative"], json.loads(previous_inputs[1]))
+        self.assertEqual([path.read_bytes() for path in (collection, member)], previous_inputs)
+
     def test_refuses_a_missing_member_file_and_inputs_it_cannot_mix(self) -> None:
         source = write_collection(self.dir)
         data = json.loads(source.read_text(encoding="utf-8"))
