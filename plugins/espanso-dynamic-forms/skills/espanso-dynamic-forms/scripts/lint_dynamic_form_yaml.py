@@ -221,9 +221,6 @@ def lint_text(text: str) -> tuple[list[str], list[str]]:
                     + ", ".join(missing)
                 )
 
-    if not any(item.startswith("ESPANSO_FORM_FIELD_") for item in list_items):
-        warnings.append("no ESPANSO_FORM_FIELD_<name> keys found")
-
     for pattern in WARN_PATTERNS:
         if pattern in text:
             warnings.append(f"status-text pattern detected: {pattern}")

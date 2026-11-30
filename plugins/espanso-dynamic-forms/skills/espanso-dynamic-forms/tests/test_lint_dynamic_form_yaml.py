@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
 import unittest
 from itertools import permutations
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from textwrap import indent
 
 
@@ -17,6 +20,77 @@ SPEC.loader.exec_module(MODULE)
 
 
 class LintDynamicFormYamlTests(unittest.TestCase):
+    def lint_cli(self, text: str) -> subprocess.CompletedProcess[str]:
+        with TemporaryDirectory() as directory:
+            match_file = Path(directory) / "match.yml"
+            match_file.write_text(text, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), str(match_file), "--strict"],
+                capture_output=True,
+                text=True,
+            )
+
+    def test_strict_cli_accepts_documented_minimal_form(self):
+        examples = (ROOT / "references" / "examples.md").read_text(encoding="utf-8")
+        minimal = examples.split("## Example A: Minimal dynamic provider", 1)[1]
+        text = minimal.split("```yaml\n", 1)[1].split("```", 1)[0]
+        result = self.lint_cli(text)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith("OK "), result.stdout)
+
+    def test_strict_cli_accepts_scaffolds_with_or_without_optional_fields(self):
+        scaffold = ROOT / "scripts" / "scaffold_dynamic_form.py"
+        for field_flags in ([], ["--fields", "display_mode"]):
+            with self.subTest(field_flags=field_flags):
+                generated = subprocess.run(
+                    [
+                        sys.executable, str(scaffold), "--provider", "fixture-clock",
+                        "--format", "yaml", *field_flags,
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                _, header, args = generated.stdout.partition("# layout_generator args\n")
+                self.assertTrue(header, generated.stdout)
+                self.assertEqual("ESPANSO_FORM_FIELD_" in args, bool(field_flags))
+                text = (
+                    "vars:\n"
+                    "- name: layout_generator\n"
+                    "  type: script\n"
+                    "  params:\n"
+                    "    args:\n"
+                    + indent(args, "    ")
+                )
+                result = self.lint_cli(text)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertTrue(result.stdout.startswith("OK "), result.stdout)
+
+                invalid = "".join(
+                    line for line in text.splitlines(keepends=True)
+                    if "ESPANSO_FORM_PROVIDER=" not in line
+                )
+                result = self.lint_cli(invalid)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("missing required keys: ESPANSO_FORM_PROVIDER=", result.stdout)
+
+    def test_strict_cli_still_fails_on_status_text(self):
+        text = """
+matches:
+  - trigger: ":fixture-clock"
+    replace: Copied to clipboard
+    vars:
+      - name: layout_generator
+        type: script
+        params:
+          args:
+            - ESPANSO_FORM_OPERATION=layout
+            - ESPANSO_FORM_PROVIDER=fixture-clock
+"""
+        result = self.lint_cli(text)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("status-text pattern detected: Copied to clipboard", result.stdout)
+
     def test_lint_text_accepts_real_contract_args(self):
         text = """
 matches:
@@ -122,7 +196,7 @@ matches:
         self.assertTrue(errors)
         self.assertIn("ESPANSO_FORM_OPERATION=", errors[0])
         self.assertIn("ESPANSO_FORM_PROVIDER=", errors[0])
-        self.assertIn("no ESPANSO_FORM_FIELD_<name> keys found", warnings)
+        self.assertEqual(warnings, [])
 
     def test_lint_text_accepts_quoted_contract_args(self):
         text = """
