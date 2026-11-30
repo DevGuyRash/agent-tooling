@@ -6,6 +6,7 @@
 //
 //   node browser-drive.cjs --browser PATH --profile DIR --url URL
 //        [--width 390] [--height 900] [--script FILE] [--tab-to SELECTOR]
+//        [--no-local-storage]
 //
 // When the drive ends the browser is asked to close itself (Browser.close),
 // which removes its singleton folder from the temp directory; a killed browser,
@@ -101,6 +102,7 @@ async function main() {
   fs.rmSync(portFile, { force: true });
   const flags = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
+  if (args.includes("--no-local-storage")) flags.unshift("--blink-settings=localStorageEnabled=false");
   if (typeof process.getuid === "function" && process.getuid() === 0) flags.unshift("--no-sandbox"); // Chromium refuses its sandbox as root
   const singletonFolder = () => { try { return path.dirname(fs.readlinkSync(path.join(profile, "SingletonSocket"))); } catch { return null; } };
   const before = singletonFolder(); // another browser's, or a stale one: never this launch's to remove

@@ -467,7 +467,7 @@ class BrowserRenderTest(unittest.TestCase):
         self.assertEqual(result["during"], {"theme": "light", "closed": 0})
         self.assertEqual(result["after"], {"theme": None, "closed": result["closedBefore"]})
 
-    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900) -> dict:
+    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900, no_local_storage: bool = False) -> dict:
         """Run browser-drive.cjs: an exact viewport and real key presses over the DevTools protocol."""
         if not NODE:
             self.skipTest("node is not on PATH")
@@ -476,6 +476,8 @@ class BrowserRenderTest(unittest.TestCase):
         command = [NODE, DRIVER, "--browser", BROWSER, "--profile", self.dir / "drive-profile", "--url", page.as_uri(), "--width", str(width), "--height", str(height), "--script", script_file]
         if tab_to:
             command += ["--tab-to", tab_to]
+        if no_local_storage:
+            command.append("--no-local-storage")
         with no_fetcher_leftovers(), subprocess.Popen(list(map(str, command)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
             try:
                 stdout, stderr = process.communicate(timeout=180)
