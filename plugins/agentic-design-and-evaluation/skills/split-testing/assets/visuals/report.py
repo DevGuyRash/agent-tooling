@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime
+from decimal import Decimal, InvalidOperation
 import io
 import json
 import math
@@ -1697,9 +1698,33 @@ def load_collection(path: Path, strict: bool) -> dict:
     return {**collection, "members": members}
 
 
+def ordinal_level_values(metric: dict) -> list[str | int | float]:
+    levels = metric.get("levels")
+    return [x for x in levels if is_text(x)] if isinstance(levels, list) else []
+
+
+def ordinal_level_name(value: str | int | float) -> str:
+    """A declared level's label, including the browser's display for a number."""
+    if isinstance(value, str):
+        return value
+    number = float(value)
+    if number == 0:
+        return "0"
+    text = repr(number)
+    mantissa, sep, exponent = text.partition("e")
+    if not sep:
+        return mantissa.removesuffix(".0")
+    power = int(exponent)
+    return format(Decimal(text), "f") if -6 <= power < 21 else f"{mantissa}e{power:+d}"
+
+
+def ordinal_level_names(metric: dict) -> list[str]:
+    return [ordinal_level_name(value) for value in ordinal_level_values(metric)]
+
+
 def level_of(levels: list[str], value) -> int:
     """The level an ordinal value names: its name, or a 0-based index into the metric's levels."""
-    name = value if isinstance(value, str) else number_text(value) if is_number(value) else None
+    name = ordinal_level_name(value) if is_text(value) else None
     if name is not None and name in levels:
         return levels.index(name)
     return int(value) if is_whole(value) and 0 <= value < len(levels) else -1
@@ -1742,9 +1767,6 @@ def validate_comparison(data, narrative=MISSING) -> list[dict]:
         if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] not in metrics:
             metrics[m["id"]] = m
 
-    def levels(m: dict) -> list[str]:
-        return [x if isinstance(x, str) else number_text(x) for x in m["levels"] if is_text(x)] if isinstance(m.get("levels"), list) else []
-
     primaries = sum(1 for m in items("metrics") if isinstance(m, dict) and m.get("primary") is True)
     if primaries > 1:
         c.add("warning", "comparison.metrics", f"{primaries} metrics are marked primary", "mark one; the views read the first as primary")
@@ -1765,11 +1787,11 @@ def validate_comparison(data, narrative=MISSING) -> list[dict]:
         at, ident, kind = f"comparison.metrics[{i}]", m["id"], m.get("kind")
         if isinstance(m.get("levels"), list) and kind != "ordinal":
             c.add("warning", f"{at}.levels", "levels are read only for ordinal metrics", 'remove them, or set "kind": "ordinal"')
-        if len(set(levels(m))) < len(levels(m)):
+        if len(set(ordinal_level_names(m))) < len(ordinal_level_names(m)):
             c.add("error", f"{at}.levels", "a level is listed more than once, so the order is ambiguous", "list each level once, lowest first")
         if kind in ("binary", "count") and is_number(m.get("threshold")) and (m["threshold"] < 0 or m["threshold"] > 1):
             c.add("error", f"{at}.threshold", f"the threshold {number_text(m['threshold'])} is outside 0 to 1", "write a rate as a share: 0.15 for 15%")
-        if kind == "ordinal" and not levels(m) and (
+        if kind == "ordinal" and not ordinal_level_names(m) and (
             any(isinstance(o, dict) and o.get("metric") == ident and o.get("valid") is not False and isinstance(o.get("value"), str) and o["value"] != "" and not numeric(o["value"]) for o in items("observations"))
             or any(isinstance(a, dict) and a.get("metric") == ident and isinstance(a.get("counts"), dict) and any(not numeric(k) for k in keys_of(a["counts"])) for a in items("aggregates"))
         ):
@@ -1818,8 +1840,8 @@ def validate_comparison(data, narrative=MISSING) -> list[dict]:
                 c.add("error", at, 'a count needs "n", the trials behind it', 'add "n", such as {"value": 12, "n": 400}')
             elif v > o["n"]:
                 c.add("error", f"{at}.value", f"{number_text(v)} successes is more than n ({number_text(o['n'])}) trials", "successes cannot exceed trials")
-        if kind == "ordinal" and levels(m) and level_of(levels(m), v) < 0:
-            c.add("error", f"{at}.value", f'{found(v)} is not a level of ordinal metric "{name}"', f"levels: {list_of(levels(m))}")
+        if kind == "ordinal" and ordinal_level_names(m) and level_of(ordinal_level_names(m), v) < 0:
+            c.add("error", f"{at}.value", f'{found(v)} is not a level of ordinal metric "{name}"', f"levels: {list_of(ordinal_level_names(m))}")
 
     for i, a in enumerate(items("aggregates")):
         if not isinstance(a, dict):
@@ -1839,10 +1861,10 @@ def validate_comparison(data, narrative=MISSING) -> list[dict]:
             c.add("error", at, f'a {kind} aggregate needs "mean"', 'add "mean", with "sd" and "n" for an interval')
         if kind == "ordinal" and not isinstance(a.get("counts"), dict):
             c.add("error", at, 'an ordinal aggregate needs "counts"', 'counts per level, such as {"good": 12, "fair": 5}')
-        if kind == "ordinal" and isinstance(a.get("counts"), dict) and levels(m):
+        if kind == "ordinal" and isinstance(a.get("counts"), dict) and ordinal_level_names(m):
             for k in keys_of(a["counts"]):
-                if k not in levels(m):
-                    c.add("error", c.join(f"{at}.counts", k), f'"{clip(k)}" is not a level of ordinal metric "{clip(m["id"])}"', f"levels: {list_of(levels(m))}")
+                if k not in ordinal_level_names(m):
+                    c.add("error", c.join(f"{at}.counts", k), f'"{clip(k)}" is not a level of ordinal metric "{clip(m["id"])}"', f"levels: {list_of(ordinal_level_names(m))}")
 
     def judged_by(j: dict, where: str) -> None:
         m = metrics.get(j["metric"]) if isinstance(j.get("metric"), str) else None
@@ -2263,6 +2285,17 @@ def csv_number(text: str):
     return int(value) if value.is_integer() and abs(value) < 2 ** 53 else value
 
 
+def csv_ordinal_position(text: str, count: int) -> int:
+    """An exact whole-number position, not a fractional cell rounded by float()."""
+    if not NUMERIC_TEXT.fullmatch(text):
+        return -1
+    try:
+        value = Decimal(strip_ws(text))
+    except InvalidOperation:
+        return -1
+    return int(value) if 0 <= value < count and value == value.to_integral_value() else -1
+
+
 def csv_flag(text: str):
     word = strip_ws(text).lower()
     return True if word in TRUE_WORDS or word == "1" else False if word in FALSE_WORDS or word == "0" else None
@@ -2556,7 +2589,6 @@ def comparison_from_csv(path: Path, base: dict | None = None) -> dict:
             o["case"] = row["case"]
         value = None
         if text:
-            levels = defined[metric].get("levels") if isinstance(defined[metric].get("levels"), list) else None
             if kind == "binary":
                 value = csv_flag(text)
                 problem = None if value is not None else ("true or false", "write true or false (yes and no, pass and fail, 1 and 0)")
@@ -2570,8 +2602,24 @@ def comparison_from_csv(path: Path, base: dict | None = None) -> dict:
                 value = csv_number(text)
                 problem = None if value is not None and value >= 1 else ("a position of 1 or more", "1 is first place")
             elif kind == "ordinal":
-                value = text if levels and text in [str(x) for x in levels] else csv_number(text) if not levels else None
-                problem = None if value is not None else ("one of the levels", f"levels: {list_of([str(x) for x in levels])}" if levels else 'define its "levels" lowest first in --data')
+                levels = ordinal_level_values(defined[metric])
+                if levels:
+                    names = [ordinal_level_name(level) for level in levels]
+                    index = level_of(names, text)
+                    if index < 0:
+                        index = csv_ordinal_position(text, len(names))
+                    # Carry the resolved level itself: a position must not be
+                    # re-read as another name; numeric labels must stay numeric.
+                    value = levels[index] if index >= 0 else None
+                    problem = None if value is not None else (
+                        "one of the levels", f"levels: {list_of(names)}; or use a whole-number position from 0 to {len(names) - 1}",
+                    )
+                else:
+                    number = csv_number(text)
+                    value = number if is_number(number) else None
+                    problem = None if value is not None else (
+                        "a finite number", 'write a finite number or define its "levels" lowest first in --data',
+                    )
             else:
                 problem = ("a value this metric reads", "preference metrics read head-to-head judgments: put them in --data preferences" if kind == "preference" else 'give the metric a known "kind" in --data')
             if problem and valid is not False:

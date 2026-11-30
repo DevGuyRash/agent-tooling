@@ -619,6 +619,82 @@ class ComparisonInputTest(unittest.TestCase):
         result = run_python(REPORT, "--check", "--data", data, "--csv", table, "--narrative", narrative)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_csv_ordinal_positions_resolve_to_levels_after_exact_labels(self) -> None:
+        config = {
+            "title": "Rubric",
+            "alternatives": [{"id": "base"}, {"id": "candidate"}],
+            "metrics": [
+                {"id": "quality", "kind": "ordinal", "levels": ["1", "Fair", "Good"]},
+                {"id": "scale", "kind": "ordinal"},
+            ],
+        }
+        table = self.write("ratings.csv", (
+            '\nalternative,metric,value,note,source\n'
+            'base,quality,\u00a00\u2003,"first line\nsecond line",\n'
+            '\ncandidate,quality,2,,\n'
+            'base,quality,1,,rater notes\n'
+            'candidate,quality, 1.0,,\n'
+            'candidate,quality,Fair,,\n'
+            'candidate,quality,2e0,,\n'
+            'base,scale,-2.5,,\n'
+            'candidate,scale,7,,\n'
+        ))
+        args = ("--data", self.write("ratings.json", config), "--csv", table,
+                "--narrative", self.write("n.json", told({}, comparison=config)))
+        check = run_python(REPORT, "--check", *args)
+        self.assertEqual((check.returncode, check.stderr), (0, ""), check.stdout)
+        self.assertTrue(check.stdout.rstrip().endswith(": no problems"), check.stdout)
+        observations = json.loads(self.build(*args).json["av-comparison"])["observations"]
+        self.assertEqual([row["value"] for row in observations], ["1", "Good", "1", "Fair", "Fair", "Good", -2.5, 7])
+        self.assertEqual([row["source"] for row in observations], [
+            "ratings.csv row 3", "ratings.csv row 5", "rater notes", "ratings.csv row 7",
+            "ratings.csv row 8", "ratings.csv row 9", "ratings.csv row 10", "ratings.csv row 11",
+        ])
+        self.assertEqual(observations[0]["note"], "first line\nsecond line")
+
+    def test_csv_ordinal_numeric_levels_keep_their_type_and_display_names(self) -> None:
+        config = {"alternatives": [{"id": "a"}], "metrics": [
+            {"id": "quality", "kind": "ordinal", "levels": [1e-7, "Fair", 1e-6, 1e21, 1]},
+        ]}
+        table = self.write("ratings.csv", (
+            "alternative,metric,value\na,quality,0\na,quality,2\na,quality,0.000001\n"
+            "a,quality,1e-7\na,quality,1e+21\na,quality,1\na,quality,1.0\n"
+        ))
+        args = ("--data", self.write("ratings.json", config), "--csv", table,
+                "--narrative", self.write("n.json", told({}, comparison=config)))
+        check = run_python(REPORT, "--check", *args)
+        self.assertEqual((check.returncode, check.stderr), (0, ""), check.stdout)
+        observations = json.loads(self.build(*args).json["av-comparison"])["observations"]
+        self.assertEqual([row["value"] for row in observations], [1e-7, 1e-6, 1e-6, 1e-7, 1e21, 1, "Fair"])
+
+    def test_csv_ordinal_rejects_nonfinite_and_invalid_positions_with_a_hint(self) -> None:
+        data = self.write("ratings.json", {
+            "alternatives": [],
+            "metrics": [
+                {"id": "quality", "kind": "ordinal", "levels": ["Poor", "Fair", "Good"]},
+                {"id": "scale", "kind": "ordinal"},
+            ],
+        })
+        for text in ("-1", "3", "1.5", "0.99999999999999999", "1e-500", "1e999", "NaN"):
+            with self.subTest(value=text):
+                csv = self.write("ratings.csv", f"alternative,metric,value\na,quality,{text}\n")
+                self.refused("--data", data, "--csv", csv, message=f'row 2: value "{text}" is not one of the levels',
+                             hint="whole-number position from 0 to 2")
+        nonfinite = self.write("ratings.csv", "alternative,metric,value\na,scale,1e999\n")
+        self.refused("--data", data, "--csv", nonfinite, message='value "1e999" is not a finite number',
+                     hint='write a finite number or define its "levels"')
+
+    def test_csv_marks_unreadable_ordinal_positions_invalid_when_requested(self) -> None:
+        config = {"alternatives": [{"id": "a"}], "metrics": [
+            {"id": "quality", "kind": "ordinal", "levels": ["Poor", "Fair", "Good"]},
+        ]}
+        csv = self.write("ratings.csv", "alternative,metric,value,valid,invalid_reason\na,quality,0,false,bad session\na,quality,1.5,false,not scored\n")
+        page = self.build("--data", self.write("ratings.json", config), "--csv", csv,
+                          "--narrative", self.write("n.json", told({}, comparison=config)))
+        obs = json.loads(page.json["av-comparison"])["observations"]
+        self.assertEqual([(r["value"], r["valid"], r["invalid_reason"]) for r in obs],
+                         [("Poor", False, "bad session"), (None, False, "not scored")])
+
     def test_ambiguous_or_unreadable_tables_are_refused_with_a_specific_hint(self) -> None:
         head = "alternative,metric,value"
         cases = [
