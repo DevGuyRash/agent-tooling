@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 
 REQUIRED_KEYS = (
     "ESPANSO_FORM_OPERATION=",
@@ -17,71 +18,101 @@ WARN_PATTERNS = (
 )
 
 
-def _iter_yaml_list_items(text: str) -> list[str]:
-    items: list[str] = []
-    for raw_line in text.splitlines():
-        line = raw_line.lstrip()
-        if not line or line.startswith("#") or not line.startswith("-"):
-            continue
+def _list_item(line: str) -> str | None:
+    if line == "-" or line.startswith(("- ", "-\t")):
+        return line[1:].lstrip()
+    return None
 
-        item = line[1:].lstrip()
-        if not item:
+
+def _strip_start_quote(item: str) -> str:
+    return item[1:] if item.startswith(("'", '"')) else item
+
+
+def _iter_yaml_list_items(text: str) -> list[str]:
+    return [
+        _strip_start_quote(item)
+        for line in text.splitlines()
+        if (item := _list_item(line.lstrip()))
+    ]
+
+
+def _mapping_value(line: str, key: str) -> str | None:
+    match = re.fullmatch(rf"""(?:{key}|'{key}'|"{key}"):(?:[ \t]+(.*))?""", line)
+    return (match[1] or "") if match else None
+
+
+def _block_header(line: str, key: str) -> bool:
+    value = _mapping_value(line, key)
+    # An anchor can label a block without turning it into an inline value.
+    return value is not None and re.fullmatch(
+        r"(?:&[^\s,\[\]{}]+(?:[ \t]+|$))?(?:#.*)?", value
+    ) is not None
+
+
+def _read_args(
+    lines: list[tuple[int, str]], start: int, key_indent: int
+) -> list[str]:
+    items: list[str] = []
+    item_indent: int | None = None
+    for index in range(start, len(lines)):
+        indent, line = lines[index]
+        # Block sequence dashes may align with the args key or be indented.
+        if indent < key_indent or (item_indent is not None and indent < item_indent):
+            break
+        if item_indent is not None and indent > item_indent:
             continue
-        if item[0] in ("'", '"'):
-            item = item[1:]
-        items.append(item)
+        item = _list_item(line)
+        if item is None:
+            break
+        item_indent = indent
+        if item:
+            items.append(_strip_start_quote(item))
     return items
 
 
+def _layout_generator_args(
+    lines: list[tuple[int, str]], var_key_indent: int
+) -> list[str]:
+    in_params = False
+    params_key_indent: int | None = None
+    for index, (indent, line) in enumerate(lines):
+        if indent == var_key_indent:
+            if in_params:
+                break
+            in_params = _block_header(line, "params")
+        elif in_params:
+            if params_key_indent is None:
+                params_key_indent = indent
+            if indent == params_key_indent and _block_header(line, "args"):
+                return _read_args(lines, index + 1, indent)
+    return []
+
+
 def _iter_layout_generator_args_blocks(text: str) -> list[list[str]]:
-    lines = text.splitlines()
+    # Scope this text scan to the documented block mapping and sequence.
+    lines = [
+        (len(raw) - len(line), line.rstrip())
+        for raw in text.splitlines()
+        if (line := raw.lstrip()) and not line.startswith("#")
+    ]
     blocks: list[list[str]] = []
-    idx = 0
-
-    while idx < len(lines):
-        raw = lines[idx]
-        stripped = raw.lstrip()
-        indent = len(raw) - len(stripped)
-        if not stripped.startswith("-"):
-            idx += 1
+    index = 0
+    while index < len(lines):
+        indent, line = lines[index]
+        index += 1
+        item = _list_item(line)
+        if not item:
             continue
-
-        item = stripped[1:].lstrip()
-        if item.startswith(("name:", '"name:', "'name:")) and "layout_generator" in item:
-            start_indent = indent
-            idx += 1
-            args_indent: int | None = None
-            block_items: list[str] = []
-
-            while idx < len(lines):
-                candidate_raw = lines[idx]
-                candidate_stripped = candidate_raw.lstrip()
-                candidate_indent = len(candidate_raw) - len(candidate_stripped)
-
-                if (
-                    candidate_stripped.startswith("-")
-                    and candidate_indent <= start_indent
-                ):
-                    break
-
-                if candidate_stripped.startswith("args:"):
-                    args_indent = candidate_indent
-                    idx += 1
-                    continue
-
-                if args_indent is not None and candidate_indent > args_indent and candidate_stripped.startswith("-"):
-                    value = candidate_stripped[1:].lstrip()
-                    if value and value[0] in ("'", '"'):
-                        value = value[1:]
-                    block_items.append(value)
-
-                idx += 1
-
-            blocks.append(block_items)
-            continue
-
-        idx += 1
-
+        value = _mapping_value(item, "name")
+        if value is not None:
+            name = re.split(r"[ \t]+#", value, maxsplit=1)[0].rstrip()
+            if name in ("layout_generator", "'layout_generator'", '"layout_generator"'):
+                var_key_indent = indent + len(line) - len(item)
+                end = index
+                while end < len(lines) and lines[end][0] >= var_key_indent:
+                    end += 1
+                blocks.append(_layout_generator_args(lines[index:end], var_key_indent))
+                index = end
     return blocks
 
 
