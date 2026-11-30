@@ -345,6 +345,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/project-harness/skills/project-harness/scripts -p 'test_state_recovery.py'
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/tests -p 'test_*.py'
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/self-healing/tests -p 'test_*.py'
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/espanso-dynamic-forms/skills/espanso-dynamic-forms/tests -p 'test_*.py'
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s evals/launchers/tests -p 'test_*.py'
 
       - name: Verify standalone visual delivery
