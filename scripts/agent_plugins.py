@@ -1890,7 +1890,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (PluginError, install_all.InstallError, OSError) as exc:
         report = Report(failures=[str(exc)], verified=False)
     emit(report, args)
+    # `outcome` counts every applied marketplace refresh as an update, because
+    # update mode cannot tell; `changed` records real modifications only.
+    if report.succeeded() and not args.dry_run and not report.deferred and not report.changed:
+        report_hook_unchanged()
     return 0 if report.succeeded() else 1
+
+
+def report_hook_unchanged() -> None:
+    """Tell a sync-configs hook runner that this run changed nothing.
+
+    sync-configs creates the file named by SYNC_CONFIGS_HOOK_RESULT for each
+    user hook; writing exactly ``unchanged`` reports the hook as up to date.
+    Without the variable (an older sync-configs, or not run as a hook) this
+    does nothing, and it never creates a file or follows a replaced link.
+    """
+    path = os.environ.get("SYNC_CONFIGS_HOOK_RESULT")
+    if not path:
+        return
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        return
+    with os.fdopen(descriptor, "w", encoding="ascii") as result:
+        result.write("unchanged")
 
 
 if __name__ == "__main__":
