@@ -13392,13 +13392,14 @@ define("enhance", ["require", "exports", "core", "failure", "mermaid", "model", 
         });
         // Deep links ---------------------------------------------------------------
         const parseHash = (raw) => {
-            let h = raw.replace(/^#/, "");
+            const h = raw.replace(/^#/, ""), q = h.indexOf("?");
+            let id = q >= 0 ? h.slice(0, q) : h;
             try {
-                h = decodeURIComponent(h);
+                id = decodeURIComponent(id);
             }
             catch { /* keep it raw */ }
-            const q = h.indexOf("?");
-            return { id: q >= 0 ? h.slice(0, q) : h, params: q >= 0 ? h.slice(q + 1) : "" };
+            // URLSearchParams decodes the query itself; decode only the path here.
+            return { id, params: q >= 0 ? h.slice(q + 1) : "" };
         };
         const runFromId = (id) => {
             const m = /^run[-=](.+)$/.exec(id);
