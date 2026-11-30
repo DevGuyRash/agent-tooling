@@ -2455,15 +2455,18 @@ def comparison_from_csv(path: Path, base: dict | None = None) -> dict:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise assemble.PackagingError(f"--csv file not found: {path}") from None
-    rows = list(csv.reader(io.StringIO(text, newline="")))
-    rows = [r for r in rows if any(not blank(cell) for cell in r)]
+    # Number the original CSV records before dropping blanks. A quoted cell
+    # can span physical lines but is still part of a single spreadsheet row.
+    rows = [(number, row) for number, row in enumerate(csv.reader(io.StringIO(text, newline="")), start=1)
+            if any(not blank(cell) for cell in row)]
     if not rows:
         raise InputError(f"{path} is empty", f"the first row names the columns: {', '.join(CSV_REQUIRED)}, then any of {', '.join(CSV_COLUMNS[3:])}")
-    header = [strip_ws(h).lower() for h in rows[0]]
+    _, raw_header = rows[0]
+    header = [strip_ws(h).lower() for h in raw_header]
     for i, name in enumerate(header):
         if name not in CSV_COLUMNS:
             s = suggest(name, CSV_COLUMNS)
-            raise InputError(f'{path}: column {i + 1} "{clip(rows[0][i])}" is not a column this table can hold', f'did you mean "{s}"?' if s else f"columns: {', '.join(CSV_COLUMNS)}")
+            raise InputError(f'{path}: column {i + 1} "{clip(raw_header[i])}" is not a column this table can hold', f'did you mean "{s}"?' if s else f"columns: {', '.join(CSV_COLUMNS)}")
         if name in header[:i]:
             raise InputError(f'{path}: column "{name}" appears twice, so its values are ambiguous', "keep one column per name")
     missing = [c for c in CSV_REQUIRED if c not in header]
@@ -2477,7 +2480,7 @@ def comparison_from_csv(path: Path, base: dict | None = None) -> dict:
     cases = {c["id"] for c in out.get("cases") or [] if isinstance(c, dict) and isinstance(c.get("id"), str)}
     group_row: dict[str, int] = {}
     records = []
-    for line, raw in enumerate(rows[1:], start=2):
+    for line, raw in rows[1:]:
         if len(raw) != len(header):
             raise InputError(f"{path}: row {line} has {plural(len(raw), 'cell')} for {plural(len(header), 'column')}", "give every row one cell per column; quote cells that contain commas")
         row = {name: strip_ws(cell) for name, cell in zip(header, raw)}
