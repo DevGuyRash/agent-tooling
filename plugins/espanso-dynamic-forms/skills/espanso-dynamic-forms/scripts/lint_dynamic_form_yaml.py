@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import re
+from collections.abc import Iterator
 
 REQUIRED_KEYS = (
     "ESPANSO_FORM_OPERATION=",
@@ -16,6 +17,9 @@ WARN_PATTERNS = (
     "Copied to clipboard",
     "copied result to clipboard",
 )
+
+_BLOCK_MAPPING_ENTRY = re.compile(r"""(?:[\w.-]+|'[^']+'|"[^"]+"):(?:[ \t]|$)""")
+_BLOCK_HEADER_VALUE = re.compile(r"(?:&[^\s,\[\]{}]+(?:[ \t]+|$))?(?:#.*)?")
 
 
 def _list_item(line: str) -> str | None:
@@ -44,9 +48,7 @@ def _mapping_value(line: str, key: str) -> str | None:
 def _block_header(line: str, key: str) -> bool:
     value = _mapping_value(line, key)
     # An anchor can label a block without turning it into an inline value.
-    return value is not None and re.fullmatch(
-        r"(?:&[^\s,\[\]{}]+(?:[ \t]+|$))?(?:#.*)?", value
-    ) is not None
+    return value is not None and _BLOCK_HEADER_VALUE.fullmatch(value) is not None
 
 
 def _read_args(
@@ -88,6 +90,74 @@ def _layout_generator_args(
     return []
 
 
+def _is_layout_generator_var(
+    fields: list[tuple[int, str]], var_key_indent: int
+) -> bool:
+    for indent, line in fields:
+        if indent != var_key_indent:
+            continue
+        value = _mapping_value(line, "name")
+        if value is not None:
+            name = re.split(r"[ \t]+#", value, maxsplit=1)[0].rstrip()
+            return name in ("layout_generator", "'layout_generator'", '"layout_generator"')
+    return False
+
+
+def _iter_sequence_mappings(
+    lines: list[tuple[int, str]], start: int, key_indent: int
+) -> Iterator[tuple[int, list[tuple[int, str]]]]:
+    if start >= len(lines) or lines[start][0] < key_indent:
+        return
+    item_indent = lines[start][0]
+    index = start
+    while index < len(lines):
+        indent, line = lines[index]
+        item = _list_item(line)
+        if indent != item_indent or item is None:
+            return
+        end = index + 1
+        while end < len(lines) and lines[end][0] > item_indent:
+            end += 1
+
+        if _BLOCK_MAPPING_ENTRY.match(item):
+            field_indent = item_indent + len(line) - len(item)
+            yield field_indent, [(field_indent, item), *lines[index + 1 : end]]
+        elif _BLOCK_HEADER_VALUE.fullmatch(item) and index + 1 < end:
+            # A dash, optionally labeled with an anchor, can have its mapping below it.
+            field_indent, first_field = lines[index + 1]
+            if _BLOCK_MAPPING_ENTRY.match(first_field):
+                yield field_indent, lines[index + 1 : end]
+        index = end
+
+
+def _iter_variable_mappings(
+    lines: list[tuple[int, str]],
+) -> Iterator[tuple[int, list[tuple[int, str]]]]:
+    # Descend only into real vars sequences; replacements, script args and
+    # preview data can contain YAML-looking text or mappings of their own.
+    root_indent = None
+    for index, (indent, line) in enumerate(lines):
+        if indent == 0 and (
+            line.startswith("%") or re.fullmatch(r"(?:---|\.\.\.)(?:[ \t]+#.*)?", line)
+        ):
+            root_indent = None
+            continue
+        if root_indent is None:
+            root_indent = indent
+            # The documentation also publishes bare variable-list snippets.
+            if _list_item(line) is not None:
+                yield from _iter_sequence_mappings(lines, index, root_indent)
+        if indent != root_indent:
+            continue
+        if _block_header(line, "vars") or _block_header(line, "global_vars"):
+            yield from _iter_sequence_mappings(lines, index + 1, root_indent)
+        elif _block_header(line, "matches"):
+            for match_indent, fields in _iter_sequence_mappings(lines, index + 1, root_indent):
+                for field_index, (field_indent, field) in enumerate(fields):
+                    if field_indent == match_indent and _block_header(field, "vars"):
+                        yield from _iter_sequence_mappings(fields, field_index + 1, match_indent)
+
+
 def _iter_layout_generator_args_blocks(text: str) -> list[list[str]]:
     # Scope this text scan to the documented block mapping and sequence.
     lines = [
@@ -95,25 +165,11 @@ def _iter_layout_generator_args_blocks(text: str) -> list[list[str]]:
         for raw in text.splitlines()
         if (line := raw.lstrip()) and not line.startswith("#")
     ]
-    blocks: list[list[str]] = []
-    index = 0
-    while index < len(lines):
-        indent, line = lines[index]
-        index += 1
-        item = _list_item(line)
-        if not item:
-            continue
-        value = _mapping_value(item, "name")
-        if value is not None:
-            name = re.split(r"[ \t]+#", value, maxsplit=1)[0].rstrip()
-            if name in ("layout_generator", "'layout_generator'", '"layout_generator"'):
-                var_key_indent = indent + len(line) - len(item)
-                end = index
-                while end < len(lines) and lines[end][0] >= var_key_indent:
-                    end += 1
-                blocks.append(_layout_generator_args(lines[index:end], var_key_indent))
-                index = end
-    return blocks
+    return [
+        _layout_generator_args(fields, indent)
+        for indent, fields in _iter_variable_mappings(lines)
+        if _is_layout_generator_var(fields, indent)
+    ]
 
 
 def parse_args() -> argparse.Namespace:
