@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import unittest
+from urllib.parse import quote, urlencode
 
 from visual_harness import EXAMPLES, NODE, REPORT, TESTS, Scratch, fetcher_leftovers, no_fetcher_leftovers, remove_singleton, run_python, singleton_folder, sweep_fetcher_leftovers, write_hostile_fixtures
 
@@ -389,6 +390,27 @@ class BrowserRenderTest(unittest.TestCase):
         self.assertEqual(len(result["rows"]), 1, result["count"])
         self.assertEqual(result["rows"][0]["outcome"], "fail")
         self.assertIn("1 of 12 runs", result["count"])
+
+    def test_ledger_view_link_restores_escaped_search_exactly_once(self) -> None:
+        data = kinds_trial(invalid=True)
+        words = "R&D + café 75% %2B?"
+        run = next(r for r in data["runs"] if r["scenario"] == "reply" and r["passed"])
+        run["judge"]["reason"] = words
+        query = urlencode({"outcome": "pass", "q": words})
+        result = self.scenario("deep-filters", "--trial", self.trial_file(data), fragment=f"#r%75ns?{query}")
+        self.assertEqual(result["search"], words)
+        self.assertEqual(result["pressed"], ["pass"])
+        self.assertEqual(result["count"], "1 of 12 runs")
+        self.assertIn(words, result["rows"][0]["text"])
+
+    def test_legacy_run_job_link_keeps_an_encoded_question_mark_in_the_id(self) -> None:
+        data = kinds_trial(invalid=True)
+        job = "budget + café ? %2B"
+        data["runs"][0]["job"] = job
+        result = self.scenario("deep-run", "--trial", self.trial_file(data), fragment=f"#run-{quote(job, safe='')}")
+        self.assertTrue(result["open"], "the escaped job ID did not open its run")
+        self.assertEqual(result["hash"], "#run-1")
+        self.assertIn("Run 1 of 12", result["head"])
 
     # ------------------------------------------------------------ ledger
 
