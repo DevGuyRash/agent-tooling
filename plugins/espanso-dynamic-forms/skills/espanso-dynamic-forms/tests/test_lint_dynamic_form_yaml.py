@@ -32,6 +32,83 @@ matches:
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
+    def test_lint_text_accepts_indentless_args(self):
+        text = """
+vars:
+- name: layout_generator
+  type: script
+  params:
+    args:
+    - ESPANSO_FORM_OPERATION=layout
+    # This comment does not end the list.
+    - ESPANSO_FORM_PROVIDER=demo
+    - ESPANSO_FORM_FIELD_input_mode=text
+"""
+        self.assertEqual(MODULE.lint_text(text), ([], []))
+        anchored = text.replace("params:", "params: &params # generator settings").replace(
+            "args:", "args: &args"
+        )
+        self.assertEqual(MODULE.lint_text(anchored), ([], []))
+
+    def test_lint_text_does_not_treat_a_nested_sample_as_another_generator(self):
+        text = """
+vars:
+- name: layout_generator
+  type: script
+  params:
+    args:
+      - ESPANSO_FORM_OPERATION=layout
+      - ESPANSO_FORM_PROVIDER=demo
+      - ESPANSO_FORM_FIELD_input_mode=text
+      - |
+        - name: layout_generator
+"""
+        self.assertEqual(MODULE.lint_text(text), ([], []))
+
+    def test_lint_text_does_not_borrow_keys_from_a_sibling_list(self):
+        text = """
+vars:
+- name: layout_generator
+  type: script
+  params:
+    args:
+      - ESPANSO_FORM_OPERATION=layout
+      - ESPANSO_FORM_FIELD_input_mode=text
+  depends_on:
+      - ESPANSO_FORM_PROVIDER=not_an_argument
+"""
+        errors, warnings = MODULE.lint_text(text)
+        self.assertEqual(
+            errors,
+            ["layout_generator args block 1 missing required keys: ESPANSO_FORM_PROVIDER="],
+        )
+        self.assertEqual(warnings, [])
+
+    def test_lint_text_does_not_borrow_keys_from_nested_args_or_dash_led_keys(self):
+        for before_args, after_args in (
+            ("", "    -ESPANSO_FORM_PROVIDER=demo: unrelated\n"),
+            ("", "    other_settings:\n      args:\n      - ESPANSO_FORM_PROVIDER=demo\n"),
+            ("    other_settings:\n      args:\n      - ESPANSO_FORM_PROVIDER=demo\n", ""),
+        ):
+            with self.subTest(before_args=before_args, after_args=after_args):
+                text = (
+                    "vars:\n"
+                    "- name: layout_generator\n"
+                    "  type: script\n"
+                    "  params:\n"
+                    + before_args
+                    + "    args:\n"
+                    "      - ESPANSO_FORM_OPERATION=layout\n"
+                    "      - ESPANSO_FORM_FIELD_input_mode=text\n"
+                    + after_args
+                )
+                errors, warnings = MODULE.lint_text(text)
+                self.assertEqual(
+                    errors,
+                    ["layout_generator args block 1 missing required keys: ESPANSO_FORM_PROVIDER="],
+                )
+                self.assertEqual(warnings, [])
+
     def test_lint_text_rejects_comment_only_required_keys(self):
         text = """
 # - ESPANSO_FORM_OPERATION=layout
