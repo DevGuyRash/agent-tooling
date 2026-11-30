@@ -123,6 +123,44 @@ class CollectionCliTest(unittest.TestCase):
         self.assertEqual(written.returncode, 0, written.stderr)
         self.assertIn("warning: the inputs have", written.stderr, "a report with problems is still written, and says so")
 
+    def test_rejects_duplicate_json_before_replacing_a_collection_report(self) -> None:
+        for scope in ("collection", "member"):
+            with self.subTest(scope=scope):
+                folder = self.dir / scope
+                folder.mkdir()
+                source = write_collection(folder)
+                page = folder / "collection.html"
+                good = run_python(REPORT, "--collection", source, "--output", page)
+                self.assertEqual(good.returncode, 0, good.stderr)
+                self.assertEqual(good.stderr, "")
+                previous = page.read_bytes()
+                before = page.stat()
+
+                if scope == "collection":
+                    location, key = "--collection", "members"
+                    bad = source
+                    text = '{"members": [], ' + bad.read_text(encoding="utf-8")[1:]
+                else:
+                    location, key = "collection.members[0].narrative", "verdict"
+                    bad = folder / "narratives/fictional-narrative.json"
+                    original = bad.read_text(encoding="utf-8")
+                    self.assertIn('"verdict":', original)
+                    text = original.replace('"verdict":', '"verdict": "reject", "verdict":', 1)
+                bad.write_text(text, encoding="utf-8")
+
+                checked = run_python(REPORT, "--check", "--collection", source)
+                self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
+                self.assertIn(f"error: {location}", checked.stderr)
+                self.assertIn(f"duplicate object key {key!r}", checked.stderr)
+
+                rendered = run_python(REPORT, "--collection", source, "--output", page, "--replace")
+                self.assertEqual(rendered.returncode, 1, rendered.stdout + rendered.stderr)
+                self.assertEqual(rendered.stdout, "")
+                self.assertEqual(rendered.stderr, checked.stderr)
+                self.assertEqual(page.read_bytes(), previous)
+                self.assertEqual(page.stat().st_mtime_ns, before.st_mtime_ns)
+                self.assertEqual(bad.read_text(encoding="utf-8"), text)
+
     def test_refuses_a_missing_member_file_and_inputs_it_cannot_mix(self) -> None:
         source = write_collection(self.dir)
         data = json.loads(source.read_text(encoding="utf-8"))

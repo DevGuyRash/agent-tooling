@@ -1680,10 +1680,12 @@ def member_file(base: Path, name: str, label: str) -> Path:
     return target
 
 
-def load_collection(path: Path, strict: bool) -> dict:
+def load_collection(path: Path) -> dict:
     """A collection with each member's files read in: a member's "trial", "comparison", "spec" or "narrative" given
     as a string is a JSON file named relative to the collection file and inside its directory."""
-    collection = load(path, "--collection", strict=strict)
+    # Packaging checks the reserialized collection, so validate raw JSON before
+    # inlining member data can discard duplicate keys.
+    collection = load(path, "--collection", strict=True)
     if not isinstance(collection, dict) or not isinstance(collection.get("members"), list):
         raise assemble.PackagingError(f"{path} needs a \"members\" list; see catalog.md")
     members = []
@@ -1693,7 +1695,7 @@ def load_collection(path: Path, strict: bool) -> dict:
             for key in MEMBER_FILES:
                 if isinstance(member.get(key), str):
                     label = f"collection.members[{i}].{key}"
-                    member[key] = load(member_file(path.parent, member[key], label), label, strict=strict)
+                    member[key] = load(member_file(path.parent, member[key], label), label, strict=True)
         members.append(member)
     return {**collection, "members": members}
 
@@ -2759,7 +2761,7 @@ def main() -> int:
             title = args.title or (narrative.get("title") or narrative.get("question") if isinstance(narrative, dict) else None) or title
         collection = None
         if args.collection:
-            collection = load_collection(args.collection, strict=args.check)
+            collection = load_collection(args.collection)
             diagrams |= uses_diagrams(collection)
             if not args.spec:
                 problems = validate_collection(collection)
