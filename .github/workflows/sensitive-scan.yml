@@ -46,8 +46,17 @@ jobs:
           base="https://github.com/gitleaks/gitleaks/releases/download/${tag}"
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
-          curl -fsSL -o "$workdir/$asset" "$base/$asset"
-          curl -fsSL -o "$workdir/checksums.txt" "$base/gitleaks_${ver}_checksums.txt"
+
+          download() {
+            local name="$1" destination="$2"
+            echo "Downloading Gitleaks release file: $name"
+            # Include nonstandard HTTP 618 in the bounded transfer retries.
+            curl -fsSL --retry 2 --retry-all-errors --retry-delay 1 --retry-max-time 45 \
+              --connect-timeout 10 --max-time 20 -o "$destination" "$base/$name"
+          }
+
+          download "$asset" "$workdir/$asset"
+          download "gitleaks_${ver}_checksums.txt" "$workdir/checksums.txt"
           expected="$(awk -v target="$asset" '$2 == target {print $1}' "$workdir/checksums.txt")"
           actual="$(sha256sum "$workdir/$asset" | awk '{print $1}')"
           [[ -n "$expected" ]] || { echo "Error: checksum missing for $asset" >&2; exit 1; }
