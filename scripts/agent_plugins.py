@@ -1908,12 +1908,22 @@ def report_hook_unchanged() -> None:
     path = os.environ.get("SYNC_CONFIGS_HOOK_RESULT")
     if not path:
         return
+    flags = os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        descriptor = os.open(path, flags)
     except OSError:
         return
-    with os.fdopen(descriptor, "w", encoding="ascii") as result:
-        result.write("unchanged")
+    try:
+        status = os.fstat(descriptor)
+        owner = getattr(os, "geteuid", lambda: status.st_uid)()
+        if not stat.S_ISREG(status.st_mode) or status.st_uid != owner:
+            return
+        os.ftruncate(descriptor, 0)
+        os.write(descriptor, b"unchanged")
+    except OSError:
+        return
+    finally:
+        os.close(descriptor)
 
 
 if __name__ == "__main__":
