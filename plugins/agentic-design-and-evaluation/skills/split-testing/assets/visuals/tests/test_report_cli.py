@@ -619,6 +619,37 @@ class ComparisonInputTest(unittest.TestCase):
         result = run_python(REPORT, "--check", "--data", data, "--csv", table, "--narrative", narrative)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_merging_csv_rejects_duplicate_json_without_replacing_output(self) -> None:
+        config = {
+            "title": "Synthetic timing", "alternatives": [{"id": "base"}, {"id": "candidate"}],
+            "metrics": [{"id": "seconds", "kind": "numeric", "better": "lower"}],
+            "observations": [{"alternative": "base", "metric": "seconds", "value": 7}],
+        }
+        data = self.write("comparison.json", config)
+        table = self.write("measurements.csv", "alternative,metric,value\ncandidate,seconds,9\n")
+        narrative = self.write("story.json", told({}, comparison=config))
+        args = ("--data", data, "--csv", table, "--narrative", narrative)
+        merged = json.loads(self.build(*args).json["av-comparison"])
+        self.assertEqual([row["value"] for row in merged["observations"]], [7, 9])
+        self.assertEqual(merged["metrics"][0]["better"], "lower")
+        page = self.dir / "out/report.html"
+        old, prior_mtime = page.read_bytes(), page.stat().st_mtime_ns
+
+        malformed = data.read_text(encoding="utf-8").replace(
+            '"better": "lower"', '"better": "lower", "better": "higher"', 1
+        )
+        data.write_text(malformed, encoding="utf-8")
+        checked = run_python(REPORT, "--check", *args)
+        self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
+        self.assertIn("duplicate object key 'better'", checked.stderr)
+        rendered = run_python(REPORT, *args, "--output", page, "--replace")
+        self.assertEqual(rendered.returncode, 1, rendered.stdout + rendered.stderr)
+        self.assertEqual(rendered.stderr, checked.stderr)
+        self.assertEqual(rendered.stdout, "")
+        self.assertEqual(page.read_bytes(), old)
+        self.assertEqual(page.stat().st_mtime_ns, prior_mtime)
+        self.assertEqual(data.read_text(encoding="utf-8"), malformed)
+
     def test_csv_ordinal_positions_resolve_to_levels_after_exact_labels(self) -> None:
         config = {
             "title": "Rubric",

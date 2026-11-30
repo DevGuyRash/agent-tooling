@@ -2746,7 +2746,8 @@ def main() -> int:
                 # against the comparison the page derives from the trial.
                 problems = validate_comparison(from_trial(trial), {}) if args.general else validate_narrative({}, trial)
         if compared:
-            comparison = load_comparison(args.data, strict=args.check) if args.data else None
+            # Merging repackages JSON, so check the original before it can lose duplicate keys.
+            comparison = load_comparison(args.data, strict=args.check or args.csv is not None) if args.data else None
             if args.csv:
                 comparison = comparison_from_csv(args.csv, comparison)
             elif args.data:
