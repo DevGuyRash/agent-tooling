@@ -12138,27 +12138,36 @@ define("enhance", ["require", "exports", "core", "failure", "mermaid", "model", 
     exports.mount = mount;
     const THEME_KEY = "av-theme";
     const themes = ["auto", "light", "dark"];
-    function storedTheme() {
+    // All reports on this page share the live choice. Storage only restores or remembers it.
+    const pageThemes = new WeakMap();
+    function currentTheme(doc) {
+        const active = pageThemes.get(doc);
+        if (active !== undefined)
+            return active;
+        let initial = "auto";
         try {
-            const v = globalThis.localStorage?.getItem(THEME_KEY);
-            return themes.includes(v || "") ? v : "auto";
+            const saved = doc.defaultView?.localStorage?.getItem(THEME_KEY);
+            if (saved === "light" || saved === "dark")
+                initial = saved;
         }
-        catch {
-            return "auto";
-        }
+        catch { /* storage may be unavailable */ }
+        pageThemes.set(doc, initial);
+        return initial;
     }
     function applyTheme(doc, theme) {
+        pageThemes.set(doc, theme);
         if (theme === "auto")
             doc.documentElement.removeAttribute("data-theme");
         else
             doc.documentElement.setAttribute("data-theme", theme);
         try {
+            const storage = doc.defaultView?.localStorage;
             if (theme === "auto")
-                globalThis.localStorage?.removeItem(THEME_KEY);
+                storage?.removeItem(THEME_KEY);
             else
-                globalThis.localStorage?.setItem(THEME_KEY, theme);
+                storage?.setItem(THEME_KEY, theme);
         }
-        catch { /* storage may be unavailable */ }
+        catch { /* the choice still applies to this page */ }
     }
     // ------------------------------------------------------------------ export
     /** One CSV field (RFC 4180). Text that a spreadsheet would run as a formula
@@ -12421,11 +12430,11 @@ define("enhance", ["require", "exports", "core", "failure", "mermaid", "model", 
         const toggle = report.querySelector("[data-av-theme-toggle]");
         if (toggle) {
             const show = (t) => { toggle.setAttribute("data-theme-choice", t); toggle.querySelector(".av-theme-word").textContent = t === "auto" ? "Auto" : t === "light" ? "Light" : "Dark"; toggle.setAttribute("aria-label", `Color theme: ${t === "auto" ? "follows the system" : t}. Select to change.`); };
-            show(storedTheme());
+            show(currentTheme(doc));
             toggle.hidden = false;
-            on(toggle, "click", () => { const next = themes[(themes.indexOf(storedTheme()) + 1) % themes.length]; applyTheme(doc, next); show(next); diagrams?.refresh(); doc.dispatchEvent(new win.Event("av-theme")); });
+            on(toggle, "click", () => { const next = themes[(themes.indexOf(currentTheme(doc)) + 1) % themes.length]; applyTheme(doc, next); show(next); diagrams?.refresh(); doc.dispatchEvent(new win.Event("av-theme")); });
             // Another report on the page (a collection's reader) may change the theme too.
-            on(doc, "av-theme", () => show(storedTheme()));
+            on(doc, "av-theme", () => show(currentTheme(doc)));
         }
         // Section index: the current section is the last whose top has passed a
         // line a third of the way down the window; above the first, none is current.

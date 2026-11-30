@@ -357,6 +357,45 @@ class CollectionBrowserTest(unittest.TestCase):
 
     setUp, tearDown, build, drive = TB.BrowserRenderTest.setUp, TB.BrowserRenderTest.tearDown, TB.BrowserRenderTest.build, TB.BrowserRenderTest.drive
 
+    def test_the_theme_cycles_and_syncs_in_the_reader_without_storage(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        script = """
+const themes = () => [...document.querySelectorAll("[data-av-theme-toggle]")];
+const saved = () => { try { return localStorage.getItem("av-theme"); } catch { return "unavailable"; } };
+const state = () => ({
+  active: document.documentElement.getAttribute("data-theme"),
+  controls: themes().map(button => [button.dataset.themeChoice, button.querySelector(".av-theme-word").textContent,
+                                    button.getAttribute("aria-label")]),
+  saved: saved()
+});
+const waitFor = async count => {
+  for (let i = 0; themes().length !== count && i < 90; i++) await new Promise(requestAnimationFrame);
+  if (themes().length !== count) throw new Error("the collection reader did not reach the expected state");
+};
+const states = [state()];
+themes()[0].click();
+states.push(state());
+location.hash = "#report/fictional";
+await waitFor(2);
+states.push(state());
+themes()[1].click();
+states.push(state());
+themes()[1].click();
+states.push(state());
+location.hash = "#av-top";
+await waitFor(1);
+states.push(state());
+return states;
+"""
+        for denied in (False, True):
+            with self.subTest(storage="disabled" if denied else "available"):
+                states = self.drive(page, width=1280, script=script, no_local_storage=denied)["result"]
+                self.assertEqual([s["saved"] for s in states], ["unavailable"] * 6 if denied else [None, "light", "light", "dark", None, None])
+                for state, theme, count in zip(states, ["auto", "light", "light", "dark", "auto", "auto"], [1, 1, 2, 2, 2, 1], strict=True):
+                    self.assertEqual(state["active"], None if theme == "auto" else theme)
+                    spoken = "follows the system" if theme == "auto" else theme
+                    self.assertEqual(state["controls"], [[theme, theme.title(), f"Color theme: {spoken}. Select to change."]] * count)
+
     def test_each_setup_reads_on_its_own_row_and_the_scatter_spreads_its_points(self) -> None:
         # The owner, of the setups' tracks: "how would I know what marks are what when the triangle has it's own min and
         # max?", "better upper/lower bounds and spacing between the marks (but not overdoing it)"; of the scatter, a hover

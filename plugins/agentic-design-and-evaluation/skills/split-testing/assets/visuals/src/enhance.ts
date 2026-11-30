@@ -17,12 +17,27 @@ const THEME_KEY = "av-theme";
 const themes = ["auto", "light", "dark"] as const;
 type Theme = typeof themes[number];
 
-function storedTheme(): Theme {
-  try { const v = globalThis.localStorage?.getItem(THEME_KEY); return (themes as readonly string[]).includes(v || "") ? v as Theme : "auto"; } catch { return "auto"; }
+// All reports on this page share the live choice. Storage only restores or remembers it.
+const pageThemes = new WeakMap<Document, Theme>();
+
+function currentTheme(doc: Document): Theme {
+  const active = pageThemes.get(doc);
+  if (active !== undefined) return active;
+  let initial: Theme = "auto";
+  try {
+    const saved = doc.defaultView?.localStorage?.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") initial = saved;
+  } catch { /* storage may be unavailable */ }
+  pageThemes.set(doc, initial);
+  return initial;
 }
 function applyTheme(doc: Document, theme: Theme): void {
+  pageThemes.set(doc, theme);
   if (theme === "auto") doc.documentElement.removeAttribute("data-theme"); else doc.documentElement.setAttribute("data-theme", theme);
-  try { if (theme === "auto") globalThis.localStorage?.removeItem(THEME_KEY); else globalThis.localStorage?.setItem(THEME_KEY, theme); } catch { /* storage may be unavailable */ }
+  try {
+    const storage = doc.defaultView?.localStorage;
+    if (theme === "auto") storage?.removeItem(THEME_KEY); else storage?.setItem(THEME_KEY, theme);
+  } catch { /* the choice still applies to this page */ }
 }
 
 // ------------------------------------------------------------------ export
@@ -212,10 +227,10 @@ export function enhance(root: HTMLElement, ctx?: RenderContext, options: { hashB
   const toggle = report.querySelector<HTMLButtonElement>("[data-av-theme-toggle]");
   if (toggle) {
     const show = (t: Theme) => { toggle.setAttribute("data-theme-choice", t); toggle.querySelector(".av-theme-word")!.textContent = t === "auto" ? "Auto" : t === "light" ? "Light" : "Dark"; toggle.setAttribute("aria-label", `Color theme: ${t === "auto" ? "follows the system" : t}. Select to change.`); };
-    show(storedTheme()); toggle.hidden = false;
-    on(toggle, "click", () => { const next = themes[(themes.indexOf(storedTheme()) + 1) % themes.length]; applyTheme(doc, next); show(next); diagrams?.refresh(); doc.dispatchEvent(new win.Event("av-theme")); });
+    show(currentTheme(doc)); toggle.hidden = false;
+    on(toggle, "click", () => { const next = themes[(themes.indexOf(currentTheme(doc)) + 1) % themes.length]; applyTheme(doc, next); show(next); diagrams?.refresh(); doc.dispatchEvent(new win.Event("av-theme")); });
     // Another report on the page (a collection's reader) may change the theme too.
-    on(doc, "av-theme", () => show(storedTheme()));
+    on(doc, "av-theme", () => show(currentTheme(doc)));
   }
 
   // Section index: the current section is the last whose top has passed a
