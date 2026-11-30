@@ -582,6 +582,31 @@ class ComparisonInputTest(unittest.TestCase):
         self.assertEqual(clicked[0]["source"], "ads.csv row 2")
         self.assertEqual(page.title, "Comparison")
 
+    def test_csv_sources_keep_original_records_after_blank_rows(self) -> None:
+        table = self.write("measurements.csv", (
+            '\nalternative,metric,value,note,source\n'
+            'base,seconds,10,"first line\n\nsecond line",\n'
+            '\ncandidate,seconds,8,,\n'
+            ',,,,\ncandidate,seconds,,,\n'
+            'base,seconds,12,,timer log\n'
+        ))
+        narrative = self.write("n.json", told({}, comparison={"alternatives": [{"id": "base"}, {"id": "candidate"}]}))
+        page = self.build("--csv", table, "--narrative", narrative)
+        observations = json.loads(page.json["av-comparison"])["observations"]
+        self.assertEqual([row["source"] for row in observations], [
+            "measurements.csv row 3", "measurements.csv row 5", "measurements.csv row 7", "timer log",
+        ])
+        self.assertEqual(observations[0]["note"], "first line\n\nsecond line")
+        self.assertEqual((observations[2]["valid"], observations[2]["invalid_reason"]), (False, "empty value"))
+
+    def test_csv_diagnostics_keep_original_records_after_blank_rows(self) -> None:
+        table = self.write("measurements.csv", (
+            'alternative,metric,value,note\n'
+            'base,seconds,10,"first line\nsecond line"\n'
+            '\ncandidate,seconds,8,,extra\n'
+        ))
+        self.refused("--csv", table, message="row 4 has 5 cells for 4 columns", hint="quote cells")
+
     def test_data_defines_what_the_csv_cannot_infer(self) -> None:
         data = self.write("c.json", {"title": "Taste", "alternatives": [{"id": "pb", "label": "Peanut butter"}], "metrics": [{"id": "taste", "kind": "ordinal", "levels": ["meh", "good", "great"]}, {"id": "ate", "kind": "binary"}]})
         table = self.write("t.csv", "alternative,metric,value\npb,taste,great\njelly,taste,meh\npb,ate,1\njelly,ate,0\n")
