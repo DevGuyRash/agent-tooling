@@ -1671,6 +1671,14 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
         "cross-os-dist": "just-cross-os-dist.just.tpl",
     }[architecture]
     template = read_text(ASSETS_DIR / template_name)
+    template = re.sub(
+        r"(?ms)^__DIST_USAGE_BEGIN__\n(.*?)^__DIST_USAGE_END__\n",
+        lambda match: match[1] if dist_block else (
+            "#   No distribution recipes were generated for this plan.\n"
+            "#   Identify the repo's build command and expected outputs before adding them.\n"
+        ),
+        template,
+    )
 
     ci_block = render_recipe_block("ci", [], doc=canonical_recipe_doc("ci"), deps=["lint", "fmt-check", "test"], allow_empty=True)
     clean_block = ""

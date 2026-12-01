@@ -92,6 +92,41 @@ def assert_dist_hook_candidates(script: Path, tmpdir: Path) -> None:
                 assert existing_hook.read_text(encoding="utf-8") == "# existing repository hook\n"
 
 
+def assert_dist_usage_examples_match_recipes(script: Path, tmpdir: Path) -> None:
+    unresolved = tmpdir / "dist-usage-unresolved"
+    write(unresolved / "package.json", '{"name":"fixture","scripts":{"build":"node build.js"}}')
+    write(unresolved / "dist" / "stale.zip", "inert previous output\n")
+    general = tmpdir / "dist-usage-general"
+    write(general / "package.json", '{"name":"fixture","scripts":{"build":"node build.js"}}')
+    supported = tmpdir / "dist-usage-supported"
+    write(supported / "Cargo.toml", "[package]\nname = 'fixture'\nversion = '0.1.0'\nedition = '2021'\n")
+    write(supported / "src" / "main.rs", "fn main() {}\n")
+
+    def render_usage(repo: Path, mode: str) -> tuple[dict, str, list[str]]:
+        result = run_json(script, "render", str(repo), "--architecture", mode, "--ci-mode", "none")
+        text = (repo / result["render_dir"] / "justfile").read_text(encoding="utf-8")
+        examples = re.findall(r"(?m)^#   just (dist|clean-build|clean-dist)\b", text)
+        return result, text, examples
+
+    for mode in ("auto", "local-dist", "cross-os-dist"):
+        result, text, examples = render_usage(unresolved, mode)
+        assert result["selected"]["architecture"] == ("committed-dist" if mode == "auto" else mode), result
+        assert any("dist section was omitted" in warning for warning in result["warnings"]), result
+        assert "\ndist:\n" not in text, text
+        assert not examples, text
+        assert "No distribution recipes were generated" in text, text
+
+    for mode in ("local-dist", "committed-dist", "cross-os-dist"):
+        _, text, examples = render_usage(supported, mode)
+        assert examples == ["dist", "clean-dist" if mode == "local-dist" else "clean-build"], text
+        assert all(f"\n{recipe}:\n" in text for recipe in examples), text
+        assert "No distribution recipes were generated" not in text, text
+
+    result, text, examples = render_usage(general, "auto")
+    assert result["selected"]["architecture"] == "general", result
+    assert not examples and "No distribution recipes were generated" not in text, text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test the project_harness generator.")
     parser.add_argument("--skill-root", required=True)
@@ -652,6 +687,7 @@ def main(argv: list[str] | None = None) -> int:
         assert "dist/** filter=lfs diff=lfs merge=lfs -text" not in gitattributes4_general, gitattributes4_general
 
         assert_dist_hook_candidates(script, tmpdir)
+        assert_dist_usage_examples_match_recipes(script, tmpdir)
 
         # 5) Go recipes keep forwarded args before package targets
         repo5 = tmpdir / "go"
