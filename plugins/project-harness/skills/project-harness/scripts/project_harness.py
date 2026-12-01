@@ -1622,10 +1622,6 @@ def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: st
     return dist_block, dist_variables
 
 
-def should_generate_repo_hooks(architecture: str, dist_storage: str) -> bool:
-    return architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}
-
-
 def render_repo_hook() -> str:
     return (
         "#!/usr/bin/env sh\n"
@@ -1658,7 +1654,7 @@ def render_hooks_block() -> str:
     )
 
 
-def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, list[str]]:
+def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, list[str], str]:
     commands = make_initial_recipe_commands(repo, detected)
     warnings: list[str] = list(detected.get("notes", []))
     dist_block = ""
@@ -1679,10 +1675,12 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
     ci_block = render_recipe_block("ci", [], doc=canonical_recipe_doc("ci"), deps=["lint", "fmt-check", "test"], allow_empty=True)
     clean_block = ""
     hooks_block = ""
+    hook_content = ""
     if architecture not in {"local-dist", "committed-dist", "cross-os-dist"}:
         clean_block = render_recipe_block("clean", commands["clean"], doc=canonical_recipe_doc("clean"))
-    if should_generate_repo_hooks(architecture, dist_storage):
+    if dist_block and architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}:
         hooks_block = render_hooks_block()
+        hook_content = render_repo_hook()
     bootstrap_block = render_recipe_block("bootstrap", commands["bootstrap"], doc=canonical_recipe_doc("bootstrap"))
     dev_block = render_recipe_block("dev", commands.get("dev", []), args=True, doc=canonical_recipe_doc("dev"))
     docker_block = ""
@@ -1716,7 +1714,7 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
     for key, value in replacements.items():
         output = output.replace(key, value)
     output = re.sub(r"\n{3,}", "\n\n", output).rstrip() + "\n"
-    return output, warnings
+    return output, warnings, hook_content
 
 
 def workflow_setup_steps(repo: Path, detected: dict[str, Any]) -> list[str]:
@@ -2704,7 +2702,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         warnings.append("git-diff change detection currently requires split direct CI with a distinct build job; falling back to none")
         change_detection = "none"
 
-    justfile_content, just_warnings = render_justfile(repo, detected, architecture, dist_storage)
+    justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage)
     warnings.extend(just_warnings)
     ci_content = ""
     if ci_mode != "none":
@@ -2746,7 +2744,6 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     if release_content:
         write_candidate(release_candidate, release_content)
         candidates.append(release_candidate.name)
-    hook_content = render_repo_hook() if should_generate_repo_hooks(architecture, dist_storage) else ""
     if hook_content:
         write_candidate(hook_candidate, hook_content)
         hook_candidate.chmod(0o755)
