@@ -50,6 +50,48 @@ def assert_just_parses(justfile: Path) -> str:
     return proc.stdout
 
 
+def assert_dist_hook_candidates(script: Path, tmpdir: Path) -> None:
+    fixtures = {
+        "node": {
+            "package.json": '{"name":"fixture","scripts":{"build":"node build.js"}}',
+            "package-lock.json": "{}",
+        },
+        "rust": {
+            "Cargo.toml": "[package]\nname = 'fixture'\nversion = '0.1.0'\nedition = '2021'\n",
+            "src/main.rs": "fn main() {}\n",
+        },
+        "go": {
+            "go.mod": "module example.com/fixture\n\ngo 1.23.0\n",
+            "main.go": "package main\nfunc main() {}\n",
+        },
+    }
+    for language, files in fixtures.items():
+        repo = tmpdir / f"dist-hooks-{language}"
+        for path, content in files.items():
+            write(repo / path, content)
+        existing_hook = repo / "githooks" / "pre-push"
+        write(existing_hook, "# existing repository hook\n")
+        candidates = repo / ".local" / "harness" / "render"
+        supported = language != "node"
+        for architecture in ("committed-dist", "cross-os-dist"):
+            for storage in ("git", "git-lfs"):
+                result = run_json(
+                    script, "render", str(repo), "--architecture", architecture,
+                    "--dist-storage", storage, "--ci-mode", "none",
+                )
+                justfile = (candidates / "justfile").read_text(encoding="utf-8")
+                hook = candidates / "githooks" / "pre-push"
+                assert ("\ndist:\n" in justfile) == supported, result
+                assert ("\nhooks-install:\n" in justfile) == supported, result
+                assert ("githooks/pre-push" in result["candidates"]) == supported, result
+                assert hook.is_file() == supported, result
+                if supported:
+                    assert "\njust dist\n" in hook.read_text(encoding="utf-8"), result
+                else:
+                    assert any("dist section was omitted" in warning for warning in result["warnings"]), result
+                assert existing_hook.read_text(encoding="utf-8") == "# existing repository hook\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test the project_harness generator.")
     parser.add_argument("--skill-root", required=True)
@@ -608,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
         assert ".gitattributes" in general4["candidates"], general4
         gitattributes4_general = (repo4 / ".local" / "harness" / "render" / ".gitattributes").read_text(encoding="utf-8")
         assert "dist/** filter=lfs diff=lfs merge=lfs -text" not in gitattributes4_general, gitattributes4_general
+
+        assert_dist_hook_candidates(script, tmpdir)
 
         # 5) Go recipes keep forwarded args before package targets
         repo5 = tmpdir / "go"
