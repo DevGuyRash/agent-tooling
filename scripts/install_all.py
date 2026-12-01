@@ -87,7 +87,7 @@ def log(message: str) -> None:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default=os.environ.get("AGENT_TOOLING_MARKETPLACE_SOURCE", CANONICAL_SOURCE))
-    parser.add_argument("--ref", default=os.environ.get("AGENT_TOOLING_MARKETPLACE_REF", "main"))
+    parser.add_argument("--ref", default=os.environ.get("AGENT_TOOLING_MARKETPLACE_REF"))
     parser.add_argument(
         "--public-git-command",
         default=os.environ.get("AGENT_TOOLING_GIT_COMMAND"),
@@ -106,6 +106,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--agent-model", action="append", default=[], metavar="SOURCE=TARGET", help="Explicit cross-host custom-agent model mapping; repeat for each source model.")
     args = parser.parse_args(argv)
+    args.ref_requested = args.ref is not None
+    if args.ref is None:
+        args.ref = "main"
     if args.codex_only and args.claude_only:
         parser.error("--codex-only and --claude-only are mutually exclusive")
     # Native project/local installs record process cwd as projectPath, even
@@ -437,8 +440,13 @@ def mutation(command: str, host: str, operation: str, plugin_id: str | None, arg
         return [command, "plugin", "marketplace", "remove", *(["--scope", args.claude_scope] if host == "claude" else []), MARKETPLACE]
     if operation == "add-marketplace":
         if host == "codex":
-            sparse = [] if args.no_sparse or args.source_local else ["--ref", args.ref, "--sparse", ".agents/plugins", "--sparse", "plugins"]
-            return [command, "plugin", "marketplace", "add", *sparse, args.source]
+            checkout = []
+            if not args.source_local:
+                if args.ref_requested or not args.no_sparse:
+                    checkout.extend(["--ref", args.ref])
+                if not args.no_sparse:
+                    checkout.extend(["--sparse", ".agents/plugins", "--sparse", "plugins"])
+            return [command, "plugin", "marketplace", "add", *checkout, args.source]
         sparse = [] if args.no_sparse or args.source_local else ["--sparse", ".claude-plugin", "plugins"]
         return [command, "plugin", "marketplace", "add", "--scope", args.claude_scope, args.source, *sparse]
     if operation == "refresh":

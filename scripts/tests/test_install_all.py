@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.install_all import (
     HostState,
@@ -942,6 +944,44 @@ class InstallAllTests(unittest.TestCase):
         )
         self.assertFalse(any(call["command"] == "claude" for call in calls))
         self.assertEqual(1 + len(marketplace_plugin_selectors(CODEX_MARKETPLACE)), len(mutations))
+
+    def test_codex_dry_run_keeps_requested_remote_ref_without_sparse_checkout(self) -> None:
+        source = "https://example.invalid/fixture-marketplace.git"
+        sparse = ["--sparse", ".agents/plugins", "--sparse", "plugins"]
+        cases = [
+            (None, (), ["--ref", "main", *sparse]),
+            (None, ("--no-sparse",), []),
+            (None, ("--ref", "fixture-branch"), ["--ref", "fixture-branch", *sparse]),
+            (None, ("--no-sparse", "--ref", "fixture-branch"), ["--ref", "fixture-branch"]),
+            (None, ("--no-sparse", "--ref", "main"), ["--ref", "main"]),
+            ("fixture-env", ("--no-sparse",), ["--ref", "fixture-env"]),
+            ("fixture-env", ("--no-sparse", "--ref", "fixture-cli"), ["--ref", "fixture-cli"]),
+        ]
+        for env_ref, flags, expected_options in cases:
+            with self.subTest(env_ref=env_ref, flags=flags), patch.dict(os.environ):
+                if env_ref is None:
+                    os.environ.pop("AGENT_TOOLING_MARKETPLACE_REF", None)
+                else:
+                    os.environ["AGENT_TOOLING_MARKETPLACE_REF"] = env_ref
+                proc, calls = self.run_install_all_with_catalogs(
+                    ["fixture-skill"], [], "--source", source, "--codex-only", "--dry-run", *flags,
+                )
+                self.assertEqual(0, proc.returncode, proc.stderr)
+                plan = [shlex.split(line.removeprefix("+ "))[1:] for line in proc.stdout.splitlines()]
+                self.assertEqual(
+                    [
+                        ["plugin", "marketplace", "add", *expected_options, source],
+                        ["plugin", "add", "fixture-skill@agent-tooling"],
+                    ],
+                    plan,
+                )
+                self.assertEqual(
+                    [
+                        {"command": "codex", "args": ["plugin", "marketplace", "list", "--json"]},
+                        {"command": "codex", "args": ["plugin", "list", "--json"]},
+                    ],
+                    calls,
+                )
 
     def test_replace_marketplace_removes_existing_source_before_local_add(self) -> None:
         proc, calls = self.run_install_all_process(
