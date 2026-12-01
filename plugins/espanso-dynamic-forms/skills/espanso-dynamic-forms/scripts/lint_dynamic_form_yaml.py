@@ -237,7 +237,13 @@ def main() -> int:
 
     failed = False
     for path in files:
-        text = path.read_text(encoding="utf-8-sig")
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as error:
+            failed = True
+            print(f"FAIL {path}")
+            print(f"  - unable to read UTF-8 YAML: {error}")
+            continue
         errors, warnings = lint_text(text)
 
         if not errors and not warnings:

@@ -5,10 +5,14 @@ import subprocess
 import sys
 import unittest
 from codecs import BOM_UTF8
+from contextlib import redirect_stdout
+from errno import EACCES
+from io import StringIO
 from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import indent
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,9 +71,86 @@ class LintDynamicFormYamlTests(unittest.TestCase):
         for prefix in (b"", BOM_UTF8):
             with self.subTest(bom=bool(prefix)):
                 result = self.lint_cli(prefix + b'matches:\n  - trigger: "\xff"\n')
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(result.stdout, "")
-                self.assertIn("UnicodeDecodeError", result.stderr)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr, "")
+                fail, reason = result.stdout.splitlines()
+                self.assertTrue(fail.startswith("FAIL ") and fail.endswith("match.yml"))
+                self.assertTrue(reason.startswith("  - unable to read UTF-8 YAML: "))
+                self.assertIn("invalid start byte", reason)
+
+    def test_cli_continues_after_bad_encoding_in_paths_and_directory(self):
+        valid = (ROOT / "references" / "example-dynamic-form.yml").read_bytes()
+        provider = b"            - ESPANSO_FORM_PROVIDER={{form1.provider}}\n"
+        self.assertIn(provider, valid)
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            unreadable, good, invalid = (
+                root / name for name in ("01-encoding.yml", "02-valid.yml", "03-invalid.yaml")
+            )
+            files = {
+                unreadable: BOM_UTF8 + b"matches:\r\n#\xff\r\n",
+                good: valid,
+                invalid: valid.replace(provider, b""),
+            }
+            for path, payload in files.items():
+                path.write_bytes(payload)
+
+            for flags in ([], ["--strict"]):
+                for paths in ([str(path) for path in files], [directory]):
+                    with self.subTest(flags=flags, paths=paths):
+                        result = subprocess.run(
+                            [sys.executable, str(SCRIPT), *flags, *paths],
+                            capture_output=True,
+                            text=True,
+                            timeout=8,
+                        )
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertEqual(result.stderr, "")
+                        fail, reason, *rest = result.stdout.splitlines()
+                        self.assertEqual(fail, f"FAIL {unreadable}")
+                        self.assertIn("invalid start byte", reason)
+                        self.assertEqual(
+                            rest,
+                            [
+                                f"OK   {good}",
+                                f"FAIL {invalid}",
+                                "  - layout_generator args block 1 missing required keys: "
+                                "ESPANSO_FORM_PROVIDER=",
+                            ],
+                        )
+                        self.assertEqual({path: path.read_bytes() for path in root.iterdir()}, files)
+
+    def test_main_continues_after_file_read_oserror(self):
+        # Simulate a read failure after discovery, even where mode bits do not deny reads.
+        read_text = Path.read_text
+        valid = (ROOT / "references" / "example-dynamic-form.yml").read_bytes()
+        with TemporaryDirectory() as directory:
+            denied, good = (Path(directory) / name for name in ("denied.yml", "valid.yml"))
+            for path in (denied, good):
+                path.write_bytes(valid)
+
+            def fail_selected_read(path, **kwargs):
+                if path == denied:
+                    raise PermissionError(EACCES, "simulated file read refusal", str(path))
+                return read_text(path, **kwargs)
+
+            output = StringIO()
+            with (
+                patch.object(sys, "argv", [str(SCRIPT), str(denied), str(good)]),
+                patch.object(Path, "read_text", fail_selected_read),
+                redirect_stdout(output),
+            ):
+                self.assertEqual(MODULE.main(), 1)
+
+            fail, reason, ok = output.getvalue().splitlines()
+            self.assertEqual(fail, f"FAIL {denied}")
+            self.assertIn("simulated file read refusal", reason)
+            self.assertEqual(ok, f"OK   {good}")
+            self.assertEqual({path: path.read_bytes() for path in (denied, good)}, {
+                denied: valid,
+                good: valid,
+            })
 
     def test_strict_cli_accepts_documented_minimal_form(self):
         examples = (ROOT / "references" / "examples.md").read_text(encoding="utf-8")
