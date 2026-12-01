@@ -4,6 +4,7 @@ import importlib.util
 import subprocess
 import sys
 import unittest
+from codecs import BOM_UTF8
 from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,15 +21,55 @@ SPEC.loader.exec_module(MODULE)
 
 
 class LintDynamicFormYamlTests(unittest.TestCase):
-    def lint_cli(self, text: str) -> subprocess.CompletedProcess[str]:
+    def lint_cli(
+        self, value: str | bytes, *, strict: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         with TemporaryDirectory() as directory:
             match_file = Path(directory) / "match.yml"
-            match_file.write_text(text, encoding="utf-8")
-            return subprocess.run(
-                [sys.executable, str(SCRIPT), str(match_file), "--strict"],
-                capture_output=True,
-                text=True,
-            )
+            payload = value.encode("utf-8") if isinstance(value, str) else value
+            match_file.write_bytes(payload)
+            command = [sys.executable, str(SCRIPT), str(match_file)]
+            if strict:
+                command.append("--strict")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(match_file.read_bytes(), payload)
+            self.assertEqual(list(Path(directory).iterdir()), [match_file])
+            return result
+
+    def test_strict_cli_validates_each_match_with_or_without_utf8_bom(self):
+        match = """  - trigger: ":café"
+    vars:
+      - name: layout_generator
+        type: script
+        params:
+          args:
+            - ESPANSO_FORM_OPERATION=layout
+            - ESPANSO_FORM_PROVIDER=demo
+"""
+        valid = "matches:\n" + match + match.replace(":café", ":sibling")
+        invalid = valid.replace("            - ESPANSO_FORM_PROVIDER=demo\n", "", 1)
+        for line_end in ("\n", "\r\n"):
+            for prefix in (b"", BOM_UTF8):
+                for text, status in ((valid, 0), (invalid, 1)):
+                    with self.subTest(line_end=line_end, bom=bool(prefix), status=status):
+                        result = self.lint_cli(prefix + text.replace("\n", line_end).encode("utf-8"))
+                        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                        self.assertEqual(result.stderr, "")
+                        self.assertTrue(result.stdout.startswith("FAIL " if status else "OK "))
+                        expected = (
+                            ["  - layout_generator args block 1 missing required keys: "
+                             "ESPANSO_FORM_PROVIDER="]
+                            if status else []
+                        )
+                        self.assertEqual(result.stdout.splitlines()[1:], expected)
+
+    def test_cli_still_rejects_invalid_utf8(self):
+        for prefix in (b"", BOM_UTF8):
+            with self.subTest(bom=bool(prefix)):
+                result = self.lint_cli(prefix + b'matches:\n  - trigger: "\xff"\n')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("UnicodeDecodeError", result.stderr)
 
     def test_strict_cli_accepts_documented_minimal_form(self):
         examples = (ROOT / "references" / "examples.md").read_text(encoding="utf-8")
@@ -87,9 +128,15 @@ matches:
             - ESPANSO_FORM_OPERATION=layout
             - ESPANSO_FORM_PROVIDER=fixture-clock
 """
-        result = self.lint_cli(text)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("status-text pattern detected: Copied to clipboard", result.stdout)
+        for prefix in (b"", BOM_UTF8):
+            for strict in (False, True):
+                with self.subTest(bom=bool(prefix), strict=strict):
+                    result = self.lint_cli(prefix + text.encode("utf-8"), strict=strict)
+                    self.assertEqual(result.returncode, int(strict), result.stdout + result.stderr)
+                    self.assertTrue(result.stdout.startswith("WARN "))
+                    self.assertIn(
+                        "status-text pattern detected: Copied to clipboard", result.stdout
+                    )
 
     def test_lint_text_accepts_real_contract_args(self):
         text = """

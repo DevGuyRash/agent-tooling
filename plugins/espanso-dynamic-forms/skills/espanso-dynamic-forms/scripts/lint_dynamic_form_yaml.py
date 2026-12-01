@@ -237,7 +237,7 @@ def main() -> int:
 
     failed = False
     for path in files:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
         errors, warnings = lint_text(text)
 
         if not errors and not warnings:
