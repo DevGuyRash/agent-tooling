@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "scaffold_dynamic_form.py"
+LINTER = ROOT / "scripts" / "lint_dynamic_form_yaml.py"
+YAML_HEADING = "=== YAML scaffold ===\n"
 SPEC = importlib.util.spec_from_file_location("scaffold_dynamic_form", SCRIPT)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError(f"failed to load script module from {SCRIPT}")
@@ -28,6 +36,85 @@ class NormalizeFieldsTests(unittest.TestCase):
     def test_rejects_rust_keyword_for_provider_scaffold(self):
         with self.assertRaisesRegex(ValueError, "provider scaffold requires a Rust-safe identifier"):
             MODULE.normalize_fields("match", rust_identifiers=True)
+
+
+class ScaffoldYamlCliTests(unittest.TestCase):
+    def run_read_only(self, directory: Path, script: Path, *args: str) -> str:
+        before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in directory.iterdir()}
+        result = subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=directory,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            encoding="utf-8",
+            capture_output=True,
+        )
+        self.assertEqual(
+            {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in directory.iterdir()},
+            before,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        return result.stdout
+
+    def test_cli_ordinary_yaml_output_is_unchanged(self):
+        expected = """=== YAML scaffold ===
+# layout_generator args
+  - "%CONFIG%/tools/rust/bin/espanso_env"
+  - ESPANSO_FORM_OPERATION=layout
+  - ESPANSO_FORM_PROVIDER=layout-demo
+  - ESPANSO_FORM_FIELD_title={{form1.title}}
+  - ESPANSO_FORM_FIELD_input_mode={{form1.input_mode}}
+  - "%CONFIG%/tools/rust/bin/<layout-generator>"
+
+"""
+        with TemporaryDirectory() as directory:
+            result = self.run_read_only(
+                Path(directory), SCRIPT, "--provider", "layout-demo",
+                "--fields", "title,input_mode", "--format", "yaml",
+            )
+        self.assertEqual(result, expected)
+
+    def test_cli_rendered_yaml_preserves_argv_as_strings(self):
+        cases = (
+            ("layout", "réponse-東京", "all"),
+            ("layout", "révision#2", "all"),
+            ("layout", "révision #2", "all"),
+            ("layout", "révision: brouillon", "all"),
+            ("layout: preview #2", 'révision "locale" \\ 東京 📝 ', "yaml"),
+            ("layout\tpreview\nnext", "réponse\x85suite\u2028fin", "yaml"),
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = root / "layout.yml"
+            fixture.write_text("# neighboring bytes must survive generation\n", encoding="utf-8")
+            for operation, provider, mode in cases:
+                with self.subTest(operation=operation, provider=provider):
+                    result = self.run_read_only(
+                        root, SCRIPT, "--operation", operation, "--provider", provider,
+                        "--fields", "title", "--format", mode,
+                    )
+                    self.assertTrue(result.startswith(YAML_HEADING))
+                    fragment = result[len(YAML_HEADING):].split("=== Provider scaffold ===\n", 1)[0]
+                    if mode == "all":
+                        self.assertIn(f'"{provider}" => {{', result)
+                    # Copy the scaffold into the real layout_generator args shape.
+                    document = (
+                        "vars:\n- name: layout_generator\n  params:\n    args:\n"
+                        + "\n".join("    " + line if line else "" for line in fragment.split("\n"))
+                    )
+                    expected = [
+                        "%CONFIG%/tools/rust/bin/espanso_env",
+                        f"ESPANSO_FORM_OPERATION={operation}",
+                        f"ESPANSO_FORM_PROVIDER={provider}",
+                        "ESPANSO_FORM_FIELD_title={{form1.title}}",
+                        "%CONFIG%/tools/rust/bin/<layout-generator>",
+                    ]
+                    for line_end in ("\n", "\r\n"):
+                        data = document.replace("\n", line_end).encode("utf-8")
+                        self.assertEqual(yaml.safe_load(data)["vars"][0]["params"]["args"], expected)
+                        fixture.write_bytes(data)
+                        lint_result = self.run_read_only(root, LINTER, str(fixture), "--strict")
+                        self.assertTrue(lint_result.startswith("OK "), lint_result)
 
 
 if __name__ == "__main__":
