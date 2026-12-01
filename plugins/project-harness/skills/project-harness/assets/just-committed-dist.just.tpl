@@ -4,8 +4,10 @@
 # These recipes assume a POSIX shell. On Windows, use Git Bash or WSL.
 # Usage examples:
 #   just bootstrap         # install local prerequisites and tooling
+__DIST_USAGE_BEGIN__
 #   just dist              # compile release outputs and refresh dist/
 #   just clean-build       # remove build outputs while preserving committed dist/
+__DIST_USAGE_END__
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
