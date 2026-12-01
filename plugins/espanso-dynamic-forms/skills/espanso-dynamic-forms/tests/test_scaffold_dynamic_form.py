@@ -38,7 +38,7 @@ class NormalizeFieldsTests(unittest.TestCase):
             MODULE.normalize_fields("match", rust_identifiers=True)
 
 
-class ScaffoldYamlCliTests(unittest.TestCase):
+class ScaffoldCliTests(unittest.TestCase):
     def run_read_only(self, directory: Path, script: Path, *args: str) -> str:
         before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in directory.iterdir()}
         result = subprocess.run(
@@ -115,6 +115,39 @@ class ScaffoldYamlCliTests(unittest.TestCase):
                         fixture.write_bytes(data)
                         lint_result = self.run_read_only(root, LINTER, str(fixture), "--strict")
                         self.assertTrue(lint_result.startswith("OK "), lint_result)
+
+    def test_cli_provider_arms_preserve_literal_characters(self):
+        cases = (
+            ("layout-demo", '"layout-demo"'),
+            ("révision #2", '"révision #2"'),
+            ("東京 📝 café", '"東京 📝 café"'),
+            ("", '""'),
+            ('révision "locale"', r'"révision \"locale\""'),
+            (r"C:\notes\title", r'"C:\\notes\\title"'),
+            ("line\r\nnext\ttitle", r'"line\r\nnext\ttitle"'),
+            ("before\x0c\u0085\u2028\ufeffafter", r'"before\u{c}\u{85}\u{2028}\u{feff}after"'),
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "layout.yml").write_bytes(b"# unrelated synthetic file\n")
+            for provider, literal in cases:
+                for mode in ("provider", "all"):
+                    with self.subTest(provider=provider, mode=mode):
+                        result = self.run_read_only(
+                            root, SCRIPT, "--provider", provider,
+                            "--fields", "title", "--format", mode,
+                        )
+                        _, heading, dispatch = result.partition("=== Provider scaffold ===\n")
+                        self.assertTrue(heading, result)
+                        self.assertEqual(
+                            dispatch.split("\n")[:3],
+                            [
+                                "# Provider-dispatch pseudocode",
+                                "match request.provider.as_str() {",
+                                f"    {literal} => {{",
+                            ],
+                        )
+                        self.assertIn('let title = request.field("title").unwrap_or("");', dispatch)
 
 
 if __name__ == "__main__":

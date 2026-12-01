@@ -128,6 +128,27 @@ def yaml_scaffold(operation: str, provider: str, fields: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _rust_string_literal(value: str) -> str:
+    escapes = {
+        '"': r'\"',
+        "\\": r"\\",
+        "\0": r"\0",
+        "\n": r"\n",
+        "\r": r"\r",
+        "\t": r"\t",
+    }
+    parts = []
+    for char in value:
+        if char in escapes:
+            parts.append(escapes[char])
+        elif char.isprintable():
+            parts.append(char)
+        else:
+            # Rust uses braced Unicode escapes, not JSON's four-digit form.
+            parts.append(f"\\u{{{ord(char):x}}}")
+    return '"' + "".join(parts) + '"'
+
+
 def provider_scaffold(provider: str, fields: list[str]) -> str:
     field_reads = "\n".join(
         f'    let {field} = request.field("{field}").unwrap_or("");'
@@ -135,7 +156,7 @@ def provider_scaffold(provider: str, fields: list[str]) -> str:
     )
     return f"""# Provider-dispatch pseudocode
 match request.provider.as_str() {{
-    "{provider}" => {{
+    {_rust_string_literal(provider)} => {{
 {field_reads}
         let layout = "Input:\\n[[input]]\\n\\nOutput Mode:\\n[[output_mode]]";
         emit_layout(layout)
