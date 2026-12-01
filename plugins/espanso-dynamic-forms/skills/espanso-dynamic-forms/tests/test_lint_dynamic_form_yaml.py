@@ -121,6 +121,67 @@ class LintDynamicFormYamlTests(unittest.TestCase):
                         )
                         self.assertEqual({path: path.read_bytes() for path in root.iterdir()}, files)
 
+    def test_cli_reports_missing_explicit_yaml_and_keeps_linting_siblings(self):
+        valid = (ROOT / "references" / "example-dynamic-form.yml").read_bytes()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            pack = root / "enabled matches"
+            pack.mkdir()
+            good = pack / "clock.yml"
+            good.write_bytes(valid)
+            for strict_flags in ([], ["--strict"]):
+                for suffix in (".yml", ".yaml"):
+                    missing = root / f"missing deploy{suffix}"
+                    for paths, expected_headers in (
+                        ([good, missing], [f"OK   {good}", f"FAIL {missing}"]),
+                        ([missing, good], [f"FAIL {missing}", f"OK   {good}"]),
+                        ([missing, pack], [f"FAIL {missing}", f"OK   {good}"]),
+                    ):
+                        with self.subTest(flags=strict_flags, paths=paths):
+                            result = subprocess.run(
+                                [sys.executable, str(SCRIPT), *strict_flags, *map(str, paths)],
+                                capture_output=True,
+                                text=True,
+                                timeout=8,
+                            )
+                            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                            self.assertEqual(result.stderr, "")
+                            lines = result.stdout.splitlines()
+                            headings = [line for line in lines if not line.startswith("  - ")]
+                            self.assertEqual(headings, expected_headers)
+                            self.assertEqual(len(lines), 3)
+                            fail_index = lines.index(f"FAIL {missing}")
+                            self.assertTrue(lines[fail_index + 1].startswith(
+                                "  - unable to read UTF-8 YAML: "
+                            ))
+                            self.assertEqual(list(root.iterdir()), [pack])
+                            self.assertEqual(list(pack.iterdir()), [good])
+                            self.assertEqual(good.read_bytes(), valid)
+
+    def test_cli_names_missing_yaml_only_and_keeps_non_yaml_discovery_policy(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing = root / "missing.yaml"
+            non_yaml = root / "notes.txt"
+            non_yaml.write_text("not a match file\n", encoding="utf-8")
+            for strict_flags in ([], ["--strict"]):
+                for path, expected in (
+                    (missing, f"FAIL {missing}"),
+                    (non_yaml, "FAIL no YAML files found"),
+                ):
+                    with self.subTest(flags=strict_flags, path=path):
+                        result = subprocess.run(
+                            [sys.executable, str(SCRIPT), *strict_flags, str(path)],
+                            capture_output=True,
+                            text=True,
+                            timeout=8,
+                        )
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertEqual(result.stderr, "")
+                        self.assertEqual(result.stdout.splitlines()[0], expected)
+                        self.assertFalse(missing.exists())
+                        self.assertEqual(non_yaml.read_text(encoding="utf-8"), "not a match file\n")
+
     def test_main_continues_after_file_read_oserror(self):
         # Simulate a read failure after discovery, even where mode bits do not deny reads.
         read_text = Path.read_text
