@@ -98,7 +98,7 @@ def normalize_fields(raw: str, *, rust_identifiers: bool) -> list[str]:
                 "(start with lowercase letter/underscore, then lowercase letters/digits/underscore, and avoid Rust keywords)"
             )
         fields.append(name)
-    return fields
+    return list(dict.fromkeys(fields))
 
 
 def _yaml_environment_arg(key: str, value: str) -> str:
