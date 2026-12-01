@@ -195,6 +195,9 @@ def discover_yaml(paths: list[str]) -> list[pathlib.Path]:
         if p.is_dir():
             out.extend(sorted(p.rglob("*.yml")))
             out.extend(sorted(p.rglob("*.yaml")))
+        elif p.suffix in (".yml", ".yaml") and not p.exists():
+            # Keep explicit missing YAML paths for the per-file read diagnostic.
+            out.append(p)
     return out
 
 
