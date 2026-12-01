@@ -39,7 +39,9 @@ class NormalizeFieldsTests(unittest.TestCase):
 
 
 class ScaffoldCliTests(unittest.TestCase):
-    def run_read_only(self, directory: Path, script: Path, *args: str) -> str:
+    def run_read_only(
+        self, directory: Path, script: Path, *args: str, expected_error: str | None = None
+    ) -> str:
         before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in directory.iterdir()}
         result = subprocess.run(
             [sys.executable, str(script), *args],
@@ -52,8 +54,13 @@ class ScaffoldCliTests(unittest.TestCase):
             {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in directory.iterdir()},
             before,
         )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stderr, "")
+        if expected_error is None:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stderr, "")
+        else:
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertIn(expected_error, result.stderr)
         return result.stdout
 
     def test_cli_ordinary_yaml_output_is_unchanged(self):
@@ -148,6 +155,52 @@ class ScaffoldCliTests(unittest.TestCase):
                             ],
                         )
                         self.assertIn('let title = request.field("title").unwrap_or("");', dispatch)
+
+    def test_cli_repeated_fields_match_first_occurrence_order_in_every_format(self):
+        cases = (
+            ("title,title", "title"),
+            ("title,Title", "title"),
+            (
+                " Zeta, title, ZETA, _private, title , ,Input_MODE,input_mode",
+                "zeta,title,_private,input_mode",
+            ),
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "layout.yml").write_bytes(b"# unrelated synthetic file\n")
+            for mode in ("yaml", "provider", "all"):
+                for repeated, unique in cases:
+                    with self.subTest(mode=mode, fields=repeated):
+                        prefix = ("--provider", "layout-demo", "--format", mode, "--fields")
+                        expected = self.run_read_only(root, SCRIPT, *prefix, unique)
+                        actual = self.run_read_only(root, SCRIPT, *prefix, repeated)
+                        self.assertEqual(actual, expected)
+
+    def test_cli_repeated_fields_keep_existing_name_validation(self):
+        cases = (
+            (
+                "title,Title,bad-name,bad-name",
+                "invalid field name 'bad-name'",
+                ("yaml", "provider", "all"),
+            ),
+            ("title,Title,1bad,1BAD", "requires a Rust-safe identifier", ("provider", "all")),
+            ("title,Title,match,MATCH", "requires a Rust-safe identifier", ("provider", "all")),
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for fields, error, modes in cases:
+                for mode in modes:
+                    with self.subTest(mode=mode, fields=fields):
+                        self.run_read_only(
+                            root, SCRIPT, "--provider", "layout-demo", "--format", mode,
+                            "--fields", fields, expected_error=error,
+                        )
+
+            prefix = ("--provider", "layout-demo", "--format", "yaml", "--fields")
+            self.assertEqual(
+                self.run_read_only(root, SCRIPT, *prefix, "title,Title,1bad,1BAD,match,MATCH"),
+                self.run_read_only(root, SCRIPT, *prefix, "title,1bad,match"),
+            )
 
 
 if __name__ == "__main__":
