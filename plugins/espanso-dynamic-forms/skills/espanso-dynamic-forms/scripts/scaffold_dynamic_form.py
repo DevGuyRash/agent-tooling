@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 
@@ -100,12 +101,26 @@ def normalize_fields(raw: str, *, rust_identifiers: bool) -> list[str]:
     return fields
 
 
+def _yaml_environment_arg(key: str, value: str) -> str:
+    argument = f"{key}={value}"
+    # The fixed key prefix makes these values unambiguous plain scalars.
+    if re.fullmatch(r"[\w./@#+-]*", value):
+        return argument
+    quoted = json.dumps(argument, ensure_ascii=False)
+    # Escape YAML line breaks and non-printable characters that JSON leaves literal.
+    return re.sub(
+        r"[\x7f-\x9f\u2028\u2029\ufffe\uffff]",
+        lambda match: f"\\u{ord(match[0]):04x}",
+        quoted,
+    )
+
+
 def yaml_scaffold(operation: str, provider: str, fields: list[str]) -> str:
     lines = [
         "# layout_generator args",
         '  - "%CONFIG%/tools/rust/bin/espanso_env"',
-        f"  - ESPANSO_FORM_OPERATION={operation}",
-        f"  - ESPANSO_FORM_PROVIDER={provider}",
+        f"  - {_yaml_environment_arg('ESPANSO_FORM_OPERATION', operation)}",
+        f"  - {_yaml_environment_arg('ESPANSO_FORM_PROVIDER', provider)}",
     ]
     for field in fields:
         lines.append(f"  - ESPANSO_FORM_FIELD_{field}={{{{form1.{field}}}}}")
