@@ -889,7 +889,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             public_git,
             environment,
         ) as root:
-            catalogs = {host: read_catalog(root, host) for host in ("codex", "claude")}
+            catalogs = {
+                host: read_catalog(root, host)
+                for host in ("codex", "claude")
+                if getattr(args, host)
+            }
             selected = select(catalogs, args)
             receipt_file = receipt_path()
             lock = contextlib.nullcontext() if args.dry_run else lifecycle_lock()

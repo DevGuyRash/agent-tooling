@@ -432,6 +432,7 @@ class InstallAllTests(unittest.TestCase):
         *args: str,
         fake_marketplaces: dict[str, list[str | dict[str, str]]] | None = None,
         fake_installed: dict[str, list[dict[str, object]]] | None = None,
+        fake_versions: dict[str, str] | None = None,
         client_runs_git: bool = False,
         fail_plugin: str | None = None,
         install_enabled: bool = True,
@@ -450,13 +451,15 @@ class InstallAllTests(unittest.TestCase):
         public_bin_dir.mkdir(exist_ok=True)
         public_git = public_bin_dir / "git"
         write_fake_git(public_git)
-        versions: dict[str, str] = {}
-        for host, manifest_name in (("codex", ".codex-plugin/plugin.json"), ("claude", ".claude-plugin/plugin.json")):
-            catalog_path = repo_root / (".agents/plugins/marketplace.json" if host == "codex" else ".claude-plugin/marketplace.json")
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-            for item in catalog["plugins"]:
-                plugin_manifest = json.loads((repo_root / "plugins" / item["name"] / manifest_name).read_text(encoding="utf-8"))
-                versions[f'{item["name"]}@{catalog["name"]}'] = plugin_manifest["version"]
+        versions = fake_versions
+        if versions is None:
+            versions = {}
+            for host, manifest_name in (("codex", ".codex-plugin/plugin.json"), ("claude", ".claude-plugin/plugin.json")):
+                catalog_path = repo_root / (".agents/plugins/marketplace.json" if host == "codex" else ".claude-plugin/marketplace.json")
+                catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+                for item in catalog["plugins"]:
+                    plugin_manifest = json.loads((repo_root / "plugins" / item["name"] / manifest_name).read_text(encoding="utf-8"))
+                    versions[f'{item["name"]}@{catalog["name"]}'] = plugin_manifest["version"]
         path_value = os.environ.get("PATH", os.defpath)
         env = {
             **os.environ,
@@ -1002,6 +1005,62 @@ class InstallAllTests(unittest.TestCase):
             ],
             mutation_calls(calls),
         )
+
+    def test_dry_run_only_reads_enabled_host_catalogs(self) -> None:
+        catalogs = {
+            "codex": ".agents/plugins/marketplace.json",
+            "claude": ".claude-plugin/marketplace.json",
+        }
+        for host, disabled in (("codex", "claude"), ("claude", "codex")):
+            for malformed in (False, True):
+                with tempfile.TemporaryDirectory(prefix="install-all-host-selection-") as tmp:
+                    root = Path(tmp)
+                    market = root / "local marketplace"
+                    package = "./plugins/fixture-skill"
+                    source = {"source": "local", "path": package} if host == "codex" else package
+                    manifest = market / package / f".{host}-plugin/plugin.json"
+                    manifest.parent.mkdir(parents=True)
+                    manifest.write_text(json.dumps({"name": "fixture-skill", "version": "1.0.0"}), encoding="utf-8")
+                    enabled_catalog = market / catalogs[host]
+                    enabled_catalog.parent.mkdir(parents=True)
+                    enabled_catalog.write_text(
+                        json.dumps({"name": "agent-tooling", "plugins": [{"name": "fixture-skill", "source": source}]}),
+                        encoding="utf-8",
+                    )
+                    disabled_catalog = market / catalogs[disabled]
+                    if malformed:
+                        disabled_catalog.parent.mkdir(parents=True)
+                        disabled_catalog.write_text("{ invalid fixture\n", encoding="utf-8")
+
+                    flags = ("--source", str(market), "--dry-run", "--include", "fixture-skill")
+                    for selector in (f"--{host}-only", f"--no-{disabled}"):
+                        with self.subTest(selector=selector, malformed=malformed):
+                            preview_root = root / selector
+                            preview_root.mkdir()
+                            proc, calls = self._run_install_all_process(
+                                REPO_ROOT, preview_root, *flags, selector, fake_versions={},
+                            )
+                            self.assertEqual(0, proc.returncode, proc.stderr)
+                            self.assertIn("fixture-skill@agent-tooling", proc.stdout)
+                            self.assertEqual(
+                                [
+                                    {"command": host, "args": ["plugin", "marketplace", "list", "--json"]},
+                                    {"command": host, "args": ["plugin", "list", "--json"]},
+                                ],
+                                calls,
+                            )
+                            self.assertFalse((preview_root / "state").exists())
+
+                    with self.subTest(hosts="both", malformed=malformed, failing_host=disabled):
+                        preview_root = root / "both"
+                        preview_root.mkdir()
+                        proc, calls = self._run_install_all_process(
+                            REPO_ROOT, preview_root, *flags, fake_versions={},
+                        )
+                        self.assertEqual(1, proc.returncode, proc.stdout + proc.stderr)
+                        self.assertIn(f"cannot read marketplace catalog {disabled_catalog}", proc.stderr)
+                        self.assertEqual("", proc.stdout)
+                        self.assertEqual([], calls)
 
     def test_exclude_accepts_csv_globs_and_removes_matching_plugins(self) -> None:
         calls = self.run_install_all("--exclude", "software-development")
