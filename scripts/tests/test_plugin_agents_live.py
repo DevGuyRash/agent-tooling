@@ -167,6 +167,28 @@ class PluginAgentsLiveTests(unittest.TestCase):
         self.assertNotIn(identifier, self.run_cli(claude, "plugin", "list", "--json").stdout)
         self.run_cli(claude, "plugin", "marketplace", "remove", "bogus-agent-tests")
 
+    def codex_installed_package(self, binary: str, identifier: str, version: str) -> Path:
+        payload = json.loads(self.run_cli(binary, "plugin", "list", "--json").stdout)
+        installed = payload.get("installed", []) if isinstance(payload, dict) else payload
+        self.assertIsInstance(installed, list)
+        matches = [item for item in installed if isinstance(item, dict)
+                   and (item.get("pluginId") or item.get("id") or item.get("name")) == identifier]
+        self.assertEqual(1, len(matches), identifier)
+        entry = matches[0]
+        self.assertEqual(version, entry.get("version"))
+        cache = (Path(self.env["CODEX_HOME"]) / "plugins" / "cache").resolve()
+        name, marketplace = identifier.split("@", 1)
+        # source.path describes the marketplace, not the installed package.
+        raw_path = entry.get("installPath") or entry.get("cachePath")
+        root = cache / marketplace / name / version
+        if isinstance(raw_path, str) and Path(raw_path).is_absolute():
+            root = Path(raw_path)
+        root = root.resolve(strict=True)
+        self.assertIn(cache, root.parents, f"{identifier} not in disposable native cache")
+        manifest = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(version, manifest["version"])
+        return root
+
     def test_claude_to_codex_package_and_projection_lifecycle(self) -> None:
         codex = self.binary("codex")
         marketplace = self.marketplace("codex", self.fixture("claude"))
@@ -175,17 +197,20 @@ class PluginAgentsLiveTests(unittest.TestCase):
         self.run_cli(codex, "plugin", "marketplace", "add", str(marketplace))
         identifier = "bogus-agents@bogus-agent-tests"
         self.run_cli(codex, "plugin", "add", identifier)
-        self.assertIn(identifier, self.run_cli(codex, "plugin", "list", "--json").stdout)
-        package = marketplace / "plugins/bogus-agents"
-        command = [str(SCRIPTS / "plugin_port.py"), "install-agents", str(package), "--owner", identifier, "--codex-home", str(codex_home)]
-        self.run_cli(sys.executable, *command)
+        package = self.codex_installed_package(codex, identifier, "1.0.0")
+        command = [str(SCRIPTS / "plugin_port.py"), "install-agents"]
+        options = ["--owner", identifier, "--codex-home", str(codex_home)]
+        self.run_cli(sys.executable, *command, str(package), *options)
         projected = list((codex_home / "agents").glob("*.toml"))
         self.assertEqual(1, len(projected))
-        self.assertEqual("bogus-agents:reviewer", tomllib.loads(projected[0].read_text())["name"])
+        initial_agent = tomllib.loads(projected[0].read_text(encoding="utf-8"))
+        self.assertEqual("bogus-agents:reviewer", initial_agent["name"])
+        self.assertIn("revision one", initial_agent["developer_instructions"])
         self.marketplace("codex", self.fixture("claude", "two"))
         self.run_cli(codex, "plugin", "remove", identifier)
         self.run_cli(codex, "plugin", "add", identifier)
-        self.run_cli(sys.executable, *command)
+        package = self.codex_installed_package(codex, identifier, "1.0.1")
+        self.run_cli(sys.executable, *command, str(package), *options)
         self.assertIn("revision two", tomllib.loads(projected[0].read_text())["developer_instructions"])
         self.run_cli(sys.executable, str(SCRIPTS / "plugin_port.py"), "install-agents", "--remove", "--owner", identifier, "--codex-home", str(codex_home))
         self.assertEqual([], list((codex_home / "agents").glob("*.toml")))
