@@ -817,8 +817,44 @@ def run_native(manifest: Manifest, native: NativeClient, options: Options, admis
     return report
 
 
+MISSING_COPIES = re.compile(r"failed to load (?:configured )?marketplace")
+MISSING_COPY_NAME = re.compile(r"- `([^`]+)` at ")
+
+
+def missing_copies(native: NativeClient, manifest: Manifest, platform: str) -> list[str]:
+    """Selected registered marketplaces whose local copy is absent, such as a config copied from another home.
+
+    Codex refuses to list anything until the copy is fetched and names it in that refusal; Claude lists the
+    marketplace with an installLocation that no longer exists. Both are repaired by the client's own refresh."""
+    selected = {spec.marketplace for spec in manifest.client_specs(native.client, platform)}
+    if native.client == "codex":
+        try:
+            native.capture(["plugin", "marketplace", "list", "--json"], READ_TIMEOUT)
+            return []
+        except PluginError as exc:
+            if not MISSING_COPIES.search(str(exc)):
+                raise
+            names = list(dict.fromkeys(MISSING_COPY_NAME.findall(str(exc))))
+            # An unselected copy is not this manifest's to fetch; keep Codex's own refusal.
+            if not names or any(name not in selected for name in names):
+                raise
+            return names
+    listing = native.capture_json(["plugin", "marketplace", "list", "--json"])
+    if not isinstance(listing, list):
+        return []
+    return [entry["name"] for entry in listing
+            if isinstance(entry, dict) and entry.get("name") in selected and isinstance(entry.get("installLocation"), str)
+            and not Path(entry["installLocation"]).exists()]
+
+
 def _run_native(manifest: Manifest, native: NativeClient, options: Options, report: Report, admission: Callable[[], None]) -> None:
     client, platform, profiles = options.client, options.platform, options.profiles
+    missing = missing_copies(native, manifest, platform)
+    for marketplace in missing:
+        apply_task(native, options, refresh_task(client, marketplace), report, admission)
+    if missing and options.dry_run:
+        report.deferred.append("plugin discovery requires the planned marketplace refresh")
+        return
     before = native.installed(manifest)
     if options.update:
         observed = native.marketplaces(manifest) if before else {}
