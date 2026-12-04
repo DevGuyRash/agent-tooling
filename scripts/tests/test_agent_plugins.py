@@ -43,11 +43,17 @@ def entry(plugin, data):
 def latest(plugin):
     name, market = plugin.split("@")
     return state["catalog"][market][name]
-if args[:3] == ["plugin", "marketplace", "list"]:
+if args[:3] == ["plugin", "marketplace", "list"] and client == "codex" and state.get("missing_snapshots"):
+    sys.stderr.write("Error: failed to load marketplace(s):\n" + "".join(
+        f"- `{{name}}` at /home/.codex/.tmp/marketplaces/{{name}}: marketplace root does not contain a supported manifest\n"
+        for name in state["missing_snapshots"]))
+    sys.exit(1)
+elif args[:3] == ["plugin", "marketplace", "list"]:
     if client == "codex":
         print(json.dumps({{"marketplaces": [{{"name": n, "marketplaceSource": {{"source": s}}}} for n, s in state["marketplaces"].items()]}}))
     else:
-        print(json.dumps([{{"name": n, "repo": s}} for n, s in state["marketplaces"].items()]))
+        print(json.dumps([{{"name": n, "repo": s, **({{"installLocation": state["locations"][n]}} if n in state.get("locations", {{}}) else {{}})}}
+                          for n, s in state["marketplaces"].items()]))
 elif args[:3] == ["plugin", "marketplace", "add"]:
     source = args[3].split("@")[0] if client == "claude" else args[3]
     state["marketplaces"][state["register_as"][source]] = source
@@ -55,7 +61,17 @@ elif args[:3] == ["plugin", "marketplace", "add"]:
     print("{{}}" if "--json" in args else "added")
 elif args[:3] in (["plugin", "marketplace", "upgrade"], ["plugin", "marketplace", "update"]):
     fail_if("refresh:" + args[3])
+    if args[3] in state.get("missing_snapshots", []):
+        state["missing_snapshots"].remove(args[3])
+        save()
+    if args[3] in state.get("locations", {{}}):
+        Path(state["locations"][args[3]]).mkdir(parents=True, exist_ok=True)
     print("{{}}" if "--json" in args else "updated")
+elif args[:2] == ["plugin", "list"] and state.get("missing_snapshots"):
+    sys.stderr.write("Error: failed to load configured marketplace snapshot(s):\n" + "".join(
+        f"- `{{name}}` at /home/.codex/.tmp/marketplaces/{{name}}: marketplace root does not contain a supported manifest\n"
+        for name in state["missing_snapshots"]))
+    sys.exit(1)
 elif args[:2] == ["plugin", "list"] and "--available" in args:
     markets = [args[args.index("--marketplace") + 1]] if "--marketplace" in args else list(state["catalog"])
     available = [{{"pluginId": f"{{n}}@{{m}}", "marketplaceName": m}} for m in markets if m in state["marketplaces"] for n in state["catalog"].get(m, {{}})]
@@ -180,6 +196,43 @@ class NativeClientTests(unittest.TestCase):
         self.assertIn("claude-code would-add-marketplace tools", result.stdout)
         self.assertEqual(self.f.read_state("claude")["marketplaces"], {})
         self.assertFalse(any(call[1:3] in (["plugin", "install"], ["marketplace", "add"]) for call in self.f.calls()))
+
+    def test_codex_fetches_a_configured_marketplace_snapshot_that_was_never_fetched(self) -> None:
+        # A config copied from another home names the marketplace, but its snapshot is absent.
+        self.f.update_state("codex", marketplaces={"tools": "https://github.com/owner/tools.git"}, missing_snapshots=["tools"])
+        dry = self.f.run("--client", "codex", "--format", "json", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+        self.assertIn("plugin discovery requires the planned marketplace refresh", self.report(dry)["deferred"])
+        self.assertEqual(self.f.read_state("codex")["missing_snapshots"], ["tools"])
+        result = self.f.run("--client", "codex", "--format", "json")
+        report = self.report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertIn(["codex", "plugin", "marketplace", "upgrade", "tools", "--json"], self.f.calls())
+        self.assertEqual(sorted(self.f.read_state("codex")["installed"]), ["alpha@tools"])
+
+    def test_claude_refreshes_a_registered_marketplace_whose_copy_is_missing(self) -> None:
+        location = self.f.root / "claude-marketplaces" / "tools"
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"}, locations={"tools": str(location)})
+        dry = self.f.run("--client", "claude-code", "--format", "json", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+        self.assertIn("plugin discovery requires the planned marketplace refresh", self.report(dry)["deferred"])
+        self.assertFalse(location.exists())
+        result = self.f.run("--client", "claude-code", "--format", "json")
+        report = self.report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertIn(["claude", "plugin", "marketplace", "update", "tools"], self.f.calls())
+        self.assertEqual(sorted(self.f.read_state("claude")["installed"]), ["alpha@tools"])
+
+    def test_missing_copy_of_an_unselected_marketplace_is_left_alone(self) -> None:
+        self.f.update_state("codex", marketplaces={"tools": "https://github.com/owner/tools.git"}, missing_snapshots=["elsewhere"])
+        result = self.f.run("--client", "codex", "--format", "json")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("failed to load marketplace", self.report(result)["failures"][0])
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools", "elsewhere": "owner/elsewhere"},
+                            locations={"tools": str(self.f.root), "elsewhere": str(self.f.root / "absent")})
+        self.f.run("--client", "claude-code", "--format", "json")
+        self.assertFalse(any(call[1:4] == ["plugin", "marketplace", "upgrade"] or call[1:5] == ["plugin", "marketplace", "update", "elsewhere"]
+                             for call in self.f.calls()))
 
     def test_source_mismatch_fails_before_any_mutation(self) -> None:
         self.f.update_state("claude", marketplaces={"tools": "someone-else/tools"})
