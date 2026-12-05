@@ -1386,6 +1386,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
     sources_by_name: dict[str, set[str]] = {}
     stage_lines: list[str] = []
     rust_targets: list[tuple[str, str | None, list[str]]] = []
+    go_targets: list[tuple[str, str, str]] = []
 
     def reserve(name: str, producer: str) -> bool:
         sources = sources_by_name.setdefault(name, set())
@@ -1394,13 +1395,15 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
         sources.add(producer)
         return True
 
-    def stage(source: Path) -> None:
+    def stage(source: Path) -> bool:
         # Both the local recipe and the release matrix copy into a flat
         # directory. All our binary sources append the same host exe suffix.
         rel = source.as_posix()
         if reserve(source.name, rel):
             staged = shell_quote_path(rel + "{{ exe_suffix }}")
             stage_lines.append(f'cp {staged} "{{{{ dist_dir }}}}/"')
+            return True
+        return False
 
     supported_any = False
 
@@ -1443,7 +1446,8 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
                         source = "."
                     dist_build.append(component_cd(f'mkdir -p ".local/harness/build" && go build -o ".local/harness/build/{binary}{{{{ exe_suffix }}}}" {source}', component))
                     clean_build.append(component_cd("rm -rf .local/harness/build", component))
-                stage(Path(path) / build_dir / binary)
+                if stage(Path(path) / build_dir / binary):
+                    go_targets.append((path, source, binary))
 
     if not supported_any:
         return {
@@ -1470,6 +1474,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
         "clean_build": unique_preserve_order(clean_build),
         "stage_lines": stage_lines,
         "rust_targets": rust_targets,
+        "go_targets": go_targets,
     }
 
 
@@ -1619,33 +1624,71 @@ def blocked_dist_command(reason: str) -> str:
     return "printf '%s\\n' " + shlex.quote("error: " + reason) + " >&2; exit 1"
 
 
+def python_prerequisite(feature: str) -> list[str]:
+    return [
+        "python_bin=",
+        "for candidate in python3 python; do",
+        "  if command -v \"$candidate\" >/dev/null 2>&1 && \"$candidate\" -I -c 'import sys; sys.exit(sys.version_info[:2] < (3, 6) or sys.version_info.major != 3)' >/dev/null 2>&1; then",
+        "    python_bin=$candidate",
+        "    break",
+        "  fi",
+        "done",
+        "if [ -z \"$python_bin\" ]; then",
+        f"  echo 'error: {feature} requires Python 3.6+ on PATH (python3 or python)' >&2",
+        "  exit 1",
+        "fi",
+    ]
+
+
+def encode_build_plan(value: Any) -> str:
+    # These plans contain arrays, scalars and strings, not JSON objects.
+    # Escape braces in strings so they cannot become Just or Actions expressions.
+    return shlex.quote(json.dumps(value, separators=(",", ":")).replace("{", r"\u007b").replace("}", r"\u007d"))
+
+
+def cargo_artifact_source() -> str:
+    return read_text(ASSETS_DIR / "cargo-build-artifacts.py") + "\n\n"
+
+
 def render_stage_commands(plan: dict[str, Any], dist_dir: str, exe_suffix: str) -> list[str]:
     lines = []
     if plan["rust_targets"]:
-        # No JSON object braces here: escape literal braces inside strings so
-        # they cannot turn a detected path into a Just or Actions expression.
-        targets = json.dumps(plan["rust_targets"], separators=(",", ":")).replace("{", r"\u007b").replace("}", r"\u007d")
+        targets = encode_build_plan(plan["rust_targets"])
         lines.extend([
             "# Cargo staging requires Python 3.6+ (standard library only).",
-            "python_bin=",
-            "for candidate in python3 python; do",
-            "  if command -v \"$candidate\" >/dev/null 2>&1 && \"$candidate\" -I -c 'import sys; sys.exit(sys.version_info[:2] < (3, 6) or sys.version_info.major != 3)' >/dev/null 2>&1; then",
-            "    python_bin=$candidate",
-            "    break",
-            "  fi",
-            "done",
-            "if [ -z \"$python_bin\" ]; then",
-            "  echo 'error: Rust dist requires Python 3.6+ on PATH (python3 or python)' >&2",
-            "  exit 1",
-            "fi",
-            f'"$python_bin" -I - "{dist_dir}" "{exe_suffix}" {shlex.quote(targets)} <<\'PROJECT_HARNESS_CARGO_PY\'',
-            *read_text(ASSETS_DIR / "stage-cargo.py").rstrip().splitlines(),
+            *python_prerequisite("Rust dist"),
+            f'"$python_bin" -I - "{dist_dir}" "{exe_suffix}" {targets} <<\'PROJECT_HARNESS_CARGO_PY\'',
+            *(cargo_artifact_source() + read_text(ASSETS_DIR / "stage-cargo.py")).rstrip().splitlines(),
             "PROJECT_HARNESS_CARGO_PY",
         ])
     if plan["stage_lines"]:
         lines.append(f'mkdir -p "{dist_dir}"')
         lines.extend(line.replace('{{ dist_dir }}', dist_dir).replace('{{ exe_suffix }}', exe_suffix) for line in plan["stage_lines"])
     return lines
+
+
+def render_native_package(plan: dict[str, Any], *, flat_dist: bool) -> tuple[str, str]:
+    reason = plan.get("blocker")
+    if not plan["supported"]:
+        reason = "no supported native executable targets; declare a repo-owned package recipe"
+    heading = (
+        '# Example: just package target=native\n'
+        '# Build the current native executables and archive only them under dist/packages/\n'
+        'package $target="native":\n'
+    )
+    if reason:
+        return heading + f"    {blocked_dist_command(reason)}\n", reason
+    targets = encode_build_plan([plan["rust_targets"], plan["go_targets"], flat_dist])
+    source = cargo_artifact_source() + read_text(ASSETS_DIR / "package-native.py")
+    lines = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        *python_prerequisite("Native package"),
+        f'"$python_bin" -I - "$target" {targets} <<\'PROJECT_HARNESS_PACKAGE_PY\'',
+        *source.rstrip().splitlines(),
+        "PROJECT_HARNESS_PACKAGE_PY",
+    ]
+    return heading + "\n".join("    " + line if line else "" for line in lines) + "\n", ""
 
 
 def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, str]:
@@ -2683,6 +2726,13 @@ def safe_write_target(target: Path, content: str) -> tuple[bool, str]:
     return True, "written"
 
 
+def verified_generated_target(target: Path, candidate: str, receipt: Any) -> bool:
+    if target.is_symlink() or not target.is_file():
+        return False
+    actual = target.read_bytes()
+    return actual == candidate.encode("utf-8") or hashlib.sha256(actual).hexdigest() == receipt
+
+
 def command_model_for_execution(repo: Path, detected: dict[str, Any]) -> dict[str, list[str]]:
     return make_initial_recipe_commands(repo, detected)
 
@@ -2779,6 +2829,15 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     plan = choose_dist_plan(detected, architecture)
     justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage, plan)
     warnings.extend(just_warnings)
+    native_package = args.native_package if args.native_package is not None else bool(existing_selected.get("native_package"))
+    if native_package:
+        package_plan = choose_dist_plan(detected, "local-dist") if architecture == "general" else plan
+        package_recipe, package_blocker = render_native_package(
+            package_plan, flat_dist=architecture in {"local-dist", "committed-dist"},
+        )
+        justfile_content += "\n" + package_recipe
+        if package_blocker:
+            warnings.append(f"native package unavailable: {package_blocker}")
     ci_content = ""
     if ci_mode != "none":
         ci_content, ci_warnings = render_ci_workflow(repo, detected, ci_mode, ci_layout, ci_paths, change_detection, ci_extra_commands if ci_mode == "direct" else [])
@@ -2810,6 +2869,10 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
                         "and can still run independently; review it before distributing artifacts")
     old_generated = existing_state.get("generated", {})
     old_generated = old_generated if isinstance(old_generated, dict) else {}
+    # A declined or preview-only disable does not relinquish protection on
+    # future unflagged updates. Once selected, Just ownership stays guarded.
+    protect_package_justfile = (args.native_package is not None or native_package
+                                or old_generated.get("protect_package_justfile") is True)
     recorded = old_generated.get("dist_receipts", {})
     receipts = dict(recorded) if isinstance(recorded, dict) else {}
     blockers = {"justfile": plan.get("blocker"), release_rel: release_plan.get("blocker")}
@@ -2818,18 +2881,21 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     for rel, candidate in targets.items():
         target = repo / rel
         old_candidate = render_dir(repo) / target.name
-        if (rel not in receipts and rel in previously_written and not target.is_symlink()
+        guarded_justfile = rel == "justfile" and protect_package_justfile
+        # The cached candidate is mutable and render is not a successful write.
+        # Never infer Just ownership from that cache for package updates.
+        allow_legacy_receipt = rel != "justfile" or (write and not guarded_justfile)
+        if (allow_legacy_receipt and rel not in receipts and rel in previously_written and not target.is_symlink()
                 and target.is_file() and not old_candidate.is_symlink() and old_candidate.is_file()
                 and target.read_bytes() == old_candidate.read_bytes()):
             # Upgrade older state only when the previous candidate still matches.
             receipts[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
         if reason := blockers[rel]:
             warnings.append(reason)
-            if write and (target.exists() or target.is_symlink()):
-                actual = target.read_bytes() if target.is_file() and not target.is_symlink() else None
-                if actual != candidate.encode() and (actual is None or hashlib.sha256(actual).hexdigest() != receipts.get(rel)):
-                    return fail(f"{reason} Left {rel} untouched: its current contents are not a verified generated copy.",
-                                "Resolve the names or review the existing recipe/workflow before distributing artifacts.")
+            if (write and not guarded_justfile and (target.exists() or target.is_symlink())
+                    and not verified_generated_target(target, candidate, receipts.get(rel))):
+                return fail(f"{reason} Left {rel} untouched: its current contents are not a verified generated copy.",
+                            "Resolve the names or review the existing recipe/workflow before distributing artifacts.")
 
     out_dir = render_dir(repo)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2861,14 +2927,22 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
 
     managed_writes: list[str] = []
     candidate_only: list[str] = []
+    just_target = repo / "justfile"
+    package_candidate_only = (protect_package_justfile and (just_target.exists() or just_target.is_symlink())
+                              and not verified_generated_target(just_target, justfile_content, receipts.get("justfile")))
+    if package_candidate_only:
+        candidate_only.append("justfile")
+        warnings.append("native package left existing justfile untouched: it is not a verified generated copy. "
+                        "Review .local/harness/render/justfile and merge the desired recipe changes manually.")
 
     if write:
-        just_ok, _ = safe_write_target(repo / "justfile", justfile_content)
-        if just_ok:
-            managed_writes.append("justfile")
-        else:
-            candidate_only.append("justfile")
-            warnings.append("existing unmanaged justfile was not overwritten")
+        if not package_candidate_only:
+            just_ok, _ = safe_write_target(just_target, justfile_content)
+            if just_ok:
+                managed_writes.append("justfile")
+            else:
+                candidate_only.append("justfile")
+                warnings.append("existing unmanaged justfile was not overwritten")
 
         if ci_content:
             ci_target = repo / ".github" / "workflows" / "ci.yml"
@@ -2913,6 +2987,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         "ci_paths": ci_paths,
         "change_detection": change_detection,
         "release_overlay": bool(release_requested and release_content),
+        "native_package": native_package,
         "dist_storage": dist_storage,
         "ci_extra_commands": ci_extra_commands,
     }
@@ -2925,6 +3000,8 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         "managed_writes": managed_writes,
         "candidate_only": candidate_only,
     }
+    if protect_package_justfile:
+        generated["protect_package_justfile"] = True
     state_path, state_warnings = write_state(repo, detected, selected, generated, warnings)
     warnings.extend(state_warnings)
     warnings = unique_preserve_order(warnings)
@@ -3046,6 +3123,13 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--pretty", action="store_true")
     update.set_defaults(release_overlay=None)
     update.set_defaults(func=lambda ns: do_render_or_update(ns, write=True))
+
+    for subparser in (render, update):
+        package = subparser.add_mutually_exclusive_group()
+        package.add_argument("--native-package", action="store_true", dest="native_package", default=None,
+                             help="Generate an opt-in native Go/Rust executable ZIP recipe")
+        package.add_argument("--no-native-package", action="store_false", dest="native_package",
+                             help="Omit the native package recipe without deleting archives")
 
     bootstrap = sub.add_parser("bootstrap", help="Run bootstrap via just if available, otherwise via direct fallback.")
     bootstrap.add_argument("repo_root")

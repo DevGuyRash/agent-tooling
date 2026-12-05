@@ -178,6 +178,14 @@ Use three separate questions.
 
 The generated cross-OS workflow is an artifact-oriented overlay. For true GitHub Release assets, start from `<skills-file-root>/assets/workflow-release-assets-cross-os.yml.tpl`.
 
+### Local native ZIP (opt-in)
+
+Use `render <repo> --native-package` to preview, or `update <repo> --native-package` to add `just package target=native`. This selection persists until `--no-native-package`; disabling it leaves existing archives untouched. Package-related updates and later refreshes preserve edited or unverified existing Justfiles. Review the candidate at `.local/harness/render/justfile` and merge recipe changes manually when the generator reports a candidate-only update. For a purely local first setup you can also choose `--architecture general --ci-mode none --no-release-overlay`.
+
+The recipe builds the detected Go and Rust executables into private temporary paths and writes them under `bin/` inside `dist/packages/native-<os>-<arch>.zip`. It needs Bash, Python 3.6+, and the planned build tools on `PATH`. It does not run `just dist` or read prior staged outputs. Failed builds leave the previous archive intact. The recipe only replaces an existing ZIP marked as Project Harness-managed in its ZIP comment. This is a binaries-only, native-host recipe. Use a repo-owned recipe for runtime assets, custom build steps, ambiguous output names, or cross-compilation. Existing dist and workflow policies continue to apply independently.
+
+Flat dist modes (`local-dist`, `committed-dist`) reserve `dist/packages` for archives, so the package recipe refuses a binary named `packages` or a portable case/Unicode alias; ordinary `just dist` is unchanged. `general` and `cross-os-dist` do not have this collision. Existing `just clean-dist` removes the whole `dist/` tree, including archives, in flat modes. In `cross-os-dist` it removes only the current platform's staged directory; `general` does not generate `clean-dist`.
+
 ## CI choices
 
 - `none`: do not generate CI yet
