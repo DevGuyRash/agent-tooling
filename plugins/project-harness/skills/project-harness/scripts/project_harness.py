@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from runpy import run_path
 from typing import Any
 from urllib.parse import quote
 
@@ -1667,19 +1668,19 @@ def render_stage_commands(plan: dict[str, Any], dist_dir: str, exe_suffix: str) 
     return lines
 
 
-def render_native_package(plan: dict[str, Any], *, flat_dist: bool) -> tuple[str, str]:
+def render_native_package(plan: dict[str, Any], *, flat_dist: bool, runtime_files: list[str]) -> tuple[str, str]:
     reason = plan.get("blocker")
     if not plan["supported"]:
         reason = "no supported native executable targets; declare a repo-owned package recipe"
     heading = (
         '# Example: just package target=native\n'
-        '# Build the current native executables and archive only them under dist/packages/\n'
+        '# Build native executables and ZIP them with any explicitly declared runtime files\n'
         'package $target="native":\n'
     )
     if reason:
         return heading + f"    {blocked_dist_command(reason)}\n", reason
-    targets = encode_build_plan([plan["rust_targets"], plan["go_targets"], flat_dist])
-    source = cargo_artifact_source() + read_text(ASSETS_DIR / "package-native.py")
+    targets = encode_build_plan([plan["rust_targets"], plan["go_targets"], flat_dist, runtime_files])
+    source = cargo_artifact_source() + read_text(ASSETS_DIR / "package-paths.py") + "\n\n" + read_text(ASSETS_DIR / "package-native.py")
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
@@ -2830,10 +2831,27 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage, plan)
     warnings.extend(just_warnings)
     native_package = args.native_package if args.native_package is not None else bool(existing_selected.get("native_package"))
+    if args.package_files and not native_package:
+        return fail("--package-file requires --native-package or an existing native package selection")
+    raw_package_files = args.package_files if args.package_files is not None else existing_selected.get("package_files", [])
+    package_files: list[str] = []
+    package_plan = {}
     if native_package:
         package_plan = choose_dist_plan(detected, "local-dist") if architecture == "general" else plan
+    if raw_package_files != []:
+        policy = run_path(str(ASSETS_DIR / "package-paths.py"))
+        try:
+            package_files = policy["planned_runtime_files"](raw_package_files)
+            if package_plan.get("supported") and not package_plan.get("blocker"):
+                binaries = [name for _, _, names in package_plan["rust_targets"] for name in names]
+                binaries += [name for _, _, name in package_plan["go_targets"]]
+                for suffix in ("", ".exe"):
+                    policy["verify_archive_members"](["bin/" + name + suffix for name in binaries] + package_files)
+        except ValueError as error:
+            return fail(str(error), "Pass explicit distributable paths with --package-file, or reset with --clear-package-files.")
+    if native_package:
         package_recipe, package_blocker = render_native_package(
-            package_plan, flat_dist=architecture in {"local-dist", "committed-dist"},
+            package_plan, flat_dist=architecture in {"local-dist", "committed-dist"}, runtime_files=package_files,
         )
         justfile_content += "\n" + package_recipe
         if package_blocker:
@@ -2871,7 +2889,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     old_generated = old_generated if isinstance(old_generated, dict) else {}
     # A declined or preview-only disable does not relinquish protection on
     # future unflagged updates. Once selected, Just ownership stays guarded.
-    protect_package_justfile = (args.native_package is not None or native_package
+    protect_package_justfile = (args.native_package is not None or args.package_files is not None or native_package
                                 or old_generated.get("protect_package_justfile") is True)
     recorded = old_generated.get("dist_receipts", {})
     receipts = dict(recorded) if isinstance(recorded, dict) else {}
@@ -2988,6 +3006,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         "change_detection": change_detection,
         "release_overlay": bool(release_requested and release_content),
         "native_package": native_package,
+        "package_files": package_files,
         "dist_storage": dist_storage,
         "ci_extra_commands": ci_extra_commands,
     }
@@ -3130,6 +3149,12 @@ def build_parser() -> argparse.ArgumentParser:
                              help="Generate an opt-in native Go/Rust executable ZIP recipe")
         package.add_argument("--no-native-package", action="store_false", dest="native_package",
                              help="Omit the native package recipe without deleting archives")
+
+        payload = subparser.add_mutually_exclusive_group()
+        payload.add_argument("--package-file", action="append", dest="package_files", metavar="FILE",
+                             help="Declare a repo-relative runtime file; repeat to replace the complete package file list")
+        payload.add_argument("--clear-package-files", action="store_const", const=[], dest="package_files",
+                             help="Reset native packages to executable-only payloads")
 
     bootstrap = sub.add_parser("bootstrap", help="Run bootstrap via just if available, otherwise via direct fallback.")
     bootstrap.add_argument("repo_root")
