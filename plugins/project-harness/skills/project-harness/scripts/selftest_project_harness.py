@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -307,10 +309,312 @@ def assert_native_rust_dist(script: Path, tmpdir: Path) -> None:
     assert not (repo / "dist/fixture-wrong-suffix").exists()
 
 
+def assert_native_package_render(script: Path, tmpdir: Path) -> None:
+    repo = tmpdir / "package-render"
+    write(repo / "go.mod", "module example.test/tool\n\ngo 1.23\n")
+    write(repo / "cmd/atlas/main.go", "package main\nfunc main() {}\n")
+    args = (str(repo), "--architecture", "general", "--ci-mode", "none", "--no-release-overlay")
+    result = run_json(script, "update", *args)
+    justfile = repo / "justfile"
+    assert not result["selected"]["native_package"] and "package $target" not in justfile.read_text()
+    managed = justfile.read_text()
+    result = run_json(script, "render", *args, "--native-package")
+    candidate = repo / result["render_dir"] / "justfile"
+    assert justfile.read_text() == managed and 'package $target="native"' in candidate.read_text()
+    assert_just_parses(candidate)
+    owner_recipe = 'package:\n    @echo "owner recipe"\n'
+    write(justfile, owner_recipe)
+    result = run_json(script, "update", *args)
+    assert result["selected"]["native_package"] and "justfile" in result["candidate_only"], result
+    assert justfile.read_text() == owner_recipe and 'package $target="native"' in candidate.read_text()
+    result = run_json(script, "update", *args, "--no-native-package")
+    assert not result["selected"]["native_package"] and 'package $target="native"' not in candidate.read_text()
+    assert justfile.read_text() == owner_recipe
+    if os.name != "nt":
+        linked = tmpdir / "owner-justfile"
+        write(linked, managed)
+        justfile.unlink()
+        justfile.symlink_to(linked)
+        result = run_json(script, "update", *args, "--native-package")
+        assert "justfile" in result["candidate_only"] and justfile.is_symlink() and linked.read_text() == managed
+    unclear = tmpdir / "no-native-package-plan"
+    write(unclear / "README.md", "# no inferred targets\n")
+    result = run_json(script, "render", str(unclear), "--native-package")
+    assert any("repo-owned package recipe" in warning for warning in result["warnings"]), result
+    text = (unclear / result["render_dir"] / "justfile").read_text()
+    assert 'package $target="native"' in text and "exit 1" in text, text
+
+
+def assert_native_package_owner_edits(script: Path, tmpdir: Path) -> None:
+    def fixture(name):
+        repo = tmpdir / name
+        write(repo / "go.mod", "module example.test/ownership\n\ngo 1.23\n")
+        write(repo / "cmd/demo/main.go", "package main\nfunc main() {}\n")
+        return repo
+
+    def command(repo, verb, *option):
+        return run_json(script, verb, str(repo), "--architecture", "general", "--ci-mode", "none",
+                        "--no-release-overlay", *option)
+
+    repo = fixture("package-ownership-clean")
+    command(repo, "update")
+    justfile = repo / "justfile"
+    original = justfile.read_bytes()
+    enabled = command(repo, "update", "--native-package")
+    assert "justfile" in enabled["managed_writes"] and b'package $target="native"' in justfile.read_bytes()
+    disabled = command(repo, "update", "--no-native-package")
+    assert "justfile" in disabled["managed_writes"] and justfile.read_bytes() == original
+
+    variants = (
+        ("enable", (), ("--native-package",), True),
+        ("disable", ("--native-package",), ("--no-native-package",), False),
+        ("regenerate", ("--native-package",), (), True),
+    )
+    for case, initial, requested, wanted in variants:
+        repo = fixture("package-ownership-" + case)
+        initial_result = command(repo, "update", *initial)
+        justfile = repo / "justfile"
+        original = justfile.read_bytes()
+        edited = original + b"\n# owner edit below the generated marker\r\nowner-task:\n    @echo owner\n"
+        justfile.write_bytes(edited)
+        state = repo / initial_result["state_path"]
+        receipt = json.loads(state.read_text())["generated"]["dist_receipts"]["justfile"]
+        candidate = repo / initial_result["render_dir"] / "justfile"
+        steps = (("render", requested), ("update", requested), ("render", ()), ("update", ()), ("update", ()))
+        for verb, flags in steps:
+            result = command(repo, verb, *flags)
+            assert justfile.read_bytes() == edited, (case, verb, flags)
+            assert result["selected"]["native_package"] == wanted, (case, result)
+            assert "justfile" in result["candidate_only"] and "justfile" not in result["managed_writes"], (case, result)
+            assert any(".local/harness/render/justfile" in warning for warning in result["warnings"]), result
+            assert (b'package $target="native"' in candidate.read_bytes()) == wanted
+            assert b"owner-task" not in candidate.read_bytes()
+            assert json.loads(state.read_text())["generated"]["dist_receipts"]["justfile"] == receipt
+        justfile.write_bytes(original)
+        result = command(repo, "update")
+        assert "justfile" in result["managed_writes"] and justfile.read_bytes() == candidate.read_bytes(), result
+
+    # A cached preview and marker are not authority, even if an older state
+    # still lists a previous write and its receipt was lost.
+    repo = fixture("native-package-ownership-unknown")
+    command(repo, "render")
+    candidate = repo / ".local/harness/render/justfile"
+    edited = b"# project-harness: managed-file\nowner-task:\n    @echo owner\n"
+    both = (candidate, repo / "justfile")
+    for path in both:
+        path.write_bytes(edited)
+    state = repo / ".local/harness/state.json"
+    old = json.loads(state.read_text())
+    old["generated"]["managed_writes"] = ["justfile"]
+    old["generated"]["dist_receipts"] = {}
+    state.write_text(json.dumps(old))
+    command(repo, "render")
+    assert "justfile" not in json.loads(state.read_text())["generated"]["dist_receipts"]
+    command(repo, "render", "--native-package")
+    result = command(repo, "update")
+    assert "justfile" in result["candidate_only"] and (repo / "justfile").read_bytes() == edited, result
+    assert b'package $target="native"' in candidate.read_bytes()
+    assert "justfile" not in json.loads(state.read_text())["generated"]["dist_receipts"]
+
+
+def assert_native_package_guards(script: Path, tmpdir: Path) -> None:
+    assets = script.parent.parent / "assets"
+    source = (assets / "cargo-build-artifacts.py").read_text(encoding="utf-8") + (assets / "package-native.py").read_text(encoding="utf-8")
+    package = {"__name__": "test_native_package"}
+    exec(compile(source, "package-native.py", "exec"), package)
+    stage_error = package["StageError"]
+    for names in (("../escape",), ("NUL.txt",), ("file:stream",), ("file.",), ("Café", "Cafe\u0301")):
+        try:
+            package["artifact_names"](names, "")
+        except stage_error:
+            pass
+        else:
+            raise AssertionError(f"unsafe names accepted: {names}")
+    for alias in ("packages", "PACKAGES", "pacKages", "packageſ"):
+        assert package["artifact_names"]((alias,), ".exe") == {alias + ".exe"}
+        try:
+            package["artifact_names"]((alias,), ".exe", flat_dist=True)
+        except stage_error as error:
+            assert "reserves dist/packages" in str(error), error
+        else:
+            raise AssertionError(f"flat dist reservation was not enforced: {alias}")
+    repo = tmpdir / "package-write-error"
+    for input_path in ("subdir/C:escape", "subdir/.. /escape", "subdir/../escape", "//server/share"):
+        try:
+            package["plain_path"](repo, input_path)
+        except stage_error:
+            pass
+        else:
+            raise AssertionError(f"unsafe package input was not rejected: {input_path}")
+    artifact = repo / "expected-output"
+    write(artifact, "first build included\n")
+    archive = repo / "dist/packages/test.zip"
+    package["write_archive"](repo, archive.name, {"expected": artifact})
+    good_bytes = archive.read_bytes()
+    write(artifact, "updated bytes not yet published\n")
+    with patch.object(package["shutil"], "copyfileobj", side_effect=OSError("simulated archive write failure")):
+        try:
+            package["write_archive"](repo, archive.name, {"expected": artifact})
+        except OSError as error:
+            assert "simulated archive write failure" in str(error), error
+        else:
+            raise AssertionError("ZIP stream error was lost")
+    assert archive.read_bytes() == good_bytes and not list(archive.parent.glob(".package-*"))
+
+
+def assert_native_packages(script: Path, tmpdir: Path) -> None:
+    """Build, extract, and run opt-in archives using actual native toolchains."""
+    tools = ("bash", "cargo", "go", "just", "unzip")
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    assert not missing, "native package smoke requires " + ", ".join(missing)
+    runtime = tmpdir / "package-smoke-runtime"
+    runtime.mkdir(mode=0o700)
+    env = dict(os.environ)
+    for var in ("CARGO_BUILD_TARGET", "GOOS", "GOARCH", "GOWORK", "RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
+        env.pop(var, None)
+    env.update(JUST_TEMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime), CARGO_NET_OFFLINE="true",
+               CARGO_HOME=str(tmpdir / "package-cargo-home"), GOTOOLCHAIN="local", GOPROXY="off", GOSUMDB="off",
+               GOENV="off", GOCACHE=str(tmpdir / "package-go-cache"), GOPATH=str(tmpdir / "package-go-path"),
+               GOFLAGS="-p=2 -trimpath -buildvcs=false", CGO_ENABLED="0")
+    suffix = ".exe" if os.name == "nt" else ""
+    bins = ("atlas", "beacon")
+    for language in ("go", "rust"):
+        repo = tmpdir / f"package {language} with spaces"
+
+        def run(*argv, check=True, **extra_env):
+            return subprocess.run(argv, cwd=repo, env={**env, **extra_env}, text=True,
+                                  capture_output=True, check=check, timeout=120)
+
+        def construct(name, marker):
+            path = repo / (f"cmd/{name}/main.go" if language == "go" else f"crates/{name}/src/main.rs")
+            if language == "go":
+                write(path, f'package main\nimport "fmt"\nfunc main() {{fmt.Println("{name} {marker}")}}\n')
+            else:
+                write(path, f'fn main() {{ println!("{name} {marker}"); }}\n')
+            return path
+
+        if language == "go":
+            write(repo / "go.mod", "module example.test/archive\n\ngo 1.23\n")
+        else:
+            write(repo / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n')
+            for name in bins:
+                write(repo / f"crates/{name}/Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n')
+        for name in bins:
+            construct(name, "first build")
+        cargo_cache = repo / "dist/other-platform/custom target"
+        preserved = [cargo_cache / "keep.txt", repo / "dist/packages/previous.zip", repo / ".local/test-state",
+                     repo / "dist/atlas", repo / "assets/undeclared.dat", repo / ".git/private"]
+        for path in preserved:
+            write(path, "not part of packaging\n")
+        command = (str(repo), "--architecture", "general", "--ci-mode", "none", "--no-release-overlay")
+        result = run_json(script, "update", *command, "--native-package", env=env)
+        assert result["selected"]["native_package"]
+        assert not (repo / ".github/workflows").exists()
+
+        def package(target="target=native", check=True):
+            return run("just", "package", target, check=check, CARGO_TARGET_DIR=str(cargo_cache),
+                       CARGO_BUILD_BUILD_DIR=str(cargo_cache / "build"))
+
+        first = package()
+        archive = repo / first.stdout.splitlines()[-1]
+        assert archive.parent == repo / "dist/packages" and re.fullmatch(r"native-(linux|macos|windows)-(x86_64|aarch64|arm64)\.zip", archive.name)
+        expected = ["bin/" + name + suffix for name in bins]
+
+        def run_install(marker, install):
+            with zipfile.ZipFile(archive) as zipped:
+                assert zipped.namelist() == expected and zipped.testzip() is None
+                assert all(info.create_system == 3 and (info.external_attr >> 16) & 0o777 == 0o755 for info in zipped.infolist())
+            extracted = tmpdir / f"extracted {language} {install}"
+            run("unzip", "-q", archive, "-d", extracted)
+            for name in bins:
+                result = run(extracted / "bin" / (name + suffix))
+                assert result.stdout.strip() == f"{name} {marker}", result
+
+        run_install("first build", "first")
+        first_bytes = archive.read_bytes()
+        regenerated = run_json(script, "update", *command, env=env)
+        assert regenerated["selected"]["native_package"] and archive.read_bytes() == first_bytes
+        for name in bins:
+            construct(name, "updated build")
+        assert package("native").stdout.splitlines()[-1] == first.stdout.splitlines()[-1]
+        run_install("updated build", "updated")
+        updated = archive.read_bytes()
+        assert updated != first_bytes
+        assert all(path.read_text() == "not part of packaging\n" for path in preserved)
+        assert sorted(cargo_cache.iterdir()) == [cargo_cache / "keep.txt"]
+
+        result = package("target=non-native-example", check=False)
+        assert result.returncode and "unsupported package target" in result.stderr and archive.read_bytes() == updated
+        if language == "go":
+            foreign_os = "linux" if sys.platform == "win32" else "windows"
+            result = run("just", "package", "target=native", check=False, GOOS=foreign_os)
+            assert result.returncode and "configured for a non-native target" in result.stderr and archive.read_bytes() == updated
+        if os.name != "nt":
+            saved_dir = repo / "saved packages"
+            archive.parent.rename(saved_dir)
+            archive.parent.symlink_to(saved_dir, target_is_directory=True)
+            result = package(check=False)
+            assert result.returncode and "not a plain directory" in result.stderr and archive.read_bytes() == updated
+            archive.parent.unlink()
+            saved_dir.rename(archive.parent)
+        write(construct("beacon", "unpublished"), "no compiler can parse this!\n")
+        result = package(check=False)
+        assert result.returncode and archive.read_bytes() == updated
+        assert not list(archive.parent.glob(".package-*"))
+        archive.write_bytes(b"unmanaged output at the same name")
+        result = package(check=False)
+        assert result.returncode and "unmanaged archive" in result.stderr and archive.read_bytes() == b"unmanaged output at the same name"
+        archive.write_bytes(updated)
+        disabled = run_json(script, "update", *command, "--no-native-package", env=env)
+        assert not disabled["selected"]["native_package"] and "package $target" not in (repo / "justfile").read_text()
+        assert archive.read_bytes() == updated
+
+
+    for architecture in ("local-dist", "committed-dist", "general", "cross-os-dist"):
+        repo = tmpdir / f"native-package-reservation-{architecture}"
+        write(repo / "go.mod", "module example.test/packages\n\ngo 1.23\n")
+        write(repo / "cmd/packages/main.go", 'package main\nimport "fmt"\nfunc main() {fmt.Println("packages CLI")}\n')
+        run_json(script, "update", str(repo), "--native-package", "--architecture", architecture,
+                 "--ci-mode", "none", "--no-release-overlay", env=env)
+        if architecture in {"local-dist", "committed-dist"}:
+            result = run("just", "package", "target=native", check=False)
+            assert result.returncode and "reserves dist/packages" in result.stderr, result
+            assert not (repo / "dist").exists() and not (repo / ".local/harness/build").exists()
+            run("just", "dist")
+            binary = repo / "dist" / ("packages" + suffix)
+            assert run(binary).stdout.strip() == "packages CLI"
+            original = binary.read_bytes()
+            assert run("just", "package", "target=native", check=False).returncode
+            assert binary.read_bytes() == original
+        else:
+            result = run("just", "package", "target=native")
+            archive = repo / result.stdout.splitlines()[-1]
+            with zipfile.ZipFile(archive) as zipped:
+                assert zipped.namelist() == ["bin/packages" + suffix]
+            if architecture == "cross-os-dist":
+                run("just", "dist")
+                platform_dist = repo / run("just", "--evaluate", "dist_dir").stdout.strip()
+                assert run(platform_dist / ("packages" + suffix)).stdout.strip() == "packages CLI"
+                run("just", "clean-dist")
+                assert not platform_dist.exists() and archive.is_file()
+
+    # Native Linux can represent both spellings, the archive must not.
+    if sys.platform == "linux":
+        repo = tmpdir / "native-package-aliases"
+        for binary in ("Tool", "tool"):
+            write(repo / "cmd" / binary / "main.go", "package main\nfunc main() {}\n")
+        write(repo / "go.mod", "module example.test/alias\n\ngo 1.23\n")
+        run_json(script, "update", str(repo), "--native-package", "--architecture", "general", "--ci-mode", "none", "--no-release-overlay", env=env)
+        rejection = run("just", "package", "target=native", check=False)
+        assert rejection.returncode and "archive executable names alias" in rejection.stderr, rejection
+        assert not (repo / "dist").exists()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test the project_harness generator.")
     parser.add_argument("--skill-root", required=True)
     parser.add_argument("--native-rust-dist", action="store_true", help="Also run offline Rust builds through generated Just and release recipes (requires Cargo, rustc, Bash and Just).")
+    parser.add_argument("--native-package-smoke", action="store_true", help="Build, extract and run native Go and Rust ZIPs (requires the native toolchains and unzip).")
     args = parser.parse_args(argv)
 
     skill_root = Path(args.skill_root).resolve()
@@ -874,6 +1178,11 @@ def main(argv: list[str] | None = None) -> int:
         assert_dist_output_collision(script, tmpdir)
         assert_dist_hook_candidates(script, tmpdir)
         assert_dist_usage_examples_match_recipes(script, tmpdir)
+        assert_native_package_render(script, tmpdir)
+        assert_native_package_owner_edits(script, tmpdir)
+        assert_native_package_guards(script, tmpdir)
+        if args.native_package_smoke:
+            assert_native_packages(script, tmpdir)
         if args.native_rust_dist:
             assert_native_rust_dist(script, tmpdir)
 
