@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 
@@ -87,6 +88,9 @@ def assert_dist_hook_candidates(script: Path, tmpdir: Path) -> None:
                 assert hook.is_file() == supported, result
                 if supported:
                     assert "\njust dist\n" in hook.read_text(encoding="utf-8"), result
+                    if architecture == "cross-os-dist":
+                        release = (candidates / "release-cross-os.yml").read_text(encoding="utf-8")
+                        assert ("actions/setup-python@v6" in release) == (language == "rust"), release
                 else:
                     assert any("dist section was omitted" in warning for warning in result["warnings"]), result
                 assert existing_hook.read_text(encoding="utf-8") == "# existing repository hook\n"
@@ -167,7 +171,11 @@ def assert_dist_output_collision(script: Path, tmpdir: Path) -> None:
     write(repo / "rust-tool/src/main.rs", "fn main() {}\n")
     warnings = " ".join(json.loads(command("render").stdout)["warnings"])
     assert "go-tool/.local/harness/build/status" in warnings, warnings
-    assert "rust-tool/target/release/status" in warnings, warnings
+    assert "rust-tool/Cargo.toml" in warnings, warnings
+    write(repo / "another-rust-tool/Cargo.toml", "[package]\nname = 'status'\nversion = '0.1.0'\n")
+    write(repo / "another-rust-tool/src/main.rs", "fn main() {}\n")
+    warnings = " ".join(json.loads(command("render").stdout)["warnings"])
+    assert "another-rust-tool/Cargo.toml" in warnings, warnings
 
 
 def assert_dist_usage_examples_match_recipes(script: Path, tmpdir: Path) -> None:
@@ -205,9 +213,104 @@ def assert_dist_usage_examples_match_recipes(script: Path, tmpdir: Path) -> None
     assert not examples and "No distribution recipes were generated" not in text, text
 
 
+def assert_native_rust_dist(script: Path, tmpdir: Path) -> None:
+    """Compile dependency-free binaries against the native toolchains, without network or shared build caches."""
+    repo = tmpdir / "rust project with spaces"
+    runtime = tmpdir / "just-runtime"
+    runtime.mkdir(mode=0o700)
+    env = dict(os.environ)
+    for name in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET", "RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"):
+        env.pop(name, None)
+    env.update(CARGO_HOME=str(tmpdir / "cargo-home"), CARGO_NET_OFFLINE="true",
+               JUST_TEMPDIR=str(runtime), XDG_RUNTIME_DIR=str(runtime))
+    binaries = ("atlas", "beacon")
+    suffix = ".exe" if os.name == "nt" else ""
+
+    def run(*command, cwd=repo, check=True, env_override=None):
+        return subprocess.run(command, cwd=cwd, env={**env, **(env_override or {})},
+                              check=check, text=True, capture_output=True, timeout=60)
+
+    def members(name):
+        return repo / "crates" / name
+
+    def source(name, marker):
+        write(members(name) / "src/main.rs", f'fn main() {{ println!("{name} {marker}"); }}\n')
+
+    def assert_binaries(directory, marker):
+        for name in binaries:
+            result = run(directory / (name + suffix))
+            assert result.stdout.strip() == f"{name} {marker}", result
+
+    def update(architecture, *extra):
+        run_json(script, "update", str(repo), "--architecture", architecture, "--ci-mode", "direct", *extra, env=env)
+
+    write(repo / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n')
+    for name in binaries:
+        write(members(name) / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n')
+        source(name, "stale")
+        run("cargo", "build", "--release", "--target-dir", members(name) / "target", cwd=members(name))
+        source(name, "current")
+    update("local-dist", "--no-release-overlay")
+    run("just", "dist")
+    assert_binaries(repo / "dist", "current")
+    for name in binaries:
+        stale = run(members(name) / "target" / "release" / (name + suffix))
+        assert stale.stdout.strip() == f"{name} stale", stale
+
+    host = re.search(r"(?m)^host: (.+)$", run("rustc", "-vV").stdout).group(1)
+    write(repo / ".cargo/config.toml", f'[build]\ntarget-dir = "custom target"\ntarget = "{host}"\n')
+    for name in binaries:
+        source(name, "configured")
+    run("just", "dist")
+    assert_binaries(repo / "custom target" / host / "release", "configured")
+    # Remove one staged copy: a fresh compiler-artifact message must restore it.
+    (repo / "dist" / ("atlas" + suffix)).unlink()
+    run("just", "dist")
+    assert_binaries(repo / "dist", "configured")
+
+    alternate = tmpdir / "external target"
+    for name in binaries:
+        source(name, "configured by environment")
+    run("just", "dist", env_override={"CARGO_TARGET_DIR": str(alternate)})
+    assert_binaries(alternate / host / "release", "configured by environment")
+    assert_binaries(repo / "dist", "configured by environment")
+
+    write(members("beacon") / "src/main.rs", "fn broken\n")
+    failure = run("just", "dist", check=False)
+    assert failure.returncode != 0 and "beacon" in failure.stderr and "error:" in failure.stderr, failure
+    assert_binaries(repo / "dist", "configured by environment")
+
+    source("beacon", "not enabled")
+    manifest = members("beacon") / "Cargo.toml"
+    original_manifest = manifest.read_text(encoding="utf-8")
+    write(manifest, original_manifest + '\n[features]\noptional = []\n[[bin]]\nname = "beacon"\npath = "src/main.rs"\nrequired-features = ["optional"]\n')
+    failure = run("just", "dist", check=False)
+    assert failure.returncode != 0 and "Cargo reported no executable" in failure.stderr and "beacon" in failure.stderr, failure
+    assert_binaries(repo / "dist", "configured by environment")
+    write(manifest, original_manifest)
+
+    for name in binaries:
+        source(name, "from release workflow")
+    update("cross-os-dist")
+    release = (repo / ".github/workflows/release-cross-os.yml").read_text(encoding="utf-8")
+    _, stage = release.split("      - name: Stage dist directory\n        shell: bash\n        run: |\n", 1)
+    stage = textwrap.dedent(stage.split("      - name: Upload artifact\n", 1)[0])
+    suffix_expression = "${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+    stage = stage.replace("${{ matrix.platform_id }}", "fixture-native")
+    run("bash", "-euo", "pipefail", "-c", stage.replace(suffix_expression, suffix))
+    assert_binaries(repo / "dist/fixture-native", "from release workflow")
+
+    wrong_suffix = "" if suffix else ".exe"
+    wrong_stage = stage.replace("fixture-native", "fixture-wrong-suffix").replace(suffix_expression, wrong_suffix)
+    failure = run("bash", "-euo", "pipefail", "-c", wrong_stage, check=False)
+    assert failure.returncode != 0 and "expected native" in failure.stderr, failure
+    assert not (repo / "dist/fixture-wrong-suffix").exists()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test the project_harness generator.")
     parser.add_argument("--skill-root", required=True)
+    parser.add_argument("--native-rust-dist", action="store_true", help="Also run offline Rust builds through generated Just and release recipes (requires Cargo, rustc, Bash and Just).")
     args = parser.parse_args(argv)
 
     skill_root = Path(args.skill_root).resolve()
@@ -372,8 +475,12 @@ def main(argv: list[str] | None = None) -> int:
         render3d = run_json(script, "render", str(repo3d), "--architecture", "cross-os-dist")
         release3d = (repo3d / ".local" / "harness" / "render" / "release-cross-os.yml").read_text(encoding="utf-8")
         assert "release-cross-os.yml" in render3d["candidates"], render3d
-        assert "(cd 'cli-a' && cargo build --release)" in release3d, release3d
-        assert "(cd 'cli-b' && cargo build --release)" in release3d, release3d
+        assert '[["cli-a","cli-a",["cli-a"]],["cli-b","cli-b",["cli-b"]]]' in release3d, release3d
+        assert release3d.count("actions/setup-python@v6") == 1, release3d
+        assert release3d.index("actions/setup-python@v6") < release3d.index("Stage dist directory"), release3d
+        assert "--message-format=json-render-diagnostics" in release3d and "target/release" not in release3d, release3d
+        ci3d = (repo3d / ".local/harness/render/ci.yml").read_text(encoding="utf-8")
+        assert "actions/setup-python@v6" not in ci3d, ci3d
 
         repo3h = tmpdir / "js-lib-layout"
         repo3h.mkdir()
@@ -738,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
             just4 = repo4 / ".local" / "harness" / "render" / "justfile"
             just4_text = just4.read_text(encoding="utf-8")
             assert "# Compile release outputs and stage them into dist/ for local packaging" in just4_text, just4_text
-            assert "# Internal helper that copies compiled release outputs into dist/\n[private]\n_stage:" in just4_text, just4_text
+            assert "# Internal helper that builds and stages current release outputs\n[private]\n_stage:" in just4_text, just4_text
             if architecture in {"committed-dist", "cross-os-dist"}:
                 assert "# Install repo-owned Git hooks for this clone" in just4_text, just4_text
                 hook4 = (repo4 / ".local" / "harness" / "render" / "githooks" / "pre-push").read_text(encoding="utf-8")
@@ -767,6 +874,8 @@ def main(argv: list[str] | None = None) -> int:
         assert_dist_output_collision(script, tmpdir)
         assert_dist_hook_candidates(script, tmpdir)
         assert_dist_usage_examples_match_recipes(script, tmpdir)
+        if args.native_rust_dist:
+            assert_native_rust_dist(script, tmpdir)
 
         # 5) Go recipes keep forwarded args before package targets
         repo5 = tmpdir / "go"

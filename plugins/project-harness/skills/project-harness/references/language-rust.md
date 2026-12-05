@@ -55,18 +55,18 @@ Good crate-scoped descriptions:
 
 ## Dist patterns
 
-Rust is one of the easiest ecosystems to support for staged binaries because release outputs land in a predictable place.
+For generated `just dist` and the cross-OS release overlay, stage the executable paths Cargo reports in the current release build, matched to their manifest and binary target. Cargo must include `manifest_path` in its `compiler-artifact` messages. This works with shared workspaces, configured target triples, and `CARGO_TARGET_DIR`. A failed build or missing expected executable fails staging rather than reusing an older file. Existing unrelated files in `dist/` are left alone.
 
-### Single-platform dist
+- `local-dist` and `committed-dist` stage in `dist/`; `cross-os-dist` uses `dist/<os>-<arch>/`.
+- Local Rust staging needs Bash, Cargo, and Python 3.6+ (`python3` or `python` on `PATH`). On Windows, use Git Bash with the native tools for native `.exe` outputs. No Python packages are required. Native staging rejects a Cargo output with an unexpected filename (for example, a Windows `.exe` for a Linux run), but does not detect all foreign binaries that use the same filename; use the matching host for the generated matrix.
+- The generated release workflow sets up Python for staging. Ordinary Rust CI and `just build`/`just release` do not acquire a Python dependency.
+- For special feature sets or custom packaging, use a repo-owned recipe rather than relying on guessed artifacts.
 
-- build with `cargo build --release`
-- stage from `target/release/<bin>`
+To exercise both generated staging routes with the native host tools (no Cargo dependencies are fetched):
 
-### Cross-OS committed dist
-
-- use `dist/<os>-<arch>/`
-- stage the current platform’s release binary there
-- commit all populated platform directories when clone-and-run is required
+```bash
+python3 <skills-file-root>/scripts/selftest_project_harness.py --skill-root <skills-file-root> --native-rust-dist
+```
 
 ## Cross-compilation
 
