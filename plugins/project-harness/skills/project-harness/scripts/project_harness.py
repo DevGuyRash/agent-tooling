@@ -481,18 +481,19 @@ def detect_components(repo: Path) -> dict[str, Any]:
         data = read_toml(cargo_toml)
         cargo_dir = cargo_toml.parent
         package = data.get("package", {}) if isinstance(data, dict) else {}
+        package_name = package.get("name") if isinstance(package, dict) else None
         workspace = isinstance(data.get("workspace"), dict)
         bins: list[str] = []
         for item in data.get("bin", []) if isinstance(data.get("bin"), list) else []:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 bins.append(item["name"])
-        if not bins and isinstance(package, dict) and isinstance(package.get("name"), str):
-            if (cargo_dir / "src" / "main.rs").exists():
-                bins.append(str(package["name"]))
+        if not bins and isinstance(package_name, str) and (cargo_dir / "src" / "main.rs").exists():
+            bins.append(package_name)
         components.append({
             "path": relpath(cargo_dir, repo),
             "language": "rust",
             "build_tool": "cargo",
+            "package_name": package_name if isinstance(package_name, str) else None,
             "workspace": workspace,
             "binary_targets": unique_sorted(bins),
         })
@@ -1384,14 +1385,20 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
     clean_build: list[str] = []
     sources_by_name: dict[str, set[str]] = {}
     stage_lines: list[str] = []
+    rust_targets: list[tuple[str, str | None, list[str]]] = []
+
+    def reserve(name: str, producer: str) -> bool:
+        sources = sources_by_name.setdefault(name, set())
+        if producer in sources:
+            return False
+        sources.add(producer)
+        return True
 
     def stage(source: Path) -> None:
         # Both the local recipe and the release matrix copy into a flat
         # directory. All our binary sources append the same host exe suffix.
         rel = source.as_posix()
-        sources = sources_by_name.setdefault(source.name, set())
-        if rel not in sources:
-            sources.add(rel)
+        if reserve(source.name, rel):
             staged = shell_quote_path(rel + "{{ exe_suffix }}")
             stage_lines.append(f'cp {staged} "{{{{ dist_dir }}}}/"')
 
@@ -1410,10 +1417,14 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
     for component in promoted_runnable_components(detected):
         if component["language"] == "rust" and component.get("binary_targets"):
             supported_any = True
-            dist_build.append(component_cd("cargo build --release", component))
             clean_build.append(component_cd("cargo clean", component))
+            manifest = (Path(component["path"]) / "Cargo.toml").as_posix()
+            binaries = []
             for binary in component["binary_targets"]:
-                stage(Path(component["path"]) / "target" / "release" / binary)
+                if reserve(binary, manifest):
+                    binaries.append(binary)
+            if binaries:
+                rust_targets.append((component["path"], component.get("package_name"), binaries))
         elif component["language"] == "go" and component.get("binary_targets"):
             supported_any = True
             path = component["path"]
@@ -1458,6 +1469,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
         "dist_build": dist_build,
         "clean_build": unique_preserve_order(clean_build),
         "stage_lines": stage_lines,
+        "rust_targets": rust_targets,
     }
 
 
@@ -1607,26 +1619,56 @@ def blocked_dist_command(reason: str) -> str:
     return "printf '%s\\n' " + shlex.quote("error: " + reason) + " >&2; exit 1"
 
 
+def render_stage_commands(plan: dict[str, Any], dist_dir: str, exe_suffix: str) -> list[str]:
+    lines = []
+    if plan["rust_targets"]:
+        # No JSON object braces here: escape literal braces inside strings so
+        # they cannot turn a detected path into a Just or Actions expression.
+        targets = json.dumps(plan["rust_targets"], separators=(",", ":")).replace("{", r"\u007b").replace("}", r"\u007d")
+        lines.extend([
+            "# Cargo staging requires Python 3.6+ (standard library only).",
+            "python_bin=",
+            "for candidate in python3 python; do",
+            "  if command -v \"$candidate\" >/dev/null 2>&1 && \"$candidate\" -I -c 'import sys; sys.exit(sys.version_info[:2] < (3, 6) or sys.version_info.major != 3)' >/dev/null 2>&1; then",
+            "    python_bin=$candidate",
+            "    break",
+            "  fi",
+            "done",
+            "if [ -z \"$python_bin\" ]; then",
+            "  echo 'error: Rust dist requires Python 3.6+ on PATH (python3 or python)' >&2",
+            "  exit 1",
+            "fi",
+            f'"$python_bin" -I - "{dist_dir}" "{exe_suffix}" {shlex.quote(targets)} <<\'PROJECT_HARNESS_CARGO_PY\'',
+            *read_text(ASSETS_DIR / "stage-cargo.py").rstrip().splitlines(),
+            "PROJECT_HARNESS_CARGO_PY",
+        ])
+    if plan["stage_lines"]:
+        lines.append(f'mkdir -p "{dist_dir}"')
+        lines.extend(line.replace('{{ dist_dir }}', dist_dir).replace('{{ exe_suffix }}', exe_suffix) for line in plan["stage_lines"])
+    return lines
+
+
 def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, str]:
     if not plan.get("supported"):
         return "", "\n".join(plan.get("dist_variables", [])) + ("\n\n" if plan.get("dist_variables") else "")
 
     dist_variables = "\n".join(plan["dist_variables"]) + "\n\n"
     dist_lines = list(plan["dist_build"]) + ["just _stage"]
-    stage_lines = [
-        "#!/usr/bin/env bash",
-        "set -euo pipefail",
-        'mkdir -p "{{ dist_dir }}"',
-        *plan["stage_lines"],
-        'echo "Staged -> {{ dist_dir }}/"',
-    ]
     if reason := plan.get("blocker"):
         # Do not even create the destination directory on a rejected plan.
         dist_lines = stage_lines = [blocked_dist_command(reason)]
+    else:
+        stage_lines = [
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            *render_stage_commands(plan, "{{ dist_dir }}", "{{ exe_suffix }}"),
+            'echo "Staged -> {{ dist_dir }}/"',
+        ]
     preserve_dist = architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}
     dist_block = ""
     dist_block += render_recipe_block("dist", dist_lines, doc="Compile release outputs and stage them into dist/ for local packaging")
-    dist_block += render_recipe_block("_stage", stage_lines, private=True, doc="Internal helper that copies compiled release outputs into dist/")
+    stage_doc = "Internal helper that builds and stages current release outputs" if plan["rust_targets"] else "Internal helper that copies compiled release outputs into dist/"
+    dist_block += render_recipe_block("_stage", stage_lines, private=True, doc=stage_doc)
     dist_block += render_recipe_block("clean-build", unique_preserve_order(plan["clean_build"]), doc="Remove compiled build artifacts while preserving staged dist outputs")
     clean_dist_doc = "Remove staged dist payloads without touching source files"
     if preserve_dist:
@@ -1741,7 +1783,7 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
     return output, warnings, hook_content
 
 
-def workflow_setup_steps(repo: Path, detected: dict[str, Any]) -> list[str]:
+def workflow_setup_steps(repo: Path, detected: dict[str, Any], *, python_for_dist: bool = False) -> list[str]:
     steps: list[str] = []
     components = promoted_runnable_components(detected)
     languages = {component["language"] for component in components}
@@ -1784,15 +1826,16 @@ def workflow_setup_steps(repo: Path, detected: dict[str, Any]) -> list[str]:
             paths.extend(existing_paths([root / name for name in filenames]))
         return paths
 
-    if "python" in languages:
-        python_cache_paths = cache_paths_for("python", "pip", ["requirements.txt", "requirements-dev.txt", "pyproject.toml"])
-        poetry_cache_paths = cache_paths_for("python", "poetry", ["poetry.lock", "pyproject.toml"])
-        uv_cache_paths = cache_paths_for("python", "uv", ["uv.lock", "pyproject.toml", "requirements.txt", "requirements-dev.txt"])
+    if "python" in languages or python_for_dist:
         steps.extend([
             "      - uses: actions/setup-python@v6",
             "        with:",
             "          python-version: '3.x'  # latest stable Python 3",
         ])
+    if "python" in languages:
+        python_cache_paths = cache_paths_for("python", "pip", ["requirements.txt", "requirements-dev.txt", "pyproject.toml"])
+        poetry_cache_paths = cache_paths_for("python", "poetry", ["poetry.lock", "pyproject.toml"])
+        uv_cache_paths = cache_paths_for("python", "uv", ["uv.lock", "pyproject.toml", "requirements.txt", "requirements-dev.txt"])
         if "poetry" in build_tools:
             steps.extend(["          cache: 'poetry'"])
             add_multiline_input("cache-dependency-path", poetry_cache_paths)
@@ -2441,25 +2484,24 @@ def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str
             f"          {blocked_dist_command(reason)}\n"
         )
     commands = make_initial_recipe_commands(repo, detected)
-    setup_block = "\n".join(workflow_setup_steps(repo, detected))
+    setup_block = "\n".join(workflow_setup_steps(repo, detected, python_for_dist=bool(plan["rust_targets"])))
     bootstrap_block = "\n".join(render_direct_workflow_steps(commands["bootstrap"], "Bootstrap"))
-    dist_steps = [
-        "      - name: Build release outputs",
-        "        shell: bash",
-        "        run: |",
-    ]
+    dist_steps = []
     exe_expr = "${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
-    for line in plan["dist_build"]:
-        dist_steps.append(f"          {strip_args_placeholder(line.replace('{{ exe_suffix }}', exe_expr))}")
+    if plan["dist_build"]:
+        dist_steps.extend([
+            "      - name: Build release outputs",
+            "        shell: bash",
+            "        run: |",
+        ])
+        for line in plan["dist_build"]:
+            dist_steps.append(f"          {strip_args_placeholder(line.replace('{{ exe_suffix }}', exe_expr))}")
     dist_steps.extend([
         "      - name: Stage dist directory",
         "        shell: bash",
         "        run: |",
-        "          mkdir -p \"dist/${{ matrix.platform_id }}\"",
     ])
-    for line in plan["stage_lines"]:
-        converted = line.replace('{{ dist_dir }}', 'dist/${{ matrix.platform_id }}').replace('{{ exe_suffix }}', exe_expr)
-        dist_steps.append(f"          {converted}")
+    dist_steps.extend(f"          {line}" if line else "" for line in render_stage_commands(plan, 'dist/${{ matrix.platform_id }}', exe_expr))
     output = template.replace("__SETUP_STEPS__", setup_block + ("\n" if setup_block else ""))
     output = output.replace("__BOOTSTRAP_STEPS__", bootstrap_block + ("\n" if bootstrap_block else ""))
     output = output.replace("__DIST_STEPS__", "\n".join(dist_steps) + "\n")
