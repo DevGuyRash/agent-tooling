@@ -1,9 +1,7 @@
-# Embedded in the opt-in Just recipe, after the shared Cargo artifact resolver.
+# Embedded after the shared Cargo artifact resolver and package path policy.
 import os
 import platform
-import re
 import stat
-import unicodedata
 import zipfile
 
 
@@ -16,18 +14,6 @@ def native_platform():
     if not os_id or not cpu:
         raise StageError("native packaging supports only x86-64 and arm64 Linux, macOS, and Windows")
     return os_id, cpu
-
-
-def portable_segment(name):
-    first = name.partition(".")[0].rstrip().casefold()
-    return (bool(name) and name not in {".", ".."} and name[-1] not in ". "
-            and len(name.encode("utf-8")) <= 255
-            and all(c not in '<>:"/\\|?*' and c.isprintable() for c in name)
-            and not re.fullmatch(r"con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]", first))
-
-
-def portable_key(name):
-    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", name).casefold())
 
 
 def artifact_names(binaries, suffix, *, flat_dist=False):
@@ -143,21 +129,53 @@ def build_outputs(root, scratch, rust, go, suffix, os_id, cpu):
     return artifacts
 
 
-def write_archive(repo, filename, artifacts):
+def snapshot_runtime_files(repo, names, scratch):
+    outputs = {}
+    if not names:
+        return outputs
+    area = scratch / "runtime-files"
+    area.mkdir()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    for number, name in enumerate(names):
+        source = plain_path(repo, name)
+        before = source.lstat()
+        if source.resolve(strict=True) != source or before.st_nlink > 1:
+            raise StageError("runtime package file must be a standalone file in the repository: {!r}".format(name))
+        private_copy = area / str(number)
+        with os.fdopen(os.open(str(source), flags), "rb") as incoming:
+            opened = os.fstat(incoming.fileno())
+            current = plain_path(repo, name).lstat()
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink > 1
+                    or not os.path.samestat(before, opened) or not os.path.samestat(current, opened)
+                    or source.resolve(strict=True) != source):
+                raise StageError("runtime package file changed while opening: {!r}".format(name))
+            with private_copy.open("xb") as outgoing:
+                shutil.copyfileobj(incoming, outgoing)
+            after = os.fstat(incoming.fileno())
+            if (opened.st_size, opened.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                raise StageError("runtime package file changed while copying: {!r}".format(name))
+        outputs[name] = private_copy
+    return outputs
+
+
+def write_archive(repo, filename, artifacts, runtime_files=None):
+    entries = [("bin/" + name, source, 0o755) for name, source in artifacts.items()]
+    entries.extend((name, source, 0o644) for name, source in (runtime_files or {}).items())
+    entries.sort()
+    expected = [name for name, _, _ in entries]
+    verify_archive_members(expected)
     destination = destination_path(repo, filename, create=True)
-    expected = ["bin/" + name for name in sorted(artifacts)]
     with tempfile.TemporaryDirectory(prefix=".package-", dir=destination.parent) as temporary:
         pending = Path(temporary) / "package.zip"
         with zipfile.ZipFile(pending, "w") as archive:
             archive.comment = PACKAGE_MARKER
-            for member in expected:
+            for member, path, mode in entries:
                 info = zipfile.ZipInfo(member)
                 info.create_system = 3
-                info.external_attr = (stat.S_IFREG | 0o755) << 16
+                info.external_attr = (stat.S_IFREG | mode) << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
-                executable = artifacts[member[4:]]
-                info.file_size = executable.stat().st_size
-                with executable.open("rb") as source, archive.open(info, "w") as target:
+                info.file_size = path.stat().st_size
+                with path.open("rb") as source, archive.open(info, "w") as target:
                     shutil.copyfileobj(source, target)
         with zipfile.ZipFile(pending) as archive:
             if archive.namelist() != expected or archive.testzip() is not None:
@@ -170,13 +188,15 @@ def package_native():
     requested, plan = sys.argv[1:]
     if requested not in {"native", "target=native"}:
         raise StageError("unsupported package target {!r}; this recipe supports only native".format(requested))
-    rust, go, flat_dist = json.loads(plan)
+    rust, go, flat_dist, declared_files = json.loads(plan)
+    runtime_files = planned_runtime_files(declared_files)
     os_id, cpu = native_platform()
     suffix = ".exe" if os_id == "windows" else ""
     names = [name for _, _, names in rust for name in names] + [name for _, _, name in go]
     expected = artifact_names(names, suffix, flat_dist=flat_dist)
     if not expected:
         raise StageError("no native executable targets were planned")
+    verify_archive_members(["bin/" + name for name in sorted(expected)] + runtime_files)
     repo = Path.cwd().resolve()
     label = "arm64" if os_id == "macos" and cpu == "aarch64" else cpu
     filename = "native-{}-{}.zip".format(os_id, label)
@@ -188,12 +208,14 @@ def package_native():
     if repo / "dist" in (scratch_parent, *scratch_parent.parents):
         raise StageError("choose a temporary directory outside dist/ before starting a package build")
     with tempfile.TemporaryDirectory(prefix="project-harness-package-", dir=str(scratch_parent)) as scratch:
-        artifacts = build_outputs(repo, Path(scratch).resolve(), rust, go, suffix, os_id, cpu)
+        workspace = Path(scratch).resolve()
+        copied_files = snapshot_runtime_files(repo, runtime_files, workspace)
+        artifacts = build_outputs(repo, workspace, rust, go, suffix, os_id, cpu)
         if artifacts.keys() != expected:
             raise StageError("built outputs did not match the package plan")
         for source in artifacts.values():
             verify_executable(source, os_id, cpu)
-        write_archive(repo, filename, artifacts)
+        write_archive(repo, filename, artifacts, copied_files)
 
 
 if __name__ == "__main__":

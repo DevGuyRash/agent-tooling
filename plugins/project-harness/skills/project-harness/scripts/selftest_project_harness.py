@@ -417,9 +417,55 @@ def assert_native_package_owner_edits(script: Path, tmpdir: Path) -> None:
     assert "justfile" not in json.loads(state.read_text())["generated"]["dist_receipts"]
 
 
+def assert_package_file_declarations(script: Path, tmpdir: Path) -> None:
+    repo = tmpdir / "runtime-file-declarations"
+    asset = "share/app/banner note.txt"
+    write(repo / "go.mod", "module example.test/runtime-files\n\ngo 1.23\n")
+    write(repo / "cmd/demo/main.go", "package main\nfunc main() {}\n")
+    write(repo / asset, "unembedded runtime contents\n")
+    write(repo / "README.txt", "distributable file\n")
+    base = (str(repo), "--architecture", "general", "--ci-mode", "none", "--no-release-overlay")
+    missing_opt_in = run_cmd(script, "update", *base, "--package-file", asset, check=False)
+    assert missing_opt_in.returncode != 0 and "requires --native-package" in missing_opt_in.stderr
+    assert not (repo / "justfile").exists()
+    rejected = (
+        (".env",), ("../outside.txt",), ("dist/packages/older.zip",), ("share/*.txt",), ("share/[ab].txt",),
+        ("cache/stale.dat",), ("share/credentials.json",), ("share/AWS_ACCESS_KEY_ID.txt",),
+        ("bin",), ("bin/DEMO.exe",), ("BIN/help.txt",), ("Share/a.txt", "share/b.txt"),
+        ("share/prefix", "share/prefix/leaf"), ("share/Café", "share/Cafe\u0301"), (asset, asset),
+    )
+    for names in rejected:
+        flags = [arg for name in names for arg in ("--package-file", name)]
+        result = run_cmd(script, "update", *base, "--native-package", *flags, check=False)
+        assert result.returncode != 0 and "package" in result.stderr and not (repo / "justfile").exists(), result
+    selected = run_json(script, "render", *base, "--native-package", "--package-file", asset, "--package-file", "README.txt")
+    assert selected["selected"]["package_files"] == ["README.txt", asset]
+    assert not (repo / "justfile").exists()
+    updated = run_json(script, "update", *base)
+    assert updated["selected"]["package_files"] == ["README.txt", asset]
+    recipe = repo / "justfile"
+    installed = recipe.read_bytes()
+    assert asset.encode() in installed and b"README.txt" in installed and b"unembedded runtime contents" not in installed
+
+    changed = run_json(script, "update", *base, "--package-file", asset)
+    assert changed["selected"]["package_files"] == [asset] and b"README.txt" not in recipe.read_bytes()
+    before_edit = recipe.read_bytes()
+    owner_edit = before_edit + b"\n# handwritten recipe notes\r\n"
+    recipe.write_bytes(owner_edit)
+    preview = run_json(script, "render", *base, "--clear-package-files")
+    blocked = run_json(script, "update", *base)
+    assert "justfile" in preview["candidate_only"] and "justfile" in blocked["candidate_only"]
+    assert blocked["selected"]["package_files"] == [] and recipe.read_bytes() == owner_edit
+    recipe.write_bytes(before_edit)
+    cleared = run_json(script, "update", *base)
+    assert cleared["selected"]["native_package"] and cleared["selected"]["package_files"] == []
+    assert asset.encode() not in recipe.read_bytes()
+
+
 def assert_native_package_guards(script: Path, tmpdir: Path) -> None:
     assets = script.parent.parent / "assets"
-    source = (assets / "cargo-build-artifacts.py").read_text(encoding="utf-8") + (assets / "package-native.py").read_text(encoding="utf-8")
+    source = "\n\n".join((assets / name).read_text(encoding="utf-8") for name in
+                          ("cargo-build-artifacts.py", "package-paths.py", "package-native.py"))
     package = {"__name__": "test_native_package"}
     exec(compile(source, "package-native.py", "exec"), package)
     stage_error = package["StageError"]
@@ -608,6 +654,73 @@ def assert_native_packages(script: Path, tmpdir: Path) -> None:
         rejection = run("just", "package", "target=native", check=False)
         assert rejection.returncode and "archive executable names alias" in rejection.stderr, rejection
         assert not (repo / "dist").exists()
+
+
+    # This fixture needs its runtime file, not a statically baked-in fallback.
+    repo = tmpdir / "native package with runtime file"
+    member = "share/app/banner note.txt"
+    asset = repo / member
+    write(repo / "go.mod", "module example.test/with-runtime\n\ngo 1.23\n")
+    write(repo / "cmd/demo/main.go", '''package main
+import ("fmt"; "os"; "path/filepath")
+func main() {
+  exe, err := os.Executable(); if err != nil { panic(err) }
+  data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "..", "share", "app", "banner note.txt")); if err != nil { panic(err) }
+  fmt.Print(string(data))
+}
+''')
+    write(asset, "first payload\n")
+    asset.chmod(0o755)
+    write(repo / "share/app/undeclared.txt", "private fixture that must not be included\n")
+    run_json(script, "update", str(repo), "--native-package", "--package-file", member,
+             "--architecture", "general", "--ci-mode", "none", "--no-release-overlay", env=env)
+    first = run("just", "package", "target=native")
+    archive = repo / first.stdout.splitlines()[-1]
+    before = archive.read_bytes()
+    write(asset, "updated payload from the repo\n")
+    assert run("just", "package", "target=native").stdout.splitlines()[-1] == first.stdout.splitlines()[-1]
+    good = archive.read_bytes()
+    assert good != before
+    executable_member = "bin/demo" + suffix
+    with zipfile.ZipFile(archive) as zipped:
+        assert zipped.namelist() == [executable_member, member] and zipped.testzip() is None
+        assert (zipped.getinfo(executable_member).external_attr >> 16) & 0o777 == 0o755
+        assert (zipped.getinfo(member).external_attr >> 16) & 0o777 == 0o644
+    extracted = tmpdir / "asset archive clean extraction"
+    run("unzip", "-q", archive, "-d", extracted)
+    app = extracted / executable_member
+    assert subprocess.run([app], cwd=extracted, capture_output=True, check=True, text=True).stdout == "updated payload from the repo\n"
+    (extracted / member).unlink()
+    bare = subprocess.run([app], cwd=extracted, capture_output=True, check=False, text=True)
+    assert bare.returncode and "banner note.txt" in bare.stderr, bare
+
+    def rejected_asset(message):
+        failed = run("just", "package", "target=native", check=False)
+        assert failed.returncode and message in failed.stderr, failed
+        assert archive.read_bytes() == good and not list(archive.parent.glob(".package-*"))
+
+    outside = tmpdir / "not in the project"
+    asset.rename(outside)
+    rejected_asset("No such file")
+    asset.mkdir()
+    rejected_asset("not a plain file")
+    asset.rmdir()
+    if os.name != "nt":
+        asset.symlink_to(outside)
+        rejected_asset("not a plain file")
+        asset.unlink()
+        os.link(outside, asset)
+        rejected_asset("standalone file")
+        asset.unlink()
+    outside.rename(asset)
+    if os.name != "nt":
+        original_parent = asset.parent
+        linked_tree = tmpdir / "outside asset parent"
+        original_parent.rename(linked_tree)
+        original_parent.symlink_to(linked_tree, target_is_directory=True)
+        rejected_asset("not a plain directory")
+        original_parent.unlink()
+        linked_tree.rename(original_parent)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1181,6 +1294,7 @@ def main(argv: list[str] | None = None) -> int:
         assert_native_package_render(script, tmpdir)
         assert_native_package_owner_edits(script, tmpdir)
         assert_native_package_guards(script, tmpdir)
+        assert_package_file_declarations(script, tmpdir)
         if args.native_package_smoke:
             assert_native_packages(script, tmpdir)
         if args.native_rust_dist:
