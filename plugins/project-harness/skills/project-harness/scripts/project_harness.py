@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 try:
     import tomllib
@@ -1380,7 +1382,19 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
 
     dist_build: list[str] = []
     clean_build: list[str] = []
+    sources_by_name: dict[str, set[str]] = {}
     stage_lines: list[str] = []
+
+    def stage(source: Path) -> None:
+        # Both the local recipe and the release matrix copy into a flat
+        # directory. All our binary sources append the same host exe suffix.
+        rel = source.as_posix()
+        sources = sources_by_name.setdefault(source.name, set())
+        if rel not in sources:
+            sources.add(rel)
+            staged = shell_quote_path(rel + "{{ exe_suffix }}")
+            stage_lines.append(f'cp {staged} "{{{{ dist_dir }}}}/"')
+
     supported_any = False
 
     if architecture == "cross-os-dist":
@@ -1399,19 +1413,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
             dist_build.append(component_cd("cargo build --release", component))
             clean_build.append(component_cd("cargo clean", component))
             for binary in component["binary_targets"]:
-                src_dir = component["path"]
-                if src_dir == ".":
-                    src = f'target/release/{binary}${{ if os() == "windows" {{ ".exe" }} else {{ "" }} }}'
-                else:
-                    src = f'{src_dir}/target/release/{binary}${{ if os() == "windows" {{ ".exe" }} else {{ "" }} }}'
-                # Raw bash uses $bin style, not just interpolation.
-                if component["path"] == ".":
-                    stage_lines.append(f"cp {shell_quote_path(f'target/release/{binary}{{{{ exe_suffix }}}}')} \"{{{{ dist_dir }}}}/\"")
-                else:
-                    staged_source = f"{component['path']}/target/release/{binary}{{{{ exe_suffix }}}}"
-                    stage_lines.append(
-                        f"cp {shell_quote_path(staged_source)} \"{{{{ dist_dir }}}}/\""
-                    )
+                stage(Path(component["path"]) / "target" / "release" / binary)
         elif component["language"] == "go" and component.get("binary_targets"):
             supported_any = True
             path = component["path"]
@@ -1423,7 +1425,6 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
                         source = "."
                     dist_build.append(f'mkdir -p "{build_dir}" && go build -o "{build_dir}/{binary}{{{{ exe_suffix }}}}" {source}')
                     clean_build.append("rm -rf .local/harness/build")
-                    stage_lines.append(f'cp ".local/harness/build/{binary}{{{{ exe_suffix }}}}" "{{{{ dist_dir }}}}/"')
                 else:
                     repo_path = Path(detected["repo_root"]) / path
                     source = f"./cmd/{binary}"
@@ -1431,9 +1432,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
                         source = "."
                     dist_build.append(component_cd(f'mkdir -p ".local/harness/build" && go build -o ".local/harness/build/{binary}{{{{ exe_suffix }}}}" {source}', component))
                     clean_build.append(component_cd("rm -rf .local/harness/build", component))
-                    stage_lines.append(
-                        f"cp {shell_quote_path(f'{path}/.local/harness/build/{binary}{{{{ exe_suffix }}}}')} \"{{{{ dist_dir }}}}/\""
-                    )
+                stage(Path(path) / build_dir / binary)
 
     if not supported_any:
         return {
@@ -1442,8 +1441,19 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
             "dist_variables": dist_variables,
         }
 
+    # Report actual producers, not the component-level list of guessed targets.
+    # Percent-escape path punctuation for diagnostics embedded in shell/just/YAML.
+    aliases = [
+        f"{quote(name)} <- {', '.join(quote(src) for src in sorted(sources))}"
+        for name, sources in sorted(sources_by_name.items()) if len(sources) > 1
+    ]
+    blocker = ""
+    if aliases:
+        blocker = ("ambiguous dist output: " + "; ".join(aliases)
+                   + ". Give the deliverables distinct names or use a repo-owned packaging recipe.")
     return {
         "supported": True,
+        "blocker": blocker,
         "dist_variables": dist_variables,
         "dist_build": dist_build,
         "clean_build": unique_preserve_order(clean_build),
@@ -1593,6 +1603,10 @@ def guidance_comment_block(detected: dict[str, Any]) -> str:
     )
 
 
+def blocked_dist_command(reason: str) -> str:
+    return "printf '%s\\n' " + shlex.quote("error: " + reason) + " >&2; exit 1"
+
+
 def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, str]:
     if not plan.get("supported"):
         return "", "\n".join(plan.get("dist_variables", [])) + ("\n\n" if plan.get("dist_variables") else "")
@@ -1606,6 +1620,9 @@ def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: st
         *plan["stage_lines"],
         'echo "Staged -> {{ dist_dir }}/"',
     ]
+    if reason := plan.get("blocker"):
+        # Do not even create the destination directory on a rejected plan.
+        dist_lines = stage_lines = [blocked_dist_command(reason)]
     preserve_dist = architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}
     dist_block = ""
     dist_block += render_recipe_block("dist", dist_lines, doc="Compile release outputs and stage them into dist/ for local packaging")
@@ -1654,13 +1671,12 @@ def render_hooks_block() -> str:
     )
 
 
-def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, list[str], str]:
+def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dist_storage: str, plan: dict[str, Any]) -> tuple[str, list[str], str]:
     commands = make_initial_recipe_commands(repo, detected)
     warnings: list[str] = list(detected.get("notes", []))
     dist_block = ""
     dist_variables = ""
     if architecture in {"local-dist", "committed-dist", "cross-os-dist"}:
-        plan = choose_dist_plan(detected, architecture)
         dist_block, dist_variables = build_dist_section(plan, architecture, dist_storage)
         if not plan.get("supported"):
             warnings.append(f"{architecture} selected but automatic staged outputs were not obvious; dist section was omitted")
@@ -1686,7 +1702,7 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
     hook_content = ""
     if architecture not in {"local-dist", "committed-dist", "cross-os-dist"}:
         clean_block = render_recipe_block("clean", commands["clean"], doc=canonical_recipe_doc("clean"))
-    if dist_block and architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}:
+    if dist_block and not plan.get("blocker") and architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}:
         hooks_block = render_hooks_block()
         hook_content = render_repo_hook()
     bootstrap_block = render_recipe_block("bootstrap", commands["bootstrap"], doc=canonical_recipe_doc("bootstrap"))
@@ -2411,10 +2427,19 @@ def render_ci_workflow(
     return output, warnings
 
 
-def render_release_cross_os(repo: Path, detected: dict[str, Any]) -> str:
-    plan = choose_dist_plan(detected, "cross-os-dist")
+def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str, Any]) -> str:
     if not plan.get("supported"):
         return ""
+    template = read_text(ASSETS_DIR / "workflow-release-cross-os.yml.tpl")
+    if reason := plan.get("blocker"):
+        # Keep the workflow discoverable (also on update), but never build,
+        # copy or upload ambiguous artifacts. Push/tag triggers stay unchanged.
+        preamble, _, _ = template.partition("jobs:")
+        return preamble + (
+            "jobs:\n  ambiguous-dist:\n    runs-on: ubuntu-latest\n    steps:\n"
+            "      - name: Resolve ambiguous distribution outputs\n        shell: bash\n        run: |\n"
+            f"          {blocked_dist_command(reason)}\n"
+        )
     commands = make_initial_recipe_commands(repo, detected)
     setup_block = "\n".join(workflow_setup_steps(repo, detected))
     bootstrap_block = "\n".join(render_direct_workflow_steps(commands["bootstrap"], "Bootstrap"))
@@ -2435,7 +2460,6 @@ def render_release_cross_os(repo: Path, detected: dict[str, Any]) -> str:
     for line in plan["stage_lines"]:
         converted = line.replace('{{ dist_dir }}', 'dist/${{ matrix.platform_id }}').replace('{{ exe_suffix }}', exe_expr)
         dist_steps.append(f"          {converted}")
-    template = read_text(ASSETS_DIR / "workflow-release-cross-os.yml.tpl")
     output = template.replace("__SETUP_STEPS__", setup_block + ("\n" if setup_block else ""))
     output = output.replace("__BOOTSTRAP_STEPS__", bootstrap_block + ("\n" if bootstrap_block else ""))
     output = output.replace("__DIST_STEPS__", "\n".join(dist_steps) + "\n")
@@ -2710,7 +2734,8 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         warnings.append("git-diff change detection currently requires split direct CI with a distinct build job; falling back to none")
         change_detection = "none"
 
-    justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage)
+    plan = choose_dist_plan(detected, architecture)
+    justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage, plan)
     warnings.extend(just_warnings)
     ci_content = ""
     if ci_mode != "none":
@@ -2727,10 +2752,42 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     if architecture == "cross-os-dist" and args.release_overlay is not False:
         release_requested = True
     release_content = ""
+    release_plan: dict[str, Any] = {}
     if release_requested:
-        release_content = render_release_cross_os(repo, detected)
+        release_plan = plan if architecture == "cross-os-dist" else choose_dist_plan(detected, "cross-os-dist")
+        release_content = render_release_cross_os(repo, detected, release_plan)
         if not release_content:
             warnings.append("cross-OS release workflow was requested but the repo did not expose an obvious staged-binary plan")
+
+    # Replacing a previously working dist recipe/workflow with a refusal is
+    # different from an ordinary refresh. Only replace our own unedited bytes.
+    release_rel = ".github/workflows/release-cross-os.yml"
+    targets = {"justfile": justfile_content, release_rel: release_content}
+    if not release_requested and (repo / release_rel).exists():
+        warnings.append(f"release overlay not selected: existing {release_rel} remains untouched "
+                        "and can still run independently; review it before distributing artifacts")
+    old_generated = existing_state.get("generated", {})
+    old_generated = old_generated if isinstance(old_generated, dict) else {}
+    recorded = old_generated.get("dist_receipts", {})
+    receipts = dict(recorded) if isinstance(recorded, dict) else {}
+    blockers = {"justfile": plan.get("blocker"), release_rel: release_plan.get("blocker")}
+    previously_written = old_generated.get("managed_writes")
+    previously_written = previously_written if isinstance(previously_written, list) else []
+    for rel, candidate in targets.items():
+        target = repo / rel
+        old_candidate = render_dir(repo) / target.name
+        if (rel not in receipts and rel in previously_written and not target.is_symlink()
+                and target.is_file() and not old_candidate.is_symlink() and old_candidate.is_file()
+                and target.read_bytes() == old_candidate.read_bytes()):
+            # Upgrade older state only when the previous candidate still matches.
+            receipts[rel] = hashlib.sha256(target.read_bytes()).hexdigest()
+        if reason := blockers[rel]:
+            warnings.append(reason)
+            if write and (target.exists() or target.is_symlink()):
+                actual = target.read_bytes() if target.is_file() and not target.is_symlink() else None
+                if actual != candidate.encode() and (actual is None or hashlib.sha256(actual).hexdigest() != receipts.get(rel)):
+                    return fail(f"{reason} Left {rel} untouched: its current contents are not a verified generated copy.",
+                                "Resolve the names or review the existing recipe/workflow before distributing artifacts.")
 
     out_dir = render_dir(repo)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2817,7 +2874,11 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         "dist_storage": dist_storage,
         "ci_extra_commands": ci_extra_commands,
     }
+    for rel in targets:
+        if rel in managed_writes:
+            receipts[rel] = hashlib.sha256((repo / rel).read_bytes()).hexdigest()
     generated = {
+        "dist_receipts": receipts,
         "render_dir": relpath(out_dir, repo),
         "managed_writes": managed_writes,
         "candidate_only": candidate_only,
