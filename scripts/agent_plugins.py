@@ -524,28 +524,41 @@ def _kill_group(process: subprocess.Popen) -> None:
 
 def bounded_run(argv: Sequence[str], *, environment: Mapping[str, str], cwd: Path | None, timeout: int,
                 stop: Callable[[], None]) -> subprocess.CompletedProcess:
-    """Run one command in its own process group; a timeout or cancellation ends the whole group."""
+    """Run one command in its own process group; a timeout or cancellation ends the whole group.
+
+    Output goes to unlinked temporary files, not pipes: some client releases exit before a pipe drains,
+    which cut Claude Code 2.1.160's JSON at 64 KiB. Reading stops one byte past OUTPUT_LIMIT so callers
+    still detect oversized output."""
     options: dict = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        try:
+            process = subprocess.Popen(list(argv), stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                       env=dict(environment), cwd=cwd, **options)
+        except OSError as exc:
+            raise PluginError(f"cannot run {Path(argv[0]).name}: {exc}") from exc
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                process.wait(timeout=0.25)
+                streams = []
+                for stream in (out, err):
+                    stream.seek(0)
+                    streams.append(stream.read(OUTPUT_LIMIT + 1).decode("utf-8", errors="replace"))
+                return subprocess.CompletedProcess(list(argv), process.returncode, *streams)
+            except subprocess.TimeoutExpired:
+                pass
+            _settle_wait(process, stop, deadline, argv, timeout)
+
+
+def _settle_wait(process: subprocess.Popen, stop: Callable[[], None], deadline: float, argv: Sequence[str], timeout: int) -> None:
     try:
-        process = subprocess.Popen(list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   encoding="utf-8", errors="replace", env=dict(environment), cwd=cwd, **options)
-    except OSError as exc:
-        raise PluginError(f"cannot run {Path(argv[0]).name}: {exc}") from exc
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            stdout, stderr = process.communicate(timeout=0.25)
-            return subprocess.CompletedProcess(list(argv), process.returncode, stdout, stderr)
-        except subprocess.TimeoutExpired:
-            pass
-        try:
-            stop()
-        except Cancelled:
-            _kill_group(process)
-            raise
-        if time.monotonic() > deadline:
-            _kill_group(process)
-            raise PluginError(f"`{' '.join(Path(argv[0]).name if i == 0 else a for i, a in enumerate(argv[:4]))}` timed out after {timeout}s")
+        stop()
+    except Cancelled:
+        _kill_group(process)
+        raise
+    if time.monotonic() > deadline:
+        _kill_group(process)
+        raise PluginError(f"`{' '.join(Path(argv[0]).name if i == 0 else a for i, a in enumerate(argv[:4]))}` timed out after {timeout}s")
 
 
 class NativeClient:
