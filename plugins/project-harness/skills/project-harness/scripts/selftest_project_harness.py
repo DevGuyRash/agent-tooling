@@ -92,6 +92,84 @@ def assert_dist_hook_candidates(script: Path, tmpdir: Path) -> None:
                 assert existing_hook.read_text(encoding="utf-8") == "# existing repository hook\n"
 
 
+def assert_dist_output_collision(script: Path, tmpdir: Path) -> None:
+    repo = tmpdir / "dist-output-collision"
+
+    def module(owner: str, binary: str) -> None:
+        write(repo / owner / "go.mod", f"module example.test/{owner}\n\ngo 1.22\n")
+        write(repo / owner / "cmd" / binary / "main.go", "package main\nfunc main() {}\n")
+
+    def command(verb: str, mode: str = "cross-os-dist", *extra: str, check: bool = True):
+        return run_cmd(script, verb, str(repo), "--architecture", mode, "--ci-mode", "none", *extra, check=check)
+
+    module("alpha", "status")
+    module("bravo", "inspect")
+    command("update")
+    release = repo / ".github/workflows/release-cross-os.yml"
+    assert "actions/upload-artifact@" in release.read_text()
+    sentinel = repo / "dist/linux-x86_64/keep.txt"
+    write(sentinel, "unrelated payload")
+    (repo / "bravo/cmd/inspect").rename(repo / "bravo/cmd/status")
+    for mode in ("local-dist", "committed-dist", "cross-os-dist", "general"):
+        result = json.loads(command("render", mode, "--release-overlay").stdout)
+        warnings = " ".join(result["warnings"])
+        assert all(word in warnings for word in ("status", "alpha", "bravo", "distinct")), warnings
+        rendered = repo / ".local/harness/render"
+        justfile = (rendered / "justfile").read_text()
+        if mode != "general":
+            assert "\ndist:\n" in justfile and "exit 1" in justfile
+            assert "cp 'bravo/.local/harness/build/status" not in justfile
+        assert "\nalpha-build " in justfile and "\nbravo-build " in justfile
+        blocked = (rendered / "release-cross-os.yml").read_text()
+        assert "exit 1" in blocked and "actions/upload-artifact@" not in blocked, blocked
+    command("update")
+    assert "actions/upload-artifact@" not in release.read_text() and sentinel.read_text() == "unrelated payload"
+    # A user may keep a marker while editing a generated workflow: a marker
+    # alone does not let us replace it with a refusal workflow.
+    for contents in ("name: owner release\n", release.read_text() + "# hand edit\n"):
+        write(release, contents)
+        # Previewing the new candidates must not bless the edited destination.
+        command("render")
+        result = command("update", check=False)
+        assert result.returncode != 0 and "release-cross-os.yml" in result.stderr, result
+        assert release.read_text() == contents and sentinel.read_text() == "unrelated payload"
+    # Explicitly disabling the overlay is not permission to change the existing
+    # workflow. It stays independently runnable even though the local plan refuses.
+    existing_release = release.read_bytes()
+    disabled = json.loads(command("update", "cross-os-dist", "--no-release-overlay").stdout)
+    assert not disabled["selected"]["release_overlay"] and release.read_bytes() == existing_release
+    assert any("still run independently" in warning for warning in disabled["warnings"])
+    # Exact output aliases matter, not repeated names across unrelated components
+    # that do not produce a staged binary.
+    (repo / "bravo/cmd/status").rename(repo / "bravo/cmd/inspect")
+    result = json.loads(command("render").stdout)
+    assert not any("ambiguous dist" in warning for warning in result["warnings"])
+    assert "actions/upload-artifact@" in (repo / ".local/harness/render/release-cross-os.yml").read_text()
+
+    # No prior managed write or receipt: a marker-preserving owner workflow
+    # remains unknown even when a candidate was rendered into the cache.
+    repo = tmpdir / "render-only-collision"
+    module("alpha", "status")
+    module("bravo", "status")
+    release = repo / ".github/workflows/release-cross-os.yml"
+    owner = "# project-harness: managed-file\nname: user-maintained workflow\n"
+    write(release, owner)
+    command("render")
+    assert not json.loads((repo / ".local/harness/state.json").read_text())["generated"]["dist_receipts"]
+    refused = command("update", check=False)
+    assert refused.returncode != 0 and "release-cross-os.yml" in refused.stderr
+    assert release.read_text() == owner and not (repo / "justfile").exists()
+
+    # Rust and Go use different build roots but share the final dist directory.
+    repo = tmpdir / "mixed-dist-output-collision"
+    module("go-tool", "status")
+    write(repo / "rust-tool/Cargo.toml", "[package]\nname = 'status'\nversion = '0.1.0'\n")
+    write(repo / "rust-tool/src/main.rs", "fn main() {}\n")
+    warnings = " ".join(json.loads(command("render").stdout)["warnings"])
+    assert "go-tool/.local/harness/build/status" in warnings, warnings
+    assert "rust-tool/target/release/status" in warnings, warnings
+
+
 def assert_dist_usage_examples_match_recipes(script: Path, tmpdir: Path) -> None:
     unresolved = tmpdir / "dist-usage-unresolved"
     write(unresolved / "package.json", '{"name":"fixture","scripts":{"build":"node build.js"}}')
@@ -686,6 +764,7 @@ def main(argv: list[str] | None = None) -> int:
         gitattributes4_general = (repo4 / ".local" / "harness" / "render" / ".gitattributes").read_text(encoding="utf-8")
         assert "dist/** filter=lfs diff=lfs merge=lfs -text" not in gitattributes4_general, gitattributes4_general
 
+        assert_dist_output_collision(script, tmpdir)
         assert_dist_hook_candidates(script, tmpdir)
         assert_dist_usage_examples_match_recipes(script, tmpdir)
 
