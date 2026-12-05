@@ -234,6 +234,15 @@ class NativeClientTests(unittest.TestCase):
         self.assertFalse(any(call[1:4] == ["plugin", "marketplace", "upgrade"] or call[1:5] == ["plugin", "marketplace", "update", "elsewhere"]
                              for call in self.f.calls()))
 
+    def test_a_catalog_larger_than_a_pipe_buffer_is_read_whole(self) -> None:
+        # Claude Code 2.1.160 cut piped JSON at 64 KiB; output now travels through a file.
+        catalog = {"alpha": "1.0.0", "beta": "1.0.0", **{f"plugin-{index:04d}-{'x' * 80}": "1.0.0" for index in range(2000)}}
+        self.f.update_state("claude", catalog={"tools": catalog})
+        result = self.f.run("--client", "claude-code", "--format", "json")
+        report = self.report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertEqual(sorted(self.f.read_state("claude")["installed"]), ["alpha@tools"])
+
     def test_source_mismatch_fails_before_any_mutation(self) -> None:
         self.f.update_state("claude", marketplaces={"tools": "someone-else/tools"})
         result = self.f.run("--client", "claude-code", "--format", "json")
