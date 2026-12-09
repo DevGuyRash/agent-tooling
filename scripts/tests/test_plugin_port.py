@@ -13,6 +13,7 @@ import textwrap
 import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "plugin_port.py"
@@ -1402,6 +1403,296 @@ class PluginPortTests(unittest.TestCase):
         self.assertIn("executable_surfaces_count", payload)
 
 
+
+
+
+class AgentPluginHooksTests(unittest.TestCase):
+    HOOK_FIELD = "plugin.json#extensions.com.openai.hooks"
+    HOOKS = {
+        "hooks": {
+            "PreToolUse": [
+                {
+                    "matcher": "^Bash$",
+                    "hooks": [{"type": "command", "command": "fixture-hook-not-an-executable"}],
+                }
+            ]
+        }
+    }
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="plugin-port-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def write_agent_plugin(
+        self, root: Path, hooks: object, files: dict[str, str] | None = None, *, name: str = "portable-probe",
+    ) -> None:
+        write(
+            root / "plugin.json",
+            json.dumps(
+                {
+                    "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                    "name": name,
+                    "version": "1.2.3",
+                    "description": "Inert hook metadata for a structural test.",
+                    "extensions": {"com.openai": {"hooks": hooks}},
+                },
+                indent=4,
+            ) + "\n\n",
+        )
+        for path, content in (files or {}).items():
+            write(root / path, content)
+
+    def hook_payload(self) -> str:
+        return json.dumps(self.HOOKS, indent=4) + "\n\n"
+
+    def assert_native_declarations(self, root: Path, declared: list[str]) -> None:
+        inventory = json.loads(plugin_port.inspect_path(root, fmt="json"))
+        self.assertEqual("agent-plugin", inventory["manifest_format"])
+        self.assertCountEqual(declared, inventory["components"]["hooks"])
+        report = read_json(root / ".plugin-portability/report.json")
+        validated = plugin_port.validate_plugin(root, "codex", external=False)
+        self.assertTrue(validated.validation_summary["internal"]["passed"])
+        for surfaces in (report["executable_surfaces"], validated.executable_surfaces):
+            active = [row["path"] for row in surfaces if row["kind"] == "hooks" and row["active_in_target"]]
+            self.assertCountEqual(declared, active)
+
+    def test_native_validation_skips_the_legacy_external_validator(self) -> None:
+        source = self.root / "native"
+        self.write_agent_plugin(source, "./hooks.json", {"hooks.json": self.hook_payload()})
+
+        legacy_source = self.root / "legacy-source"
+        write(legacy_source / ".claude-plugin/plugin.json", '{"name":"legacy","version":"1.0.0"}\n')
+        legacy = self.root / "legacy"
+        plugin_port.convert_plugin(legacy_source, "codex", legacy, mode="strict", overwrite=False)
+        legacy_manifest = (legacy / ".codex-plugin/plugin.json").read_text(encoding="utf-8")
+
+        with patch.object(
+            plugin_port, "run_external_validator",
+            side_effect=AssertionError("The legacy validator must not be asked to validate a native package"),
+        ) as external_validator:
+            for overlay in (False, True):
+                with self.subTest(legacy_overlay=overlay):
+                    if overlay:
+                        write(source / ".codex-plugin/plugin.json", legacy_manifest)
+
+                    default = plugin_port.validate_plugin(source, "codex")
+                    self.assertTrue(default.validation_summary["internal"]["passed"])
+                    self.assertEqual(
+                        {"requested": True, "required": False, "available": False, "passed": None, "applicable": False},
+                        default.validation_summary["external"],
+                    )
+                    self.assertFalse(default.validations)
+                    self.assertRegex(" ".join(default.warnings), r"Agent Plugin.*internal validation only")
+
+                    with self.assertRaisesRegex(plugin_port.PluginPortError, r"Agent Plugin.*required") as caught:
+                        plugin_port.validate_plugin(source, "codex", require_external=True)
+                    self.assertEqual(plugin_port.EXIT_EXTERNAL_TOOL_UNAVAILABLE, caught.exception.exit_code)
+
+                    quiet = plugin_port.validate_plugin(source, "codex", external=False)
+                    self.assertTrue(quiet.validation_summary["internal"]["passed"])
+                    self.assertFalse(quiet.warnings)
+            external_validator.assert_not_called()
+
+        outcome = {"command": ["fixture-validator"], "returncode": 0, "stdout": "", "stderr": ""}
+        with patch.object(plugin_port, "run_external_validator", return_value=outcome) as external_validator:
+            legacy_report = plugin_port.validate_plugin(legacy, "codex")
+        external_validator.assert_called_once_with(legacy.resolve(), "codex")
+        self.assertTrue(legacy_report.validation_summary["external"]["passed"])
+        self.assertEqual([outcome], legacy_report.validations)
+
+    def test_root_hook_file_stays_at_its_declared_path(self) -> None:
+        source = self.root / "source"
+        self.write_agent_plugin(source, "./hooks.json", {"hooks.json": self.hook_payload()})
+        out = self.root / "converted"
+        report = plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=False, explicit_host="codex")
+
+        self.assertEqual("success", report.status)
+        for rel in ("plugin.json", "hooks.json"):
+            self.assertTrue((out / rel).is_file(), f"Native Codex manifest or hook file was removed: {rel}")
+            self.assertEqual((source / rel).read_bytes(), (out / rel).read_bytes())
+        self.assertFalse((out / "hooks/hooks.json").exists())
+        self.assert_native_declarations(out, ["hooks.json"])
+
+        # Converting the already converted package must not fall back to legacy discovery.
+        again = self.root / "again"
+        plugin_port.convert_plugin(out, "codex", again, mode="strict", overwrite=False)
+        self.assertEqual((source / "plugin.json").read_bytes(), (again / "plugin.json").read_bytes())
+        self.assertEqual((source / "hooks.json").read_bytes(), (again / "hooks.json").read_bytes())
+        self.assert_native_declarations(again, ["hooks.json"])
+
+    def test_custom_path_ignores_undeclared_default_hook_file(self) -> None:
+        source = self.root / "source"
+        paths = ("config/events.json", "hooks/hooks.json")
+        self.write_agent_plugin(source, "./config/events.json", dict.fromkeys(paths, self.hook_payload()))
+        out = self.root / "converted"
+
+        plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=False)
+
+        for rel in ("plugin.json", *paths):
+            self.assertEqual((source / rel).read_bytes(), (out / rel).read_bytes())
+        self.assert_native_declarations(out, ["config/events.json"])
+
+    def test_inline_and_homogeneous_hook_lists_remain_native(self) -> None:
+        other = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "fixture-stop-not-an-executable"}]}]}}
+        cases = (
+            ("inline", self.HOOKS, {}, [self.HOOK_FIELD]),
+            ("inline-list", [self.HOOKS, other], {}, [f"{self.HOOK_FIELD}[0]", f"{self.HOOK_FIELD}[1]"]),
+            (
+                "file-list", ["./cfg/first.json", "./second.json"],
+                {"cfg/first.json": self.hook_payload(), "second.json": json.dumps(other)},
+                ["cfg/first.json", "second.json"],
+            ),
+        )
+        for label, declaration, files, declared in cases:
+            with self.subTest(label=label):
+                source = self.root / label
+                self.write_agent_plugin(source, declaration, files)
+                out = self.root / f"{label}-out"
+
+                plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=False)
+
+                for rel in ("plugin.json", *files):
+                    self.assertEqual((source / rel).read_bytes(), (out / rel).read_bytes())
+                self.assertFalse((out / "hooks/hooks.json").exists())
+                self.assert_native_declarations(out, declared)
+
+    def test_invalid_declarations_fail_before_writing_output(self) -> None:
+        write(self.root / "outside.json", self.hook_payload())
+        payload = self.hook_payload()
+        cases = (
+            ("missing", "./missing.json", {}),
+            ("directory", "./nested", {"nested/keep.txt": "file exists, directory is not a hook document"}),
+            ("out-of-tree", "./../outside.json", {}),
+            ("absolute", str(self.root / "outside.json"), {}),
+            ("malformed", "./bad.json", {"bad.json": "{ bad json\n"}),
+            ("bad-map", "./bad.json", {"bad.json": '{"hooks": []}'}),
+            ("mixed-list", ["./good.json", self.HOOKS], {"good.json": payload}),
+        )
+        for label, declaration, files in cases:
+            source = self.root / label
+            self.write_agent_plugin(source, declaration, files)
+            for mode in ("strict", "best-effort"):
+                with self.subTest(label=label, mode=mode):
+                    out = self.root / f"{label}-{mode}" / "converted"
+                    with self.assertRaisesRegex(plugin_port.PluginPortError, r"extensions\.com\.openai\.hooks"):
+                        plugin_port.convert_plugin(source, "codex", out, mode=mode, overwrite=False)
+                    self.assertFalse(out.parent.exists())
+
+    def test_claude_conversion_refuses_explicit_openai_hooks_before_overwrite(self) -> None:
+        for label, declaration, files in (
+            ("file", "./hooks.json", {"hooks.json": self.hook_payload()}),
+            ("inline", self.HOOKS, {}),
+        ):
+            source = self.root / label
+            self.write_agent_plugin(source, declaration, files)
+            for mode in ("strict", "best-effort"):
+                with self.subTest(label=label, mode=mode):
+                    out = self.root / f"{label}-{mode}"
+                    sentinel = out / "keep.txt"
+                    write(sentinel, "previous destination\n")
+
+                    with self.assertRaisesRegex(plugin_port.PluginPortError, r"extensions\.com\.openai\.hooks.*Claude"):
+                        plugin_port.convert_plugin(source, "claude", out, mode=mode, overwrite=True)
+
+                    self.assertEqual([sentinel], list(out.iterdir()))
+                    self.assertEqual("previous destination\n", sentinel.read_text(encoding="utf-8"))
+
+    def test_codex_marketplace_preserves_dotted_native_package_identity(self) -> None:
+        market = self.root / "market"
+        native_name = "acme.tools"
+        source = market / "packages/native-source"
+        self.write_agent_plugin(source, "./hooks.json", {"hooks.json": self.hook_payload()}, name=native_name)
+        write(
+            market / ".agents/plugins/marketplace.json",
+            json.dumps({
+                "name": "test-market",
+                "plugins": [{
+                    "name": "catalog-alias",
+                    "source": {"source": "local", "path": "./packages/native-source"},
+                }],
+            }),
+        )
+        out = self.root / "converted-market"
+        before = {rel: (source / rel).read_bytes() for rel in ("plugin.json", "hooks.json")}
+
+        plugin_port.convert_marketplace(market, "codex", out, mode="strict", overwrite=False)
+
+        entry, = read_json(out / ".agents/plugins/marketplace.json")["plugins"]
+        self.assertEqual(native_name, entry["name"])
+        self.assertEqual({"source": "local", "path": "./plugins/acme.tools"}, entry["source"])
+        converted = out / "plugins/acme.tools"
+        for rel, content in before.items():
+            self.assertEqual(content, (converted / rel).read_bytes())
+        self.assert_native_declarations(converted, ["hooks.json"])
+
+    def test_root_agent_manifest_symlink_cannot_fall_back_to_legacy_codex(self) -> None:
+        source = self.root / "source"
+        self.write_agent_plugin(source, "./hooks.json", {"hooks.json": self.hook_payload()})
+        manifest = source / "plugin.json"
+        manifest.rename(source / "native.json")
+        try:
+            manifest.symlink_to("native.json")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Creating symbolic links is not permitted on this Windows host")
+            raise
+        write(
+            source / ".codex-plugin/plugin.json",
+            '{"name":"legacy-overlay","version":"1.0.0","description":"Inert legacy manifest overlay."}\n',
+        )
+        out = self.root / "converted"
+        sentinel = out / "keep.txt"
+        write(sentinel, "previous destination\n")
+
+        with self.assertRaisesRegex(plugin_port.PluginPortError, r"root Agent Plugin manifest.*not a symlink"):
+            plugin_port.convert_plugin(
+                source, "codex", out, mode="best-effort", overwrite=True, explicit_host="codex",
+            )
+
+        self.assertEqual([sentinel], list(out.iterdir()))
+        self.assertEqual("previous destination\n", sentinel.read_text(encoding="utf-8"))
+
+    def test_marketplace_does_not_replace_destination_when_native_child_hooks_cannot_cross(self) -> None:
+        market = self.root / "market"
+        self.write_agent_plugin(market / "plugins/portable-probe", self.HOOKS)
+        write(
+            market / ".agents/plugins/marketplace.json",
+            json.dumps({
+                "name": "test-market",
+                "plugins": [{"name": "portable-probe", "source": {"source": "local", "path": "./plugins/portable-probe"}}],
+            }),
+        )
+        out = self.root / "converted-market"
+        sentinel = out / "keep.txt"
+        write(sentinel, "existing marketplace contents\n")
+
+        with self.assertRaisesRegex(plugin_port.PluginPortError, r"extensions\.com\.openai\.hooks.*Claude"):
+            plugin_port.convert_marketplace(market, "claude", out, mode="best-effort", overwrite=True)
+
+        self.assertEqual([sentinel], list(out.iterdir()))
+        self.assertEqual("existing marketplace contents\n", sentinel.read_text(encoding="utf-8"))
+
+    def test_legacy_claude_hook_file_is_still_mapped_to_codex_convention(self) -> None:
+        source = self.root / "legacy"
+        write(source / ".claude-plugin/plugin.json", '{"name":"legacy","version":"1.0.0"}\n')
+        write(
+            source / "hooks.json",
+            self.hook_payload().replace("fixture-hook-not-an-executable", "${CLAUDE_PLUGIN_ROOT}/fixture-hook-not-an-executable"),
+        )
+        out = self.root / "converted"
+
+        report = plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=False)
+
+        self.assertFalse((out / "hooks.json").exists())
+        hooks = read_json(out / "hooks/hooks.json")
+        command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.assertEqual("${PLUGIN_ROOT}/fixture-hook-not-an-executable", command)
+        self.assertCountEqual(
+            ["hooks/hooks.json"],
+            [row["path"] for row in report.executable_surfaces if row["kind"] == "hooks" and row["active_in_target"]],
+        )
+        self.assertTrue(plugin_port.validate_plugin(out, "codex", external=False).validation_summary["internal"]["passed"])
 
 
 class DualHostRootPreservationTest(unittest.TestCase):

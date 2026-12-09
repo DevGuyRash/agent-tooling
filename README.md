@@ -62,6 +62,7 @@ Compatibility contract:
 - Strict rejection surfaces: unsupported hook events, async command hooks, handler-level hook filters, non-command hook handlers, invalid JSON/YAML, non-local marketplace entries, marketplace paths that escape the marketplace root, and MCP runtime paths that escape the plugin root.
 - Roundtrips use strict mode by default and internally validate the converted second-hop plugin. Codex external validation resolves its bundled validator below `CODEX_HOME` when that environment variable is set.
 - Best-effort behavior: the source tree is still copied, but semantic loss is recorded in `unsupported`, `preserved_only`, and `executable_surfaces`. Invalid skill or command frontmatter may be repaired with generated target metadata in best-effort conversion. Malformed agents and unsupported agent restrictions fail before output mutation in both modes.
+- **Agent Plugin hooks:** When an Agent Plugin's root `plugin.json` declares `extensions.com.openai.hooks`, conversion to Codex preserves the declaration and referenced hook files unchanged. [Codex 0.175.0](https://github.com/openai/codex/releases/tag/rust-v0.175.0) added support for this declaration. The converter neither approves nor runs hooks. Conversion to Claude rejects these Codex-only hooks in both strict and best-effort modes rather than activating or silently dropping them. For these native packages, `validate` runs structural checks only; `--require-external-validator` fails rather than running a legacy validator.
 
 ### Custom agents
 
