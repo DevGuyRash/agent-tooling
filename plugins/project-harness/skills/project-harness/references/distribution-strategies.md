@@ -106,6 +106,32 @@ For Linux, Windows, and macOS outputs, decide these from the evidence first:
 
 Prefer native-per-runner builds for the first version of the harness. Cross compilation is a follow-on concern and should be introduced only when the repo already has a proven target matrix.
 
+### Package one declared cross target
+
+For example, to ship a Windows x64 CLI from a different host:
+
+1. Track a regular file named `project-harness.package.json` at the repo root:
+
+   ```json
+   {"cross":{"windows-x86_64":{"recipe":"stage-windows","binaries":["demo"]}}}
+   ```
+
+2. Provide the staging recipe in the repo's root Justfile. The script below is yours to supply; it uses your toolchain to build for Windows x64 and writes `demo.exe` directly inside the directory it receives.
+
+   ```just
+   # Build the Windows x64 executable into the supplied staging directory
+   stage-windows stage:
+       ./scripts/build-windows-x86_64 {{quote(stage)}}
+   ```
+
+   That one argument is a fresh, absolute directory. Stage exactly the declared binaries, with the `.exe` suffix for Windows. Do not copy runtime data into staging: declare each repo-relative data file with `--package-file` to include it in both native and cross ZIPs.
+
+3. Run `update <repo> --native-package`. If the existing Justfile is preserved, merge the `package` recipe from `.local/harness/render/justfile` into that file; do not create a second Justfile with a different spelling. From the repo root, run `just package target=windows-x86_64`. The result is `dist/packages/cross-windows-x86_64.zip`.
+
+The declared recipe is ordinary repo code and runs only when you explicitly package its cross target. The harness validates the archive inputs and checks executable headers; it does not sandbox the recipe. Run it only from a checkout you trust.
+
+Target names pair `linux`, `windows`, or `macos` with `x86_64` or `aarch64`. Declare only combinations the project actually builds. A produced ZIP is not proof its executable runs on the target; smoke-test it on that OS/architecture before promising support.
+
 ## Heuristics by project type
 
 ### Single-user or tiny team
