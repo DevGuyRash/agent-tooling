@@ -149,12 +149,21 @@ def verify_cross_stage(stage, binaries, files):
             raise StageError(error)
 
 
-def package_cross(repo, target, runtime_files):
+def package_cross(repo, target, runtime_files, *, native=False):
     if not _CROSS_TARGET.fullmatch(target):
         raise StageError("unsupported cross package target: {!r}".format(target))
-    os_id, cpu, recipe, binaries, files, justfile = cross_package_plan(repo, target)
+    try:
+        os_id, cpu, recipe, binaries, files, justfile = cross_package_plan(repo, target)
+    except (StageError, OSError, ValueError) as error:
+        if native:
+            raise StageError("native package target {!r}: {}".format(target, error)) from None
+        raise
     verify_archive_members(["bin/" + name for name in binaries] + ["artifacts/" + name for name in files] + runtime_files)
-    filename = "cross-{}.zip".format(target)
+    if native:
+        label = "arm64" if os_id == "macos" and cpu == "aarch64" else cpu
+        filename = "native-{}-{}.zip".format(os_id, label)
+    else:
+        filename = "cross-{}.zip".format(target)
     destination_path(repo, filename)
     just = shutil.which("just")
     if not just:
@@ -201,13 +210,18 @@ def package_dispatch():
         raise StageError("invalid cross packaging plan")
     if os.environ.get(_CROSS_STAGE) == "1":
         raise StageError("recursive cross package recipe")
-    if requested in {"native", "target=native"}:
-        if feature[1]:
+    native = requested in {"native", "target=native"}
+    if native:
+        if not feature[1]:
+            sys.argv[2] = json.dumps(plan[:4])
+            return package_native()
+        if plan[:2] != [[], []]:
             raise StageError(feature[1])
-        sys.argv[2] = json.dumps(plan[:4])
-        return package_native()
-    target = requested[7:] if requested.startswith("target=") else requested
-    package_cross(Path.cwd().resolve(), target, planned_runtime_files(plan[3]))
+        # A project without an automatic native plan may explicitly stage this host.
+        target = "-".join(native_platform())
+    else:
+        target = requested[7:] if requested.startswith("target=") else requested
+    package_cross(Path.cwd().resolve(), target, planned_runtime_files(plan[3]), native=native)
 
 
 if __name__ == "__main__":
