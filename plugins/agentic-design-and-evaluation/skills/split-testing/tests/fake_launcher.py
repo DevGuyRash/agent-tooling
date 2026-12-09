@@ -63,6 +63,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -157,7 +158,11 @@ def main():
         except OSError:
             sibling = False
         harness = Path(os.environ["TRIAL_HARNESS"])
-        (harness / f"visible-{TURN}.json").write_text(json.dumps({"root": listing, "sibling": sibling}))
+        # This launcher may be killed mid-write; only complete snapshots belong under visible-*.json.
+        with tempfile.NamedTemporaryFile("w", dir=harness, prefix=".visible-", suffix=".tmp",
+                                         encoding="utf-8", delete=False) as snapshot:
+            json.dump({"root": listing, "sibling": sibling}, snapshot)
+        os.replace(snapshot.name, harness / f"visible-{TURN}.json")
         prompt = Path(os.environ["TRIAL_PROMPT_FILE"]).read_text() if TURN else ""
         flag = os.environ.get("FAKE_JUDGE_SLOW_FLAG" if judging else "FAKE_SLOW_FLAG")
         if flag and Path(flag).exists() and TURN == 1 and ("out.txt written" if judging else "create out.txt") in prompt:
