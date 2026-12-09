@@ -34,7 +34,8 @@ except Exception:  # pragma: no cover - exercised only on minimal hosts
 CODEX_MANIFEST = Path(".codex-plugin/plugin.json")
 CLAUDE_MANIFEST = Path(".claude-plugin/plugin.json")
 AGENT_PLUGIN_MANIFEST = Path("plugin.json")
-AGENT_PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+AGENT_PLUGIN_SCHEMA_PREFIX = "https://agent-plugins.org/schemas/"
+AGENT_PLUGIN_SCHEMA = f"{AGENT_PLUGIN_SCHEMA_PREFIX}1.0.0/plugin.schema.json"
 AGENT_PLUGIN_CODEX_HOOKS = "extensions.com.openai.hooks"
 CODEX_MARKETPLACE = Path(".agents/plugins/marketplace.json")
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
@@ -1006,13 +1007,24 @@ def component_inventory(root: Path) -> dict[str, list[str]]:
 
 
 def load_root_agent_plugin_manifest(
-    root: Path, *, require_agent_schema: bool, exit_code: int,
+    root: Path, *, require_agent_schema: bool, codex_target: bool, exit_code: int,
 ) -> dict[str, Any] | None:
     path = root / AGENT_PLUGIN_MANIFEST
     if path.is_symlink():
         # Codex will not fall back to a legacy overlay when the root manifest is a link.
         die(f"{path}: the root Agent Plugin manifest must be a regular file, not a symlink", exit_code=exit_code)
-    if not path.is_file():
+    if codex_target:
+        # Codex considers an existing non-file root entry authoritative enough to
+        # refuse discovery; even a valid legacy overlay does not override it.
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            die(f"{path}: cannot inspect root plugin.json for Codex: {exc}", exit_code=exit_code)
+        if not stat.S_ISREG(metadata.st_mode):
+            die(f"{path}: root plugin.json must be a regular file for Codex", exit_code=exit_code)
+    elif not path.is_file():
         return None
     try:
         manifest = load_json(path, exit_code=exit_code)
@@ -1021,7 +1033,13 @@ def load_root_agent_plugin_manifest(
         if require_agent_schema:
             die(str(exc), exit_code=exit_code)
         return None
-    if manifest.get("$schema") != AGENT_PLUGIN_SCHEMA:
+    schema = manifest.get("$schema")
+    if schema != AGENT_PLUGIN_SCHEMA:
+        if codex_target and isinstance(schema, str) and schema.startswith(AGENT_PLUGIN_SCHEMA_PREFIX):
+            die(
+                f"{path}: unsupported Agent Plugin schema {schema!r} for Codex; supported schema: {AGENT_PLUGIN_SCHEMA}",
+                exit_code=exit_code,
+            )
         if require_agent_schema:
             die(f"{path}: unrecognized portable plugin schema", exit_code=exit_code)
         return None
@@ -1133,6 +1151,7 @@ def detect_plugin(
     root: Path,
     *,
     explicit_host: str | None = None,
+    codex_target: bool = False,
     symlink_error_code: int = EXIT_USER_ERROR,
 ) -> PluginPackage:
     root = root.resolve()
@@ -1142,7 +1161,8 @@ def detect_plugin(
     codex_manifest = load_json(root / CODEX_MANIFEST) if (root / CODEX_MANIFEST).exists() else None
     claude_manifest = load_json(root / CLAUDE_MANIFEST) if (root / CLAUDE_MANIFEST).exists() else None
     portable = load_root_agent_plugin_manifest(
-        root, require_agent_schema=not codex_manifest and not claude_manifest, exit_code=symlink_error_code,
+        root, require_agent_schema=not codex_manifest and not claude_manifest,
+        codex_target=codex_target, exit_code=symlink_error_code,
     )
     if portable is not None and not codex_manifest and not claude_manifest:
         _agent_string(portable.get("name"), "plugin name", root / AGENT_PLUGIN_MANIFEST)
@@ -1188,11 +1208,32 @@ def target_manifest_name(pkg: PluginPackage, target: str) -> str:
     return slugify(str(source.get("name") or codex.get("name") or pkg.name))
 
 
+def preflight_report_slot(source: Path) -> None:
+    """Reject copied converter state that cannot hold the new report."""
+    state = source / PORTABILITY_DIR
+    for path, expected, kind in (
+        (state, stat.S_ISDIR, "a directory"),
+        (state / REPORT_NAME, stat.S_ISREG, "a regular file"),
+    ):
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise PluginPortError(f"{path}: could not check the reserved conversion-report path: {exc.strerror or exc}") from exc
+        # prepare_output removes symlinks in either slot without following them.
+        if stat.S_ISLNK(mode):
+            return
+        if not expected(mode):
+            die(f"{path}: reserved conversion-report path must be {kind}; move it aside before converting")
+
+
 def prepare_output(source: Path, output: Path, *, overwrite: bool) -> None:
     source = source.resolve()
     output = output.resolve()
     if output == source or source in output.parents:
         die("output path must not be the source path or inside the source tree")
+    preflight_report_slot(source)
     validate_symlink_tree(source)
     # The copy leaves generated output out, so a link to it would dangle in a package the converter itself rejects.
     # The portability folder is the converter's own state, so a link into it from elsewhere could steer what is
@@ -1743,7 +1784,7 @@ def archive_superseded_agents(out_root: Path, host: str, report: Report, kind: s
 
 
 def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwrite: bool, explicit_host: str | None = None, model_map: dict[str, str] | None = None) -> Report:
-    pkg = detect_plugin(source, explicit_host=explicit_host)
+    pkg = detect_plugin(source, explicit_host=explicit_host, codex_target=target == "codex")
     require_agent_plugin_hook_target(pkg, target)
     native_hooks = native_agent_plugin_hook_sources(pkg)
     # A native hook file can be at any regular ./-relative path. Applying unrelated
@@ -1902,7 +1943,7 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
         # A child keeps the host its own manifests declare; one without a manifest of its own takes the catalog's host.
         own_manifest = any((plugin_source / relative).is_file() for relative in (CLAUDE_MANIFEST, CODEX_MANIFEST, AGENT_PLUGIN_MANIFEST))
         child_host = explicit_host if explicit_host is not None or own_manifest else source_host
-        child_pkg = detect_plugin(plugin_source, explicit_host=child_host)
+        child_pkg = detect_plugin(plugin_source, explicit_host=child_host, codex_target=target == "codex")
         require_agent_plugin_hook_target(child_pkg, target)
         native_agent_plugin_hook_sources(child_pkg)
         plugin_name = target_manifest_name(child_pkg, target)
@@ -1912,6 +1953,7 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
                 die(reason)
             report.add_unsupported("marketplace-duplicate", plugin_name, reason)
             continue
+        preflight_report_slot(child_pkg.root)
         planned.append((entry, plugin_source, child_host, plugin_name))
         planned_names.add(plugin_name)
 
@@ -2441,7 +2483,7 @@ def validate_plugin(path: Path, host: str, *, external: bool = True, require_ext
         "internal": {"available": True, "passed": False},
         "external": {"requested": external, "required": require_external, "available": False, "passed": None},
     }
-    pkg = detect_plugin(path, explicit_host=host, symlink_error_code=EXIT_VALIDATION_FAILED)
+    pkg = detect_plugin(path, explicit_host=host, codex_target=host == "codex", symlink_error_code=EXIT_VALIDATION_FAILED)
     require_agent_plugin_hook_target(pkg, host, exit_code=EXIT_VALIDATION_FAILED)
     native_hooks = native_agent_plugin_hook_sources(pkg, exit_code=EXIT_VALIDATION_FAILED)
     if native_hooks is not None:
@@ -2585,8 +2627,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 def cmd_roundtrip(args: argparse.Namespace) -> int:
     source = Path(args.path).resolve()
-    pkg = detect_plugin(source, explicit_host=args.from_host)
-    require_agent_plugin_hook_target(pkg, "claude")  # Every roundtrip includes a Claude conversion.
+    pkg = detect_plugin(source, explicit_host=args.from_host, codex_target=True)  # Each roundtrip includes Codex.
+    require_agent_plugin_hook_target(pkg, "claude")
     first = Path(args.tmp).resolve() / f"{pkg.name}-{args.to}"
     back_host = "claude" if args.to == "codex" else "codex"
     second = Path(args.tmp).resolve() / f"{pkg.name}-{back_host}"
