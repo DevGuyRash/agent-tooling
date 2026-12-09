@@ -627,7 +627,7 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     staged_data = b"builder output\x00\xff"
     staged_source.write_bytes(staged_data)
     write(tool, "#!/usr/bin/env python3\n" + textwrap.dedent("""\
-        import json, os, struct, sys
+        import json, os, struct, subprocess, sys
         from pathlib import Path
         with open(os.environ["CALL_LOG"], "a") as log:
             print(json.dumps(sys.argv[1:]), file=log)
@@ -672,6 +672,12 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
             out.chmod(0o700)
         if mode == "extra":
             (stage / "undeclared.exe").write_bytes(source.read_bytes())
+        if mode == "missing-stage-tool":
+            # The build fails even though it has already staged a valid-looking executable.
+            try:
+                subprocess.run(["project-harness-fixture-cross-tool", str(stage / filename)], check=True)
+            except FileNotFoundError as error:
+                sys.exit(f"{error.filename}: command not found")
         """))
     tool.chmod(0o755)
 
@@ -703,17 +709,29 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     assert second.returncode == 0 and archive.read_bytes() == good, second
     assert len(calls) == 2 and calls[0][-1] != calls[1][-1], calls
 
-    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None, artifact=False):
+    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None, artifact=False, had_archive=True):
         before = log.read_text().splitlines()
         failed = run(requested, mode, artifact=artifact)
-        assert failed.returncode != 0 and archive.read_bytes() == good, (requested, mode, failed)
+        assert failed.returncode != 0, (requested, mode, failed)
+        if had_archive:
+            assert archive.read_bytes() == good
+        else:
+            assert not archive.exists()
         after = log.read_text().splitlines()
         assert len(after) == len(before) + int(callback), (requested, mode, failed)
         if callback:
-            assert not Path(json.loads(after[-1])[-1]).exists()
+            assert not Path(json.loads(after[-1])[-1]).parent.exists()
         if diagnostic:
             assert diagnostic in failed.stderr, (requested, mode, failed)
         assert not list(archive.parent.glob(".package-*"))
+
+    missing_tool = dict(mode="missing-stage-tool", callback=True,
+                        diagnostic="project-harness-fixture-cross-tool: command not found")
+    rejected(**missing_tool)
+    saved = tmpdir / "previous cross package.zip"
+    archive.rename(saved)
+    rejected(**missing_tool, had_archive=False)
+    saved.rename(archive)
 
     for mode in ("missing", "extra", "symlink"):
         rejected(mode=mode, callback=True)
