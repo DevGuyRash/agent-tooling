@@ -417,6 +417,62 @@ def assert_native_package_owner_edits(script: Path, tmpdir: Path) -> None:
     assert "justfile" not in json.loads(state.read_text())["generated"]["dist_receipts"]
 
 
+
+def assert_native_package_owner_justfile_variants(script: Path, tmpdir: Path) -> None:
+    def fixture(case: str, names: tuple[str, ...]) -> tuple[Path, dict[str, bytes], tuple[str, ...]]:
+        repo = tmpdir / f"native-package-owner-{case}"
+        write(repo / "go.mod", "module example.test/just-variants\n\ngo 1.23\n")
+        write(repo / "cmd/demo/main.go", "package main\nfunc main() {}\n")
+        payload = {
+            name: f'# Owner: {name}\r\ncheck:\r\n    @echo "keep this recipe"\r\n'.encode()
+            for name in names
+        }
+        for name, content in payload.items():
+            (repo / name).write_bytes(content)
+        args = (str(repo), "--architecture", "general", "--ci-mode", "none",
+                "--no-release-overlay", "--native-package")
+        return repo, payload, args
+
+    def assert_owner_files(repo: Path, owner: dict[str, bytes]) -> None:
+        # Read real directory spellings: exists("justfile") also matches "Justfile"
+        # on case-insensitive filesystems, even when no new file was written.
+        found = {path.name: path.read_bytes() for path in repo.iterdir()
+                 if path.name.casefold() in {"justfile", ".justfile"}}
+        assert found.keys() == owner.keys(), (repo, sorted(found), sorted(owner))
+        assert found == owner, repo
+
+    fake_bin = tmpdir / "variant-bin"
+    if os.name != "nt":
+        write(fake_bin / "just", "#!/bin/sh\nprintf 'harness-just-argv:%s\\n' \"$@\"\n")
+        (fake_bin / "just").chmod(0o755)
+    env = {**os.environ, "PATH": str(fake_bin)}
+
+    for case, name in (("upper", "Justfile"), ("dot", ".justfile"), ("mixed", "jUsTfIlE")):
+        repo, owner, args = fixture(case, (name,))
+        result = run_json(script, "update", *args)
+        assert_owner_files(repo, owner)
+        assert "justfile" in result["candidate_only"] and "justfile" not in result["managed_writes"], result
+        candidate = repo / ".local/harness/render/justfile"
+        assert candidate.is_file() and b'package $target="native"' in candidate.read_bytes()
+        assert "just" in run_json(script, "detect", str(repo))["task_runners"]
+        doctor = run_cmd(script, "doctor", str(repo), env=env, check=False)
+        # Other simulated required tools need not be present to report the root Just file.
+        assert json.loads(doctor.stdout)["has_justfile"] is True, doctor
+        if os.name != "nt":
+            routed = run_cmd(script, "run", str(repo), "check", env=env)
+            prefix = "harness-just-argv:"
+            option, selected, recipe = [
+                line.removeprefix(prefix) for line in routed.stdout.splitlines() if line.startswith(prefix)
+            ]
+            assert option == "--justfile" and Path(selected).name == name and recipe == "check", routed
+
+    repo, owner, args = fixture("ambiguous", ("Justfile", ".justfile"))
+    result = run_cmd(script, "update", *args, check=False)
+    assert_owner_files(repo, owner)
+    assert result.returncode != 0 and all(name in result.stderr for name in owner), result
+    assert (repo / ".local/harness/render/justfile").is_file()
+
+
 def assert_package_file_declarations(script: Path, tmpdir: Path) -> None:
     repo = tmpdir / "runtime-file-declarations"
     asset = "share/app/banner note.txt"
@@ -1293,6 +1349,7 @@ def main(argv: list[str] | None = None) -> int:
         assert_dist_usage_examples_match_recipes(script, tmpdir)
         assert_native_package_render(script, tmpdir)
         assert_native_package_owner_edits(script, tmpdir)
+        assert_native_package_owner_justfile_variants(script, tmpdir)
         assert_native_package_guards(script, tmpdir)
         assert_package_file_declarations(script, tmpdir)
         if args.native_package_smoke:
