@@ -4,6 +4,11 @@ import platform
 import stat
 import zipfile
 
+try:
+    import zlib
+except ImportError:
+    zlib = None
+
 
 PACKAGE_MARKER = b"project-harness: native-package-v1"
 
@@ -164,6 +169,7 @@ def write_archive(repo, filename, artifacts, runtime_files=None):
     entries.sort()
     expected = [name for name, _, _ in entries]
     verify_archive_members(expected)
+    compression = zipfile.ZIP_DEFLATED if zlib is not None else zipfile.ZIP_STORED
     destination = destination_path(repo, filename, create=True)
     with tempfile.TemporaryDirectory(prefix=".package-", dir=destination.parent) as temporary:
         pending = Path(temporary) / "package.zip"
@@ -173,7 +179,7 @@ def write_archive(repo, filename, artifacts, runtime_files=None):
                 info = zipfile.ZipInfo(member)
                 info.create_system = 3
                 info.external_attr = (stat.S_IFREG | mode) << 16
-                info.compress_type = zipfile.ZIP_DEFLATED
+                info.compress_type = compression
                 info.file_size = path.stat().st_size
                 with path.open("rb") as source, archive.open(info, "w") as target:
                     shutil.copyfileobj(source, target)

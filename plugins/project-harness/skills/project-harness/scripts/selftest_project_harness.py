@@ -682,19 +682,23 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     tool.chmod(0o755)
 
     def run(requested=target, mode="ok", image="fixture.pe", *, artifact=False, binary=True,
-            mac_host=False, literal=False):
+            mac_host=False, literal=False, omit_zlib=False):
         filename = "demo.exe" if requested.startswith("windows-") else "demo"
         env = {**os.environ, "PATH": str(commands), "CALL_LOG": str(log), "STAGE_MODE": mode,
                "STAGE_SOURCE": str(repo / image), "STAGE_BINARY": filename if binary else "",
                "STAGE_ARTIFACT": staged_name if artifact else "", "STAGE_ARTIFACT_SOURCE": str(staged_source),
                "target": requested if literal else "target=" + requested}
         command = body
-        if mac_host:
-            # Run the generated entry point and simulate only the host answers in the child.
+        if mac_host or omit_zlib:
+            # Change only what the isolated Python child can observe, before it loads the real helpers.
             marker = "<<'PROJECT_HARNESS_PACKAGE_PY'\n"
             assert command.count(marker) == 1
-            command = command.replace(marker, marker + "import platform, sys\n"
-                                      "sys.platform = 'darwin'\nplatform.machine = lambda: 'arm64'\n", 1)
+            setup = "import sys\n"
+            if mac_host:
+                setup += "import platform\nsys.platform = 'darwin'\nplatform.machine = lambda: 'arm64'\n"
+            if omit_zlib:
+                setup += "sys.modules['zlib'] = None\n"
+            command = command.replace(marker, marker + setup, 1)
         return subprocess.run([bash, "-c", command], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
 
     archive = repo / "dist/packages" / ("cross-" + target + ".zip")
@@ -708,6 +712,27 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert second.returncode == 0 and archive.read_bytes() == good, second
     assert len(calls) == 2 and calls[0][-1] != calls[1][-1], calls
+
+    try:
+        __import__("zlib")
+    except ImportError:
+        normal_compression = zipfile.ZIP_STORED
+    else:
+        normal_compression = zipfile.ZIP_DEFLATED
+    for omit_zlib, compression in ((True, zipfile.ZIP_STORED), (False, normal_compression)):
+        result = run(omit_zlib=omit_zlib)
+        assert result.returncode == 0, (omit_zlib, result.returncode, result.stderr)
+        with zipfile.ZipFile(archive) as zipped:
+            assert zipped.namelist() == sorted(["bin/demo.exe", asset]) and zipped.testzip() is None
+            assert zipped.comment == b"project-harness: native-package-v1"
+            for member, data, mode in (("bin/demo.exe", header, 0o755), (asset, b"release notes\n", 0o644)):
+                info = zipped.getinfo(member)
+                assert info.compress_type == compression, info
+                assert info.create_system == 3 and (info.external_attr >> 16) & 0o777 == mode, info
+                assert zipped.read(info) == data, info
+        call = json.loads(log.read_text().splitlines()[-1])
+        assert not Path(call[-1]).parent.exists() and not list(archive.parent.glob(".package-*"))
+    assert archive.read_bytes() == good
 
     def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None, artifact=False, had_archive=True):
         before = log.read_text().splitlines()
