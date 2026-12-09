@@ -32,18 +32,23 @@ def cross_package_plan(repo, requested):
     for target, entry in spec["cross"].items():
         if not _CROSS_TARGET.fullmatch(target):
             raise StageError("unsupported cross package target: {!r}".format(target))
-        if not isinstance(entry, dict) or set(entry) != {"recipe", "binaries"}:
-            raise StageError("cross target {!r} must declare only recipe and binaries".format(target))
-        recipe, binaries = entry["recipe"], entry["binaries"]
+        if not isinstance(entry, dict) or "recipe" not in entry or set(entry) - {"recipe", "binaries", "artifacts"}:
+            raise StageError("cross target {!r} requires recipe and accepts only binaries and artifacts".format(target))
+        recipe, binaries = entry["recipe"], entry.get("binaries", [])
         if (not isinstance(recipe, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", recipe)
                 or recipe.lower() == "package"):
             raise StageError("invalid or recursive cross staging recipe: {!r}".format(recipe))
-        if not isinstance(binaries, list) or not binaries or any(not isinstance(name, str) for name in binaries):
-            raise StageError("cross binaries must be a nonempty list of executable basenames")
+        if not isinstance(binaries, list) or any(not isinstance(name, str) for name in binaries):
+            raise StageError("cross binaries must be a list of executable basenames")
         os_id, cpu = target.split("-")
-        names = artifact_names(binaries, ".exe" if os_id == "windows" else "")
+        names = sorted(artifact_names(binaries, ".exe" if os_id == "windows" else ""))
+        files = planned_runtime_files(entry.get("artifacts", []))
+        if not names and not files:
+            raise StageError("cross target {!r} must declare at least one binary or artifact".format(target))
+        # The stage has no namespace separating its binaries from other artifacts.
+        verify_archive_members(names + files)
         if target == requested:
-            selected = os_id, cpu, recipe, names
+            selected = os_id, cpu, recipe, names, files
     if selected is None:
         raise StageError("undeclared cross package target: {!r}".format(requested))
     # Do not let Just search parent repositories or choose between two root files.
@@ -122,11 +127,33 @@ def cross_program_image(path, os_id):
                 and flags & 0x2002 == 0x0002 and magic == 0x020b)
 
 
+def verify_cross_stage(stage, binaries, files):
+    directories = {".": set()}
+    for path in binaries + files:
+        parent = "."
+        for part in path.split("/"):
+            directories.setdefault(parent, set()).add(part)
+            parent = part if parent == "." else parent + "/" + part
+    # Inspect only the root and implied directories, without following links.
+    error = "cross staging outputs did not match the declared binaries"
+    if files:
+        error += " or artifacts"
+    for relative, expected in directories.items():
+        path = plain_path(stage, relative, directory=True)
+        with os.scandir(path) as entries:
+            for entry in entries:
+                if entry.name not in expected:
+                    raise StageError(error)
+                expected.remove(entry.name)
+        if expected:
+            raise StageError(error)
+
+
 def package_cross(repo, target, runtime_files):
     if not _CROSS_TARGET.fullmatch(target):
         raise StageError("unsupported cross package target: {!r}".format(target))
-    os_id, cpu, recipe, expected, justfile = cross_package_plan(repo, target)
-    verify_archive_members(["bin/" + name for name in sorted(expected)] + runtime_files)
+    os_id, cpu, recipe, binaries, files, justfile = cross_package_plan(repo, target)
+    verify_archive_members(["bin/" + name for name in binaries] + ["artifacts/" + name for name in files] + runtime_files)
     filename = "cross-{}.zip".format(target)
     destination_path(repo, filename)
     just = shutil.which("just")
@@ -142,14 +169,14 @@ def package_cross(repo, target, runtime_files):
         subprocess.run([just, "--justfile", str(justfile), recipe, str(stage)], cwd=str(repo),
                        env={**os.environ, _CROSS_STAGE: "1"}, check=True)
         stage = plain_path(workspace, "cross-stage", directory=True)
-        if {item.name for item in stage.iterdir()} != expected:
-            raise StageError("cross staging outputs did not match the declared binaries")
+        verify_cross_stage(stage, binaries, files)
         # The shared snapshot rechecks single-link regular files while copying. Its
         # private outputs are data-only, so preserve the recorded owner-execute bit.
-        modes = {name: plain_path(stage, name).lstat().st_mode for name in expected}
+        modes = {name: plain_path(stage, name).lstat().st_mode for name in binaries}
         private = plain_path(workspace, "cross-snapshot", directory=True, create=True)
-        artifacts = snapshot_runtime_files(stage, sorted(expected), private)
-        for name, file in artifacts.items():
+        staged = snapshot_runtime_files(stage, binaries + files, private)
+        executables = {name: staged[name] for name in binaries}
+        for name, file in executables.items():
             if modes[name] & stat.S_IXUSR:
                 file.chmod(0o700)
             try:
@@ -160,7 +187,8 @@ def package_cross(repo, target, runtime_files):
                 valid = cross_program_image(file, os_id)
             if not valid:
                 raise StageError("staged output {!r} is not a {} executable".format(name, target))
-        write_archive(repo, filename, artifacts, copied_files)
+        copied_files.update(("artifacts/" + name, staged[name]) for name in files)
+        write_archive(repo, filename, executables, copied_files)
 
 
 def package_dispatch():

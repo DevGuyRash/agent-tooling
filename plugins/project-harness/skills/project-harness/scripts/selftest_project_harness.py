@@ -574,11 +574,16 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     target = "windows-x86_64"
     manifest = repo / "project-harness.package.json"
 
-    def declare(recipe="stage-binary", *, platform=target):
-        write(manifest, json.dumps({"cross": {platform: {"recipe": recipe, "binaries": ["demo"]}}}))
+    def declare(recipe="stage-binary", *, platform=target, binaries=("demo",), artifacts=None):
+        entry = {"recipe": recipe}
+        if binaries is not None:
+            entry["binaries"] = binaries
+        if artifacts is not None:
+            entry["artifacts"] = artifacts
+        write(manifest, json.dumps({"cross": {platform: entry}}))
 
     declare()
-    asset = "share/release notes.txt"
+    asset = "artifacts/release notes.txt"
     write(repo / asset, "release notes\n")
     result = run_json(script, "update", str(repo), "--architecture", "general", "--ci-mode", "none",
                       "--no-release-overlay", "--native-package", "--package-file", asset)
@@ -613,6 +618,11 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     pe[0x200] = 0xC3
     header = bytes(pe)
     (repo / "fixture.pe").write_bytes(header)
+    staged_name = "wheels/py3/demo fixture.whl"
+    staged_source = tmpdir / "owner artifact inputs" / Path(staged_name).name
+    staged_source.parent.mkdir()
+    staged_data = b"builder output\x00\xff"
+    staged_source.write_bytes(staged_data)
     write(tool, "#!/usr/bin/env python3\n" + textwrap.dedent("""\
         import json, os, struct, sys
         from pathlib import Path
@@ -621,9 +631,30 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
         stage = Path(sys.argv[4])
         assert sys.argv[1:4] == ["--justfile", str(Path.cwd() / "Justfile"), "stage-binary"]
         assert len(sys.argv) == 5 and stage.is_absolute() and stage.is_dir() and not list(stage.iterdir())
-        source = Path(os.environ["STAGE_SOURCE"])
-        out = stage / os.environ["STAGE_BINARY"]
         mode = os.environ["STAGE_MODE"]
+        staged_name = os.environ["STAGE_ARTIFACT"]
+        if staged_name and mode != "artifact-missing":
+            out = stage / staged_name
+            wheel = Path(os.environ["STAGE_ARTIFACT_SOURCE"])
+            if mode == "artifact-parent-link":
+                out.parent.parent.mkdir(parents=True)
+                out.parent.symlink_to(wheel.parent, target_is_directory=True)
+            else:
+                out.parent.mkdir(parents=True)
+                if mode == "artifact-symlink":
+                    out.symlink_to(wheel)
+                elif mode == "artifact-hardlink":
+                    os.link(wheel, out)
+                else:
+                    out.write_bytes(wheel.read_bytes())
+                    out.chmod(0o755)
+                if mode == "artifact-extra":
+                    (out.parent / "not-declared.whl").write_bytes(b"extra")
+        filename = os.environ["STAGE_BINARY"]
+        if not filename:
+            sys.exit(0)
+        source = Path(os.environ["STAGE_SOURCE"])
+        out = stage / filename
         if mode == "symlink":
             out.symlink_to(source)
         elif mode != "missing":
@@ -641,10 +672,11 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
         """))
     tool.chmod(0o755)
 
-    def run(requested=target, mode="ok", image="fixture.pe"):
+    def run(requested=target, mode="ok", image="fixture.pe", *, artifact=False, binary=True):
+        filename = "demo.exe" if requested.startswith("windows-") else "demo"
         env = {**os.environ, "PATH": str(commands), "CALL_LOG": str(log), "STAGE_MODE": mode,
-               "STAGE_SOURCE": str(repo / image),
-               "STAGE_BINARY": "demo.exe" if requested.startswith("windows-") else "demo",
+               "STAGE_SOURCE": str(repo / image), "STAGE_BINARY": filename if binary else "",
+               "STAGE_ARTIFACT": staged_name if artifact else "", "STAGE_ARTIFACT_SOURCE": str(staged_source),
                "target": "target=" + requested}
         return subprocess.run([bash, "-c", body], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
 
@@ -653,16 +685,16 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     assert first.returncode == 0, first
     good = archive.read_bytes()
     with zipfile.ZipFile(archive) as zipped:
-        assert zipped.namelist() == ["bin/demo.exe", asset]
+        assert zipped.namelist() == sorted(["bin/demo.exe", asset])
         assert zipped.read("bin/demo.exe") == header and zipped.read(asset) == b"release notes\n"
     second = run()
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert second.returncode == 0 and archive.read_bytes() == good, second
     assert len(calls) == 2 and calls[0][-1] != calls[1][-1], calls
 
-    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None):
+    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None, artifact=False):
         before = log.read_text().splitlines()
-        failed = run(requested, mode)
+        failed = run(requested, mode, artifact=artifact)
         assert failed.returncode != 0 and archive.read_bytes() == good, (requested, mode, failed)
         after = log.read_text().splitlines()
         assert len(after) == len(before) + int(callback), (requested, mode, failed)
@@ -719,12 +751,46 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
             passed = run(platform, image=image)
             assert passed.returncode == 0, passed
             with zipfile.ZipFile(foreign) as zipped:
-                assert zipped.namelist() == ["bin/demo", asset] and zipped.read("bin/demo") == executable
+                assert zipped.namelist() == sorted(["bin/demo", asset]) and zipped.read("bin/demo") == executable
         before = foreign.read_bytes()
         (repo / image).write_bytes(library)
         failed = run(platform, image=image)
         assert failed.returncode != 0 and f"not a {platform} executable" in failed.stderr, failed
         assert foreign.read_bytes() == before and not list(archive.parent.glob(".package-*"))
+    member = "artifacts/" + staged_name
+    for binaries in (None, ("demo",)):
+        declare(binaries=binaries, artifacts=[staged_name])
+        successful = run(artifact=True, binary=binaries is not None)
+        assert successful.returncode == 0, successful
+        wanted = {asset: b"release notes\n", member: staged_data}
+        if binaries is not None:
+            wanted["bin/demo.exe"] = header
+        with zipfile.ZipFile(archive) as zipped:
+            assert zipped.namelist() == sorted(wanted) and zipped.testzip() is None
+            assert {name: zipped.read(name) for name in wanted} == wanted
+            for info in zipped.infolist():
+                mode = 0o755 if info.filename == "bin/demo.exe" else 0o644
+                assert info.create_system == 3 and (info.external_attr >> 16) & 0o777 == mode, info
+        good = archive.read_bytes()
+        repeated = run(artifact=True, binary=binaries is not None)
+        assert repeated.returncode == 0 and archive.read_bytes() == good, repeated
+
+    for mode in ("artifact-missing", "artifact-extra", "artifact-symlink", "artifact-hardlink", "artifact-parent-link"):
+        rejected(mode=mode, callback=True, artifact=True)
+    assert staged_source.read_bytes() == staged_data and staged_source.stat().st_nlink == 1
+
+    # Malformed declarations and portable collisions must fail before the owner recipe runs.
+    for entry in ({"binaries": None}, {"binaries": [], "artifacts": []}):
+        declare(**entry)
+        rejected()
+    for invalid in (
+        "not a list", ["../escape.whl"], ["/escape.whl"], ["wheels//demo.whl"], ["wheels\\demo.whl"],
+        ["wheels/*.whl"], [staged_name, staged_name], ["wheels/Café.whl", "wheels/Cafe\u0301.whl"],
+        ["wheels/data", "WHEELS/other.whl"], ["wheels/data", "wheels/data/child"], ["DEMO.EXE"],
+        ["demo.exe/child"], ["release notes.txt"], ["release notes.txt/child"],
+    ):
+        declare(artifacts=invalid)
+        rejected()
     declare()
     tool.unlink()
     rejected()
