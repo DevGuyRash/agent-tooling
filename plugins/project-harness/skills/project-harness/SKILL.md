@@ -190,7 +190,7 @@ Flat dist modes (`local-dist`, `committed-dist`) reserve `dist/packages` for arc
 
 ### Explicit cross-target ZIP (same opt-in)
 
-Use `just package target=windows-x86_64` when the repo already knows how to build its Windows binary. With `--native-package` selected, a tracked `project-harness.package.json` at the repo root maps each supported target to a repo-owned staging recipe and the executables it must produce. The harness does not pick a compiler, assume Go or Rust, or substitute a native build for a missing target. See [Distribution Strategies](references/distribution-strategies.md#package-one-declared-cross-target) for a complete example.
+With `--native-package` selected, a tracked `project-harness.package.json` at the repo root can map a target to a repo-owned staging recipe and its exact outputs. A target can package executables, artifacts such as a Python wheel or Node bundle, or both. Run `just package target=windows-x86_64` for a declared target; the harness does not infer a build command, inspect package compatibility, or fall back to native. See [Distribution Strategies](references/distribution-strategies.md#package-one-declared-cross-target) for both setups.
 
 ## CI choices
 

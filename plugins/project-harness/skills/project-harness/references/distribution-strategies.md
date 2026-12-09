@@ -108,29 +108,53 @@ Prefer native-per-runner builds for the first version of the harness. Cross comp
 
 ### Package one declared cross target
 
-For example, to ship a Windows x64 CLI from a different host:
+Track a regular file named `project-harness.package.json` at the repo root. Target names pair `linux`, `windows`, or `macos` with `x86_64` or `aarch64`. Every target requires a repo-owned `recipe` and at least one output across its optional `binaries` and `artifacts` lists.
 
-1. Track a regular file named `project-harness.package.json` at the repo root:
+The recipe receives one argument: a fresh, absolute staging directory. It must stage exactly what the target declares:
 
-   ```json
-   {"cross":{"windows-x86_64":{"recipe":"stage-windows","binaries":["demo"]}}}
-   ```
+- `binaries`: executable basenames at the staging root, with `.exe` added to filenames for Windows. The harness checks executable images and puts them in `bin/` inside the ZIP.
+- `artifacts`: exact, portable file paths relative to staging, such as `wheels/demo_tool-1.2.3-py3-none-any.whl`. Only directories that lead to declared files are allowed. Use distributable paths such as `wheels/` or `bundle/`; do not stage into `dist/`, `build/`, or `node_modules/`. There are no globs, directory-only entries, or automatic picks from caches or previous archives. Each artifact goes under `artifacts/<path>` as a data file (mode 0644).
+- For repo files shared across packages, declare each file with `--package-file` instead of copying it into staging.
 
-2. Provide the staging recipe in the repo's root Justfile. The script below is yours to supply; it uses your toolchain to build for Windows x64 and writes `demo.exe` directly inside the directory it receives.
+#### An executable package
 
-   ```just
-   # Build the Windows x64 executable into the supplied staging directory
-   stage-windows stage:
-       ./scripts/build-windows-x86_64 {{quote(stage)}}
-   ```
+For a Windows x64 CLI, declare the following:
 
-   That one argument is a fresh, absolute directory. Stage exactly the declared binaries, with the `.exe` suffix for Windows. Do not copy runtime data into staging: declare each repo-relative data file with `--package-file` to include it in both native and cross ZIPs.
+```json
+{"cross":{"windows-x86_64":{"recipe":"stage-windows","binaries":["demo"]}}}
+```
 
-3. Run `update <repo> --native-package`. If the existing Justfile is preserved, merge the `package` recipe from `.local/harness/render/justfile` into that file; do not create a second Justfile with a different spelling. From the repo root, run `just package target=windows-x86_64`. The result is `dist/packages/cross-windows-x86_64.zip`.
+Add this recipe to the repo's root Justfile. Supply the script that builds for Windows x64 and writes `demo.exe` into the supplied directory.
 
-The declared recipe is ordinary repo code and runs only when you explicitly package its cross target. The harness validates the archive inputs and checks executable headers; it does not sandbox the recipe. Run it only from a checkout you trust.
+```just
+# Build the Windows x64 executable into the supplied staging directory
+stage-windows stage:
+    ./scripts/build-windows-x86_64 {{quote(stage)}}
+```
 
-Target names pair `linux`, `windows`, or `macos` with `x86_64` or `aarch64`. Declare only combinations the project actually builds. A produced ZIP is not proof its executable runs on the target; smoke-test it on that OS/architecture before promising support.
+#### An artifact-only package
+
+For a pure-Python project named `demo-tool` at version 1.2.3 whose build produces `demo_tool-1.2.3-py3-none-any.whl`, declare only the wheel. Here `linux-aarch64` is the intended delivery target, not a claim that the wheel is architecture-specific.
+
+```json
+{"cross":{"linux-aarch64":{"recipe":"stage-wheel","artifacts":["wheels/demo_tool-1.2.3-py3-none-any.whl"]}}}
+```
+
+With `build` and the project's build dependencies installed in the active Python environment, stage the wheel directly:
+
+```just
+# Build the declared wheel into the supplied staging directory
+stage-wheel stage:
+    python -m build --wheel --no-isolation --outdir {{quote(stage + "/wheels")}}
+```
+
+Keep the declared filename in sync with the wheel the project builds. This produces a ZIP containing the wheel at `artifacts/wheels/demo_tool-1.2.3-py3-none-any.whl`, not an executable or a replacement wheel.
+
+#### Enable and run
+
+Run `update <repo> --native-package`. If the existing Justfile is preserved, merge the `package` recipe from `.local/harness/render/justfile` into that file; do not create a second Justfile with a different spelling. From the repo root, run `just package target=windows-x86_64` or `just package target=linux-aarch64` as declared. The result is `dist/packages/cross-<target>.zip`. With no explicit target, `just package` still selects native packaging.
+
+The declared recipe is ordinary repo code and runs only when you explicitly package its cross target. Run it only from a checkout you trust; the harness does not sandbox the recipe. It does not inspect an artifact's contents or check wheel ABI compatibility. Smoke-test the output on the target before promising support.
 
 ## Heuristics by project type
 
