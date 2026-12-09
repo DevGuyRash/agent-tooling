@@ -1688,19 +1688,36 @@ def render_stage_commands(plan: dict[str, Any], dist_dir: str, exe_suffix: str) 
     return lines
 
 
-def render_native_package(plan: dict[str, Any], *, flat_dist: bool, runtime_files: list[str]) -> tuple[str, str]:
+def render_native_package(
+    plan: dict[str, Any], *, flat_dist: bool, runtime_files: list[str], cross_declared: bool = False,
+) -> tuple[str, str]:
     reason = plan.get("blocker")
     if not plan["supported"]:
         reason = "no supported native executable targets; declare a repo-owned package recipe"
-    heading = (
-        '# Example: just package target=native\n'
-        '# Build native executables and ZIP them with any explicitly declared runtime files\n'
-        'package $target="native":\n'
-    )
-    if reason:
+    if cross_declared:
+        doc = (
+            '# Example for a declared target: just package target=windows-x86_64\n'
+            '# ZIP repo-staged cross executables or supported native executables with explicit runtime files\n'
+        )
+    else:
+        doc = (
+            '# Example: just package target=native\n'
+            '# Build native executables and ZIP them with any explicitly declared runtime files\n'
+        )
+    heading = doc + 'package $target="native":\n'
+    if reason and not cross_declared:
         return heading + f"    {blocked_dist_command(reason)}\n", reason
-    targets = encode_build_plan([plan["rust_targets"], plan["go_targets"], flat_dist, runtime_files])
-    source = cargo_artifact_source() + read_text(ASSETS_DIR / "package-paths.py") + "\n\n" + read_text(ASSETS_DIR / "package-native.py")
+    wire_plan = [plan.get("rust_targets", []), plan.get("go_targets", []), flat_dist, runtime_files]
+    native_source = read_text(ASSETS_DIR / "package-native.py")
+    if cross_declared:
+        wire_plan.append([True, reason or ""])
+        helpers, marker, _ = native_source.rpartition('\n\nif __name__ == "__main__":\n')
+        if not marker:
+            message = "cannot assemble package recipe: native entry point not found"
+            return heading + f"    {blocked_dist_command(message)}\n", message
+        native_source = helpers + "\n\n" + read_text(ASSETS_DIR / "package-cross.py")
+    targets = encode_build_plan(wire_plan)
+    source = cargo_artifact_source() + read_text(ASSETS_DIR / "package-paths.py") + "\n\n" + native_source
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
@@ -1709,7 +1726,7 @@ def render_native_package(plan: dict[str, Any], *, flat_dist: bool, runtime_file
         *source.rstrip().splitlines(),
         "PROJECT_HARNESS_PACKAGE_PY",
     ]
-    return heading + "\n".join("    " + line if line else "" for line in lines) + "\n", ""
+    return heading + "\n".join("    " + line if line else "" for line in lines) + "\n", reason or ""
 
 
 def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, str]:
@@ -2873,6 +2890,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     if native_package:
         package_recipe, package_blocker = render_native_package(
             package_plan, flat_dist=architecture in {"local-dist", "committed-dist"}, runtime_files=package_files,
+            cross_declared=os.path.lexists(repo / "project-harness.package.json"),
         )
         justfile_content += "\n" + package_recipe
         if package_blocker:

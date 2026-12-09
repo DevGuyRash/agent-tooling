@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -564,6 +565,171 @@ def assert_native_package_guards(script: Path, tmpdir: Path) -> None:
     assert archive.read_bytes() == good_bytes and not list(archive.parent.glob(".package-*"))
 
 
+def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
+    """Exercise the generated recipe without a compiler, installed Just, or network."""
+    repo = tmpdir / "opaque cross project"
+    owner = repo / "Justfile"
+    owner_text = "stage-binary output:\n    @echo staging\n"
+    write(owner, owner_text)
+    target = "windows-x86_64"
+    manifest = repo / "project-harness.package.json"
+
+    def declare(recipe="stage-binary", *, platform=target):
+        write(manifest, json.dumps({"cross": {platform: {"recipe": recipe, "binaries": ["demo"]}}}))
+
+    declare()
+    asset = "share/release notes.txt"
+    write(repo / asset, "release notes\n")
+    result = run_json(script, "update", str(repo), "--architecture", "general", "--ci-mode", "none",
+                      "--no-release-overlay", "--native-package", "--package-file", asset)
+    assert "justfile" in result["candidate_only"] and owner.read_text() == owner_text, result
+    candidate = repo / result["render_dir"] / "justfile"
+    recipe = candidate.read_text().split('package $target="native":\n', 1)[1]
+    lines = []
+    for line in recipe.splitlines():
+        if line and not line.startswith("    "):
+            break
+        lines.append(line[4:])
+    body = "\n".join(lines)
+    bash = shutil.which("bash")
+    if os.name == "nt" or not bash:
+        return  # The fake executable below is POSIX; rendering/ownership is tested everywhere.
+
+    # Use the generated shell entry point; only the inner, repo-owned Just runner is a stand-in.
+    commands = tmpdir / "cross fixture commands"
+    commands.mkdir()
+    (commands / "python3").symlink_to(sys.executable)
+    tool = commands / "just"
+    log = tmpdir / "cross stage calls.jsonl"
+    log.write_text("")
+    # A synthetic PE32+ image with a complete COFF/optional header and one text section.
+    # The fixture is inspected, not executed.
+    pe = bytearray(0x400)
+    struct.pack_into("<2s58xI4sHHIIIHH", pe, 0, b"MZ", 64, b"PE\0\0", 0x8664, 1, 0, 0, 0, 240, 0x22)
+    struct.pack_into("<HBBIIIIIQII", pe, 88, 0x20B, 0, 0, 0x200, 0, 0, 0x1000, 0x1000, 0x140000000, 0x1000, 0x200)
+    struct.pack_into("<HHHHHHIIIIHH", pe, 128, 6, 0, 0, 0, 6, 0, 0, 0x2000, 0x200, 0, 3, 0)
+    struct.pack_into("<QQQQII", pe, 160, 0x100000, 0x1000, 0x100000, 0x1000, 0, 16)
+    struct.pack_into("<8sIIIIIIHHI", pe, 328, b".text", 1, 0x1000, 0x200, 0x200, 0, 0, 0, 0, 0x60000020)
+    pe[0x200] = 0xC3
+    header = bytes(pe)
+    (repo / "fixture.pe").write_bytes(header)
+    write(tool, "#!/usr/bin/env python3\n" + textwrap.dedent("""\
+        import json, os, struct, sys
+        from pathlib import Path
+        with open(os.environ["CALL_LOG"], "a") as log:
+            print(json.dumps(sys.argv[1:]), file=log)
+        stage = Path(sys.argv[4])
+        assert sys.argv[1:4] == ["--justfile", str(Path.cwd() / "Justfile"), "stage-binary"]
+        assert len(sys.argv) == 5 and stage.is_absolute() and stage.is_dir() and not list(stage.iterdir())
+        source = Path(os.environ["STAGE_SOURCE"])
+        out = stage / os.environ["STAGE_BINARY"]
+        mode = os.environ["STAGE_MODE"]
+        if mode == "symlink":
+            out.symlink_to(source)
+        elif mode != "missing":
+            data = bytearray(source.read_bytes())
+            if mode == "wrong-machine":
+                struct.pack_into("<H", data, 68, 0xaa64)
+            if mode == "dll":
+                struct.pack_into("<H", data, 86, 0x2022)
+            if mode == "not-executable":
+                struct.pack_into("<H", data, 86, 0x20)
+            out.write_bytes(data)
+            out.chmod(0o700)
+        if mode == "extra":
+            (stage / "undeclared.exe").write_bytes(source.read_bytes())
+        """))
+    tool.chmod(0o755)
+
+    def run(requested=target, mode="ok", image="fixture.pe"):
+        env = {**os.environ, "PATH": str(commands), "CALL_LOG": str(log), "STAGE_MODE": mode,
+               "STAGE_SOURCE": str(repo / image),
+               "STAGE_BINARY": "demo.exe" if requested.startswith("windows-") else "demo",
+               "target": "target=" + requested}
+        return subprocess.run([bash, "-c", body], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
+
+    archive = repo / "dist/packages" / ("cross-" + target + ".zip")
+    first = run()
+    assert first.returncode == 0, first
+    good = archive.read_bytes()
+    with zipfile.ZipFile(archive) as zipped:
+        assert zipped.namelist() == ["bin/demo.exe", asset]
+        assert zipped.read("bin/demo.exe") == header and zipped.read(asset) == b"release notes\n"
+    second = run()
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert second.returncode == 0 and archive.read_bytes() == good, second
+    assert len(calls) == 2 and calls[0][-1] != calls[1][-1], calls
+
+    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None):
+        before = log.read_text().splitlines()
+        failed = run(requested, mode)
+        assert failed.returncode != 0 and archive.read_bytes() == good, (requested, mode, failed)
+        after = log.read_text().splitlines()
+        assert len(after) == len(before) + int(callback), (requested, mode, failed)
+        if callback:
+            assert not Path(json.loads(after[-1])[-1]).exists()
+        if diagnostic:
+            assert diagnostic in failed.stderr, (requested, mode, failed)
+        assert not list(archive.parent.glob(".package-*"))
+
+    for mode in ("missing", "extra", "symlink"):
+        rejected(mode=mode, callback=True)
+    for mode in ("wrong-machine", "dll", "not-executable"):
+        rejected(mode=mode, callback=True, diagnostic="not a windows-x86_64 executable")
+    rejected("macos-aarch64")  # Valid target name, but not declared by this project.
+    rejected("native")  # Cross-only manifest does not invent a native build capability.
+    for bad_recipe in ("package", "--list", "stage;other"):
+        declare(bad_recipe)
+        rejected()
+    manifest.unlink()
+    rejected()
+    outside = tmpdir / "untrusted manifest.json"
+    declare()
+    manifest.rename(outside)
+    manifest.symlink_to(outside)
+    rejected()
+    manifest.unlink()
+    outside.rename(manifest)
+    # Same little-endian magic and architecture, different executable/library kinds.
+    elf_ident = b"\x7fELF\x02\x01\x01" + bytes(9)
+
+    def elf(kind, pie=False):
+        count = 2 if pie else 1
+        end_headers = 64 + 56 * count
+        loader = b"/lib/ld-linux-aarch64.so.1\0" if pie else b""
+        size = end_headers + len(loader)
+        ehdr = struct.pack("<16sHHIQQQIHHHHHH", elf_ident, kind, 183, 1, 0x1000, 64, 0, 0,
+                           64, 56, count, 0, 0, 0)
+        load = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, size, size, 0x1000)
+        interp = struct.pack("<IIQQQQQQ", 3, 4, end_headers, 0, 0, len(loader), len(loader), 1) if pie else b""
+        return ehdr + load + interp + loader
+
+    def mach(kind):
+        return struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, kind, 0, 0, 0, 0)
+
+    image = "fixture-foreign.bin"
+    for platform, executables, library in (
+        ("linux-aarch64", (elf(2), elf(3, pie=True)), elf(3)),
+        ("macos-aarch64", (mach(2),), mach(6)),
+    ):
+        declare(platform=platform)
+        foreign = archive.parent / ("cross-" + platform + ".zip")
+        for executable in executables:
+            (repo / image).write_bytes(executable)
+            passed = run(platform, image=image)
+            assert passed.returncode == 0, passed
+            with zipfile.ZipFile(foreign) as zipped:
+                assert zipped.namelist() == ["bin/demo", asset] and zipped.read("bin/demo") == executable
+        before = foreign.read_bytes()
+        (repo / image).write_bytes(library)
+        failed = run(platform, image=image)
+        assert failed.returncode != 0 and f"not a {platform} executable" in failed.stderr, failed
+        assert foreign.read_bytes() == before and not list(archive.parent.glob(".package-*"))
+    declare()
+    tool.unlink()
+    rejected()
+
+
 def assert_native_packages(script: Path, tmpdir: Path) -> None:
     """Build, extract, and run opt-in archives using actual native toolchains."""
     tools = ("bash", "cargo", "go", "just", "unzip")
@@ -784,7 +950,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skill-root", required=True)
     parser.add_argument("--native-rust-dist", action="store_true", help="Also run offline Rust builds through generated Just and release recipes (requires Cargo, rustc, Bash and Just).")
     parser.add_argument("--native-package-smoke", action="store_true", help="Build, extract and run native Go and Rust ZIPs (requires the native toolchains and unzip).")
+    parser.add_argument("--cross-package-only", action="store_true", help="Exercise the explicit cross-package contract with local stand-ins; no Just or compiler required.")
     args = parser.parse_args(argv)
+    if args.cross_package_only and (args.native_rust_dist or args.native_package_smoke):
+        parser.error("--cross-package-only cannot be combined with native build tests")
 
     skill_root = Path(args.skill_root).resolve()
     script = skill_root / "scripts" / "project_harness.py"
@@ -793,6 +962,10 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="project-harness-smoke-") as tmp:
         tmpdir = Path(tmp)
+        if args.cross_package_only:
+            assert_declared_cross_package(script, tmpdir)
+            print("project_harness cross-package contract passed")
+            return 0
 
         # 1) no-example repo -> placeholder harness, CI none
         repo1 = tmpdir / "generic"
@@ -1352,6 +1525,7 @@ def main(argv: list[str] | None = None) -> int:
         assert_native_package_owner_justfile_variants(script, tmpdir)
         assert_native_package_guards(script, tmpdir)
         assert_package_file_declarations(script, tmpdir)
+        assert_declared_cross_package(script, tmpdir)
         if args.native_package_smoke:
             assert_native_packages(script, tmpdir)
         if args.native_rust_dist:
