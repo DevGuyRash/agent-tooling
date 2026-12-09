@@ -324,6 +324,12 @@ class BrowserRenderTest(unittest.TestCase):
         page.write_text(document.replace("</body>", tag + "</body>", 1), encoding="utf-8")
         dom = self.browse(page, fragment=fragment, width=width, budget=12000)
         found = re.search(r'<pre id="av-test-out">(.*?)</pre>', dom, re.S)
+        if found is None and name == "export":
+            # Only report a test-owned label from the root, never report text or export contents.
+            root = re.search(r"<html\b[^>]*>", dom, re.I)
+            stage = re.search(r'\sdata-av-test-export-stage="(waiting-ready|ready|capture-csv|capture-json|read-csv|read-json|complete)"',
+                              root[0] if root else "")
+            self.fail("the scenario wrote no result; last export stage: " + (stage[1] if stage else "not observed"))
         self.assertIsNotNone(found, "the scenario wrote no result")
         result = json.loads(html.unescape(found.group(1)))
         self.assertNotIn("error", result, result.get("error"))
