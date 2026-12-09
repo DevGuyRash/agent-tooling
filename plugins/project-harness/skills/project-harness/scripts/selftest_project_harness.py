@@ -585,17 +585,20 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     declare()
     asset = "artifacts/release notes.txt"
     write(repo / asset, "release notes\n")
-    result = run_json(script, "update", str(repo), "--architecture", "general", "--ci-mode", "none",
-                      "--no-release-overlay", "--native-package", "--package-file", asset)
-    assert "justfile" in result["candidate_only"] and owner.read_text() == owner_text, result
-    candidate = repo / result["render_dir"] / "justfile"
-    recipe = candidate.read_text().split('package $target="native":\n', 1)[1]
-    lines = []
-    for line in recipe.splitlines():
-        if line and not line.startswith("    "):
-            break
-        lines.append(line[4:])
-    body = "\n".join(lines)
+    def render_package(verb):
+        result = run_json(script, verb, str(repo), "--architecture", "general", "--ci-mode", "none",
+                          "--no-release-overlay", "--native-package", "--package-file", asset)
+        assert "justfile" in result["candidate_only"] and owner.read_text() == owner_text, result
+        candidate = repo / result["render_dir"] / "justfile"
+        recipe = candidate.read_text().split('package $target="native":\n', 1)[1]
+        lines = []
+        for line in recipe.splitlines():
+            if line and not line.startswith("    "):
+                break
+            lines.append(line[4:])
+        return "\n".join(lines)
+
+    body = render_package("update")
     bash = shutil.which("bash")
     if os.name == "nt" or not bash:
         return  # The fake executable below is POSIX; rendering/ownership is tested everywhere.
@@ -672,13 +675,21 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
         """))
     tool.chmod(0o755)
 
-    def run(requested=target, mode="ok", image="fixture.pe", *, artifact=False, binary=True):
+    def run(requested=target, mode="ok", image="fixture.pe", *, artifact=False, binary=True,
+            mac_host=False, literal=False):
         filename = "demo.exe" if requested.startswith("windows-") else "demo"
         env = {**os.environ, "PATH": str(commands), "CALL_LOG": str(log), "STAGE_MODE": mode,
                "STAGE_SOURCE": str(repo / image), "STAGE_BINARY": filename if binary else "",
                "STAGE_ARTIFACT": staged_name if artifact else "", "STAGE_ARTIFACT_SOURCE": str(staged_source),
-               "target": "target=" + requested}
-        return subprocess.run([bash, "-c", body], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
+               "target": requested if literal else "target=" + requested}
+        command = body
+        if mac_host:
+            # Run the generated entry point and simulate only the host answers in the child.
+            marker = "<<'PROJECT_HARNESS_PACKAGE_PY'\n"
+            assert command.count(marker) == 1
+            command = command.replace(marker, marker + "import platform, sys\n"
+                                      "sys.platform = 'darwin'\nplatform.machine = lambda: 'arm64'\n", 1)
+        return subprocess.run([bash, "-c", command], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
 
     archive = repo / "dist/packages" / ("cross-" + target + ".zip")
     first = run()
@@ -709,7 +720,6 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     for mode in ("wrong-machine", "dll", "not-executable"):
         rejected(mode=mode, callback=True, diagnostic="not a windows-x86_64 executable")
     rejected("macos-aarch64")  # Valid target name, but not declared by this project.
-    rejected("native")  # Cross-only manifest does not invent a native build capability.
     for bad_recipe in ("package", "--list", "stage;other"):
         declare(bad_recipe)
         rejected()
@@ -791,6 +801,82 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     ):
         declare(artifacts=invalid)
         rejected()
+    # An opaque project with an exact matching declaration can use either native spelling.
+    host_target = "macos-aarch64"
+    declare(platform=host_target, binaries=None, artifacts=[staged_name])
+    native = archive.parent / "native-macos-arm64.zip"
+    host_cross = archive.parent / ("cross-" + host_target + ".zip")
+    old_cross = host_cross.read_bytes()
+    assert not native.exists()
+    before = len(log.read_text().splitlines())
+    native_args = {"mac_host": True, "artifact": True, "binary": False}
+    for literal in (True, False):
+        result = run("native", literal=literal, **native_args)
+        assert result.returncode == 0 and result.stdout.splitlines()[-1] == "dist/packages/native-macos-arm64.zip", result
+        if literal:
+            native_good = native.read_bytes()
+        else:
+            assert native.read_bytes() == native_good
+        assert host_cross.read_bytes() == old_cross
+        with zipfile.ZipFile(native) as zipped:
+            assert zipped.namelist() == sorted([asset, member])
+            assert zipped.read(asset) == b"release notes\n" and zipped.read(member) == staged_data
+    steps = [json.loads(line) for line in log.read_text().splitlines()[before:]]
+    assert len(steps) == 2 and steps[0][-1] != steps[1][-1]
+    assert all(not Path(step[-1]).exists() for step in steps)
+    explicit = run(host_target, artifact=True, binary=False)
+    assert explicit.returncode == 0 and host_cross.read_bytes() != old_cross, explicit
+    cross_good = host_cross.read_bytes()
+    assert native.read_bytes() == native_good and archive.read_bytes() == good
+    assert not (archive.parent / "native-macos-aarch64.zip").exists()
+
+    def refuse_native(diagnostic, mode="ok"):
+        before = log.read_bytes()
+        result = run("native", mode=mode, **native_args)
+        assert result.returncode != 0 and diagnostic in result.stderr, result
+        assert log.read_bytes() == before
+        assert native.read_bytes() == native_good and host_cross.read_bytes() == cross_good
+        assert archive.read_bytes() == good and not list(archive.parent.glob(".package-*"))
+
+    # Another platform's entry cannot satisfy native even though it is valid for explicit cross.
+    declare(binaries=None, artifacts=[staged_name])
+    refuse_native(host_target)
+    declare(platform=host_target, binaries=None, artifacts=[staged_name])
+
+    def go_component(name):
+        write(repo / name / "go.mod", f"module example.test/{name}\n\ngo 1.23\n")
+        write(repo / name / "cmd/demo/main.go", "package main\nfunc main() {}\n")
+
+    go_component("alpha")
+    body = render_package("render")
+    refuse_native("requires go on PATH")
+    go = commands / "go"
+    write(go, "#!/usr/bin/env python3\n" + textwrap.dedent("""\
+        import os, sys
+        from pathlib import Path
+        if sys.argv[1:] == ["env", "-json", "GOOS", "GOARCH"]:
+            print('{"GOOS":"darwin","GOARCH":"arm64"}')
+        else:
+            assert sys.argv[1:3] == ["build", "-o"] and len(sys.argv) == 5, sys.argv
+            if os.environ["STAGE_MODE"] == "compile-fail":
+                sys.exit("fixture compilation failed")
+            output = Path(sys.argv[3])
+            output.write_bytes(Path(os.environ["STAGE_SOURCE"]).read_bytes())
+            output.chmod(0o700)
+        """))
+    go.chmod(0o755)
+    refuse_native("fixture compilation failed", mode="compile-fail")
+    (repo / image).write_bytes(mach(2))
+    before = log.read_bytes()
+    automatic = run("native", image=image, **native_args)
+    assert automatic.returncode == 0 and log.read_bytes() == before, automatic
+    with zipfile.ZipFile(native) as zipped:
+        assert zipped.namelist() == sorted([asset, "bin/demo"]) and zipped.read("bin/demo") == mach(2)
+    assert host_cross.read_bytes() == cross_good and archive.read_bytes() == good
+    native_good = native.read_bytes()
+    go_component("bravo")
+    body = render_package("render")
+    refuse_native("ambiguous dist output")
     declare()
     tool.unlink()
     rejected()

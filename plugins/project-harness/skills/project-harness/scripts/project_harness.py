@@ -27,6 +27,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 ASSETS_DIR = SKILL_ROOT / "assets"
 STATE_VERSION = "2.6.0"
 MANAGED_MARKER = "# project-harness: managed-file"
+NO_NATIVE_PACKAGE_TARGETS = "no supported native executable targets; declare a repo-owned package recipe"
 GITATTRIBUTES_BEGIN = "# BEGIN project-harness managed gitattributes"
 GITATTRIBUTES_END = "# END project-harness managed gitattributes"
 GITATTRIBUTES_SECTION_MARKER = "# project-harness: managed-section"
@@ -1693,7 +1694,7 @@ def render_native_package(
 ) -> tuple[str, str]:
     reason = plan.get("blocker")
     if not plan["supported"]:
-        reason = "no supported native executable targets; declare a repo-owned package recipe"
+        reason = NO_NATIVE_PACKAGE_TARGETS
     if cross_declared:
         doc = (
             '# Example for a declared target: just package target=windows-x86_64\n'
@@ -2888,12 +2889,17 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         except ValueError as error:
             return fail(str(error), "Pass explicit distributable paths with --package-file, or reset with --clear-package-files.")
     if native_package:
+        cross_declared = os.path.lexists(repo / "project-harness.package.json")
         package_recipe, package_blocker = render_native_package(
             package_plan, flat_dist=architecture in {"local-dist", "committed-dist"}, runtime_files=package_files,
-            cross_declared=os.path.lexists(repo / "project-harness.package.json"),
+            cross_declared=cross_declared,
         )
         justfile_content += "\n" + package_recipe
-        if package_blocker:
+        if (cross_declared and package_blocker == NO_NATIVE_PACKAGE_TARGETS
+                and not (package_plan.get("rust_targets") or package_plan.get("go_targets"))):
+            warnings.append("automatic native packaging not detected; target=native requires a matching host entry "
+                            "in project-harness.package.json")
+        elif package_blocker:
             warnings.append(f"native package unavailable: {package_blocker}")
     if ambiguity := justfile_ambiguity(justfiles):
         just_candidate = render_dir(repo) / "justfile"

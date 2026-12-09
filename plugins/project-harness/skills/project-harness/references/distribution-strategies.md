@@ -134,10 +134,10 @@ stage-windows stage:
 
 #### An artifact-only package
 
-For a pure-Python project named `demo-tool` at version 1.2.3 whose build produces `demo_tool-1.2.3-py3-none-any.whl`, declare only the wheel. Here `linux-aarch64` is the intended delivery target, not a claim that the wheel is architecture-specific.
+For a pure-Python project named `demo-tool` at version 1.2.3 whose build produces `demo_tool-1.2.3-py3-none-any.whl`, declare only the wheel. Here `linux-x86_64` is the intended delivery target, not a claim that the wheel is architecture-specific.
 
 ```json
-{"cross":{"linux-aarch64":{"recipe":"stage-wheel","artifacts":["wheels/demo_tool-1.2.3-py3-none-any.whl"]}}}
+{"cross":{"linux-x86_64":{"recipe":"stage-wheel","artifacts":["wheels/demo_tool-1.2.3-py3-none-any.whl"]}}}
 ```
 
 With `build` and the project's build dependencies installed in the active Python environment, stage the wheel directly:
@@ -152,9 +152,18 @@ Keep the declared filename in sync with the wheel the project builds. This produ
 
 #### Enable and run
 
-Run `update <repo> --native-package`. If the existing Justfile is preserved, merge the `package` recipe from `.local/harness/render/justfile` into that file; do not create a second Justfile with a different spelling. From the repo root, run `just package target=windows-x86_64` or `just package target=linux-aarch64` as declared. The result is `dist/packages/cross-<target>.zip`. With no explicit target, `just package` still selects native packaging.
+Run `update <repo> --native-package`. If the existing Justfile is preserved, merge the `package` recipe from `.local/harness/render/justfile` into that file; do not create a second Justfile with a different spelling. From the repo root, run `just package target=windows-x86_64` or `just package target=linux-x86_64` as declared. The result is `dist/packages/cross-<target>.zip`.
 
-The declared recipe is ordinary repo code and runs only when you explicitly package its cross target. Run it only from a checkout you trust; the harness does not sandbox the recipe. It does not inspect an artifact's contents or check wheel ABI compatibility. Smoke-test the output on the target before promising support.
+#### Reuse a declaration for native packaging
+
+On Linux x86-64, if the wheel project above has no automatic native executable plan, both commands run `stage-wheel`; only the outer ZIP name differs:
+
+- `just package target=linux-x86_64` writes `dist/packages/cross-linux-x86_64.zip`.
+- `just package target=native` (or just `just package`) writes `dist/packages/native-linux-x86_64.zip`.
+
+A working built-in native plan always takes precedence. A blocked or failed built-in plan is not retried with a staging recipe. If there is no automatic plan and no manifest entry for the exact host, the native invocation fails rather than choosing another target.
+
+The declared recipe runs when its target is requested by name, or when native packaging selects it as described above. It is ordinary repo code, not sandboxed, so run it only from a checkout you trust. Packaging does not automatically alter CI or release workflows, inspect artifact contents, or check wheel ABI compatibility. Smoke-test the output on the target before promising support.
 
 ## Heuristics by project type
 
