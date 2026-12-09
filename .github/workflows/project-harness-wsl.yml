@@ -1,0 +1,142 @@
+name: Project Harness WSL2
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/project-harness/skills/project-harness/scripts/project_harness.py'
+      - 'plugins/project-harness/skills/project-harness/scripts/smoke_wsl_package.py'
+      - 'plugins/project-harness/skills/project-harness/assets/package-*.py'
+      - 'plugins/project-harness/skills/project-harness/assets/cargo-build-artifacts.py'
+      - 'plugins/project-harness/skills/project-harness/assets/just-local-dist.just.tpl'
+      - 'plugins/project-harness/skills/project-harness/assets/gitattributes-baseline.tpl'
+      - '.github/workflows/project-harness-wsl.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/project-harness/skills/project-harness/scripts/project_harness.py'
+      - 'plugins/project-harness/skills/project-harness/scripts/smoke_wsl_package.py'
+      - 'plugins/project-harness/skills/project-harness/assets/package-*.py'
+      - 'plugins/project-harness/skills/project-harness/assets/cargo-build-artifacts.py'
+      - 'plugins/project-harness/skills/project-harness/assets/just-local-dist.just.tpl'
+      - 'plugins/project-harness/skills/project-harness/assets/gitattributes-baseline.tpl'
+      - '.github/workflows/project-harness-wsl.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  wsl2:
+    name: Default package on WSL2 (x86-64)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Import a disposable distro and validate its Linux package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          function Invoke-Checked([string] $Program, [string[]] $Arguments) {
+            & $Program @Arguments
+            if ($LASTEXITCODE -ne 0) {
+              throw "'$Program' exited $LASTEXITCODE ($($Arguments -join ' '))"
+            }
+          }
+
+          function Invoke-Guest([string[]] $Command) {
+            Invoke-Checked 'wsl.exe' (@('--distribution', $distro, '--user', 'root', '--cd', '/', '--exec') + $Command)
+          }
+
+          $distro = 'HarnessWsl-' + [Guid]::NewGuid().ToString('N')
+          $stage = Join-Path $env:RUNNER_TEMP $distro
+          $instance = Join-Path $stage 'instance'
+          $rootfsGz = Join-Path $stage 'alpine.tar.gz'
+          $rootfs = Join-Path $stage 'alpine.tar'
+          $bundle = Join-Path $stage 'source.tar'
+          $bootstrap = Join-Path $stage 'bootstrap.sh'
+          $skill = 'plugins/project-harness/skills/project-harness'
+
+          Invoke-Checked 'wsl.exe' @('--version') | ForEach-Object { $_ -replace '\x00', '' }
+          New-Item -ItemType Directory -Path $instance -Force | Out-Null
+          Invoke-WebRequest -Uri 'https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.0-x86_64.tar.gz' -OutFile $rootfsGz -TimeoutSec 90
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $rootfsGz).Hash
+          if ($sha -ne '2ca566adec81d9e0002c2a50366c3a139236bfc9b5763165fd02809613bab568') {
+            throw "Alpine minirootfs SHA-256 mismatch: $sha"
+          }
+          Write-Host "Alpine 3.25.0 minirootfs SHA-256: $sha"
+
+          # Import a plain tar; decompress without interpreting Linux file modes or symlinks on Windows.
+          $compressed = [System.IO.File]::OpenRead($rootfsGz)
+          $gzip = $expanded = $null
+          try {
+            $gzip = [System.IO.Compression.GZipStream]::new($compressed, [System.IO.Compression.CompressionMode]::Decompress, $true)
+            $expanded = [System.IO.File]::Open($rootfs, [System.IO.FileMode]::CreateNew)
+            $gzip.CopyTo($expanded)
+          } finally {
+            if ($expanded) { $expanded.Dispose() }
+            if ($gzip) { $gzip.Dispose() }
+            $compressed.Dispose()
+          }
+
+          # Copy only the checked-out harness inputs, from Git blobs rather than a CRLF working tree.
+          Invoke-Checked 'git.exe' @('-C', $env:GITHUB_WORKSPACE, 'archive', '--format=tar', "--output=$bundle", 'HEAD', '--',
+            "$skill/assets", "$skill/scripts/project_harness.py", "$skill/scripts/smoke_wsl_package.py")
+
+          $script = @'
+          set -eu
+          export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+          umask 077
+          apk add --no-cache bash python3 just findmnt
+          cat /etc/alpine-release
+          bash --version
+          python3 --version
+          just --version
+          findmnt --version
+          fs="$(findmnt -rn -o FSTYPE -T /tmp)"
+          # A stacked mount can report the same type more than once. Do not hide different types.
+          fs="$(printf '%s\n' "$fs" | sort -u)"
+          case "$fs" in
+            ext4|tmpfs) ;;
+            *) printf 'UNSUPPORTED: WSL2 scratch filesystem is /tmp=%s\n' "$fs" >&2; exit 77 ;;
+          esac
+          scratch="$(mktemp -d /tmp/harness-wsl.XXXXXX)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          cd "$scratch"
+          tar -xf "$1"
+          skill='plugins/project-harness/skills/project-harness'
+          python3 "$skill/scripts/smoke_wsl_package.py" --host wsl2 "$skill/scripts/project_harness.py"
+          '@
+          [System.IO.File]::WriteAllText($bootstrap, $script.Replace([string][char]13, ''), [System.Text.UTF8Encoding]::new($false))
+
+          $imported = $false
+          $runFailed = $false
+          try {
+            Invoke-Checked 'wsl.exe' @('--import', $distro, $instance, $rootfs, '--version', '2')
+            $imported = $true
+            $entries = @(Invoke-Checked 'wsl.exe' @('--list', '--verbose')) -replace '\x00', ''
+            $entries | ForEach-Object { Write-Host $_ }
+            $wsl2Entry = '^\s*\*?\s*' + [regex]::Escape($distro) + '\s+\S.*\s+2\s*$'
+            if (-not ($entries -match $wsl2Entry)) {
+              throw "Expected $distro to be registered as WSL2"
+            }
+
+            $guestStage = (Invoke-Guest @('wslpath', '-a', $stage)).Trim()
+            Invoke-Guest @('/bin/sh', "$guestStage/bootstrap.sh", "$guestStage/source.tar")
+          } catch {
+            $runFailed = $true
+            throw
+          } finally {
+            if ($imported) {
+              & wsl.exe --unregister $distro
+              if ($LASTEXITCODE -ne 0) {
+                $message = "Could not unregister disposable distro $distro (exit $LASTEXITCODE)"
+                if (-not $runFailed) { throw $message }
+                Write-Warning $message
+              }
+            }
+          }
