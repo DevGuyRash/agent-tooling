@@ -15,6 +15,8 @@
   const live = () => $$("[data-av-live]").map(el => el.textContent).join(" | ");
   const drawerHead = () => ($(".av-drawer-head .av-eyebrow") || {}).textContent || "";
   const visibleRows = () => $$("table.av-ledger tbody tr[data-run]").filter(r => !r.hidden);
+  // The DOM can be dumped before the result exists. Record only fixed, test-owned stages.
+  const exportStage = stage => document.documentElement.setAttribute("data-av-test-export-stage", stage);
 
   /** Elements a Tab press would stop on, in a rendered report. */
   function tabStops() {
@@ -103,14 +105,21 @@
       const tools = $("[data-av-ledger-tools]");
       $('[data-outcome="fail"]', tools).click();
       const shownRuns = visibleRows().length;
+      exportStage("capture-csv");
       $('[data-av-export="csv"]').click();
+      exportStage("capture-json");
       $('[data-av-export="json"]').click();
-      const csv = await blobs[0].text(), json = JSON.parse(await blobs[1].text());
-      return {
+      exportStage("read-csv");
+      const csv = await blobs[0].text();
+      exportStage("read-json");
+      const json = JSON.parse(await blobs[1].text());
+      const out = {
         names, shownRuns, csvLines: csv.replace(/^\uFEFF/, "").trim().split("\r\n"), csvType: blobs[0].type,
         jsonRuns: json.runs.length, status: $(".av-ledger-export + .av-export-status")?.textContent || "",
         label: $(".av-ledger-export-what")?.textContent || "", footerButton: !!$('[data-av-export="json-footer"]'),
       };
+      exportStage("complete");
+      return out;
     },
 
     async keyboard() {
@@ -186,9 +195,11 @@
   };
   const start = () => {
     if (!document.querySelector("[data-av-ready]")) { setTimeout(start, 25); return; }
+    if (SCENARIO === "export") exportStage("ready");
     setTimeout(() => {
       Promise.resolve().then(() => scenarios[SCENARIO]()).then(write, error => write({ error: String(error && error.stack || error) }));
     }, 150);
   };
+  if (SCENARIO === "export") exportStage("waiting-ready");
   start();
 })();
