@@ -357,6 +357,26 @@ def find_file(repo: Path, names: set[str]) -> list[Path]:
     return hits
 
 
+def root_justfiles(repo: Path) -> list[Path]:
+    # Just matches both spellings case-insensitively, even for non-files.
+    return sorted(path for path in repo.iterdir()
+                  if path.name.isascii() and path.name.lower() in {"justfile", ".justfile"})
+
+
+def justfile_ambiguity(candidates: list[Path]) -> str:
+    if len(candidates) > 1:
+        return "multiple candidate Justfiles in repo root: " + ", ".join(repr(path.name) for path in candidates)
+    return ""
+
+
+def justfile_execution_error(candidates: list[Path]) -> str:
+    if ambiguity := justfile_ambiguity(candidates):
+        return ambiguity
+    if candidates and not candidates[0].is_file():
+        return f"root Justfile {candidates[0].name!r} is not a usable file"
+    return ""
+
+
 def parse_make_targets(path: Path) -> list[str]:
     targets: list[str] = []
     pattern = re.compile(r"^([A-Za-z0-9_.-]+)\s*:\s*")
@@ -442,7 +462,7 @@ def detect_python_frameworks_from_pyproject(pyproject: dict[str, Any]) -> list[s
     return unique_sorted(hits)
 
 
-def detect_components(repo: Path) -> dict[str, Any]:
+def detect_components(repo: Path, *, justfiles: list[Path] | None = None) -> dict[str, Any]:
     components: list[dict[str, Any]] = []
     languages: list[str] = []
     build_tools: list[str] = []
@@ -452,8 +472,8 @@ def detect_components(repo: Path) -> dict[str, Any]:
     task_runners: list[str] = []
     ci_systems: list[str] = []
 
-    root_justfile = repo / "justfile"
-    if root_justfile.exists():
+    justfiles = root_justfiles(repo) if justfiles is None else justfiles
+    if len(justfiles) == 1 and justfiles[0].is_file():
         task_runners.append("just")
 
     root_makefile = repo / "Makefile"
@@ -2794,9 +2814,10 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     repo = Path(args.repo_root).resolve()
     if not repo.exists():
         return fail(f"repo root does not exist: {repo}")
+    justfiles = root_justfiles(repo)
     existing_state, existing_state_warnings = load_state(repo)
     existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
-    detected = detect_components(repo)
+    detected = detect_components(repo, justfiles=justfiles)
     architecture = args.architecture if args.architecture != "auto" else str(existing_selected.get("architecture", detected["selection_defaults"]["architecture"]))
     ci_mode = args.ci_mode if args.ci_mode != "auto" else str(existing_selected.get("ci_mode", detected["selection_defaults"]["ci_mode"]))
     ci_layout_default_value = ci_layout_default(detected, ci_mode)
@@ -2856,6 +2877,18 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         justfile_content += "\n" + package_recipe
         if package_blocker:
             warnings.append(f"native package unavailable: {package_blocker}")
+    if ambiguity := justfile_ambiguity(justfiles):
+        just_candidate = render_dir(repo) / "justfile"
+        just_candidate.unlink(missing_ok=True)
+        write_candidate(just_candidate, justfile_content)
+        return fail(ambiguity, "Left all root files untouched; preview: .local/harness/render/justfile")
+    justfile_write_blocker = ""
+    if justfiles:
+        owner = justfiles[0]
+        if owner.name != "justfile":
+            justfile_write_blocker = f"existing root Justfile {owner.name!r} was left untouched; no new root justfile was created"
+        elif owner.is_symlink() or not owner.is_file():
+            justfile_write_blocker = f"existing root Justfile {owner.name!r} is not a plain file and was left untouched"
     ci_content = ""
     if ci_mode != "none":
         ci_content, ci_warnings = render_ci_workflow(repo, detected, ci_mode, ci_layout, ci_paths, change_detection, ci_extra_commands if ci_mode == "direct" else [])
@@ -2897,6 +2930,10 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     previously_written = old_generated.get("managed_writes")
     previously_written = previously_written if isinstance(previously_written, list) else []
     for rel, candidate in targets.items():
+        if rel == "justfile" and justfile_write_blocker:
+            if reason := blockers[rel]:
+                warnings.append(reason)
+            continue
         target = repo / rel
         old_candidate = render_dir(repo) / target.name
         guarded_justfile = rel == "justfile" and protect_package_justfile
@@ -2946,15 +2983,16 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     managed_writes: list[str] = []
     candidate_only: list[str] = []
     just_target = repo / "justfile"
-    package_candidate_only = (protect_package_justfile and (just_target.exists() or just_target.is_symlink())
-                              and not verified_generated_target(just_target, justfile_content, receipts.get("justfile")))
-    if package_candidate_only:
+    if (not justfile_write_blocker and protect_package_justfile
+            and (just_target.exists() or just_target.is_symlink())
+            and not verified_generated_target(just_target, justfile_content, receipts.get("justfile"))):
+        justfile_write_blocker = "native package left existing justfile untouched: it is not a verified generated copy"
+    if justfile_write_blocker:
         candidate_only.append("justfile")
-        warnings.append("native package left existing justfile untouched: it is not a verified generated copy. "
-                        "Review .local/harness/render/justfile and merge the desired recipe changes manually.")
+        warnings.append(justfile_write_blocker + ". Review .local/harness/render/justfile and merge the desired recipe changes manually.")
 
     if write:
-        if not package_candidate_only:
+        if not justfile_write_blocker:
             just_ok, _ = safe_write_target(just_target, justfile_content)
             if just_ok:
                 managed_writes.append("justfile")
@@ -3042,15 +3080,18 @@ def do_bootstrap(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
     if not repo.exists():
         return fail(f"repo root does not exist: {repo}")
+    justfiles = root_justfiles(repo)
+    if problem := justfile_execution_error(justfiles):
+        return fail(problem)
     existing_state, _existing_state_warnings = load_state(repo)
     existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
-    detected = detect_components(repo)
+    detected = detect_components(repo, justfiles=justfiles)
     architecture = str(existing_selected.get("architecture", detected["selection_defaults"]["architecture"]))
     dist_storage = str(existing_selected.get("dist_storage", detected["selection_defaults"].get("dist_storage", "none")))
     if not args.dry_run:
         ensure_gitattributes(repo, architecture, dist_storage)
-    if (repo / "justfile").exists() and shutil.which("just"):
-        return run_exec(["just", "bootstrap"], repo, dry_run=args.dry_run)
+    if justfiles and shutil.which("just"):
+        return run_exec(["just", "--justfile", justfiles[0].name, "bootstrap"], repo, dry_run=args.dry_run)
     commands = command_model_for_execution(repo, detected)
     lines = commands.get("bootstrap", [])
     if not lines:
@@ -3066,10 +3107,13 @@ def do_run(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
     if not repo.exists():
         return fail(f"repo root does not exist: {repo}")
+    justfiles = root_justfiles(repo)
+    if problem := justfile_execution_error(justfiles):
+        return fail(problem)
     recipe = args.recipe
-    if (repo / "justfile").exists() and shutil.which("just"):
-        return run_exec(["just", recipe], repo, dry_run=args.dry_run)
-    detected = detect_components(repo)
+    if justfiles and shutil.which("just"):
+        return run_exec(["just", "--justfile", justfiles[0].name, recipe], repo, dry_run=args.dry_run)
+    detected = detect_components(repo, justfiles=justfiles)
     commands = command_model_for_execution(repo, detected)
     lines = commands.get(recipe, [])
     if not lines:
@@ -3085,14 +3129,17 @@ def do_doctor(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
     if not repo.exists():
         return fail(f"repo root does not exist: {repo}")
-    detected = detect_components(repo)
+    justfiles = root_justfiles(repo)
+    if problem := justfile_execution_error(justfiles):
+        return fail(problem)
+    detected = detect_components(repo, justfiles=justfiles)
     commands = command_model_for_execution(repo, detected)
     tools = extract_required_tools(commands)
     payload = {
         "repo_root": str(repo),
         "languages": detected["languages"],
         "tool_status": tools,
-        "has_justfile": (repo / "justfile").exists(),
+        "has_justfile": bool(justfiles),
         "just_available": shutil.which("just") is not None,
     }
     print(json.dumps(payload, indent=2 if args.pretty else None, sort_keys=True))
