@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from unicodedata import normalize
 
 MANAGED_REQUIRED_PREFIXES = (
     "assets/just-",
@@ -89,8 +90,25 @@ def extract_skill_root_refs(text: str) -> list[str]:
     return re.findall(r"<skills-file-root>/([^`\s)]+)", text)
 
 
-def display_name_from_slug(slug: str) -> str:
-    return " ".join(part.capitalize() for part in slug.split("-") if part)
+def validate_name(name: object, directory: str) -> list[str]:
+    if not isinstance(name, str) or not name.strip():
+        return ["missing required frontmatter field: name"]
+
+    normalized = normalize("NFKC", name.strip())
+    errors = []
+    if len(normalized) > 64:
+        errors.append("frontmatter name exceeds 64 characters")
+    if normalized != normalized.lower():
+        errors.append("frontmatter name must be lowercase")
+    if normalized.startswith("-") or normalized.endswith("-"):
+        errors.append("frontmatter name must not start or end with a hyphen")
+    if "--" in normalized:
+        errors.append("frontmatter name must not contain consecutive hyphens")
+    if not all(char.isalnum() or char == "-" for char in normalized):
+        errors.append("frontmatter name contains invalid characters; use letters, digits, and hyphens only")
+    if normalized != normalize("NFKC", directory):
+        errors.append(f"frontmatter name '{name}' does not match directory name '{directory}'")
+    return errors
 
 
 def run_smoke(skill_root: Path) -> tuple[bool, str]:
@@ -128,19 +146,9 @@ def main(argv: list[str] | None = None) -> int:
 
     name = front.get("name", "")
     description = front.get("description", "")
-    if not isinstance(name, str) or not name:
-        errors.append("missing required frontmatter field: name")
+    errors.extend(validate_name(name, root.name))
     if not isinstance(description, str) or not description:
         errors.append("missing required frontmatter field: description")
-
-    if isinstance(name, str):
-        if len(name) > 64:
-            errors.append("frontmatter name exceeds 64 characters")
-        expected_display_name = display_name_from_slug(root.name)
-        if name != expected_display_name:
-            errors.append(
-                f"frontmatter name '{name}' does not match display name '{expected_display_name}' derived from directory name '{root.name}'"
-            )
 
     if isinstance(description, str) and len(description) > 1024:
         errors.append("description exceeds 1024 characters")
