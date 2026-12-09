@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -568,13 +569,13 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     """Exercise the generated recipe without a compiler, installed Just, or network."""
     repo = tmpdir / "opaque cross project"
     owner = repo / "Justfile"
-    owner_text = "stage-windows output:\n    @echo staging\n"
+    owner_text = "stage-binary output:\n    @echo staging\n"
     write(owner, owner_text)
     target = "windows-x86_64"
     manifest = repo / "project-harness.package.json"
 
-    def declare(recipe="stage-windows"):
-        write(manifest, json.dumps({"cross": {target: {"recipe": recipe, "binaries": ["demo"]}}}))
+    def declare(recipe="stage-binary", *, platform=target):
+        write(manifest, json.dumps({"cross": {platform: {"recipe": recipe, "binaries": ["demo"]}}}))
 
     declare()
     asset = "share/release notes.txt"
@@ -601,31 +602,49 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     tool = commands / "just"
     log = tmpdir / "cross stage calls.jsonl"
     log.write_text("")
-    header = b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0\x64\x86"
+    # A synthetic PE32+ image with a complete COFF/optional header and one text section.
+    # The fixture is inspected, not executed.
+    pe = bytearray(0x400)
+    struct.pack_into("<2s58xI4sHHIIIHH", pe, 0, b"MZ", 64, b"PE\0\0", 0x8664, 1, 0, 0, 0, 240, 0x22)
+    struct.pack_into("<HBBIIIIIQII", pe, 88, 0x20B, 0, 0, 0x200, 0, 0, 0x1000, 0x1000, 0x140000000, 0x1000, 0x200)
+    struct.pack_into("<HHHHHHIIIIHH", pe, 128, 6, 0, 0, 0, 6, 0, 0, 0x2000, 0x200, 0, 3, 0)
+    struct.pack_into("<QQQQII", pe, 160, 0x100000, 0x1000, 0x100000, 0x1000, 0, 16)
+    struct.pack_into("<8sIIIIIIHHI", pe, 328, b".text", 1, 0x1000, 0x200, 0x200, 0, 0, 0, 0, 0x60000020)
+    pe[0x200] = 0xC3
+    header = bytes(pe)
     (repo / "fixture.pe").write_bytes(header)
     write(tool, "#!/usr/bin/env python3\n" + textwrap.dedent("""\
-        import json, os, sys
+        import json, os, struct, sys
         from pathlib import Path
         with open(os.environ["CALL_LOG"], "a") as log:
             print(json.dumps(sys.argv[1:]), file=log)
         stage = Path(sys.argv[4])
-        assert sys.argv[1:4] == ["--justfile", str(Path.cwd() / "Justfile"), "stage-windows"]
+        assert sys.argv[1:4] == ["--justfile", str(Path.cwd() / "Justfile"), "stage-binary"]
         assert len(sys.argv) == 5 and stage.is_absolute() and stage.is_dir() and not list(stage.iterdir())
-        source = Path.cwd() / "fixture.pe"
-        out = stage / "demo.exe"
+        source = Path(os.environ["STAGE_SOURCE"])
+        out = stage / os.environ["STAGE_BINARY"]
         mode = os.environ["STAGE_MODE"]
         if mode == "symlink":
             out.symlink_to(source)
         elif mode != "missing":
-            data = source.read_bytes()
-            out.write_bytes(data if mode != "wrong-machine" else data[:-2] + bytes.fromhex("64aa"))
+            data = bytearray(source.read_bytes())
+            if mode == "wrong-machine":
+                struct.pack_into("<H", data, 68, 0xaa64)
+            if mode == "dll":
+                struct.pack_into("<H", data, 86, 0x2022)
+            if mode == "not-executable":
+                struct.pack_into("<H", data, 86, 0x20)
+            out.write_bytes(data)
+            out.chmod(0o700)
         if mode == "extra":
             (stage / "undeclared.exe").write_bytes(source.read_bytes())
         """))
     tool.chmod(0o755)
 
-    def run(requested=target, mode="ok"):
+    def run(requested=target, mode="ok", image="fixture.pe"):
         env = {**os.environ, "PATH": str(commands), "CALL_LOG": str(log), "STAGE_MODE": mode,
+               "STAGE_SOURCE": str(repo / image),
+               "STAGE_BINARY": "demo.exe" if requested.startswith("windows-") else "demo",
                "target": "target=" + requested}
         return subprocess.run([bash, "-c", body], cwd=repo, env=env, text=True, capture_output=True, timeout=20)
 
@@ -641,15 +660,22 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     assert second.returncode == 0 and archive.read_bytes() == good, second
     assert len(calls) == 2 and calls[0][-1] != calls[1][-1], calls
 
-    def rejected(requested=target, mode="ok", *, callback=False):
+    def rejected(requested=target, mode="ok", *, callback=False, diagnostic=None):
         before = log.read_text().splitlines()
         failed = run(requested, mode)
         assert failed.returncode != 0 and archive.read_bytes() == good, (requested, mode, failed)
-        assert len(log.read_text().splitlines()) == len(before) + int(callback), (requested, mode, failed)
+        after = log.read_text().splitlines()
+        assert len(after) == len(before) + int(callback), (requested, mode, failed)
+        if callback:
+            assert not Path(json.loads(after[-1])[-1]).exists()
+        if diagnostic:
+            assert diagnostic in failed.stderr, (requested, mode, failed)
         assert not list(archive.parent.glob(".package-*"))
 
-    for mode in ("missing", "extra", "wrong-machine", "symlink"):
+    for mode in ("missing", "extra", "symlink"):
         rejected(mode=mode, callback=True)
+    for mode in ("wrong-machine", "dll", "not-executable"):
+        rejected(mode=mode, callback=True, diagnostic="not a windows-x86_64 executable")
     rejected("macos-aarch64")  # Valid target name, but not declared by this project.
     rejected("native")  # Cross-only manifest does not invent a native build capability.
     for bad_recipe in ("package", "--list", "stage;other"):
@@ -664,6 +690,42 @@ def assert_declared_cross_package(script: Path, tmpdir: Path) -> None:
     rejected()
     manifest.unlink()
     outside.rename(manifest)
+    # Same little-endian magic and architecture, different executable/library kinds.
+    elf_ident = b"\x7fELF\x02\x01\x01" + bytes(9)
+
+    def elf(kind, pie=False):
+        count = 2 if pie else 1
+        end_headers = 64 + 56 * count
+        loader = b"/lib/ld-linux-aarch64.so.1\0" if pie else b""
+        size = end_headers + len(loader)
+        ehdr = struct.pack("<16sHHIQQQIHHHHHH", elf_ident, kind, 183, 1, 0x1000, 64, 0, 0,
+                           64, 56, count, 0, 0, 0)
+        load = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, size, size, 0x1000)
+        interp = struct.pack("<IIQQQQQQ", 3, 4, end_headers, 0, 0, len(loader), len(loader), 1) if pie else b""
+        return ehdr + load + interp + loader
+
+    def mach(kind):
+        return struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, kind, 0, 0, 0, 0)
+
+    image = "fixture-foreign.bin"
+    for platform, executables, library in (
+        ("linux-aarch64", (elf(2), elf(3, pie=True)), elf(3)),
+        ("macos-aarch64", (mach(2),), mach(6)),
+    ):
+        declare(platform=platform)
+        foreign = archive.parent / ("cross-" + platform + ".zip")
+        for executable in executables:
+            (repo / image).write_bytes(executable)
+            passed = run(platform, image=image)
+            assert passed.returncode == 0, passed
+            with zipfile.ZipFile(foreign) as zipped:
+                assert zipped.namelist() == ["bin/demo", asset] and zipped.read("bin/demo") == executable
+        before = foreign.read_bytes()
+        (repo / image).write_bytes(library)
+        failed = run(platform, image=image)
+        assert failed.returncode != 0 and f"not a {platform} executable" in failed.stderr, failed
+        assert foreign.read_bytes() == before and not list(archive.parent.glob(".package-*"))
+    declare()
     tool.unlink()
     rejected()
 
