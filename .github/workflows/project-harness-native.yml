@@ -1,0 +1,89 @@
+name: Project Harness native hosts
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/project-harness/skills/project-harness/**'
+      - '.github/workflows/project-harness-native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/project-harness/skills/project-harness/**'
+      - '.github/workflows/project-harness-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Native smoke (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            rust_host: x86_64-unknown-linux-gnu
+          - runner: windows-2025
+            rust_host: x86_64-pc-windows-msvc
+          - runner: macos-26
+            rust_host: aarch64-apple-darwin
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up native Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Provision Just with the native stable Rust toolchain
+        shell: python
+        env:
+          EXPECTED_RUST_HOST: ${{ matrix.rust_host }}
+        run: |
+          import os
+          import platform
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          subprocess.run(["rustup", "which", "--toolchain", "stable", "rustc"], check=True)
+          native = subprocess.check_output(["rustc", "-vV"], text=True)
+          print(native, sys.version, platform.machine(), flush=True)
+          rust_host = os.environ["EXPECTED_RUST_HOST"]
+          if f"host: {rust_host}" not in native.splitlines():
+              sys.exit(f"Expected native Rust host {rust_host}")
+
+          tools = temp / "harness-tools"
+          subprocess.run(
+              ["cargo", "install", "--locked", "--version", "=1.40.0", "--jobs", "2",
+               "--root", str(tools), "just"],
+              env={**os.environ, "CARGO_HOME": str(temp / "harness-cargo")},
+              cwd=temp, check=True,
+          )
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as paths:
+              print(tools / "bin", file=paths)
+              if os.name == "nt":
+                  # Select Git Bash, not the WSL bash launcher. Never prepend Git's usr/bin.
+                  git_bin = Path(os.environ["ProgramFiles"]) / "Git" / "bin"
+                  if not (git_bin / "bash.exe").is_file():
+                      sys.exit(f"Git Bash not found in {git_bin}")
+                  print(git_bin, file=paths)
+
+      - name: Run the packaged executable on its native host
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash --version
+          just --version
+          test "$(just --version)" = 'just 1.40.0'
+          python plugins/project-harness/skills/project-harness/scripts/smoke_native_host.py
