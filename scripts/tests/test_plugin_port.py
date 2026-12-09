@@ -1695,6 +1695,147 @@ class AgentPluginHooksTests(unittest.TestCase):
         self.assertTrue(plugin_port.validate_plugin(out, "codex", external=False).validation_summary["internal"]["passed"])
 
 
+class PluginPortPreflightTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="plugin-port-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def write_legacy_codex_marketplace(self, market: Path) -> Path:
+        source = market / "plugins/preflight-probe"
+        write(
+            source / ".codex-plugin/plugin.json",
+            json.dumps({
+                "name": "preflight-probe",
+                "version": "1.0.0",
+                "description": "Harmless legacy fixture.",
+                "author": {"name": "Fixture"},
+                "interface": {
+                    "displayName": "Preflight Probe",
+                    "shortDescription": "Fixture.",
+                    "longDescription": "Fixture.",
+                    "developerName": "Fixture",
+                    "category": "Productivity",
+                    "capabilities": ["Read"],
+                    "defaultPrompt": ["Inspect this fixture."],
+                },
+            }),
+        )
+        write(
+            market / ".agents/plugins/marketplace.json",
+            json.dumps({
+                "name": "test-market",
+                "plugins": [{
+                    "name": "preflight-probe",
+                    "source": {"source": "local", "path": "./plugins/preflight-probe"},
+                }],
+            }),
+        )
+        return source
+
+    @contextlib.contextmanager
+    def assert_rejects_overwrite(self, output: Path, diagnostic: str):
+        sentinel = output / "before.txt"
+        write(sentinel, "existing output\n")
+        before = sentinel.read_bytes()
+        with self.assertRaisesRegex(plugin_port.PluginPortError, diagnostic) as caught:
+            yield
+        self.assertEqual(plugin_port.EXIT_USER_ERROR, caught.exception.exit_code)
+        self.assertEqual([sentinel], list(output.iterdir()))
+        self.assertEqual(before, sentinel.read_bytes())
+
+    def test_codex_preflight_rejects_blocking_root_entries_with_legacy_overlay(self) -> None:
+        for shape, diagnostic in (
+            ("future-schema", r"unsupported Agent Plugin schema.*9\.0\.0"),
+            ("directory", r"plugin\.json.*regular file"),
+        ):
+            market = self.root / shape / "market"
+            source = self.write_legacy_codex_marketplace(market)
+            if shape == "directory":
+                (source / "plugin.json").mkdir()
+            else:
+                write(source / "plugin.json", json.dumps({
+                    "$schema": "https://agent-plugins.org/schemas/9.0.0/plugin.schema.json",
+                    "name": "preflight-probe",
+                    "version": "1.0.0",
+                    "description": "Future manifest fixture.",
+                }))
+
+            with self.subTest(shape=shape, operation="plugin"):
+                out = self.root / shape / "plugin-output"
+                with self.assert_rejects_overwrite(out, diagnostic):
+                    plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=True)
+            with self.subTest(shape=shape, operation="marketplace"):
+                out = self.root / shape / "market-output"
+                with self.assert_rejects_overwrite(out, diagnostic):
+                    plugin_port.convert_marketplace(market, "codex", out, mode="strict", overwrite=True)
+            with self.subTest(shape=shape, operation="validate"):
+                with self.assertRaisesRegex(plugin_port.PluginPortError, diagnostic) as caught:
+                    plugin_port.validate_plugin(source, "codex", external=False)
+                self.assertEqual(plugin_port.EXIT_VALIDATION_FAILED, caught.exception.exit_code)
+
+    def test_codex_legacy_plugin_accepts_an_unrelated_regular_root_json(self) -> None:
+        source = self.write_legacy_codex_marketplace(self.root / "market")
+        unrelated = source / "plugin.json"
+        write(unrelated, '{"$schema":"https://example.test/unrelated.schema.json","name":"unrelated"}\n\n')
+        original = unrelated.read_bytes()
+        out = self.root / "converted"
+
+        plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=False)
+
+        self.assertEqual(original, (out / "plugin.json").read_bytes())
+        self.assertEqual("preflight-probe", read_json(out / ".codex-plugin/plugin.json")["name"])
+        self.assertTrue(plugin_port.validate_plugin(source, "codex", external=False).validation_summary["internal"]["passed"])
+        self.assertTrue(plugin_port.validate_plugin(out, "codex", external=False).validation_summary["internal"]["passed"])
+
+    def test_malformed_report_paths_reject_before_plugin_or_marketplace_overwrite(self) -> None:
+        for shape, diagnostic in (
+            ("state-file", r"\.plugin-portability.*must be a directory"),
+            ("report-directory", r"report\.json.*must be a regular file"),
+        ):
+            market = self.root / shape / "market"
+            source = self.write_legacy_codex_marketplace(market)
+            state = source / ".plugin-portability"
+            if shape == "state-file":
+                write(state, "not a directory")
+            else:
+                (state / "report.json").mkdir(parents=True)
+
+            with self.subTest(shape=shape, operation="plugin"):
+                out = self.root / shape / "plugin-output"
+                with self.assert_rejects_overwrite(out, diagnostic):
+                    plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=True)
+            with self.subTest(shape=shape, operation="marketplace"):
+                out = self.root / shape / "market-output"
+                with self.assert_rejects_overwrite(out, diagnostic):
+                    plugin_port.convert_marketplace(market, "codex", out, mode="strict", overwrite=True)
+
+    def test_regular_saved_reports_do_not_block_overwriting(self) -> None:
+        market = self.root / "market"
+        source = self.write_legacy_codex_marketplace(market)
+        rel = ".plugin-portability/report.json"
+        write(source / rel, '{"status":"prior source report"}\n')
+        before = (source / rel).read_bytes()
+
+        for label in ("plugin", "marketplace"):
+            with self.subTest(operation=label):
+                out = self.root / f"{label}-output"
+                write(out / rel, '{"status":"prior output report"}\n')
+                write(out / "before.txt", "replace this output\n")
+
+                if label == "plugin":
+                    plugin_port.convert_plugin(source, "codex", out, mode="strict", overwrite=True)
+                    child = out
+                else:
+                    plugin_port.convert_marketplace(market, "codex", out, mode="strict", overwrite=True)
+                    child = out / "plugins/preflight-probe"
+
+                self.assertEqual("success", read_json(out / rel)["status"])
+                self.assertEqual("success", read_json(child / rel)["status"])
+                self.assertFalse((out / "before.txt").exists())
+                self.assertEqual(before, (source / rel).read_bytes())
+
+
 class DualHostRootPreservationTest(unittest.TestCase):
     def test_dual_host_fallback_survives_both_directions(self) -> None:
         from plugin_port import DUAL_HOST_ROOT, recursive_replace
