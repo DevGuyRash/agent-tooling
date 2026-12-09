@@ -33,6 +33,9 @@ except Exception:  # pragma: no cover - exercised only on minimal hosts
 
 CODEX_MANIFEST = Path(".codex-plugin/plugin.json")
 CLAUDE_MANIFEST = Path(".claude-plugin/plugin.json")
+AGENT_PLUGIN_MANIFEST = Path("plugin.json")
+AGENT_PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+AGENT_PLUGIN_CODEX_HOOKS = "extensions.com.openai.hooks"
 CODEX_MARKETPLACE = Path(".agents/plugins/marketplace.json")
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
 PORTABILITY_DIR = Path(".plugin-portability")
@@ -210,6 +213,7 @@ class PluginPackage:
     claude_manifest: dict[str, Any] | None
     components: dict[str, list[str]]
     files: list[str]
+    agent_plugin_manifest: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -799,24 +803,28 @@ def add_executable_payloads(
         add_surface(surfaces, "binary", path, root, reason, active=True)
 
 
-def collect_executable_surfaces(root: Path, target: str) -> list[dict[str, Any]]:
+def collect_executable_surfaces(
+    root: Path, target: str, *, native_hook_sources: tuple[str, ...] | None = None,
+) -> list[dict[str, Any]]:
     surfaces: list[dict[str, Any]] = []
-    add_surface(
-        surfaces,
-        "hooks",
-        root / "hooks" / "hooks.json",
-        root,
-        "Hook command handlers may execute during plugin runtime",
-        active=True,
-    )
-    add_surface(
-        surfaces,
-        "hooks",
-        root / "hooks.json",
-        root,
-        "Hook command handlers may execute during plugin runtime",
-        active=True,
-    )
+    if native_hook_sources is not None:
+        for path in dict.fromkeys(native_hook_sources):
+            surfaces.append({
+                "kind": "hooks",
+                "path": path,
+                "active_in_target": True,
+                "reason": "Declared by the root Agent Plugin; hook execution and approval depend on Codex",
+            })
+    else:
+        for path in ("hooks/hooks.json", "hooks.json"):
+            add_surface(
+                surfaces,
+                "hooks",
+                root / path,
+                root,
+                "Hook command handlers may execute during plugin runtime",
+                active=True,
+            )
     add_surface(
         surfaces,
         "mcp",
@@ -897,9 +905,11 @@ def collect_executable_surfaces(root: Path, target: str) -> list[dict[str, Any]]
     return surfaces
 
 
-def finalize_report(report: Report, root: Path) -> Report:
+def finalize_report(
+    report: Report, root: Path, *, native_hook_sources: tuple[str, ...] | None = None,
+) -> Report:
     target_host = report.target.removesuffix("-marketplace").removesuffix("-validation")
-    report.executable_surfaces = collect_executable_surfaces(root, target_host)
+    report.executable_surfaces = collect_executable_surfaces(root, target_host, native_hook_sources=native_hook_sources)
     report.support_level = report_support_level(report)
     report.files_copied = rel_files(root)
     return report
@@ -995,6 +1005,130 @@ def component_inventory(root: Path) -> dict[str, list[str]]:
     return {key: values for key, values in components.items() if values}
 
 
+def load_root_agent_plugin_manifest(
+    root: Path, *, require_agent_schema: bool, exit_code: int,
+) -> dict[str, Any] | None:
+    path = root / AGENT_PLUGIN_MANIFEST
+    if path.is_symlink():
+        # Codex will not fall back to a legacy overlay when the root manifest is a link.
+        die(f"{path}: the root Agent Plugin manifest must be a regular file, not a symlink", exit_code=exit_code)
+    if not path.is_file():
+        return None
+    try:
+        manifest = load_json(path, exit_code=exit_code)
+    except (OSError, UnicodeError, PluginPortError) as exc:
+        # A legacy package may have an unrelated plugin.json alongside its real manifest.
+        if require_agent_schema:
+            die(str(exc), exit_code=exit_code)
+        return None
+    if manifest.get("$schema") != AGENT_PLUGIN_SCHEMA:
+        if require_agent_schema:
+            die(f"{path}: unrecognized portable plugin schema", exit_code=exit_code)
+        return None
+    return manifest
+
+
+def codex_agent_plugin_extension(pkg: PluginPackage) -> dict[str, Any]:
+    extensions = (pkg.agent_plugin_manifest or {}).get("extensions")
+    extension = extensions.get("com.openai") if isinstance(extensions, dict) else None
+    return extension if isinstance(extension, dict) else {}
+
+
+def require_agent_plugin_hook_target(pkg: PluginPackage, target: str, *, exit_code: int = EXIT_USER_ERROR) -> None:
+    if target != "codex" and "hooks" in codex_agent_plugin_extension(pkg):
+        die(
+            f"{pkg.root / AGENT_PLUGIN_MANIFEST}: {AGENT_PLUGIN_CODEX_HOOKS} declares native Codex hooks "
+            "that cannot be preserved safely for Claude; keep this package on Codex",
+            exit_code=exit_code,
+        )
+
+
+def native_agent_plugin_name(pkg: PluginPackage, *, exit_code: int = EXIT_USER_ERROR) -> str:
+    name = (pkg.agent_plugin_manifest or {}).get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?", name) or ".." in name or "--" in name:
+        die(
+            f"{pkg.root / AGENT_PLUGIN_MANIFEST}: invalid Agent Plugin name for native Codex preservation",
+            exit_code=exit_code,
+        )
+    return name
+
+
+def validate_native_hook_wrapper(payload: dict[str, Any], label: str, *, exit_code: int) -> None:
+    # Codex's HooksFile wrapper has optional description and hooks fields. Keep handler
+    # definitions opaque: this is structural validation, not a hook runtime validator.
+    if (
+        set(payload) - {"description", "hooks"}
+        or payload.get("description") is not None and not isinstance(payload["description"], str)
+        or not isinstance(payload.get("hooks", {}), dict)
+    ):
+        die(f"{label}: expected a hook-file object with a hooks map and optional string description", exit_code=exit_code)
+    for groups in payload.get("hooks", {}).values():
+        if not isinstance(groups, list) or any(
+            not isinstance(group, dict)
+            or group.get("matcher") is not None and not isinstance(group["matcher"], str)
+            or not isinstance(group.get("hooks", []), list)
+            or any(not isinstance(handler, dict) for handler in group.get("hooks", []))
+            for group in groups
+        ):
+            die(f"{label}: hook events must contain lists of matcher groups and handler objects", exit_code=exit_code)
+
+
+def read_native_hook_file(root: Path, reference: str, label: str, *, exit_code: int) -> str:
+    relative = PurePosixPath(reference.removeprefix("./"))
+    if (
+        not reference.startswith("./") or not relative.parts or relative.is_absolute()
+        or any(part == ".." or ":" in part for part in relative.parts)
+        or "\\" in reference or "\x00" in reference
+    ):
+        die(f"{label}: expected a ./-relative hooks file path inside the plugin root: {reference!r}", exit_code=exit_code)
+    path = root.joinpath(*relative.parts)
+    if relative.parts[0].casefold() == PORTABILITY_DIR.name.casefold() or is_private_operational(path, root):
+        die(f"{label}: declared hooks file is in converter-owned or private state: {reference!r}", exit_code=exit_code)
+    current = root
+    for part in relative.parts:
+        current /= part
+        try:
+            metadata = current.lstat()
+        except OSError as exc:
+            die(f"{label}: cannot read declared hooks file {reference!r}: {exc}", exit_code=exit_code)
+        is_reparse = getattr(metadata, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        is_expected = stat.S_ISREG if current == path else stat.S_ISDIR
+        if is_reparse or not is_expected(metadata.st_mode):
+            die(
+                f"{label}: declared hooks path must name a regular file without symlink traversal: {reference!r}",
+                exit_code=exit_code,
+            )
+    if is_generated_junk(path, root):
+        die(f"{label}: declared hooks file would be excluded from the output: {reference!r}", exit_code=exit_code)
+    try:
+        payload = load_json(path, exit_code=exit_code)
+    except (OSError, UnicodeError, PluginPortError) as exc:
+        die(f"{label}: invalid or unreadable declared hooks file {reference!r}: {exc}", exit_code=exit_code)
+    validate_native_hook_wrapper(payload, f"{label} ({reference})", exit_code=exit_code)
+    return relative.as_posix()
+
+
+def native_agent_plugin_hook_sources(pkg: PluginPackage, *, exit_code: int = EXIT_USER_ERROR) -> tuple[str, ...] | None:
+    extension = codex_agent_plugin_extension(pkg)
+    if "hooks" not in extension:
+        return None
+    native_agent_plugin_name(pkg, exit_code=exit_code)
+    declaration = extension["hooks"]
+    values = declaration if isinstance(declaration, list) else [declaration]
+    label = f"{pkg.root / AGENT_PLUGIN_MANIFEST}#{AGENT_PLUGIN_CODEX_HOOKS}"
+    if all(isinstance(value, str) for value in values):
+        return tuple(read_native_hook_file(pkg.root, value, label, exit_code=exit_code) for value in values)
+    if all(isinstance(value, dict) for value in values):
+        sources = []
+        for index, value in enumerate(values):
+            suffix = f"[{index}]" if isinstance(declaration, list) else ""
+            source = f"{AGENT_PLUGIN_MANIFEST}#{AGENT_PLUGIN_CODEX_HOOKS}{suffix}"
+            validate_native_hook_wrapper(value, f"{label}{suffix}", exit_code=exit_code)
+            sources.append(source)
+        return tuple(sources)
+    die(f"{label}: expected a hooks file path, an inline hook-file object, or a homogeneous list of either", exit_code=exit_code)
+
+
 def detect_plugin(
     root: Path,
     *,
@@ -1007,11 +1141,11 @@ def detect_plugin(
     validate_symlink_tree(root, exit_code=symlink_error_code)
     codex_manifest = load_json(root / CODEX_MANIFEST) if (root / CODEX_MANIFEST).exists() else None
     claude_manifest = load_json(root / CLAUDE_MANIFEST) if (root / CLAUDE_MANIFEST).exists() else None
-    if not codex_manifest and not claude_manifest and (root / "plugin.json").is_file():
-        portable = load_json(root / "plugin.json")
-        if portable.get("$schema") != "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json":
-            die(f"{root / 'plugin.json'}: unrecognized portable plugin schema")
-        _agent_string(portable.get("name"), "plugin name", root / "plugin.json")
+    portable = load_root_agent_plugin_manifest(
+        root, require_agent_schema=not codex_manifest and not claude_manifest, exit_code=symlink_error_code,
+    )
+    if portable is not None and not codex_manifest and not claude_manifest:
+        _agent_string(portable.get("name"), "plugin name", root / AGENT_PLUGIN_MANIFEST)
         claude_manifest = portable
     components = component_inventory(root)
 
@@ -1038,11 +1172,14 @@ def detect_plugin(
         claude_manifest=claude_manifest,
         components=components,
         files=rel_files(root),
+        agent_plugin_manifest=portable,
     )
 
 
 def target_manifest_name(pkg: PluginPackage, target: str) -> str:
     if target == "codex":
+        if "hooks" in codex_agent_plugin_extension(pkg):
+            return native_agent_plugin_name(pkg)
         source = pkg.codex_manifest or {}
         claude = pkg.claude_manifest or {}
         return slugify(str(source.get("name") or claude.get("name") or pkg.name))
@@ -1607,11 +1744,15 @@ def archive_superseded_agents(out_root: Path, host: str, report: Report, kind: s
 
 def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwrite: bool, explicit_host: str | None = None, model_map: dict[str, str] | None = None) -> Report:
     pkg = detect_plugin(source, explicit_host=explicit_host)
-    agents = agent_documents(pkg.root, target, model_map, source_host=pkg.host)
+    require_agent_plugin_hook_target(pkg, target)
+    native_hooks = native_agent_plugin_hook_sources(pkg)
+    # A native hook file can be at any regular ./-relative path. Applying unrelated
+    # transforms (e.g. writing .mcp.json or the legacy overlay) could clobber it.
+    agents = [] if native_hooks is not None else agent_documents(pkg.root, target, model_map, source_host=pkg.host)
     prepare_output(pkg.root, output, overwrite=overwrite)
     out_root = output.resolve()
     report = Report(
-        source=pkg.host,
+        source="agent-plugin" if native_hooks is not None else pkg.host,
         target=target,
         source_root=str(pkg.root),
         output_root=str(out_root),
@@ -1619,14 +1760,21 @@ def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwr
         files_copied=rel_files(out_root),
     )
 
-    if target == "codex":
+    if native_hooks is not None:
+        report.add_mapping(
+            AGENT_PLUGIN_MANIFEST.as_posix(), AGENT_PLUGIN_MANIFEST.as_posix(),
+            "Native Codex Agent Plugin preserved without rewriting the manifest or declared hooks",
+        )
+    elif target == "codex":
         if pkg.host == "claude":  # Claude definitions are authoritative, so copied Codex ones are superseded
             archive_superseded_agents(out_root, "codex", report, "original-codex-agent", "Superseded agent source is inactive; the current Claude definition supplies the Codex agent")
         convert_commands_to_codex_skills(out_root, report, mode=mode)
         normalize_codex_skills(out_root, report, mode=mode)
-        hooks = load_hooks_from_plugin(out_root, pkg.claude_manifest or pkg.codex_manifest)
-        if hooks:
-            write_hooks(out_root, convert_hooks_to_codex(hooks, report, mode=mode))
+        # A genuine root manifest never discovers legacy/default hooks implicitly in Codex.
+        if pkg.agent_plugin_manifest is None:
+            hooks = load_hooks_from_plugin(out_root, pkg.claude_manifest or pkg.codex_manifest)
+            if hooks:
+                write_hooks(out_root, convert_hooks_to_codex(hooks, report, mode=mode))
         if (out_root / ".mcp.json").exists():
             write_json(out_root / ".mcp.json", normalize_mcp_config(load_json(out_root / ".mcp.json"), target="codex"))
         write_json(out_root / CODEX_MANIFEST, build_codex_manifest(pkg, out_root))
@@ -1667,8 +1815,12 @@ def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwr
     if agents and target == "codex":
         report.warn("Codex plugin manifests do not register agents; these definitions require registration in CODEX_HOME/agents or a trusted project's .codex/agents")
 
-    mark_preserved_host_specific(out_root, target, report)
-    finalize_report(report, out_root)
+    if native_hooks is None:
+        mark_preserved_host_specific(out_root, target, report)
+    finalize_report(
+        report, out_root,
+        native_hook_sources=(native_hooks or ()) if pkg.agent_plugin_manifest is not None and target == "codex" else None,
+    )
     write_json(out_root / PORTABILITY_DIR / REPORT_NAME, report.as_dict())
     return report
 
@@ -1723,11 +1875,6 @@ def local_plugin_source(entry: dict[str, Any], source_host: str, marketplace_roo
 def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, overwrite: bool, explicit_host: str | None = None, model_map: dict[str, str] | None = None) -> Report:
     source_host, marketplace_root, manifest_path = marketplace_manifest_path(source, explicit_host)
     data = load_json(manifest_path)
-    if output.exists():
-        if not overwrite:
-            die(f"{output}: output already exists; pass --overwrite to replace it")
-        shutil.rmtree(output)
-    output.mkdir(parents=True, exist_ok=True)
     name = slugify(str(data.get("name") or marketplace_root.name), fallback="marketplace")
     report = Report(
         source=source_host,
@@ -1736,7 +1883,8 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
         output_root=str(output.resolve()),
         mode=mode,
     )
-    target_entries: list[dict[str, Any]] = []
+    planned: list[tuple[dict[str, Any], Path, str | None, str]] = []
+    planned_names: set[str] = set()
     plugins = data.get("plugins", [])
     if not isinstance(plugins, list):
         die(f"{manifest_path}: plugins must be a list")
@@ -1752,16 +1900,31 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
             report.add_unsupported("marketplace-source", plugin_name_for_error, reason)
             continue
         # A child keeps the host its own manifests declare; one without a manifest of its own takes the catalog's host.
-        own_manifest = any((plugin_source / relative).is_file() for relative in (CLAUDE_MANIFEST, CODEX_MANIFEST, "plugin.json"))
+        own_manifest = any((plugin_source / relative).is_file() for relative in (CLAUDE_MANIFEST, CODEX_MANIFEST, AGENT_PLUGIN_MANIFEST))
         child_host = explicit_host if explicit_host is not None or own_manifest else source_host
         child_pkg = detect_plugin(plugin_source, explicit_host=child_host)
+        require_agent_plugin_hook_target(child_pkg, target)
+        native_agent_plugin_hook_sources(child_pkg)
         plugin_name = target_manifest_name(child_pkg, target)
-        if any(item.get("name") == plugin_name for item in target_entries):
+        if plugin_name in planned_names:
             reason = f"duplicate target marketplace plugin name: {plugin_name}"
             if mode == "strict":
                 die(reason)
             report.add_unsupported("marketplace-duplicate", plugin_name, reason)
             continue
+        planned.append((entry, plugin_source, child_host, plugin_name))
+        planned_names.add(plugin_name)
+
+    # Inspect every child before replacing an existing marketplace output. In
+    # particular, an unsupported native hook declaration is not a partial export.
+    if output.exists():
+        if not overwrite:
+            die(f"{output}: output already exists; pass --overwrite to replace it")
+        shutil.rmtree(output)
+    output.mkdir(parents=True, exist_ok=True)
+    target_entries: list[dict[str, Any]] = []
+    native_hook_surfaces: list[dict[str, Any]] = []
+    for entry, plugin_source, child_host, plugin_name in planned:
         out_plugin = output / "plugins" / plugin_name
         child = convert_plugin(
             plugin_source,
@@ -1776,9 +1939,15 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
             {
                 "source": str(plugin_source),
                 "target": out_plugin.relative_to(output).as_posix(),
-                "reason": "Local marketplace plugin converted",
+                "reason": ("Native Codex Agent Plugin preserved" if child.source == "agent-plugin" else "Local marketplace plugin converted"),
             }
         )
+        if child.source == "agent-plugin":
+            prefix = out_plugin.relative_to(output).as_posix()
+            native_hook_surfaces.extend(
+                {**surface, "path": f"{prefix}/{surface['path']}"}
+                for surface in child.executable_surfaces if surface["kind"] == "hooks"
+            )
         report.unsupported.extend(child.unsupported)
         report.preserved_only.extend(child.preserved_only)
         description = str(entry.get("description") or "")
@@ -1824,6 +1993,7 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
         write_json(output / CLAUDE_MARKETPLACE, manifest)
     report.files_copied = rel_files(output)
     finalize_report(report, output.resolve())
+    report.executable_surfaces.extend(native_hook_surfaces)
     write_json(output / PORTABILITY_DIR / REPORT_NAME, report.as_dict())
     return report
 
@@ -1833,14 +2003,22 @@ def inspect_path(path: Path, *, fmt: str, explicit_host: str | None = None) -> s
         host, root, manifest_path = marketplace_manifest_path(path, explicit_host)
     except PluginPortError:
         pkg = detect_plugin(path, explicit_host=explicit_host)
+        native_hooks = native_agent_plugin_hook_sources(pkg)
+        components = dict(pkg.components)
+        if pkg.agent_plugin_manifest is not None:
+            components.pop("hooks", None)
+            if native_hooks:
+                components["hooks"] = list(native_hooks)
         payload = {
             "kind": "plugin",
-            "host": pkg.host,
-            "name": pkg.name,
+            "host": "codex" if native_hooks is not None else pkg.host,
+            "name": native_agent_plugin_name(pkg) if native_hooks is not None else pkg.name,
             "root": str(pkg.root),
-            "components": pkg.components,
+            "components": components,
             "files": pkg.files,
         }
+        if pkg.agent_plugin_manifest is not None:
+            payload["manifest_format"] = "agent-plugin"
     else:
         data = load_json(manifest_path)
         payload = {
@@ -1856,6 +2034,8 @@ def inspect_path(path: Path, *, fmt: str, explicit_host: str | None = None) -> s
     lines = [f"# {payload['kind'].capitalize()} inventory", "", f"- Host: {payload['host']}", f"- Root: {payload['root']}"]
     if payload.get("name"):
         lines.append(f"- Name: {payload['name']}")
+    if payload.get("manifest_format") == "agent-plugin":
+        lines.append("- Manifest format: Agent Plugin (native Codex hook declarations)")
     if payload["kind"] == "plugin":
         lines.append("")
         lines.append("## Components")
@@ -2211,7 +2391,7 @@ def validate_codex_manifest_shape(plugin_root: Path, manifest: dict[str, Any]) -
     return errors
 
 
-def internal_validate(path: Path, host: str) -> list[str]:
+def internal_validate(path: Path, host: str, *, ignore_legacy_hooks: bool = False) -> list[str]:
     warnings: list[str] = []
     if host == "codex":
         manifest = path / CODEX_MANIFEST
@@ -2221,7 +2401,7 @@ def internal_validate(path: Path, host: str) -> list[str]:
         errors = validate_codex_manifest_shape(path, data)
         if errors:
             validation_die(errors)
-        hooks = load_hooks_from_plugin(path, data)
+        hooks = None if ignore_legacy_hooks else load_hooks_from_plugin(path, data)
         if hooks:
             temp_report = Report("codex", "codex", str(path), str(path), "strict")
             try:
@@ -2261,12 +2441,27 @@ def validate_plugin(path: Path, host: str, *, external: bool = True, require_ext
         "internal": {"available": True, "passed": False},
         "external": {"requested": external, "required": require_external, "available": False, "passed": None},
     }
-    detect_plugin(path, explicit_host=host, symlink_error_code=EXIT_VALIDATION_FAILED)
-    warnings = internal_validate(path, host)
+    pkg = detect_plugin(path, explicit_host=host, symlink_error_code=EXIT_VALIDATION_FAILED)
+    require_agent_plugin_hook_target(pkg, host, exit_code=EXIT_VALIDATION_FAILED)
+    native_hooks = native_agent_plugin_hook_sources(pkg, exit_code=EXIT_VALIDATION_FAILED)
+    if native_hooks is not None:
+        report.validation_summary["internal"]["scope"] = "native Agent Plugin identity and declared hook structure, not hook execution"
+        report.validation_summary["external"]["applicable"] = False
+        warnings = []
+    else:
+        warnings = internal_validate(path, host, ignore_legacy_hooks=pkg.agent_plugin_manifest is not None)
     report.validation_summary["internal"]["passed"] = True
     for warning in warnings:
         report.warn(warning)
-    if external:
+    if native_hooks is not None and (external or require_external):
+        reason = (
+            "external codex validator unavailable for Agent Plugin root manifests: "
+            "the configured plugin-creator validator validates legacy .codex-plugin/plugin.json"
+        )
+        if require_external:
+            die(f"{reason}; external validation is required", exit_code=EXIT_EXTERNAL_TOOL_UNAVAILABLE)
+        report.warn(f"{reason}; internal validation only")
+    elif external:
         result = run_external_validator(path, host)
         if result is not None:
             report.validation_summary["external"]["available"] = True
@@ -2281,7 +2476,10 @@ def validate_plugin(path: Path, host: str, *, external: bool = True, require_ext
         else:
             report.warn(f"external {host} validator unavailable; internal validation only")
             report.validation_summary["external"]["passed"] = None
-    finalize_report(report, path)
+    finalize_report(
+        report, path,
+        native_hook_sources=(native_hooks or ()) if pkg.agent_plugin_manifest is not None and host == "codex" else None,
+    )
     return report
 
 
@@ -2388,6 +2586,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_roundtrip(args: argparse.Namespace) -> int:
     source = Path(args.path).resolve()
     pkg = detect_plugin(source, explicit_host=args.from_host)
+    require_agent_plugin_hook_target(pkg, "claude")  # Every roundtrip includes a Claude conversion.
     first = Path(args.tmp).resolve() / f"{pkg.name}-{args.to}"
     back_host = "claude" if args.to == "codex" else "codex"
     second = Path(args.tmp).resolve() / f"{pkg.name}-{back_host}"
