@@ -466,7 +466,16 @@ def detect_python_frameworks_from_pyproject(pyproject: dict[str, Any]) -> list[s
 
 
 def detect_components(repo: Path, *, justfiles: list[Path] | None = None) -> dict[str, Any]:
+    detected, _ = _detect_component_inventory(repo, justfiles=justfiles)
+    return detected
+
+
+def _detect_component_inventory(
+    repo: Path, *, justfiles: list[Path] | None = None,
+) -> tuple[dict[str, Any], dict[str, list[tuple[str, str]]]]:
     components: list[dict[str, Any]] = []
+    # Keep module-relative package paths internal; detection JSON projects names only.
+    go_packages: dict[str, list[tuple[str, str]]] = {}
     languages: list[str] = []
     build_tools: list[str] = []
     frameworks: list[str] = []
@@ -583,20 +592,23 @@ def detect_components(repo: Path, *, justfiles: list[Path] | None = None) -> dic
     # Go
     for go_mod in find_file(repo, {"go.mod"}):
         go_dir = go_mod.parent
-        bins: list[str] = []
+        module = relpath(go_dir, repo)
+        targets: list[tuple[str, str]] = []
         cmd_dir = go_dir / "cmd"
         if cmd_dir.exists():
             for child in cmd_dir.iterdir():
                 if child.is_dir() and any(p.name == "main.go" for p in child.rglob("main.go")):
-                    bins.append(child.name)
-        elif (go_dir / "main.go").exists():
-            bins.append(go_dir.name if go_dir != repo else repo.name)
+                    targets.append((child.name, f"./cmd/{child.name}"))
+        if go_dir.name and (go_dir / "main.go").is_file():
+            targets.append((go_dir.name, "."))
+        go_packages[module] = sorted(targets)
+        bins = unique_sorted([binary for binary, _ in targets])
         components.append({
-            "path": relpath(go_dir, repo),
+            "path": module,
             "language": "go",
             "build_tool": "go",
             "workspace": False,
-            "binary_targets": unique_sorted(bins),
+            "binary_targets": bins,
         })
         languages.append("go")
         build_tools.append("go")
@@ -768,7 +780,7 @@ def detect_components(repo: Path, *, justfiles: list[Path] | None = None) -> dic
         "task_targets": task_targets,
     }
     detected["notes"] = derive_notes(detected)
-    return detected
+    return detected, go_packages
 
 
 def dedupe_components(components: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1401,33 +1413,35 @@ def make_initial_recipe_commands(repo: Path, detected: dict[str, Any]) -> dict[s
     return commands
 
 
-def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, Any]:
+def choose_dist_plan(
+    detected: dict[str, Any], architecture: str, *, go_packages: dict[str, list[tuple[str, str]]],
+) -> dict[str, Any]:
     if architecture not in {"local-dist", "committed-dist", "cross-os-dist"}:
         return {"supported": False, "reason": "architecture has no dist section"}
 
     dist_build: list[str] = []
     clean_build: list[str] = []
-    sources_by_name: dict[str, set[str]] = {}
+    sources_by_name: dict[str, set[tuple[str, str]]] = {}
     stage_lines: list[str] = []
     rust_targets: list[tuple[str, str | None, list[str]]] = []
     go_targets: list[tuple[str, str, str]] = []
 
-    def reserve(name: str, producer: str) -> bool:
+    def reserve(name: str, manifest: str, package: str = "") -> bool:
+        # Go packages in the same module can claim the same staging path.
+        # Track their distinct producers before emitting any distribution recipe.
+        producer = (manifest, package)
         sources = sources_by_name.setdefault(name, set())
         if producer in sources:
             return False
         sources.add(producer)
         return True
 
-    def stage(source: Path) -> bool:
-        # Both the local recipe and the release matrix copy into a flat
-        # directory. All our binary sources append the same host exe suffix.
-        rel = source.as_posix()
-        if reserve(source.name, rel):
-            staged = shell_quote_path(rel + "{{ exe_suffix }}")
-            stage_lines.append(f'cp {staged} "{{{{ dist_dir }}}}/"')
-            return True
-        return False
+    def producer_label(name: str, producer: tuple[str, str]) -> str:
+        manifest, package = producer
+        if not package:
+            return quote(manifest)
+        staged = Path(manifest).parent / ".local/harness/build" / name
+        return f"{quote(staged.as_posix())} ({quote(manifest)}::{quote(package)})"
 
     supported_any = False
 
@@ -1456,22 +1470,16 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
             supported_any = True
             path = component["path"]
             build_dir = ".local/harness/build"
-            for binary in component["binary_targets"]:
-                if path == ".":
-                    source = f"./cmd/{binary}"
-                    if not (Path(detected["repo_root"]) / "cmd" / binary).exists():
-                        source = "."
-                    dist_build.append(f'mkdir -p "{build_dir}" && go build -o "{build_dir}/{binary}{{{{ exe_suffix }}}}" {source}')
-                    clean_build.append("rm -rf .local/harness/build")
-                else:
-                    repo_path = Path(detected["repo_root"]) / path
-                    source = f"./cmd/{binary}"
-                    if not (repo_path / "cmd" / binary).exists():
-                        source = "."
-                    dist_build.append(component_cd(f'mkdir -p ".local/harness/build" && go build -o ".local/harness/build/{binary}{{{{ exe_suffix }}}}" {source}', component))
-                    clean_build.append(component_cd("rm -rf .local/harness/build", component))
-                if stage(Path(path) / build_dir / binary):
-                    go_targets.append((path, source, binary))
+            manifest = (Path(path) / "go.mod").as_posix()
+            for binary, source in go_packages[path]:
+                if not reserve(binary, manifest, source):
+                    continue
+                build = f'mkdir -p "{build_dir}" && go build -o "{build_dir}/{binary}{{{{ exe_suffix }}}}" {source}'
+                dist_build.append(component_cd(build, component))
+                staged = shell_quote_path((Path(path) / build_dir / binary).as_posix() + "{{ exe_suffix }}")
+                stage_lines.append(f'cp {staged} "{{{{ dist_dir }}}}/"')
+                go_targets.append((path, source, binary))
+            clean_build.append(component_cd(f"rm -rf {build_dir}", component))
 
     if not supported_any:
         return {
@@ -1483,7 +1491,7 @@ def choose_dist_plan(detected: dict[str, Any], architecture: str) -> dict[str, A
     # Report actual producers, not the component-level list of guessed targets.
     # Percent-escape path punctuation for diagnostics embedded in shell/just/YAML.
     aliases = [
-        f"{quote(name)} <- {', '.join(quote(src) for src in sorted(sources))}"
+        f"{quote(name)} <- {', '.join(producer_label(name, source) for source in sorted(sources))}"
         for name, sources in sorted(sources_by_name.items()) if len(sources) > 1
     ]
     blocker = ""
@@ -2837,7 +2845,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     justfiles = root_justfiles(repo)
     existing_state, existing_state_warnings = load_state(repo)
     existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
-    detected = detect_components(repo, justfiles=justfiles)
+    detected, go_packages = _detect_component_inventory(repo, justfiles=justfiles)
     architecture = args.architecture if args.architecture != "auto" else str(existing_selected.get("architecture", detected["selection_defaults"]["architecture"]))
     ci_mode = args.ci_mode if args.ci_mode != "auto" else str(existing_selected.get("ci_mode", detected["selection_defaults"]["ci_mode"]))
     ci_layout_default_value = ci_layout_default(detected, ci_mode)
@@ -2868,7 +2876,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
         warnings.append("git-diff change detection currently requires split direct CI with a distinct build job; falling back to none")
         change_detection = "none"
 
-    plan = choose_dist_plan(detected, architecture)
+    plan = choose_dist_plan(detected, architecture, go_packages=go_packages)
     justfile_content, just_warnings, hook_content = render_justfile(repo, detected, architecture, dist_storage, plan)
     warnings.extend(just_warnings)
     native_package = args.native_package if args.native_package is not None else bool(existing_selected.get("native_package"))
@@ -2878,7 +2886,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     package_files: list[str] = []
     package_plan = {}
     if native_package:
-        package_plan = choose_dist_plan(detected, "local-dist") if architecture == "general" else plan
+        package_plan = choose_dist_plan(detected, "local-dist", go_packages=go_packages) if architecture == "general" else plan
     if raw_package_files != []:
         policy = run_path(str(ASSETS_DIR / "package-paths.py"))
         try:
@@ -2932,7 +2940,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     release_content = ""
     release_plan: dict[str, Any] = {}
     if release_requested:
-        release_plan = plan if architecture == "cross-os-dist" else choose_dist_plan(detected, "cross-os-dist")
+        release_plan = plan if architecture == "cross-os-dist" else choose_dist_plan(detected, "cross-os-dist", go_packages=go_packages)
         release_content = render_release_cross_os(repo, detected, release_plan)
         if not release_content:
             warnings.append("cross-OS release workflow was requested but the repo did not expose an obvious staged-binary plan")
