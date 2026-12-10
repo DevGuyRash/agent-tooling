@@ -27,6 +27,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 ASSETS_DIR = SKILL_ROOT / "assets"
 STATE_VERSION = "2.6.0"
 MANAGED_MARKER = "# project-harness: managed-file"
+JUST_POSITIONAL_ARGUMENTS = "set positional-arguments"
 NO_NATIVE_PACKAGE_TARGETS = "no supported native executable targets; declare a repo-owned package recipe"
 GITATTRIBUTES_BEGIN = "# BEGIN project-harness managed gitattributes"
 GITATTRIBUTES_END = "# END project-harness managed gitattributes"
@@ -1581,6 +1582,9 @@ def render_recipe_block(name: str, lines: list[str], *, args: bool = False, doc:
     if not lines and allow_empty:
         return f"{head}{signature}\n\n"
     body_lines = lines or [f'@echo "No {name} command detected"']
+    if args and not deps:
+        # Just interpolation flattens variadic arguments into shell text.
+        body_lines = [line.replace("{{args}}", '"$@"') for line in body_lines]
     body = "\n".join(f"    {line}" for line in body_lines)
     return f"{head}{signature}\n{body}\n\n"
 
@@ -1868,6 +1872,8 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
         "__DEV_BLOCK__": dev_block,
         "__DOCKER_BLOCK__": docker_block,
     }
+    if any('"$@"' in block for block in replacements.values()):
+        replacements["__VARIABLES__"] = f"{JUST_POSITIONAL_ARGUMENTS}\n\n" + replacements["__VARIABLES__"]
     output = template
     for key, value in replacements.items():
         output = output.replace(key, value)
@@ -3014,6 +3020,15 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     # future unflagged updates. Once selected, Just ownership stays guarded.
     protect_package_justfile = (args.native_package is not None or args.package_files is not None or native_package
                                 or old_generated.get("protect_package_justfile") is True)
+    just_target = repo / "justfile"
+    # The Just setting also affects owner-written recipes. Install a migration
+    # only on a proven generated file, not merely a marked or previewed one.
+    protect_positional_justfile = (
+        JUST_POSITIONAL_ARGUMENTS in justfile_content.splitlines()
+        and not just_target.is_symlink()
+        and just_target.is_file()
+        and JUST_POSITIONAL_ARGUMENTS not in just_target.read_text(encoding="utf-8", errors="replace").splitlines()
+    )
     recorded = old_generated.get("dist_receipts", {})
     receipts = dict(recorded) if isinstance(recorded, dict) else {}
     blockers = {"justfile": plan.get("blocker"), release_rel: release_plan.get("blocker")}
@@ -3026,9 +3041,9 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
             continue
         target = repo / rel
         old_candidate = render_dir(repo) / target.name
-        guarded_justfile = rel == "justfile" and protect_package_justfile
+        guarded_justfile = rel == "justfile" and (protect_package_justfile or protect_positional_justfile)
         # The cached candidate is mutable and render is not a successful write.
-        # Never infer Just ownership from that cache for package updates.
+        # Never infer Just ownership from that cache for guarded updates.
         allow_legacy_receipt = rel != "justfile" or (write and not guarded_justfile)
         if (allow_legacy_receipt and rel not in receipts and rel in previously_written and not target.is_symlink()
                 and target.is_file() and not old_candidate.is_symlink() and old_candidate.is_file()
@@ -3072,11 +3087,11 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
 
     managed_writes: list[str] = []
     candidate_only: list[str] = []
-    just_target = repo / "justfile"
-    if (not justfile_write_blocker and protect_package_justfile
+    if (not justfile_write_blocker and (protect_package_justfile or protect_positional_justfile)
             and (just_target.exists() or just_target.is_symlink())
             and not verified_generated_target(just_target, justfile_content, receipts.get("justfile"))):
-        justfile_write_blocker = "native package left existing justfile untouched: it is not a verified generated copy"
+        reason = "native package" if protect_package_justfile else "positional argument migration"
+        justfile_write_blocker = f"{reason} left existing justfile untouched: it is not a verified generated copy"
     if justfile_write_blocker:
         candidate_only.append("justfile")
         warnings.append(justfile_write_blocker + ". Review .local/harness/render/justfile and merge the desired recipe changes manually.")
