@@ -295,8 +295,10 @@ class NodePackageManagerSelection(unittest.TestCase):
             ('legacy-bun-only', ('bun.lockb',), None, 'bun'),
             ('pnpm-over-other-locks', ('pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'bun.lock'), None, 'pnpm'),
             ('yarn-over-npm-and-bun', ('yarn.lock', 'package-lock.json', 'bun.lock'), None, 'yarn'),
+            ('pnpm-declaration-over-yarn', ('pnpm-lock.yaml', 'yarn.lock'), 'pnpm@10.22.0', 'pnpm'),
+            ('yarn-declaration-over-pnpm', ('pnpm-lock.yaml', 'yarn.lock'), 'yarn@4.9.2', 'yarn'),
         )
-        test_plans = {'npm': 'npm run test --if-present', 'pnpm': 'pnpm run test --if-present',
+        test_plans = {'npm': 'npm run test --if-present', 'pnpm': 'pnpm run --if-present test',
                       'yarn': 'yarn run test', 'bun': 'bun run test'}
         bootstrap_plans = {'npm': 'npm ci', 'pnpm': 'pnpm install --frozen-lockfile',
                            'yarn': 'yarn install', 'bun': 'bun install'}
@@ -337,6 +339,30 @@ class NodePackageManagerSelection(unittest.TestCase):
                         ([expected], test_plans[expected], bootstrap_plans[expected] if locks else None),
                     )
             self.assertEqual(list(empty.iterdir()), [])
+
+    def test_pnpm_preview_keeps_options_out_of_script_args(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            package = {'name': 'fixture', 'packageManager': 'pnpm@10.22.0',
+                       'scripts': {'test': 'fixture-must-not-run', 'lint': 'fixture-must-not-run'}}
+            (repo / 'package.json').write_text(json.dumps(package), encoding='utf-8')
+            (repo / 'pnpm-lock.yaml').write_text("lockfileVersion: '9.0'\n", encoding='utf-8')
+
+            output = io.StringIO()
+            with redirect_stdout(output), patch.object(
+                harness.subprocess, 'run', side_effect=AssertionError('recipes must not run during render'),
+            ):
+                status = harness.main([
+                    'render', str(repo), '--architecture', 'general', '--ci-mode', 'direct', '--ci-layout', 'single',
+                ])
+            self.assertEqual(status, 0, output.getvalue())
+            preview = repo / json.loads(output.getvalue())['render_dir']
+            just = (preview / 'justfile').read_text(encoding='utf-8')
+            ci = (preview / 'ci.yml').read_text(encoding='utf-8')
+            self.assertIn('pnpm run --if-present test {{args}}', [line.strip() for line in just.splitlines()])
+            self.assertIn('pnpm run --if-present lint', [line.strip() for line in just.splitlines()])
+            self.assertIn('pnpm run --if-present test', [line.strip() for line in ci.splitlines()])
+            self.assertIn('pnpm run --if-present lint', [line.strip() for line in ci.splitlines()])
 
 
 class PythonProjectDetection(unittest.TestCase):
