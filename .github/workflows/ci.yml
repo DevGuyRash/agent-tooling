@@ -302,8 +302,8 @@ jobs:
             echo "packaging_changed=$packaging_changed"
           } >> "$GITHUB_OUTPUT"
 
-  plugin-audit:
-    name: Plugin audit (changed plugins)
+  plugin-audit-integration:
+    name: Plugin audit integration and receipts
     runs-on: ubuntu-latest
 
     steps:
@@ -351,12 +351,6 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/espanso-dynamic-forms/skills/espanso-dynamic-forms/tests -p 'test_*.py'
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s evals/launchers/tests -p 'test_*.py'
 
-      - name: Verify standalone visual delivery
-        shell: bash
-        run: |
-          node plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs --check
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/tests -p 'test_*.py'
-
       - name: Audit the plugins this change touches
         shell: bash
         run: |
@@ -399,6 +393,66 @@ jobs:
           echo "Auditing: $(echo "$changed" | tr '\n' ' ')"
           # shellcheck disable=SC2086
           sh scripts/audit-plugins.sh $changed
+
+  plugin-audit-visual:
+    name: Plugin audit standalone visual delivery
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python for instruction package tests
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Install metadata parser for instruction package tests
+        run: python3 -m pip install "PyYAML>=6,<7"
+
+      - name: Set up Node for visual library checks
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install the pinned visual development compiler
+        shell: bash
+        run: |
+          mkdir -p .local/visual-compiler
+          cp plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/package.json .local/visual-compiler/
+          cp plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/package-lock.json .local/visual-compiler/
+          npm --prefix .local/visual-compiler ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          echo "$GITHUB_WORKSPACE/.local/visual-compiler/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Verify standalone visual delivery
+        shell: bash
+        run: |
+          node plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs --check
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/tests -p 'test_*.py'
+
+  plugin-audit:
+    name: Plugin audit (changed plugins)
+    runs-on: ubuntu-latest
+    needs:
+      - plugin-audit-integration
+      - plugin-audit-visual
+    # A required job must not become an implicitly skipped success when a lane fails.
+    if: ${{ always() }}
+
+    steps:
+      - name: Require both Plugin audit lanes to pass
+        if: ${{ always() }}
+        shell: bash
+        env:
+          INTEGRATION_RESULT: ${{ needs.plugin-audit-integration.result }}
+          VISUAL_RESULT: ${{ needs.plugin-audit-visual.result }}
+        run: |
+          printf 'Plugin audit lanes: integration=%s, standalone-visual=%s\n' \
+            "${INTEGRATION_RESULT:-<missing>}" "${VISUAL_RESULT:-<missing>}"
+          [[ "${INTEGRATION_RESULT:-}" == success && "${VISUAL_RESULT:-}" == success ]]
 
   rust:
     name: Rust (fmt, clippy, test)
