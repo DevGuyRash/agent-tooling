@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -380,6 +381,76 @@ class PythonProjectDetection(unittest.TestCase):
             "[tool.poetry]\nname = 'root-app'\nversion = '0.1.0'\n", encoding='utf-8',
         )
         self.assertEqual(self.python_components(), [('.', 'poetry')])
+
+
+class GoProjectPlanning(unittest.TestCase):
+    def go_plan(self, child_name, child_has_main=True):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory) / 'sample-go'
+            cmd = repo / 'cmd' / child_name
+            cmd.mkdir(parents=True)
+            (repo / 'go.mod').write_text('module example.invalid/sample-go\n', encoding='utf-8')
+            (repo / 'main.go').write_text('package main // marker only\n', encoding='utf-8')
+            if child_has_main:
+                (cmd / 'main.go').write_text('package main // marker only\n', encoding='utf-8')
+            else:
+                (cmd / 'NOTES.md').write_text('No Go command here.\n', encoding='utf-8')
+
+            def snapshot():
+                return {
+                    p.relative_to(repo).as_posix(): (p.read_bytes(), p.stat().st_mtime_ns) if p.is_file() else None
+                    for p in repo.rglob('*')
+                }
+
+            before = snapshot()
+            plan = None
+            stdout, stderr = io.StringIO(), io.StringIO()
+
+            class StopAfterPlanning(Exception):
+                pass
+
+            def capture_plan(_repo, _detected, _architecture, _storage, result):
+                nonlocal plan
+                plan = result
+                raise StopAfterPlanning
+
+            # Stop at the first renderer: exercise the real detection-to-plan
+            # wiring without generating candidate files or executing recipes.
+            with (
+                redirect_stdout(stdout), redirect_stderr(stderr),
+                patch.object(harness.subprocess, 'Popen', side_effect=AssertionError('planning launched a process')),
+                patch.object(harness, 'run_path', side_effect=AssertionError('planning executed a file')),
+                patch.object(harness, 'render_justfile', side_effect=capture_plan),
+                patch.object(harness, 'write_candidate', side_effect=AssertionError('planning wrote a candidate')),
+            ):
+                self.assertEqual(harness.main(['detect', str(repo)]), 0)
+                with self.assertRaises(StopAfterPlanning):
+                    harness.main(['render', str(repo), '--architecture', 'local-dist', '--ci-mode', 'none'])
+            self.assertIsNotNone(plan)
+            self.assertEqual(stderr.getvalue(), '')
+            self.assertEqual(snapshot(), before)
+            return json.loads(stdout.getvalue()), plan
+
+    def test_go_dist_includes_root_and_distinct_cmd_package(self):
+        detected, plan = self.go_plan('worker')
+        self.assertCountEqual(detected['distribution_hints']['binary_targets'], ['sample-go', 'worker'])
+        self.assertTrue(plan['supported'], plan)
+        self.assertFalse(plan.get('blocker'), plan)
+        self.assertCountEqual(plan['go_targets'], [('.', '.', 'sample-go'), ('.', './cmd/worker', 'worker')])
+        self.assertCountEqual([shlex.split(line)[-1] for line in plan['dist_build']], ['.', './cmd/worker'])
+
+    def test_go_dist_blocks_root_and_cmd_with_same_output_name(self):
+        _, plan = self.go_plan('sample-go')
+        self.assertIn('ambiguous dist output', plan.get('blocker', ''), plan)
+        self.assertIn('sample-go', plan['blocker'])
+
+    def test_non_go_cmd_directory_does_not_hide_go_root_package(self):
+        detected, plan = self.go_plan('sample-go', child_has_main=False)
+        self.assertEqual(detected['distribution_hints']['binary_targets'], ['sample-go'])
+        self.assertTrue(plan['supported'], plan)
+        self.assertFalse(plan.get('blocker'), plan)
+        self.assertEqual(plan['go_targets'], [('.', '.', 'sample-go')])
+        self.assertEqual([shlex.split(line)[-1] for line in plan['dist_build']], ['.'])
 
 
 if __name__ == '__main__':
