@@ -3159,12 +3159,16 @@ def do_doctor(args: argparse.Namespace) -> int:
     detected = detect_components(repo, justfiles=justfiles)
     commands = command_model_for_execution(repo, detected)
     tools = extract_required_tools(commands)
+    just_available = tools.get("just", False)
+    # Without Just, run and bootstrap need the detected fallback command model.
+    if justfiles and not just_available and not any(commands.values()):
+        tools["just"] = False
     payload = {
         "repo_root": str(repo),
         "languages": detected["languages"],
         "tool_status": tools,
         "has_justfile": bool(justfiles),
-        "just_available": shutil.which("just") is not None,
+        "just_available": just_available,
     }
     print(json.dumps(payload, indent=2 if args.pretty else None, sort_keys=True))
     missing = [tool for tool, ok in tools.items() if not ok]
