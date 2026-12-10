@@ -281,5 +281,60 @@ class DoctorToolAvailability(unittest.TestCase):
         self.assertEqual(report['tool_status'], {})
 
 
+class NodePackageManagerSelection(unittest.TestCase):
+    def test_detection_and_dry_run_follow_documented_lockfile_precedence(self):
+        cases = (
+            ('npm-over-modern-bun', ('package-lock.json', 'bun.lock'), None, 'npm'),
+            ('npm-over-legacy-bun', ('package-lock.json', 'bun.lockb'), None, 'npm'),
+            ('declaration-over-locks', ('package-lock.json', 'bun.lock', 'pnpm-lock.yaml'), 'bun@1.3.0', 'bun'),
+            ('no-lock', (), None, 'npm'),
+            ('modern-bun-only', ('bun.lock',), None, 'bun'),
+            ('legacy-bun-only', ('bun.lockb',), None, 'bun'),
+            ('pnpm-over-other-locks', ('pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'bun.lock'), None, 'pnpm'),
+            ('yarn-over-npm-and-bun', ('yarn.lock', 'package-lock.json', 'bun.lock'), None, 'yarn'),
+        )
+        test_plans = {'npm': 'npm run test --if-present', 'pnpm': 'pnpm run test --if-present',
+                      'yarn': 'yarn run test', 'bun': 'bun run test'}
+        bootstrap_plans = {'npm': 'npm ci', 'pnpm': 'pnpm install --frozen-lockfile',
+                           'yarn': 'yarn install', 'bun': 'bun install'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            empty = root / 'empty'
+            empty.mkdir()
+            env = {key: str(empty) for key in ('HOME', 'PATH', 'TMPDIR', 'TMP', 'TEMP')}
+            if os.name == 'nt':
+                env['SystemRoot'] = os.environ['SystemRoot']
+
+            def cli(repo, command, *args):
+                result = subprocess.run(
+                    [sys.executable, '-B', str(SCRIPT.resolve()), command, str(repo), *args],
+                    cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, '')
+                return result.stdout.strip()
+
+            for name, locks, declaration, expected in cases:
+                with self.subTest(case=name):
+                    repo = root / name
+                    repo.mkdir()
+                    package = {'name': 'fixture', 'scripts': {'test': 'fixture-must-not-run'}}
+                    if declaration is not None:
+                        package['packageManager'] = declaration
+                    (repo / 'package.json').write_text(json.dumps(package), encoding='utf-8')
+                    for lock in locks:
+                        (repo / lock).write_bytes(b'fixture lock marker\n')
+                    before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in repo.iterdir()}
+                    report = json.loads(cli(repo, 'detect'))
+                    test_plan = cli(repo, 'run', 'test', '--dry-run')
+                    bootstrap_plan = cli(repo, 'bootstrap', '--dry-run') if locks else None
+                    self.assertEqual({p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in repo.iterdir()}, before)
+                    self.assertEqual(
+                        (report['package_managers'], test_plan, bootstrap_plan),
+                        ([expected], test_plans[expected], bootstrap_plans[expected] if locks else None),
+                    )
+            self.assertEqual(list(empty.iterdir()), [])
+
+
 if __name__ == '__main__':
     unittest.main()

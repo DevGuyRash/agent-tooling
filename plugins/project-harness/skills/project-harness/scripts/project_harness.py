@@ -436,6 +436,8 @@ def package_manager_from_package_json(package_json: dict[str, Any], directory: P
         return "pnpm"
     if (directory / "yarn.lock").exists():
         return "yarn"
+    if (directory / "package-lock.json").exists():
+        return "npm"
     if (directory / "bun.lockb").exists() or (directory / "bun.lock").exists():
         return "bun"
     return "npm"
