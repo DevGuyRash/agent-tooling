@@ -115,7 +115,7 @@ class StateRecovery(unittest.TestCase):
             self.assertEqual(status, 0, output.getvalue())
             return json.loads(output.getvalue())
 
-        for case in ('verified', 'stale-receipt', 'preview-only'):
+        for case in ('verified', 'stale-receipt', 'preview-only', 'setting-in-help', 'manually-enabled'):
             with self.subTest(case=case):
                 repo = self.repo / case
                 repo.mkdir()
@@ -133,6 +133,12 @@ class StateRecovery(unittest.TestCase):
                 receipt = hashlib.sha256(initial_bytes).hexdigest()
                 self.assertEqual(state['generated']['dist_receipts']['justfile'], receipt)
 
+                if case == 'setting-in-help':
+                    initial_bytes += b"\nowner_help := '''\nset positional-arguments\n'''\n"
+                elif case == 'manually-enabled':
+                    initial_bytes = initial_bytes.replace(
+                        b'\n\ntest *args:', b'\nset positional-arguments\n\ntest *args:', 1,
+                    ).replace(b'test {{args}}', b'test "$@"', 1)
                 if case != 'verified':
                     initial_bytes += b'\n# Keep this owner edit unchanged.\r\n'
                     target.write_bytes(initial_bytes)
@@ -152,7 +158,7 @@ class StateRecovery(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), initial_bytes)
                     self.assertIn('justfile', result['candidate_only'])
                     self.assertNotIn('justfile', result['managed_writes'])
-                    self.assertEqual(receipts.get('justfile'), receipt if case == 'stale-receipt' else None)
+                    self.assertEqual(receipts.get('justfile'), None if case == 'preview-only' else receipt)
                 self.assertIn(b'pnpm run --if-present test "$@"', candidate.read_bytes())
 
 class CiPathSelection(unittest.TestCase):

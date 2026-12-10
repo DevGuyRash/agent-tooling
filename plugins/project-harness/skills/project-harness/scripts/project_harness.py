@@ -3021,14 +3021,10 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     protect_package_justfile = (args.native_package is not None or args.package_files is not None or native_package
                                 or old_generated.get("protect_package_justfile") is True)
     just_target = repo / "justfile"
-    # The Just setting also affects owner-written recipes. Install a migration
-    # only on a proven generated file, not merely a marked or previewed one.
-    protect_positional_justfile = (
-        JUST_POSITIONAL_ARGUMENTS in justfile_content.splitlines()
-        and not just_target.is_symlink()
-        and just_target.is_file()
-        and JUST_POSITIONAL_ARGUMENTS not in just_target.read_text(encoding="utf-8", errors="replace").splitlines()
-    )
+    # This global setting also applies to owner-written recipes. Only update a
+    # proven generated Justfile when the candidate uses it; the existing file's
+    # text cannot prove ownership, even if it already enables the setting.
+    protect_positional_justfile = JUST_POSITIONAL_ARGUMENTS in justfile_content.splitlines()
     recorded = old_generated.get("dist_receipts", {})
     receipts = dict(recorded) if isinstance(recorded, dict) else {}
     blockers = {"justfile": plan.get("blocker"), release_rel: release_plan.get("blocker")}
@@ -3090,8 +3086,10 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     if (not justfile_write_blocker and (protect_package_justfile or protect_positional_justfile)
             and (just_target.exists() or just_target.is_symlink())
             and not verified_generated_target(just_target, justfile_content, receipts.get("justfile"))):
-        reason = "native package" if protect_package_justfile else "positional argument migration"
+        reason = "native package" if protect_package_justfile else "positional argument setup"
         justfile_write_blocker = f"{reason} left existing justfile untouched: it is not a verified generated copy"
+        if protect_positional_justfile:
+            justfile_write_blocker += "; the candidate's positional-arguments setting applies to all recipes"
     if justfile_write_blocker:
         candidate_only.append("justfile")
         warnings.append(justfile_write_blocker + ". Review .local/harness/render/justfile and merge the desired recipe changes manually.")
