@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """State recovery, persisted selections, and tool availability through the real CLI."""
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -334,6 +336,50 @@ class NodePackageManagerSelection(unittest.TestCase):
                         ([expected], test_plans[expected], bootstrap_plans[expected] if locks else None),
                     )
             self.assertEqual(list(empty.iterdir()), [])
+
+
+class PythonProjectDetection(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name)
+        (self.repo / 'setup.py').write_text('# Inert legacy metadata marker.\n', encoding='utf-8')
+
+    def python_components(self):
+        def snapshot():
+            return {
+                p.relative_to(self.repo).as_posix(): (p.read_bytes(), p.stat().st_mtime_ns) if p.is_file() else None
+                for p in self.repo.rglob('*')
+            }
+
+        before = snapshot()
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr), \
+                patch.object(harness.subprocess, 'Popen', side_effect=AssertionError('detect must not launch processes')), \
+                patch.object(harness, 'run_path', side_effect=AssertionError('detect must not execute project files')):
+            status = harness.main(['detect', str(self.repo)])
+        self.assertEqual(status, 0, stderr.getvalue())
+        self.assertEqual(stderr.getvalue(), '')
+        self.assertEqual(snapshot(), before)
+        return [
+            (component['path'], component['build_tool'])
+            for component in json.loads(stdout.getvalue())['components']
+            if component['language'] == 'python'
+        ]
+
+    def test_legacy_python_root_is_detected_alongside_nested_pyproject(self):
+        nested = self.repo / 'nested'
+        nested.mkdir()
+        (nested / 'pyproject.toml').write_text(
+            "[project]\nname = 'nested-app'\nversion = '0.1.0'\n[tool.uv]\n", encoding='utf-8',
+        )
+        self.assertCountEqual(self.python_components(), [('.', 'pip'), ('nested', 'uv')])
+
+    def test_root_pyproject_and_setup_are_one_python_component(self):
+        (self.repo / 'pyproject.toml').write_text(
+            "[tool.poetry]\nname = 'root-app'\nversion = '0.1.0'\n", encoding='utf-8',
+        )
+        self.assertEqual(self.python_components(), [('.', 'poetry')])
 
 
 if __name__ == '__main__':

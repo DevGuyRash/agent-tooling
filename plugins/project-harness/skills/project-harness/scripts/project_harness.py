@@ -574,7 +574,7 @@ def detect_components(repo: Path, *, justfiles: list[Path] | None = None) -> dic
         package_managers.append(manager)
         frameworks.extend(detect_python_frameworks_from_pyproject(data))
 
-    if not pyproject_hits and (repo / "setup.py").exists():
+    if (repo / "setup.py").exists() and (repo / "pyproject.toml") not in pyproject_hits:
         components.append({"path": ".", "language": "python", "build_tool": "pip", "workspace": False})
         languages.append("python")
         build_tools.append("pip")
