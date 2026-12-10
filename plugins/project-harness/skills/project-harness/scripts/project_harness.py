@@ -1875,8 +1875,57 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
     return output, warnings, hook_content
 
 
-def workflow_setup_steps(repo: Path, detected: dict[str, Any], *, python_for_dist: bool = False) -> list[str]:
+def pnpm_setup_manifest(repo: Path, components: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    """Find a nested action input when the default manifest lacks a usable pin."""
+    repo = repo.resolve()
+    default = Path("package.json")
+
+    def pin_at(path: Path) -> str | None:
+        name = path.as_posix()
+        # GitHub evaluates expressions even inside YAML quotes. Also reject paths
+        # that cannot be passed literally or resolved inside the checkout.
+        if (path.anchor or ".." in path.parts or "\\" in name or re.match(r"^[A-Za-z]:", name)
+                or "${{" in name or not name.isprintable() or name != name.strip()):
+            return None
+        try:
+            manifest = (repo / path).resolve(strict=True)
+            if not manifest.is_relative_to(repo) or not manifest.is_file():
+                return None
+            package = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, RuntimeError, ValueError):
+            return None
+        pin = package.get("packageManager") if isinstance(package, dict) else None
+        if isinstance(pin, str) and pin.startswith("pnpm@") and pin.removeprefix("pnpm@").strip():
+            return pin
+        return None
+
+    if pin_at(default):
+        return None, None
+
+    manifests_by_pin: dict[str, str] = {}
+    for component in components:
+        if component["language"] != "javascript" or component.get("package_manager") != "pnpm":
+            continue
+        manifest = Path(component["path"]) / default
+        if manifest != default and (pin := pin_at(manifest)):
+            name = manifest.as_posix()
+            manifests_by_pin[pin] = min(name, manifests_by_pin.get(pin, name))
+
+    if len(manifests_by_pin) == 1:
+        return next(iter(manifests_by_pin.values())), None
+    if manifests_by_pin:
+        paths = ", ".join(repr(name) for name in sorted(manifests_by_pin.values()))
+        return None, (f"pnpm/action-setup: conflicting pnpm packageManager pins ({paths}); "
+                      "align the pins or configure separate CI jobs for the different versions")
+    return None, ("pnpm/action-setup: no usable pnpm packageManager pin; set \"packageManager\": \"pnpm@<version>\" "
+                  "in the root package.json or in a safe checkout-relative manifest for a runnable pnpm component")
+
+
+def workflow_setup_steps(
+    repo: Path, detected: dict[str, Any], *, python_for_dist: bool = False,
+) -> tuple[list[str], list[str]]:
     steps: list[str] = []
+    warnings: list[str] = []
     components = promoted_runnable_components(detected)
     languages = {component["language"] for component in components}
     package_managers = {component.get("package_manager", component.get("build_tool")) for component in components}
@@ -1963,9 +2012,13 @@ def workflow_setup_steps(repo: Path, detected: dict[str, Any], *, python_for_dis
             elif manager == "npm":
                 npm_cache_paths.extend(existing_paths([root / "package-lock.json", root / "npm-shrinkwrap.json"]))
         if "pnpm" in package_managers:
-            steps.extend([
-                "      - uses: pnpm/action-setup@v5",
-            ])
+            steps.append("      - uses: pnpm/action-setup@v5")
+            manifest, warning = pnpm_setup_manifest(repo, components)
+            if manifest is not None:
+                literal = "'" + manifest.replace("'", "''") + "'"
+                steps.extend(["        with:", f"          package_json_file: {literal}"])
+            if warning:
+                warnings.append(warning)
         steps.extend([
             "      - uses: actions/setup-node@v6",
             "        with:",
@@ -2054,7 +2107,7 @@ def workflow_setup_steps(repo: Path, detected: dict[str, Any], *, python_for_dis
             "          otp-version: '> 0'",
             "          elixir-version: '> 0'",
         ])
-    return steps
+    return steps, warnings
 
 
 def render_direct_workflow_steps(recipe_lines: list[str], name: str) -> list[str]:
@@ -2528,8 +2581,9 @@ def render_ci_workflow(
     ci_extra_commands: list[str],
 ) -> tuple[str, list[str]]:
     commands = make_initial_recipe_commands(repo, detected)
-    setup_steps = workflow_setup_steps(repo, detected)
+    setup_steps, setup_warnings = workflow_setup_steps(repo, detected)
     trigger_block, warnings = render_ci_trigger_block(detected, ci_paths)
+    warnings.extend(setup_warnings)
     if ci_mode == "just":
         template = read_text(ASSETS_DIR / "workflow-ci-just.yml.tpl")
         template = replace_trigger_block(template, trigger_block)
@@ -2562,9 +2616,9 @@ def render_ci_workflow(
     return output, warnings
 
 
-def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str, Any]) -> str:
+def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str, Any]) -> tuple[str, list[str]]:
     if not plan.get("supported"):
-        return ""
+        return "", []
     template = read_text(ASSETS_DIR / "workflow-release-cross-os.yml.tpl")
     if reason := plan.get("blocker"):
         # Keep the workflow discoverable (also on update), but never build,
@@ -2574,9 +2628,10 @@ def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str
             "jobs:\n  ambiguous-dist:\n    runs-on: ubuntu-latest\n    steps:\n"
             "      - name: Resolve ambiguous distribution outputs\n        shell: bash\n        run: |\n"
             f"          {blocked_dist_command(reason)}\n"
-        )
+        ), []
     commands = make_initial_recipe_commands(repo, detected)
-    setup_block = "\n".join(workflow_setup_steps(repo, detected, python_for_dist=bool(plan["rust_targets"])))
+    setup_steps, warnings = workflow_setup_steps(repo, detected, python_for_dist=bool(plan["rust_targets"]))
+    setup_block = "\n".join(setup_steps)
     bootstrap_block = "\n".join(render_direct_workflow_steps(commands["bootstrap"], "Bootstrap"))
     dist_steps = []
     exe_expr = "${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
@@ -2597,7 +2652,7 @@ def render_release_cross_os(repo: Path, detected: dict[str, Any], plan: dict[str
     output = template.replace("__SETUP_STEPS__", setup_block + ("\n" if setup_block else ""))
     output = output.replace("__BOOTSTRAP_STEPS__", bootstrap_block + ("\n" if bootstrap_block else ""))
     output = output.replace("__DIST_STEPS__", "\n".join(dist_steps) + "\n")
-    return output
+    return output, warnings
 
 
 def repo_state_path(repo: Path) -> Path:
@@ -2941,7 +2996,8 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     release_plan: dict[str, Any] = {}
     if release_requested:
         release_plan = plan if architecture == "cross-os-dist" else choose_dist_plan(detected, "cross-os-dist", go_packages=go_packages)
-        release_content = render_release_cross_os(repo, detected, release_plan)
+        release_content, release_warnings = render_release_cross_os(repo, detected, release_plan)
+        warnings.extend(release_warnings)
         if not release_content:
             warnings.append("cross-OS release workflow was requested but the repo did not expose an obvious staged-binary plan")
 

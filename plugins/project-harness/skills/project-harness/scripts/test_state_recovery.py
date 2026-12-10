@@ -365,6 +365,126 @@ class NodePackageManagerSelection(unittest.TestCase):
             self.assertIn('pnpm run --if-present lint', [line.strip() for line in ci.splitlines()])
 
 
+class PnpmWorkflowSetup(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name) / 'repo'
+        self.repo.mkdir()
+
+    def package(self, component, pin=None, *, runnable=True, lock=False):
+        manifest = self.repo / component / 'package.json'
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        data = {'name': 'inert-fixture'}
+        if pin is not None:
+            data['packageManager'] = pin
+        if runnable:
+            data['scripts'] = dict.fromkeys(('lint', 'test', 'build'), 'fixture-must-not-run')
+        manifest.write_text(json.dumps(data), encoding='utf-8')
+        if lock:
+            manifest.with_name('pnpm-lock.yaml').write_text("lockfileVersion: '9.0'\n", encoding='utf-8')
+        return manifest
+
+    def render(self, *, mode='direct', layout='single', release=False):
+        output = io.StringIO()
+        architecture = 'cross-os-dist' if release else 'general'
+        with redirect_stdout(output), patch.object(
+            harness.subprocess, 'Popen', side_effect=AssertionError('workflow preview must not launch processes'),
+        ):
+            status = harness.main([
+                'render', str(self.repo), '--architecture', architecture, '--ci-mode', mode, '--ci-layout', layout,
+            ])
+        self.assertEqual(status, 0, output.getvalue())
+        report = json.loads(output.getvalue())
+        filename = 'release-cross-os.yml' if release else 'ci.yml'
+        workflow = (self.repo / report['render_dir'] / filename).read_text(encoding='utf-8')
+        warnings = [warning for warning in report['warnings'] if 'pnpm/action-setup' in warning]
+        self.assertFalse((self.repo / '.github' / 'workflows' / filename).exists())
+        return workflow, warnings
+
+    def assert_setup(self, workflow, manifest=None, count=1):
+        action = '      - uses: pnpm/action-setup@v5\n'
+        self.assertEqual(workflow.count(action), count)
+        if manifest is not None:
+            action += f'        with:\n          package_json_file: {manifest}\n'
+        action += '      - uses: actions/setup-node@v6\n'
+        self.assertEqual(workflow.count(action), count, workflow)
+
+    def test_nested_pin_reads_the_right_manifest_in_direct_split_and_just(self):
+        self.package('.', 'yarn@4.9.2')
+        self.package("client team's code", 'pnpm@10.22.0', lock=True)
+        for mode, layout, count in (('direct', 'single', 1), ('direct', 'split', 3), ('just', 'single', 1)):
+            with self.subTest(mode=mode, layout=layout):
+                workflow, warnings = self.render(mode=mode, layout=layout)
+                self.assert_setup(workflow, "'client team''s code/package.json'", count=count)
+                self.assertIn("cache-dependency-path: client team's code/pnpm-lock.yaml", workflow)
+                self.assertEqual(warnings, [])
+
+    def test_explicit_root_pin_keeps_the_default_action_input(self):
+        self.package('.', 'pnpm@10.22.0', lock=True)
+        self.package('client', 'pnpm@9.15.6', lock=True)
+        workflow, warnings = self.render()
+        self.assert_setup(workflow)
+        self.assertEqual(warnings, [])
+
+    def test_identical_pins_select_deterministically_and_ignore_non_runnable_components(self):
+        self.package('worker', 'pnpm@10.22.0', lock=True)
+        self.package('client', 'pnpm@10.22.0', lock=True)
+        self.package('tooling', 'pnpm@9.15.6', runnable=False)
+        workflow, warnings = self.render()
+        self.assert_setup(workflow, "'client/package.json'")
+        self.assertEqual(warnings, [])
+
+    def test_conflicting_child_pins_warn_and_do_not_choose_a_version(self):
+        self.package('client', 'pnpm@10.22.0', lock=True)
+        self.package('worker', 'pnpm@9.15.6', lock=True)
+        workflow, warnings = self.render()
+        self.assert_setup(workflow)
+        self.assertEqual(len(warnings), 1)
+        for term in ('conflicting', 'client/package.json', 'worker/package.json', 'align'):
+            self.assertIn(term, warnings[0])
+
+    def test_lockfile_without_a_nonempty_pin_warns(self):
+        for pin in (None, 'pnpm@', 'pnpm@  '):
+            with self.subTest(pin=pin):
+                self.package('client', pin, lock=True)
+                workflow, warnings = self.render()
+                self.assert_setup(workflow)
+                self.assertEqual(len(warnings), 1)
+                self.assertIn('pnpm@<version>', warnings[0])
+
+    def test_expression_like_manifest_path_is_not_an_action_input(self):
+        self.package('client-${{ literal }}', 'pnpm@10.22.0')
+        workflow, warnings = self.render()
+        self.assert_setup(workflow)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('safe', warnings[0])
+
+    def test_linked_manifest_outside_checkout_is_not_an_action_input(self):
+        outside = self.repo.parent / 'outside.json'
+        outside.write_text('{"packageManager":"pnpm@10.22.0","scripts":{"test":"inert"}}', encoding='utf-8')
+        manifest = self.repo / 'client' / 'package.json'
+        manifest.parent.mkdir()
+        try:
+            manifest.symlink_to(outside)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f'file symlinks unavailable: {exc}')
+        workflow, warnings = self.render()
+        self.assert_setup(workflow)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('safe', warnings[0])
+
+    def test_release_only_render_reports_an_unresolved_setup_pin(self):
+        (self.repo / 'Cargo.toml').write_text('[package]\nname = "fixture"\nversion = "0.1.0"\n', encoding='utf-8')
+        (self.repo / 'src').mkdir()
+        (self.repo / 'src' / 'main.rs').write_text('fn main() {}\n', encoding='utf-8')
+        self.package('client', lock=True)
+        workflow, warnings = self.render(mode='none', release=True)
+        self.assert_setup(workflow)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('pnpm@<version>', warnings[0])
+
+
 class PythonProjectDetection(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
