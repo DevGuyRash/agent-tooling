@@ -58,7 +58,13 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import assemble  # noqa: E402  (the sibling offline packager)
+# Do not add a bytecode cache to the installed plugin's receipt-checked files.
+previous_bytecode_setting = sys.dont_write_bytecode
+try:
+    sys.dont_write_bytecode = True
+    import assemble  # noqa: E402  (the sibling offline packager)
+finally:
+    sys.dont_write_bytecode = previous_bytecode_setting
 
 BODY = (
     '<div class="av-mount" data-av-mount aria-busy="true">'
