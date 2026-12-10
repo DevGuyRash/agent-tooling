@@ -348,6 +348,88 @@ class InstallAllTests(unittest.TestCase):
             forced = plan_host("codex", state, {plugin_id: Identity("2.2.0", "b" * 64)}, receipt, args)
             self.assertEqual((plugin_id,), forced.update)
 
+    def test_split_testing_report_leaves_the_installed_payload_and_receipt_unchanged(self) -> None:
+        name = "agentic-design-and-evaluation"
+        plugin_id = f"{name}@agent-tooling"
+        assets = Path("skills/split-testing/assets/visuals")
+        shipped = REPO_ROOT / "plugins" / name
+        with tempfile.TemporaryDirectory(prefix="install-all-report-") as tmp:
+            root = Path(tmp).resolve()
+            home = root / "home"
+            home.mkdir()
+            source = root / "source"
+            clean = source / "plugins" / name
+            for relative in (Path(".codex-plugin/plugin.json"), assets / "report.py", assets / "assemble.py"):
+                target = clean / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(shipped / relative, target)
+            version = json.loads((clean / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+            marketplace = source / ".agents/plugins/marketplace.json"
+            marketplace.parent.mkdir(parents=True)
+            marketplace.write_text(json.dumps({
+                "name": "agent-tooling",
+                "plugins": [{"name": name, "source": {"source": "local", "path": f"./plugins/{name}"}}],
+            }), encoding="utf-8")
+            installed = root / "installed-payload"
+            shutil.copytree(clean, installed)
+            installed_paths = {path.relative_to(installed) for path in installed.rglob("*")}
+            digest = hash_tree(clean)
+            receipt = root / "state/agent-tooling/install-all.json"
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text(json.dumps({
+                "schema_version": 1,
+                "marketplace": "agent-tooling",
+                "hosts": {"codex": {
+                    "source": str(source),
+                    "scope": "user",
+                    "projectPath": None,
+                    "plugins": {plugin_id: {"version": version, "digest": digest}},
+                }},
+            }), encoding="utf-8")
+            receipt_before = receipt.read_bytes()
+
+            def dry_run() -> tuple[subprocess.CompletedProcess[str], list[dict[str, object]]]:
+                with patch.dict(os.environ, {"HOME": str(home), "TMPDIR": tmp, "PYTHONDONTWRITEBYTECODE": "1"}):
+                    return self._run_install_all_process(
+                        REPO_ROOT, root, "--codex-only", "--include", name, "--source", str(source), "--dry-run",
+                        fake_marketplaces={"codex": [{"name": "agent-tooling", "path": str(source)}]},
+                        fake_installed={"codex": [{
+                            "pluginId": plugin_id, "version": version, "enabled": True, "installPath": str(installed),
+                        }]},
+                        fake_versions={plugin_id: version},
+                    )
+
+            before, _ = dry_run()
+            self.assertEqual(0, before.returncode, before.stdout + before.stderr)
+            comparison = root / "comparison.csv"
+            comparison.write_text("alternative,metric,value\na,time,7\nb,time,9\n", encoding="utf-8")
+            narrative = root / "narrative.json"
+            # CI may set PYTHONDONTWRITEBYTECODE. Exercise a normal launcher that does not.
+            report = subprocess.run(
+                [sys.executable, str(installed / assets / "report.py"),
+                 "--skeleton", str(narrative), "--csv", str(comparison)],
+                cwd=root, env={"HOME": str(home), "TMPDIR": tmp, "PATH": os.defpath},
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=15,
+            )
+            self.assertEqual(0, report.returncode, report.stdout + report.stderr)
+            data = json.loads(narrative.read_text(encoding="utf-8"))
+            self.assertEqual(["a", "b"], [item["id"] for item in data["alternatives"]])
+
+            after, _ = dry_run()
+            remaining = {path.relative_to(installed) for path in installed.rglob("*")}
+            self.assertEqual(0, after.returncode, f"{after.stderr}New installed paths: {sorted(remaining - installed_paths)}")
+            self.assertEqual(installed_paths, remaining)
+            self.assertEqual(digest, hash_tree(installed))
+
+            with (installed / assets / "assemble.py").open("ab") as handle:
+                handle.write(b"\n# intentional edit to the installed payload\n")
+            edited, calls = dry_run()
+            self.assertEqual(1, edited.returncode, edited.stdout + edited.stderr)
+            self.assertIn("drifted after its receipt", edited.stderr)
+            self.assertEqual([], mutation_calls(calls))
+            self.assertEqual(receipt_before, receipt.read_bytes())
+            self.assertEqual(digest, hash_tree(clean))
+
     def test_an_update_made_outside_install_all_is_not_mistaken_for_drift(self) -> None:
         # On 2026-10-23 the installer refused a routine update with "drifted after its receipt": its receipt still held
         # 4.0.0 from an old run, while the host, updated outside it, held a published 4.6.3. A different installed version
