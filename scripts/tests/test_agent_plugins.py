@@ -149,12 +149,13 @@ class Fixture:
         path = self.state / "calls.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
-    def run(self, *arguments: str, manifest_value: dict | None = None) -> subprocess.CompletedProcess[str]:
+    def run(self, *arguments: str, manifest_value: dict | None = None,
+            public_git_command: str = GIT) -> subprocess.CompletedProcess[str]:
         self.manifest.write_text(json.dumps(manifest_value or manifest(codex=CODEX_SPEC, **{"claude-code": CLAUDE_SPEC})))
         (self.state / "calls.jsonl").unlink(missing_ok=True)
         environment = {"PATH": str(self.bin), "HOME": str(self.home), "XDG_STATE_HOME": str(self.root / "xdg-state"),
                        "XDG_CONFIG_HOME": str(self.root / "xdg-config"), "CODEX_HOME": str(self.home / ".codex"), "FAKE_STATE": str(self.state)}
-        return subprocess.run([sys.executable, "-B", str(ENGINE), "--manifest", str(self.manifest), "--public-git-command", GIT,
+        return subprocess.run([sys.executable, "-B", str(ENGINE), "--manifest", str(self.manifest), "--public-git-command", public_git_command,
                                "--home", str(self.home), *arguments], env=environment, capture_output=True, text=True, timeout=120, check=False)
 
 
@@ -414,6 +415,107 @@ class CursorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, report)
         self.assertIn("alpha@tools: an unmanaged directory occupies plugins/local/alpha; it is preserved", report["deferred"])
         self.assertEqual(sorted(path.name for path in (self.local / "alpha").iterdir()), ["mine.txt"])
+
+
+class CursorVerifyOnlyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.f = Fixture(Path(temporary.name))
+        self.source = "https://github.com/owner/tools.git"
+        self.plugins = self.f.home / ".cursor/plugins"
+        # Presence can be discovered, but neither executable may actually run.
+        for name in ("cursor-agent", "git"):
+            trap = self.f.bin / name
+            trap.write_text(textwrap.dedent(f"""\
+                #!{sys.executable}
+                import json, os
+                from pathlib import Path
+                with (Path(os.environ["FAKE_STATE"]) / "calls.jsonl").open("a") as log:
+                    log.write(json.dumps([{name!r}]) + "\\n")
+                raise SystemExit(97)
+                """))
+            trap.chmod(0o755)
+
+    def verify(self, selection: dict, *arguments: str) -> tuple[int, dict]:
+        def snapshot():
+            return {
+                path.relative_to(self.f.root): (
+                    path.stat().st_mode, path.stat().st_mtime_ns,
+                    path.read_bytes() if path.is_file() else None,
+                )
+                for root in (self.f.home, self.f.state)
+                for path in (root, *root.rglob("*"))
+            }
+
+        value = manifest(cursor={
+            "marketplace": "tools", "platforms": ["linux", "darwin", "windows"],
+            "registration": {"mode": "source", "source": self.source, "ref": "main"},
+            "selection": selection,
+        })
+        before = snapshot()
+        result = self.f.run(
+            "--client", "cursor", "--format", "json", "--verify-only", *arguments,
+            manifest_value=value, public_git_command=str(self.f.bin / "git"),
+        )
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout)
+        self.assertEqual(report["actions"], [])
+        self.assertIs(report["changed"], False)
+        self.assertEqual(self.f.calls(), [])
+        self.assertEqual(snapshot(), before)
+        return result.returncode, report
+
+    def seed_managed_alpha(self) -> None:
+        target = self.plugins / "local/alpha"
+        (target / ".cursor-plugin").mkdir(parents=True)
+        (target / ".cursor-plugin/plugin.json").write_text('{"name":"alpha","version":"1.0.0"}')
+        (self.plugins / agent_plugins.CURSOR_LEDGER).write_text(json.dumps({
+            "schema_version": 1, "plugins": {"alpha": {
+                "plugin": "alpha@tools", "marketplace_id": "tools", "source": self.source,
+                "ref": "main", "sparse_paths": [], "commit": "a" * 40, "path": "plugins/alpha",
+                "version": "1.0.0", "digest": agent_plugins.tree_digest(target),
+            }},
+        }))
+
+    def test_all_selection_fails_when_marketplace_discovery_cannot_establish_installation(self) -> None:
+        code, report = self.verify({"mode": "all"})
+        self.assertIs(report["verified"], False)
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report["deferred"], [])
+        self.assertTrue(any("tools" in failure and "marketplace discovery" in failure
+                            for failure in report["failures"]), report)
+
+    def test_named_selection_distinguishes_missing_and_installed(self) -> None:
+        selection = {"mode": "include", "plugins": ["alpha"]}
+        code, report = self.verify(selection)
+        self.assertEqual(code, 1, report)
+        self.assertIs(report["verified"], False)
+        self.assertTrue(any("alpha@tools" in failure and "missing" in failure
+                            for failure in report["failures"]), report)
+
+        self.seed_managed_alpha()
+        code, report = self.verify(selection)
+        self.assertEqual(code, 0, report)
+        self.assertIs(report["verified"], True)
+        self.assertEqual((report["failures"], report["deferred"]), ([], []))
+
+    def test_available_only_discovery_is_still_deferred(self) -> None:
+        self.seed_managed_alpha()
+        code, report = self.verify({"mode": "include", "plugins": ["alpha"], "available_plugins": ["beta"]})
+        self.assertEqual(code, 0, report)
+        self.assertIs(report["verified"], False)
+        self.assertEqual(report["failures"], [])
+        self.assertTrue(any("available-only" in item and "marketplace discovery" in item
+                            for item in report["deferred"]), report)
+
+    def test_explicit_missing_client_deferral_is_still_nonblocking(self) -> None:
+        (self.f.bin / "cursor-agent").unlink()
+        code, report = self.verify({"mode": "all"}, "--defer-missing-client")
+        self.assertEqual(code, 0, report)
+        self.assertIs(report["verified"], False)
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["deferred"], ["cursor: missing client"])
 
 
 class UnitTests(unittest.TestCase):

@@ -1495,7 +1495,9 @@ class CursorRun:
         origin = Origin(spec.marketplace, spec.registration.source or "", spec.registration.ref, spec.registration.sparse_paths)
         if spec.selection.mode == "all":
             if self.options.verify_only:
-                self.report.deferred.append(f"{spec.marketplace}: verifying an all-plugin selection requires marketplace discovery")
+                self.report.failures.append(
+                    f"cursor: {spec.marketplace}: cannot verify an all-plugin selection without marketplace discovery"
+                )
                 return
         else:
             missing, stale = [], []
