@@ -1210,7 +1210,7 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap2 = run_cmd(script, "bootstrap", str(repo2), "--dry-run")
         assert bootstrap2.stdout.strip() == "pnpm install --frozen-lockfile", bootstrap2.stdout
         run2 = run_cmd(script, "run", str(repo2), "test", "--dry-run")
-        assert run2.stdout.strip() == "pnpm run test --if-present", run2.stdout
+        assert run2.stdout.strip() == "pnpm run --if-present test", run2.stdout
         doctor2 = run_json(script, "doctor", str(repo2), "--pretty")
         assert doctor2["tool_status"].get("pnpm") is not None, doctor2
 

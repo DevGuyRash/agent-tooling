@@ -1068,7 +1068,7 @@ def manager_script_command(manager: str, script: str, *, passthrough_args: bool 
     if manager == "npm":
         return f"npm run {script} --if-present" + (" -- {{args}}" if passthrough_args else "")
     if manager == "pnpm":
-        return f"pnpm run {script} --if-present" + (" -- {{args}}" if passthrough_args else "")
+        return f"pnpm run --if-present {script}{passthrough}"
     if manager == "yarn":
         return f"yarn run {script}{passthrough}"
     if manager == "bun":

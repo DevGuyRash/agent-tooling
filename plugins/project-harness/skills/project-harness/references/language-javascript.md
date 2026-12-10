@@ -45,11 +45,13 @@ fmt        npm run format --if-present
 
 ```text
 bootstrap  pnpm install --frozen-lockfile
-build      pnpm run build --if-present
-test       pnpm run test --if-present
-lint       pnpm run lint --if-present
-fmt        pnpm run format --if-present
+build      pnpm run --if-present build
+test       pnpm run --if-present test
+lint       pnpm run --if-present lint
+fmt        pnpm run --if-present format
 ```
+
+Pass script arguments directly after the script name. pnpm forwards a separate `--` to the script.
 
 ### yarn
 
