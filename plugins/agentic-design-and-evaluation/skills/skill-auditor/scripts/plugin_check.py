@@ -125,14 +125,18 @@ def tree_facts(root):
     return sorted(facts)
 
 
-def exists_as(path, kind):
-    """Whether path is of this stat kind. False when it is absent; OSError when that cannot be told."""
+def exists_as(path, kind, *, expected=None):
+    """Check a stat kind, distinguishing absence from an unreadable path or invalid explicit input."""
     try:
-        return kind(path.stat().st_mode)
+        mode = path.stat().st_mode
     except OSError as exc:
         if exc.errno in ABSENT:
             return False
         raise
+    matches = kind(mode)
+    if not matches and expected is not None:
+        raise ValueError(f"expected {expected}: {path}")
+    return matches
 
 
 def host_directories(directory):
@@ -296,7 +300,8 @@ def collect(args):
 
     if args.marketplace:
         named = Path(args.marketplace)
-        catalogs = {"": named} if exists_as(named, stat.S_ISREG) else {}
+        catalog_exists = exists_as(named, stat.S_ISREG, expected="a regular file for --marketplace")
+        catalogs = {"": named} if catalog_exists else {}
     else:
         catalogs, tokens = parent_catalogs(root)
         unchecked.extend(tokens)
@@ -359,7 +364,8 @@ def collect(args):
             installed = candidates.pop()
         elif candidates:
             unchecked.append("install-multiple-host-caches-use---installed")
-    if installed is not None and exists_as(installed, stat.S_ISDIR):
+    expected = "a directory for --installed" if args.installed else None
+    if installed is not None and exists_as(installed, stat.S_ISDIR, expected=expected):
         installed_files = list(walk_files(installed))
         for source in skills:
             slug = source.parent.name

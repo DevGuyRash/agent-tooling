@@ -461,6 +461,84 @@ class LicenseTests(unittest.TestCase):
         self.assertIn("license_without_file", codes_of(data))
 
 
+class ExplicitInputKindTests(unittest.TestCase):
+    def assert_wrong_input_kind(self, plugin: Path, flag: str, path: Path, kind: str) -> None:
+        completed, data = run_plugin_check(plugin, flag, str(path))
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIsNone(data)
+        self.assertIn("error:", completed.stderr)
+        self.assertIn(flag, completed.stderr)
+        self.assertIn(str(path), completed.stderr)
+        self.assertIn(kind, completed.stderr)
+
+    def test_a_directory_named_as_the_marketplace_fails_collection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = make_plugin(tmp)
+            named = Path(tmp) / "directory named marketplace.json"
+            named.mkdir()
+            self.assert_wrong_input_kind(plugin, "--marketplace", named, "regular file")
+
+    def test_a_file_named_as_the_installed_tree_fails_collection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = make_plugin(tmp)
+            named = Path(tmp) / "file named installed tree"
+            named.write_text("Not a cache directory.\n", encoding="utf-8")
+            self.assert_wrong_input_kind(plugin, "--installed", named, "directory")
+
+    def test_a_named_symlink_to_a_present_wrong_kind_fails_collection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = make_plugin(tmp)
+            base = Path(tmp)
+            wrong_catalog = base / "catalog directory"
+            wrong_catalog.mkdir()
+            wrong_installed = base / "installed file"
+            wrong_installed.write_text("Not a cache directory.\n", encoding="utf-8")
+            for flag, target, is_directory, kind in (
+                ("--marketplace", wrong_catalog, True, "regular file"),
+                ("--installed", wrong_installed, False, "directory"),
+            ):
+                with self.subTest(flag=flag):
+                    alias = base / (flag[2:] + " alias")
+                    alias.symlink_to(target, target_is_directory=is_directory)
+                    self.assert_wrong_input_kind(plugin, flag, alias, kind)
+
+    def test_named_symlinks_to_the_expected_input_kinds_are_compared(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = make_plugin(tmp)
+            base = Path(tmp)
+            catalog = write_catalog(base / "marketplace.json", plugin.name, "2.0.0")
+            installed = install_copy(base / "cache", plugin, stale=True) / "1.0.0"
+            catalog_alias = base / "marketplace alias"
+            catalog_alias.symlink_to(catalog)
+            installed_alias = base / "installed alias"
+            installed_alias.symlink_to(installed, target_is_directory=True)
+            completed, data = run_plugin_check(
+                plugin, "--marketplace", str(catalog_alias), "--installed", str(installed_alias),
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("catalog_version_difference", codes_of(data))
+        self.assertIn("install_drift", codes_of(data))
+        self.assertNotIn("catalog", unchecked_of(data))
+        self.assertNotIn("install", unchecked_of(data))
+
+    def test_named_dangling_symlinks_keep_the_missing_input_behavior(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = make_plugin(tmp)
+            base = Path(tmp)
+            catalog_alias = base / "missing marketplace alias"
+            catalog_alias.symlink_to(base / "missing marketplace.json")
+            installed_alias = base / "missing installed alias"
+            installed_alias.symlink_to(base / "missing installed directory", target_is_directory=True)
+            completed, data = run_plugin_check(
+                plugin, "--marketplace", str(catalog_alias), "--installed", str(installed_alias),
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(set(unchecked_of(data)), {"catalog", "install"})
+        self.assertEqual(data["observation_count"], 0)
+
+
 class UncheckedSurfaceTests(unittest.TestCase):
     def test_surfaces_that_cannot_be_located_are_named_not_passed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
