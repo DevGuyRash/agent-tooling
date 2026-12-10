@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""State recovery and persisted selections through the real CLI."""
+"""State recovery, persisted selections, and tool availability through the real CLI."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -188,6 +189,96 @@ class CiPathSelection(unittest.TestCase):
         self.assertEqual(self.workflow.read_bytes(), original)
         self.assertEqual(self.workflow.stat().st_mtime_ns, modified)
         self.assert_ci_paths(reset, 'none')
+
+
+class DoctorToolAvailability(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.repo, self.bin, home, tmp = (self.root / name for name in ('repo', 'bin', 'home', 'tmp'))
+        for folder in (self.repo, self.bin, home, tmp):
+            folder.mkdir()
+        self.env = {'PATH': str(self.bin), 'HOME': str(home), 'USERPROFILE': str(home),
+                    'TMPDIR': str(tmp), 'TMP': str(tmp), 'TEMP': str(tmp)}
+        if os.name == 'nt':
+            self.env.update(SystemRoot=os.environ['SystemRoot'], PATHEXT='.CMD')
+
+    def justfile(self):
+        (self.repo / 'justfile').write_text('test:\n    @echo FIXTURE_ONLY\n', encoding='utf-8')
+
+    def available(self, name):
+        stub = self.bin / (name + ('.cmd' if os.name == 'nt' else ''))
+        stub.write_text('not an actual command\n', encoding='utf-8')
+        stub.chmod(0o700)
+
+    def snapshot(self):
+        return {
+            path.relative_to(self.root): (
+                path.stat().st_mode, path.stat().st_mtime_ns, path.read_bytes() if path.is_file() else None,
+            )
+            for path in self.root.rglob('*')
+        }
+
+    def cli(self, command, *args, status=0):
+        before = self.snapshot()
+        result = subprocess.run(
+            [sys.executable, '-B', str(SCRIPT.resolve()), command, str(self.repo), *args],
+            cwd=self.repo, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result
+
+    def test_doctor_reports_just_is_missing_for_a_justfile_only_project(self):
+        self.justfile()
+        self.assertIn('no command detected', self.cli('run', 'test', '--dry-run', status=1).stderr)
+        result = self.cli('doctor', '--pretty', status=1)
+        report = json.loads(result.stdout)
+        self.assertIs(report['has_justfile'], True)
+        self.assertIs(report['just_available'], False)
+        self.assertEqual(report['tool_status'], {'just': False})
+        self.assertIn('missing required tools: just', result.stderr)
+
+    def test_doctor_recognizes_just_when_present(self):
+        self.justfile()
+        self.available('just')
+        report = json.loads(self.cli('doctor').stdout)
+        self.assertIs(report['just_available'], True)
+        self.assertEqual(report['tool_status'], {'just': True})
+        self.assertEqual(self.cli('run', 'test', '--dry-run').stdout.strip(), 'just --justfile justfile test')
+
+    def test_doctor_checks_make_instead_of_just_when_a_make_fallback_is_detected(self):
+        self.justfile()
+        (self.repo / 'Makefile').write_text('test:\n\t@echo FIXTURE_ONLY\n', encoding='utf-8')
+        missing = self.cli('doctor', status=1)
+        self.assertEqual(json.loads(missing.stdout)['tool_status'], {'make': False})
+        self.assertIn('missing required tools: make', missing.stderr)
+        self.available('make')
+        result = self.cli('doctor')
+        report = json.loads(result.stdout)
+        self.assertIs(report['has_justfile'], True)
+        self.assertIs(report['just_available'], False)
+        self.assertEqual(report['tool_status'], {'make': True})
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(self.cli('run', 'test', '--dry-run').stdout.strip(), 'make test')
+
+    def test_doctor_allows_a_repo_local_wrapper_fallback(self):
+        self.justfile()
+        (self.repo / 'build.gradle').write_text('// synthetic project\n', encoding='utf-8')
+        wrapper = self.repo / 'gradlew'
+        wrapper.write_text('#!/bin/sh\nexit 97\n', encoding='utf-8')
+        wrapper.chmod(0o700)
+        report = json.loads(self.cli('doctor').stdout)
+        self.assertIs(report['has_justfile'], True)
+        self.assertEqual(report['tool_status'], {})
+        self.assertEqual(self.cli('run', 'test', '--dry-run').stdout.strip(), './gradlew test')
+
+    def test_doctor_has_no_missing_just_if_no_justfile_or_commands_are_detected(self):
+        report = json.loads(self.cli('doctor').stdout)
+        self.assertIs(report['has_justfile'], False)
+        self.assertIs(report['just_available'], False)
+        self.assertEqual(report['tool_status'], {})
 
 
 if __name__ == '__main__':
