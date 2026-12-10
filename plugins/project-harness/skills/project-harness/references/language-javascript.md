@@ -53,6 +53,12 @@ fmt        pnpm run --if-present format
 
 Pass script arguments directly after the script name. pnpm forwards a separate `--` to the script.
 
+Generated GitHub Actions use the root `package.json` when it declares `"packageManager": "pnpm@<version>"`.
+Otherwise, a single distinct pnpm declaration in a runnable component supplies that step's `package_json_file`.
+Identical declarations share one setup step per job, using the first safe manifest in path order.
+A lockfile alone does not pin pnpm. If no usable declaration is present or nested declarations disagree,
+the preview warns so you can add or align the pins, or configure separate CI jobs before using the workflow.
+
 ### yarn
 
 Use the repo’s existing lockfile and conventions. The safest generic bootstrap is `yarn install`. Prefer a stricter install mode only when the repo already uses it consistently.
