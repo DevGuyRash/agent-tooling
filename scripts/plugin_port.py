@@ -19,10 +19,12 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlparse
 
 try:
@@ -544,10 +546,11 @@ def split_component_frontmatter(
         raw_frontmatter, body, had_frontmatter = split_frontmatter_unparsed(path)
         rel = path.relative_to(root).as_posix()
         report.warn(f"{rel}: invalid Claude {kind} frontmatter ignored during best-effort conversion")
+        detail = str(exc).replace(str(root), report.output_root)
         report.add_unsupported(
             f"{kind}-frontmatter",
             rel,
-            f"Frontmatter could not be parsed and was replaced with generated metadata: {exc}",
+            f"Frontmatter could not be parsed and was replaced with generated metadata: {detail}",
             active=True,
         )
         return {}, body, had_frontmatter, raw_frontmatter
@@ -1221,7 +1224,7 @@ def preflight_report_slot(source: Path) -> None:
             return
         except OSError as exc:
             raise PluginPortError(f"{path}: could not check the reserved conversion-report path: {exc.strerror or exc}") from exc
-        # prepare_output removes symlinks in either slot without following them.
+        # copy_plugin_tree removes symlinks in either slot without following them.
         if stat.S_ISLNK(mode):
             return
         if not expected(mode):
@@ -1286,11 +1289,70 @@ def reject_output_overlap(
         die(f"{output}: output path overlaps {label} {reference}; choose a separate {option} directory")
 
 
-def prepare_output(source: Path, output: Path, *, overwrite: bool, source_reference: Path | None = None) -> None:
-    reference = source if source_reference is None else source_reference
-    source = source.resolve()
-    output = output.resolve()
-    reject_output_overlap(output, source, "plugin source", reference=reference)
+def publish_export(output: Path, *, overwrite: bool, render: Callable[[Path], Report]) -> Report:
+    """Render privately on the destination filesystem; only then replace the previous export."""
+    prior = overlap_stat(output)
+    if prior is not None and not overwrite:
+        die(f"{output}: output already exists; pass --overwrite to replace it")
+    # A rejected first export must not leave a trail of empty output parents.
+    # Its nearest existing ancestor is on the same filesystem as directories we create.
+    parent = output.parent
+    while not parent.exists() and parent != parent.parent:
+        parent = parent.parent
+    try:
+        work = Path(tempfile.mkdtemp(prefix=".plugin-port-", dir=parent))
+    except OSError as exc:
+        raise PluginPortError(f"{output}: could not stage conversion: {exc}") from exc
+    # The root skill's generated name inherits the logical export basename.
+    staging = work / "new" / output.name
+    backup = work / "previous"
+    keep_backup = False
+    try:
+        try:
+            report = render(staging)
+        except PluginPortError as exc:
+            raise PluginPortError(str(exc).replace(str(staging), str(output)), exit_code=exc.exit_code) from exc
+        output.parent.mkdir(parents=True, exist_ok=True)
+        current = overlap_stat(output)
+        if (prior is None) != (current is None) or (
+            prior is not None and current is not None and not os.path.samestat(prior, current)
+        ):
+            die(f"{output}: output changed during conversion; refusing to replace it")
+        # Two renames, not an atomic exchange. Retain the old output if promotion
+        # fails; never delete a recoverable backup when restoration itself fails.
+        if prior is not None:
+            keep_backup = True
+        try:
+            if prior is not None:
+                os.replace(output, backup)
+            os.replace(staging, output)
+        except BaseException as promotion:
+            if os.path.lexists(backup):
+                try:
+                    if os.path.lexists(output):
+                        raise FileExistsError(f"{output} is occupied")
+                    os.replace(backup, output)
+                except OSError as restore:
+                    raise PluginPortError(
+                        f"{output}: publication failed ({promotion}); could not restore the previous export "
+                        f"({restore}); it is preserved at {backup}"
+                    ) from promotion
+            keep_backup = False
+            raise
+        keep_backup = False
+        return report
+    except OSError as exc:
+        raise PluginPortError(f"{output}: could not finish conversion: {exc}") from exc
+    finally:
+        if not keep_backup:
+            try:
+                shutil.rmtree(work)
+            except OSError as exc:
+                print(f"warning: could not remove temporary conversion directory {work}: {exc}", file=sys.stderr)
+
+
+def copy_plugin_tree(source: Path, output: Path) -> None:
+    """Copy into a new private staging directory, never into the published export."""
     preflight_report_slot(source)
     validate_symlink_tree(source)
     # The copy leaves generated output out, so a link to it would dangle in a package the converter itself rejects.
@@ -1303,13 +1365,6 @@ def prepare_output(source: Path, output: Path, *, overwrite: bool, source_refere
             die(f"{link.relative_to(source)}: this link points at {resolved.relative_to(source)}, generated output the conversion leaves out; remove the link or point it at kept content")
         if not link.is_relative_to(state) and (resolved == state.resolve() or resolved.is_relative_to(state.resolve())):
             die(f"{link.relative_to(source)}: this link points into {PORTABILITY_DIR}, the converter's own state; remove the link")
-    if output.exists():
-        if not overwrite:
-            die(f"{output}: output already exists; pass --overwrite to replace it")
-        if output.is_dir():
-            shutil.rmtree(output)
-        else:
-            output.unlink()
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(
         source,
@@ -1363,10 +1418,11 @@ def read_skill_description(
         raw_frontmatter, body, _ = split_frontmatter_unparsed(path)
         rel = path.relative_to(root).as_posix()
         report.warn(f"{rel}: invalid skill frontmatter ignored during best-effort conversion")
+        detail = str(exc).replace(str(root), report.output_root)
         report.add_unsupported(
             "skill-frontmatter",
             rel,
-            f"Frontmatter could not be parsed and was replaced with generated metadata: {exc}",
+            f"Frontmatter could not be parsed and was replaced with generated metadata: {detail}",
             active=True,
         )
         frontmatter = {}
@@ -1843,18 +1899,25 @@ def archive_superseded_agents(out_root: Path, host: str, report: Report, kind: s
 
 def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwrite: bool, explicit_host: str | None = None, model_map: dict[str, str] | None = None) -> Report:
     pkg = detect_plugin(source, explicit_host=explicit_host, codex_target=target == "codex")
+    final = output.resolve()
+    reject_output_overlap(final, pkg.root, "plugin source", reference=source)
+    return publish_export(final, overwrite=overwrite, render=lambda stage: render_plugin(
+        pkg, target, stage, final, mode=mode, model_map=model_map,
+    ))
+
+
+def render_plugin(pkg: PluginPackage, target: str, out_root: Path, final: Path, *, mode: str, model_map: dict[str, str] | None) -> Report:
     require_agent_plugin_hook_target(pkg, target)
     native_hooks = native_agent_plugin_hook_sources(pkg)
     # A native hook file can be at any regular ./-relative path. Applying unrelated
     # transforms (e.g. writing .mcp.json or the legacy overlay) could clobber it.
     agents = [] if native_hooks is not None else agent_documents(pkg.root, target, model_map, source_host=pkg.host)
-    prepare_output(pkg.root, output, overwrite=overwrite, source_reference=source)
-    out_root = output.resolve()
+    copy_plugin_tree(pkg.root, out_root)
     report = Report(
         source="agent-plugin" if native_hooks is not None else pkg.host,
         target=target,
         source_root=str(pkg.root),
-        output_root=str(out_root),
+        output_root=str(final),
         mode=mode,
         files_copied=rel_files(out_root),
     )
@@ -1988,7 +2051,7 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
         output_root=str(out_root),
         mode=mode,
     )
-    planned: list[tuple[dict[str, Any], Path, str | None, str]] = []
+    planned: list[tuple[dict[str, Any], PluginPackage, str]] = []
     planned_names: set[str] = set()
     plugins = data.get("plugins", [])
     if not isinstance(plugins, list):
@@ -2021,32 +2084,32 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
             report.add_unsupported("marketplace-duplicate", plugin_name, reason)
             continue
         preflight_report_slot(child_pkg.root)
-        planned.append((entry, plugin_source, child_host, plugin_name))
+        planned.append((entry, child_pkg, plugin_name))
         planned_names.add(plugin_name)
 
-    # Inspect every child before replacing an existing marketplace output. In
-    # particular, an unsupported native hook declaration is not a partial export.
-    if output.exists():
-        if not overwrite:
-            die(f"{output}: output already exists; pass --overwrite to replace it")
-        shutil.rmtree(output)
-    output.mkdir(parents=True, exist_ok=True)
+    # A marketplace historically replaces directories, not files or a final
+    # symlink; standalone plugin exports resolve that final link instead.
+    if output.is_symlink() or (output.exists() and not output.is_dir()):
+        die(f"{output}: marketplace output must be a directory, not a file or symlink")
+    return publish_export(out_root, overwrite=overwrite, render=lambda stage: render_marketplace(
+        target, stage, out_root, name, data, report, planned, mode=mode, model_map=model_map,
+    ))
+
+
+def render_marketplace(
+    target: str, output: Path, final: Path, name: str, data: dict[str, Any], report: Report,
+    planned: list[tuple[dict[str, Any], PluginPackage, str]], *, mode: str, model_map: dict[str, str] | None,
+) -> Report:
+    output.mkdir(parents=True)
     target_entries: list[dict[str, Any]] = []
     native_hook_surfaces: list[dict[str, Any]] = []
-    for entry, plugin_source, child_host, plugin_name in planned:
-        out_plugin = output / "plugins" / plugin_name
-        child = convert_plugin(
-            plugin_source,
-            target,
-            out_plugin,
-            mode=mode,
-            overwrite=True,
-            explicit_host=child_host,
-            model_map=model_map,
-        )
+    for entry, pkg, plugin_name in planned:
+        rel_plugin = Path("plugins") / plugin_name
+        out_plugin = output / rel_plugin
+        child = render_plugin(pkg, target, out_plugin, final / rel_plugin, mode=mode, model_map=model_map)
         report.mappings.append(
             {
-                "source": str(plugin_source),
+                "source": str(pkg.root),
                 "target": out_plugin.relative_to(output).as_posix(),
                 "reason": ("Native Codex Agent Plugin preserved" if child.source == "agent-plugin" else "Local marketplace plugin converted"),
             }
