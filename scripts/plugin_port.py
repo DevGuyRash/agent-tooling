@@ -1228,11 +1228,69 @@ def preflight_report_slot(source: Path) -> None:
             die(f"{path}: reserved conversion-report path must be {kind}; move it aside before converting")
 
 
-def prepare_output(source: Path, output: Path, *, overwrite: bool) -> None:
+def overlap_stat(path: Path) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as exc:
+        raise PluginPortError(f"{path}: could not check output separation: {exc.strerror or exc}") from exc
+
+
+def path_is_within(path: Path, parent: Path) -> bool:
+    if path.is_relative_to(parent):
+        return True
+    # Some filesystems accept spellings resolve() does not canonicalize. Match
+    # existing ancestors by identity without guessing case sensitivity or
+    # requiring the full output path to exist.
+    expected = overlap_stat(parent)
+    if expected is None or not expected.st_ino:
+        return False
+    for ancestor in (path, *path.parents):
+        actual = overlap_stat(ancestor)
+        if actual is not None and os.path.samestat(actual, expected):
+            return True
+    return False
+
+
+def output_contains_source_alias(output: Path, source: Path) -> bool:
+    """A source's resolved data can survive while a link used to reach it is lost."""
+    pending = [source.absolute()]
+    seen: set[Path] = set()
+    while pending:
+        path = pending.pop()
+        for reference in (path, *path.parents):
+            if not reference.is_symlink():
+                continue
+            alias = reference.parent.resolve() / reference.name
+            if alias in seen:
+                continue
+            # The link's directory entry, not its referent, is at risk here.
+            if path_is_within(alias.parent, output):
+                return True
+            seen.add(alias)
+            pending.append(alias.parent / alias.readlink())
+    return False
+
+
+def reject_output_overlap(
+    output: Path, source: Path, label: str, *, reference: Path, allow_inside: bool = False,
+    option: str = "--out",
+) -> None:
+    """Compare resolved paths, while protecting links used by the original reference."""
+    if (
+        path_is_within(source, output)
+        or (not allow_inside and path_is_within(output, source))
+        or output_contains_source_alias(output, reference)
+    ):
+        die(f"{output}: output path overlaps {label} {reference}; choose a separate {option} directory")
+
+
+def prepare_output(source: Path, output: Path, *, overwrite: bool, source_reference: Path | None = None) -> None:
+    reference = source if source_reference is None else source_reference
     source = source.resolve()
     output = output.resolve()
-    if output == source or source in output.parents:
-        die("output path must not be the source path or inside the source tree")
+    reject_output_overlap(output, source, "plugin source", reference=reference)
     preflight_report_slot(source)
     validate_symlink_tree(source)
     # The copy leaves generated output out, so a link to it would dangle in a package the converter itself rejects.
@@ -1790,7 +1848,7 @@ def convert_plugin(source: Path, target: str, output: Path, *, mode: str, overwr
     # A native hook file can be at any regular ./-relative path. Applying unrelated
     # transforms (e.g. writing .mcp.json or the legacy overlay) could clobber it.
     agents = [] if native_hooks is not None else agent_documents(pkg.root, target, model_map, source_host=pkg.host)
-    prepare_output(pkg.root, output, overwrite=overwrite)
+    prepare_output(pkg.root, output, overwrite=overwrite, source_reference=source)
     out_root = output.resolve()
     report = Report(
         source="agent-plugin" if native_hooks is not None else pkg.host,
@@ -1893,7 +1951,8 @@ def marketplace_manifest_path(root_or_file: Path, host: str | None = None) -> tu
     die(f"{path}: no Codex or Claude marketplace manifest found")
 
 
-def local_plugin_source(entry: dict[str, Any], source_host: str, marketplace_root: Path) -> Path | None:
+def local_plugin_source(entry: dict[str, Any], source_host: str, marketplace_root: Path) -> tuple[Path, Path] | None:
+    """Return a local child's declared path and resolved directory candidate."""
     source = entry.get("source")
     rel: str | None = None
     if isinstance(source, str) and source.startswith("./"):
@@ -1905,23 +1964,28 @@ def local_plugin_source(entry: dict[str, Any], source_host: str, marketplace_roo
             rel = str(source["path"])
     if not rel:
         return None
-    candidate = (marketplace_root / rel.removeprefix("./")).resolve()
+    declared = marketplace_root / rel.removeprefix("./")
+    candidate = declared.resolve()
     try:
         candidate.relative_to(marketplace_root.resolve())
     except ValueError:
         die(f"marketplace source escapes root: {rel}")
-    return candidate if candidate.exists() else None
+    return (declared, candidate) if candidate.exists() else None
 
 
 def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, overwrite: bool, explicit_host: str | None = None, model_map: dict[str, str] | None = None) -> Report:
     source_host, marketplace_root, manifest_path = marketplace_manifest_path(source, explicit_host)
+    out_root = output.resolve()
+    reject_output_overlap(out_root, marketplace_root, "source marketplace", reference=source, allow_inside=True)
+    reject_output_overlap(out_root, manifest_path.resolve(), "source marketplace manifest", reference=manifest_path,
+                          allow_inside=True)
     data = load_json(manifest_path)
     name = slugify(str(data.get("name") or marketplace_root.name), fallback="marketplace")
     report = Report(
         source=source_host,
         target=f"{target}-marketplace",
         source_root=str(marketplace_root),
-        output_root=str(output.resolve()),
+        output_root=str(out_root),
         mode=mode,
     )
     planned: list[tuple[dict[str, Any], Path, str | None, str]] = []
@@ -1932,14 +1996,17 @@ def convert_marketplace(source: Path, target: str, output: Path, *, mode: str, o
     for entry in plugins:
         if not isinstance(entry, dict):
             continue
-        plugin_source = local_plugin_source(entry, source_host, marketplace_root)
+        plugin_paths = local_plugin_source(entry, source_host, marketplace_root)
         plugin_name_for_error = slugify(str(entry.get("name") or "plugin"))
-        if plugin_source is None:
+        if plugin_paths is None:
             reason = f"unsupported or non-local marketplace source for {plugin_name_for_error}"
             if mode == "strict":
                 die(reason)
             report.add_unsupported("marketplace-source", plugin_name_for_error, reason)
             continue
+        declared, plugin_source = plugin_paths
+        # A known local child remains an input even if best-effort would skip its duplicate target name.
+        reject_output_overlap(out_root, plugin_source, "local marketplace plugin", reference=declared)
         # A child keeps the host its own manifests declare; one without a manifest of its own takes the catalog's host.
         own_manifest = any((plugin_source / relative).is_file() for relative in (CLAUDE_MANIFEST, CODEX_MANIFEST, AGENT_PLUGIN_MANIFEST))
         child_host = explicit_host if explicit_host is not None or own_manifest else source_host
@@ -2626,7 +2693,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_roundtrip(args: argparse.Namespace) -> int:
-    source = Path(args.path).resolve()
+    source_reference = Path(args.path)
+    source = source_reference.resolve()
     pkg = detect_plugin(source, explicit_host=args.from_host, codex_target=True)  # Each roundtrip includes Codex.
     require_agent_plugin_hook_target(pkg, "claude")
     first = Path(args.tmp).resolve() / f"{pkg.name}-{args.to}"
@@ -2638,6 +2706,11 @@ def cmd_roundtrip(args: argparse.Namespace) -> int:
         if mapped in reverse_models and reverse_models[mapped] != original:
             die("roundtrip requires one-to-one --agent-model mappings")
         reverse_models[mapped] = original
+    # The second conversion reads the intermediate plugin, not the original.
+    # Check both destinations against the original before either conversion.
+    for destination in (first, second):
+        reject_output_overlap(destination.resolve(), source, "original roundtrip plugin source",
+                              reference=source_reference, option="--tmp")
     first_report = convert_plugin(source, args.to, first, mode=args.mode, overwrite=True, explicit_host=args.from_host, model_map=models)
     second_report = convert_plugin(first, back_host, second, mode=args.mode, overwrite=True, explicit_host=args.to, model_map=reverse_models)
     second_validation = validate_plugin(second, back_host, external=False)

@@ -1836,6 +1836,166 @@ class PluginPortPreflightTests(unittest.TestCase):
                 self.assertEqual(before, (source / rel).read_bytes())
 
 
+class PluginPortOutputOverlapTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="plugin-port-overlap-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def write_plugin(self, source: Path) -> None:
+        write(source / ".claude-plugin/plugin.json", '{"name":"fixture","version":"1.0.0"}\n')
+        write(source / "README.md", "Disposable source content.\n")
+
+    def write_marketplace(self, market: Path, reference: str | None = "./plugins/fixture") -> Path:
+        plugins = []
+        if reference is not None:
+            self.write_plugin(market / "plugins/fixture")
+            plugins.append({"name": "fixture", "source": reference})
+        manifest = market / ".claude-plugin/marketplace.json"
+        write(manifest, json.dumps({"name": "fixture-market", "owner": {"name": "Fixture"}, "plugins": plugins}))
+        return manifest
+
+    def snapshot(self, scope: Path) -> dict[str, bytes | str | None]:
+        return {path.relative_to(scope).as_posix(): str(path.readlink()) if path.is_symlink()
+                else path.read_bytes() if path.is_file() else None for path in scope.rglob("*")}
+
+    def symlink_inside_fixture(self, alias: Path, target: Path) -> None:
+        self.assertTrue(alias.is_relative_to(self.root) and target.is_relative_to(self.root))
+        try:
+            alias.symlink_to(os.path.relpath(target, alias.parent), target_is_directory=target.is_dir())
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"fixture symlinks are not available: {error}")
+
+    def run_conversion(self, command: str, source: Path, output: Path) -> subprocess.CompletedProcess[str]:
+        # Even the old converter must be able to remove only this disposable fixture.
+        for path in (source, output):
+            self.assertIn(self.root, path.resolve().parents)
+        env = {"HOME": str(self.root), "USERPROFILE": str(self.root), "CODEX_HOME": str(self.root / "codex"),
+               "CLAUDE_CONFIG_DIR": str(self.root / "claude"), "PATH": os.defpath,
+               "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        if "SystemRoot" in os.environ:
+            env["SystemRoot"] = os.environ["SystemRoot"]
+        destination = ["--tmp", str(output)] if command == "roundtrip" else ["--out", str(output), "--overwrite"]
+        return subprocess.run(
+            [sys.executable, str(MODULE_PATH), command, str(source), "--to", "codex",
+             *destination, "--summary", "json"],
+            cwd=self.root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=15,
+        )
+
+    def assert_overlap_refused(self, scope: Path, command: str, source: Path, output: Path) -> None:
+        before = self.snapshot(scope)
+        result = self.run_conversion(command, source, output)
+        outcome = f"CLI exited {result.returncode}: {result.stderr or result.stdout}"
+        self.assertEqual(before, self.snapshot(scope), outcome)
+        self.assertEqual(result.returncode, 2, outcome)
+        self.assertEqual(result.stdout, "", outcome)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertRegex(result.stderr.lower(), r"output.*(?:overlap|source path|source tree|contains|inside)")
+
+    def test_plugin_refuses_ancestor_and_canonical_alias(self) -> None:
+        for spelling in ("direct", "symlink"):
+            with self.subTest(spelling=spelling):
+                scope = self.root / spelling
+                target = scope / "source-parent"
+                source = target / "plugin"
+                self.write_plugin(source)
+                write(target / "neighbor.txt", "Do not remove the plugin's neighbor.\n")
+                output = target
+                if spelling == "symlink":
+                    output = scope / "alias"
+                    self.symlink_inside_fixture(output, target)
+                self.assert_overlap_refused(scope, "convert", source, output)
+
+    def test_existing_ancestor_identity_catches_alias_with_missing_tail(self) -> None:
+        original = self.root / "original"
+        alias = self.root / "alias"
+        other = self.root / "other"
+        original.mkdir()
+        other.mkdir()
+        real_stat = plugin_port.overlap_stat
+
+        def alias_stat(path: Path) -> os.stat_result | None:
+            # Model a filesystem alias pathname that retains its spelling after resolve().
+            return real_stat(original) if path == alias else real_stat(path)
+
+        with patch.object(plugin_port, "overlap_stat", side_effect=alias_stat):
+            self.assertTrue(plugin_port.path_is_within(alias / "not-created", original))
+            self.assertFalse(plugin_port.path_is_within(other / "not-created", original))
+
+    def test_roundtrip_refuses_either_hop_over_original_before_rendering(self) -> None:
+        for host in ("codex", "claude"):
+            with self.subTest(host=host):
+                output = self.root / host
+                source = output / f"fixture-{host}"
+                self.write_plugin(source)
+                write(output / "neighbor.txt", "Do not change existing staging contents.\n")
+                self.assert_overlap_refused(output, "roundtrip", source, output)
+
+    def test_marketplace_refuses_its_root_and_ancestor_even_with_empty_catalog(self) -> None:
+        for spelling in ("same", "ancestor", "empty-ancestor"):
+            with self.subTest(spelling=spelling):
+                scope = self.root / spelling
+                parent = scope / "source-parent"
+                market = parent / "catalog"
+                manifest = self.write_marketplace(market, None if spelling.startswith("empty") else "./plugins/fixture")
+                output = market if spelling == "same" else parent
+                write(output / "neighbor.txt", "Do not remove the marketplace's neighbor.\n")
+                self.assert_overlap_refused(scope, "convert-marketplace", market if spelling == "same" else manifest, output)
+
+    def test_marketplace_refuses_nested_output_over_local_source_or_manifest(self) -> None:
+        for index, relative in enumerate(("plugins", "plugins/fixture/nested", ".claude-plugin")):
+            with self.subTest(relative=relative):
+                market = self.root / f"nested-{index}"
+                self.write_marketplace(market)
+                output = market / relative
+                write(output / "neighbor.txt", "Keep the old directory contents.\n")
+                self.assert_overlap_refused(market, "convert-marketplace", market, output)
+
+    def test_marketplace_refuses_removing_a_local_reference_symlink(self) -> None:
+        market = self.root / "market"
+        self.write_marketplace(market, "./exports/alias")
+        output = market / "exports"
+        write(output / "neighbor.txt", "Keep the reference and its neighbor.\n")
+        self.symlink_inside_fixture(output / "alias", market / "plugins/fixture")
+        self.assert_overlap_refused(market, "convert-marketplace", market, output)
+
+    def test_marketplace_refuses_removing_the_catalog_symlink_target(self) -> None:
+        market = self.root / "market"
+        manifest = self.write_marketplace(market)
+        target = market / "catalog-data/catalog.json"
+        target.parent.mkdir()
+        manifest.rename(target)
+        self.symlink_inside_fixture(manifest, target)
+        self.assert_overlap_refused(market, "convert-marketplace", market, target.parent)
+
+    def test_disjoint_existing_plugin_and_marketplace_outputs_can_still_be_replaced(self) -> None:
+        source = self.root / "plugin"
+        self.write_plugin(source)
+        before = self.snapshot(source)
+        output = self.root / "plugin-export"
+        write(output / "old.txt", "Replace only this separate export.\n")
+        result = self.run_conversion("convert", source, output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(read_json(output / ".codex-plugin/plugin.json")["name"], "fixture")
+        self.assertFalse((output / "old.txt").exists())
+        self.assertEqual(before, self.snapshot(source))
+
+        market = self.root / "market"
+        manifest = self.write_marketplace(market)
+        before = self.snapshot(market)
+        for output in (self.root / "market-export", market / ".local" / "exports"):
+            with self.subTest(nested=output.is_relative_to(market)):
+                write(output / "old.txt", "Replace only this separate export.\n")
+                result = self.run_conversion("convert-marketplace", manifest, output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                target = read_json(output / ".agents/plugins/marketplace.json")
+                self.assertEqual(target["plugins"][0]["source"]["path"], "./plugins/fixture")
+                self.assertEqual((output / "plugins/fixture/README.md").read_bytes(), before["plugins/fixture/README.md"])
+                self.assertFalse((output / "old.txt").exists())
+                self.assertEqual(before, {path: value for path, value in self.snapshot(market).items()
+                                          if path != ".local" and not path.startswith(".local/")})
+
+
 class DualHostRootPreservationTest(unittest.TestCase):
     def test_dual_host_fallback_survives_both_directions(self) -> None:
         from plugin_port import DUAL_HOST_ROOT, recursive_replace
