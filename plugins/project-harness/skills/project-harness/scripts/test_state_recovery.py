@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """State recovery, persisted selections, and tool availability through the real CLI."""
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,6 +99,67 @@ class StateRecovery(unittest.TestCase):
         self.assertFalse(self.state.with_name('state.json.corrupt.1').exists())
         self.assertFalse((self.repo / 'justfile').exists())
 
+
+    def test_legacy_justfile_positional_upgrade_requires_verified_ownership(self):
+        legacy = (
+            '# project-harness: managed-file\n'
+            'set shell := ["bash", "-euo", "pipefail", "-c"]\n\n'
+            'test *args:\n'
+            '    pnpm run --if-present test {{args}}\n'
+        )
+
+        def update(repo):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                status = harness.main(['update', str(repo), '--architecture', 'general', '--ci-mode', 'none'])
+            self.assertEqual(status, 0, output.getvalue())
+            return json.loads(output.getvalue())
+
+        for case in ('verified', 'stale-receipt', 'preview-only', 'setting-in-help', 'manually-enabled'):
+            with self.subTest(case=case):
+                repo = self.repo / case
+                repo.mkdir()
+                package = {'name': 'fixture', 'packageManager': 'pnpm@10.22.0', 'scripts': {'test': 'must-not-run'}}
+                (repo / 'package.json').write_text(json.dumps(package), encoding='utf-8')
+                (repo / 'pnpm-lock.yaml').write_text("lockfileVersion: '9.0'\n", encoding='utf-8')
+                with patch.object(harness, 'render_justfile', return_value=(legacy, [], '')):
+                    initial = update(repo)
+                self.assertIn('justfile', initial['managed_writes'])
+                target = repo / 'justfile'
+                candidate = repo / initial['render_dir'] / 'justfile'
+                state_path = repo / initial['state_path']
+                state = json.loads(state_path.read_text(encoding='utf-8'))
+                initial_bytes = target.read_bytes()
+                receipt = hashlib.sha256(initial_bytes).hexdigest()
+                self.assertEqual(state['generated']['dist_receipts']['justfile'], receipt)
+
+                if case == 'setting-in-help':
+                    initial_bytes += b"\nowner_help := '''\nset positional-arguments\n'''\n"
+                elif case == 'manually-enabled':
+                    initial_bytes = initial_bytes.replace(
+                        b'\n\ntest *args:', b'\nset positional-arguments\n\ntest *args:', 1,
+                    ).replace(b'test {{args}}', b'test "$@"', 1)
+                if case != 'verified':
+                    initial_bytes += b'\n# Keep this owner edit unchanged.\r\n'
+                    target.write_bytes(initial_bytes)
+                if case == 'preview-only':
+                    # A mutable preview matching the edited file is not a write receipt.
+                    candidate.write_bytes(initial_bytes)
+                    del state['generated']['dist_receipts']['justfile']
+                    state_path.write_text(json.dumps(state), encoding='utf-8')
+
+                result = update(repo)
+                receipts = json.loads(state_path.read_text(encoding='utf-8'))['generated']['dist_receipts']
+                if case == 'verified':
+                    self.assertIn('justfile', result['managed_writes'])
+                    self.assertEqual(target.read_bytes(), candidate.read_bytes())
+                    self.assertEqual(receipts['justfile'], hashlib.sha256(target.read_bytes()).hexdigest())
+                else:
+                    self.assertEqual(target.read_bytes(), initial_bytes)
+                    self.assertIn('justfile', result['candidate_only'])
+                    self.assertNotIn('justfile', result['managed_writes'])
+                    self.assertEqual(receipts.get('justfile'), None if case == 'preview-only' else receipt)
+                self.assertIn(b'pnpm run --if-present test "$@"', candidate.read_bytes())
 
 class CiPathSelection(unittest.TestCase):
     def setUp(self):
@@ -359,11 +422,75 @@ class NodePackageManagerSelection(unittest.TestCase):
             preview = repo / json.loads(output.getvalue())['render_dir']
             just = (preview / 'justfile').read_text(encoding='utf-8')
             ci = (preview / 'ci.yml').read_text(encoding='utf-8')
-            self.assertIn('pnpm run --if-present test {{args}}', [line.strip() for line in just.splitlines()])
+            self.assertIn('pnpm run --if-present test "$@"', [line.strip() for line in just.splitlines()])
             self.assertIn('pnpm run --if-present lint', [line.strip() for line in just.splitlines()])
             self.assertIn('pnpm run --if-present test', [line.strip() for line in ci.splitlines()])
             self.assertIn('pnpm run --if-present lint', [line.strip() for line in ci.splitlines()])
 
+
+class JustArgumentForwarding(unittest.TestCase):
+    @unittest.skipUnless(os.name != 'nt' and shutil.which('just') and shutil.which('bash'),
+                         'native Just and Bash required')
+    def test_generated_recipes_preserve_argument_boundaries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}
+            # Record argv without running a real package manager or compiler.
+            recorder = 'import json, os, sys; print(json.dumps([os.path.basename(os.getcwd()), sys.argv[1:]]))'
+            for tool in ('pnpm', 'npm', 'go'):
+                fake = bin_dir / tool
+                fake.write_text(
+                    f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(recorder)} "$@"\n',
+                    encoding='utf-8',
+                )
+                fake.chmod(0o755)
+
+            single = root / 'single'
+            single.mkdir()
+            package = {'name': 'fixture', 'scripts': {'test': 'must-not-run'}}
+            (single / 'package.json').write_text(
+                json.dumps({**package, 'packageManager': 'pnpm@10.22.0'}), encoding='utf-8',
+            )
+            (single / 'pnpm-lock.yaml').write_text("lockfileVersion: '9.0'\n", encoding='utf-8')
+
+            mono = root / 'mono'
+            app, core = mono / 'app', mono / 'core'
+            app.mkdir(parents=True)
+            core.mkdir()
+            (app / 'package.json').write_text(json.dumps(package), encoding='utf-8')
+            (app / 'package-lock.json').write_text('{}\n', encoding='utf-8')
+            (core / 'go.mod').write_text('module example.test/core\n\ngo 1.23\n', encoding='utf-8')
+            (core / 'main.go').write_text('package main\nfunc main() {}\n', encoding='utf-8')
+
+            def run(cwd, *argv):
+                result = subprocess.run(
+                    argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return result.stdout.strip()
+
+            for repo, expected in (
+                (single, 'pnpm run --if-present test'),
+                (mono, "(cd 'app' && npm run test --if-present)\n(cd 'core' && go test ./...)"),
+            ):
+                run(repo, sys.executable, '-B', str(SCRIPT.resolve()), 'render', str(repo), '--ci-mode', 'none')
+                direct = run(repo, sys.executable, '-B', str(SCRIPT.resolve()), 'run', str(repo), 'test', '--dry-run')
+                self.assertEqual(direct, expected)
+
+            for repo, recipe, cwd, prefix, suffix in (
+                (single, 'test', 'single', ['run', '--if-present', 'test'], []),
+                (mono, 'app-test', 'app', ['run', 'test', '--if-present', '--'], []),
+                (mono, 'core-test', 'core', ['test'], ['./...']),
+            ):
+                justfile = repo / '.local' / 'harness' / 'render' / 'justfile'
+                for args in ([], ['--label', 'ordinary folder', '']):
+                    with self.subTest(recipe=recipe, args=args):
+                        out = run(
+                            repo, 'just', '--justfile', str(justfile), '--working-directory', str(repo), recipe, *args,
+                        )
+                        self.assertEqual(json.loads(out), [cwd, prefix + args + suffix])
 
 class PnpmWorkflowSetup(unittest.TestCase):
     def setUp(self):

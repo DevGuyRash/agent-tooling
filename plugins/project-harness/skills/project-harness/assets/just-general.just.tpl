@@ -4,7 +4,7 @@
 # Usage examples:
 #   just bootstrap         # install local prerequisites and tooling
 #   just ci                # run the pull-request verification surface
-#   just build -- --help   # pass extra flags through to the underlying build tool
+#   just -- build --help   # pass extra flags through to the underlying build tool
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 

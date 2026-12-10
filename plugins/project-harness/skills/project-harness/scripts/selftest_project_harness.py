@@ -1635,7 +1635,7 @@ def main(argv: list[str] | None = None) -> int:
         assert app3e["runnable_surface"] is True, state3e
         assert helper3e["promotion"] == "candidate", state3e
         assert helper3e["runnable_surface"] is False, state3e
-        assert "(cd 'app' && npm run test --if-present -- {{args}})" in just3e, just3e
+        assert "(cd 'app' && npm run test --if-present -- \"$@\")" in just3e, just3e
         assert "tools-internal-helper-test" not in just3e, just3e
         assert "hooks-install" not in just3e, just3e
         assert "ci.yml" in render3e["candidates"], render3e
@@ -1733,8 +1733,8 @@ def main(argv: list[str] | None = None) -> int:
         write(repo5 / "main.go", "package main\nfunc main() {}\n")
         render5 = run_json(script, "render", str(repo5))
         just5 = (repo5 / ".local" / "harness" / "render" / "justfile").read_text(encoding="utf-8")
-        assert "go build {{args}} ./..." in just5, just5
-        assert "go test {{args}} ./..." in just5, just5
+        assert 'go build "$@" ./...' in just5, just5
+        assert 'go test "$@" ./...' in just5, just5
         assert "ci.yml" in render5["candidates"], render5
         ci5 = (repo5 / ".local" / "harness" / "render" / "ci.yml").read_text(encoding="utf-8")
         assert "fetch-depth: 1" in ci5, ci5
