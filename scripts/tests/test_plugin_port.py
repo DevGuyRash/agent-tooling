@@ -1996,6 +1996,145 @@ class PluginPortOutputOverlapTests(unittest.TestCase):
                                           if path != ".local" and not path.startswith(".local/")})
 
 
+class PluginPortReplacementTests(unittest.TestCase):
+    commands = ("convert", "convert-marketplace")
+    report_path = Path(".plugin-portability/report.json")
+
+    def setUp(self) -> None:
+        work = tempfile.TemporaryDirectory(prefix="plugin-port-replacement-")
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+
+    def fixture(self, command: str) -> tuple[Path, tuple[Path, ...]]:
+        source = self.root / command / "source"
+        children = (source / "plugins/first", source / "plugins/later") if command == "convert-marketplace" else (source,)
+        for child in children:
+            write(child / ".claude-plugin/plugin.json", json.dumps({"name": child.name, "version": "1.0.0"}))
+            write(child / "README.md", "Previously exported bytes.\n")
+        if command == "convert-marketplace":
+            write(source / ".claude-plugin/marketplace.json", json.dumps({
+                "name": "fixture-market", "owner": {"name": "Fixture"},
+                "plugins": [{"name": child.name, "source": f"./plugins/{child.name}"} for child in children],
+            }))
+        return source, children
+
+    def tree(self, scope: Path) -> dict[str, bytes | None]:
+        return {path.relative_to(scope).as_posix(): path.read_bytes() if path.is_file() else None
+                for path in scope.rglob("*")}
+
+    def cli(self, command: str, source: Path, output: Path, *, overwrite=False, mode="strict") -> subprocess.CompletedProcess[str]:
+        for path in (source, output):
+            self.assertIn(self.root, path.resolve().parents)
+        env = {"HOME": str(self.root), "USERPROFILE": str(self.root), "PATH": os.defpath,
+               "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        if "SystemRoot" in os.environ:
+            env["SystemRoot"] = os.environ["SystemRoot"]
+        return subprocess.run(
+            [sys.executable, str(MODULE_PATH), command, str(source), "--to", "codex", "--out", str(output),
+             "--mode", mode, "--summary", "json", *(["--overwrite"] if overwrite else [])],
+            cwd=self.root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=15,
+        )
+
+    def add_unsupported_event(self, children: tuple[Path, ...]) -> None:
+        write(children[0] / "README.md", "New bytes that must not replace the old export yet.\n")
+        # This is a declarative event with no handler; the converter executes no hook.
+        write(children[-1] / "hooks/hooks.json", '{"hooks":{"Notification":[]}}\n')
+
+    def test_late_strict_failure_leaves_existing_export_and_unpublished_path_untouched(self) -> None:
+        for command in self.commands:
+            source, children = self.fixture(command)
+            existing = source.with_name("previous export")
+            initial = self.cli(command, source, existing)
+            self.assertEqual(initial.returncode, 0, initial.stderr)
+            self.assertTrue((existing / self.report_path).is_file())
+            self.add_unsupported_event(children)
+
+            for output in (existing, source.with_name("never published")):
+                with self.subTest(command=command, destination=output.name):
+                    before = self.tree(source.parent)
+                    result = self.cli(command, source, output, overwrite=output == existing)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Codex does not support Claude hook event Notification", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(before, self.tree(source.parent), "failed export altered the prior tree or left temporary output")
+
+    def test_best_effort_replaces_only_when_requested_and_reports_published_paths(self) -> None:
+        for command in self.commands:
+            with self.subTest(command=command):
+                source, children = self.fixture(command)
+                output = source.with_name("valid export")
+                first = self.cli(command, source, output)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                self.add_unsupported_event(children)
+                before = self.tree(source.parent)
+                refused = self.cli(command, source, output, mode="best-effort")
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                self.assertIn("output already exists", refused.stderr)
+                self.assertEqual(before, self.tree(source.parent))
+
+                replaced = self.cli(command, source, output, overwrite=True, mode="best-effort")
+                self.assertEqual(replaced.returncode, 0, replaced.stderr)
+                summary = json.loads(replaced.stdout)
+                self.assertEqual(summary["output_root"], str(output))
+                self.assertEqual(summary["support_level"], "best-effort-lossy")
+                child_outputs = [output / "plugins" / child.name for child in children] if len(children) > 1 else [output]
+                for published in {output, *child_outputs}:
+                    saved = read_json(published / self.report_path)
+                    self.assertEqual(saved["output_root"], str(published))
+                    self.assertEqual(saved["status"], "success")
+                last = read_json(child_outputs[-1] / self.report_path)
+                self.assertIn("hooks.Notification", {item["path"] for item in last["unsupported"]})
+                self.assertEqual((child_outputs[0] / "README.md").read_bytes(), (children[0] / "README.md").read_bytes())
+                self.assertEqual({source, output}, set(source.parent.iterdir()))
+
+
+class PluginPortPublishRecoveryTests(unittest.TestCase):
+    def test_failed_promotion_restores_or_retains_exact_previous_output(self) -> None:
+        for fail_restore in (False, True):
+            with self.subTest(fail_restore=fail_restore), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp).resolve()
+                output = parent / "converted"
+                original = b"the existing complete export\n"
+                write(output / "old.txt", original.decode())
+                actual_replace = os.replace
+                real_backup = None
+
+                def render(staging: Path) -> plugin_port.Report:
+                    write(staging / "new.txt", "new export")
+                    return plugin_port.Report(
+                        source="claude", target="codex", source_root=str(parent / "source"),
+                        output_root=str(output), mode="strict",
+                    )
+
+                def replace(origin: Path, destination: Path) -> None:
+                    nonlocal real_backup
+                    if origin == output:
+                        real_backup = destination
+                        actual_replace(origin, destination)
+                    elif destination == output and origin == real_backup and not fail_restore:
+                        actual_replace(origin, destination)
+                    elif destination == output:
+                        raise PermissionError("injected restore failure" if origin == real_backup else "injected promotion failure")
+                    else:
+                        self.fail(f"unexpected move: {origin} to {destination}")
+
+                with patch.object(plugin_port.os, "replace", side_effect=replace):
+                    with self.assertRaisesRegex(plugin_port.PluginPortError, "injected promotion failure") as rejected:
+                        plugin_port.publish_export(output, overwrite=True, render=render)
+
+                self.assertIsNotNone(real_backup)
+                self.assertFalse((output / "new.txt").exists())
+                if fail_restore:
+                    self.assertIn(str(real_backup), str(rejected.exception))
+                    self.assertIn("injected restore failure", str(rejected.exception))
+                    self.assertFalse(output.exists())
+                    self.assertEqual((real_backup / "old.txt").read_bytes(), original)
+                else:
+                    self.assertEqual((output / "old.txt").read_bytes(), original)
+                    self.assertEqual(list(parent.iterdir()), [output])
+
+
 class DualHostRootPreservationTest(unittest.TestCase):
     def test_dual_host_fallback_survives_both_directions(self) -> None:
         from plugin_port import DUAL_HOST_ROOT, recursive_replace
