@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""State recovery through the real CLI, with focused I/O failure controls."""
+"""State recovery and persisted selections through the real CLI."""
 import importlib.util
 import json
 from pathlib import Path
@@ -92,6 +92,102 @@ class StateRecovery(unittest.TestCase):
         self.assertEqual(backup.read_bytes(), b'previous')
         self.assertFalse(self.state.with_name('state.json.corrupt.1').exists())
         self.assertFalse((self.repo / 'justfile').exists())
+
+
+class CiPathSelection(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.repo = root / 'repo'
+        self.workflow = self.repo / '.github/workflows/ci.yml'
+        empty = root / 'empty'
+        empty.mkdir()
+        self.env = {key: str(empty) for key in ('HOME', 'PATH', 'TMPDIR', 'TMP', 'TEMP')}
+        files = {
+            'README.md': '# Fixture\n',
+            'backend/Cargo.toml': "[package]\nname = 'backend'\nversion = '0.1.0'\nedition = '2021'\n",
+            'backend/src/lib.rs': 'pub fn ok() {}\n',
+            'frontend/package.json': json.dumps({
+                'name': 'frontend',
+                'scripts': {'test': 'vitest run', 'build': 'vite build'},
+                'devDependencies': {'vite': '1.0.0', 'vitest': '1.0.0'},
+            }),
+            'frontend/package-lock.json': '{}\n',
+        }
+        for rel, contents in files.items():
+            path = self.repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(contents, encoding='utf-8')
+
+    def inputs(self):
+        return {
+            rel: (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in self.repo.rglob('*')
+            if path.is_file() and (rel := path.relative_to(self.repo)).parts[0] != '.local'
+        }
+
+    def cli(self, command, *options):
+        before = self.inputs() if command == 'render' else None
+        proc = subprocess.run(
+            [sys.executable, '-B', str(SCRIPT.resolve()), command, str(self.repo), '--ci-mode', 'direct', *options],
+            cwd=self.repo, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, '')
+        report = json.loads(proc.stdout)
+        if command == 'render':
+            self.assertEqual(report['managed_writes'], [])
+            self.assertEqual(self.inputs(), before)
+        return report
+
+    def assert_ci_paths(self, report, expected):
+        state = json.loads((self.repo / report['state_path']).read_text(encoding='utf-8'))
+        self.assertEqual(state['selected']['ci_paths'], expected)
+        self.assertEqual(report['selected']['ci_paths'], expected)
+        workflow = (self.repo / report['render_dir'] / 'ci.yml').read_bytes()
+        lines = workflow.decode('utf-8').splitlines()
+        self.assertIn('  push:', lines)
+        self.assertIn('  pull_request:', lines)
+        count = 2 if expected == 'components' else 0
+        self.assertEqual(lines.count('    paths:'), count, workflow)
+        for component in ('backend', 'frontend'):
+            self.assertEqual(lines.count(f"      - '{component}/**'"), count, workflow)
+        return workflow
+
+    def test_render_none_resets_remembered_paths_and_stays_reset(self):
+        self.assert_ci_paths(self.cli('render', '--ci-paths', 'components'), 'components')
+        self.assert_ci_paths(self.cli('render'), 'components')
+        self.assert_ci_paths(self.cli('render', '--ci-paths', 'none'), 'none')
+        self.assert_ci_paths(self.cli('render'), 'none')
+        self.assertFalse(self.workflow.exists())
+
+    def test_fresh_render_none_has_no_path_filters(self):
+        self.assertFalse((self.repo / '.local').exists())
+        self.assert_ci_paths(self.cli('render', '--ci-paths', 'none'), 'none')
+        self.assertFalse(self.workflow.exists())
+
+    def test_update_none_removes_filters_from_a_managed_workflow(self):
+        opt_in = self.cli('update', '--ci-paths', 'components')
+        self.assertEqual(self.workflow.read_bytes(), self.assert_ci_paths(opt_in, 'components'))
+        reset = self.cli('update', '--ci-paths', 'none')
+        self.assertIn('.github/workflows/ci.yml', reset['managed_writes'])
+        self.assertEqual(self.workflow.read_bytes(), self.assert_ci_paths(reset, 'none'))
+        omitted = self.cli('update')
+        self.assertEqual(self.workflow.read_bytes(), self.assert_ci_paths(omitted, 'none'))
+
+    def test_update_none_does_not_overwrite_an_unmanaged_workflow(self):
+        self.workflow.parent.mkdir(parents=True)
+        original = b'name: owner workflow\n'
+        self.workflow.write_bytes(original)
+        modified = self.workflow.stat().st_mtime_ns
+        self.assert_ci_paths(self.cli('render', '--ci-paths', 'components'), 'components')
+        reset = self.cli('update', '--ci-paths', 'none')
+        self.assertIn('.github/workflows/ci.yml', reset['candidate_only'])
+        self.assertNotIn('.github/workflows/ci.yml', reset['managed_writes'])
+        self.assertEqual(self.workflow.read_bytes(), original)
+        self.assertEqual(self.workflow.stat().st_mtime_ns, modified)
+        self.assert_ci_paths(reset, 'none')
 
 
 if __name__ == '__main__':
