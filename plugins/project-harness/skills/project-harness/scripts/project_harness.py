@@ -2840,7 +2840,7 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     ci_mode = args.ci_mode if args.ci_mode != "auto" else str(existing_selected.get("ci_mode", detected["selection_defaults"]["ci_mode"]))
     ci_layout_default_value = ci_layout_default(detected, ci_mode)
     ci_layout = args.ci_layout if args.ci_layout != "auto" else str(existing_selected.get("ci_layout", ci_layout_default_value))
-    ci_paths = args.ci_paths if args.ci_paths != "none" or "ci_paths" not in existing_selected else str(existing_selected.get("ci_paths", "none"))
+    ci_paths = args.ci_paths if args.ci_paths is not None else str(existing_selected.get("ci_paths", "none"))
     dist_storage = args.dist_storage if args.dist_storage != "auto" else str(existing_selected.get("dist_storage", detected["selection_defaults"].get("dist_storage", "none")))
     change_detection = (
         args.change_detection
@@ -3187,7 +3187,6 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--architecture", choices=["auto", "general", "local-dist", "committed-dist", "cross-os-dist"], default="auto")
     render.add_argument("--ci-mode", choices=["auto", "just", "direct", "none"], default="auto")
     render.add_argument("--ci-layout", choices=["auto", "single", "split"], default="auto")
-    render.add_argument("--ci-paths", choices=["none", "components"], default="none")
     render.add_argument("--change-detection", choices=["auto", "none", "git-diff"], default="auto")
     render.add_argument("--dist-storage", choices=["auto", "none", "git", "git-lfs", "artifacts"], default="auto")
     render.add_argument("--ci-extra-command", action="append", help="Append a repo-owned shell command after generated direct-mode tests.")
@@ -3203,7 +3202,6 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--architecture", choices=["auto", "general", "local-dist", "committed-dist", "cross-os-dist"], default="auto")
     update.add_argument("--ci-mode", choices=["auto", "just", "direct", "none"], default="auto")
     update.add_argument("--ci-layout", choices=["auto", "single", "split"], default="auto")
-    update.add_argument("--ci-paths", choices=["none", "components"], default="none")
     update.add_argument("--change-detection", choices=["auto", "none", "git-diff"], default="auto")
     update.add_argument("--dist-storage", choices=["auto", "none", "git", "git-lfs", "artifacts"], default="auto")
     update.add_argument("--ci-extra-command", action="append", help="Append a repo-owned shell command after generated direct-mode tests.")
@@ -3215,6 +3213,11 @@ def build_parser() -> argparse.ArgumentParser:
     update.set_defaults(func=lambda ns: do_render_or_update(ns, write=True))
 
     for subparser in (render, update):
+        subparser.add_argument(
+            "--ci-paths",
+            choices=["none", "components"],
+            help="Filter CI by component paths, use 'none' to disable filters, or omit to keep the saved selection.",
+        )
         package = subparser.add_mutually_exclusive_group()
         package.add_argument("--native-package", action="store_true", dest="native_package", default=None,
                              help="Generate an opt-in native Go/Rust executable ZIP recipe")
