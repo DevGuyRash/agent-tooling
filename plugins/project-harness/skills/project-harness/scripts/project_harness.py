@@ -687,27 +687,30 @@ def _detect_component_inventory(
         languages.append("java")
         build_tools.append("maven")
 
-    # .NET
-    sln_hits = list(repo.rglob("*.sln"))
-    csproj_hits = list(repo.rglob("*.csproj"))
-    if sln_hits or csproj_hits:
-        roots = {p.parent for p in sln_hits + csproj_hits}
-        for dotnet_dir in sorted(roots):
-            binaries: list[str] = []
-            for csproj in dotnet_dir.glob("*.csproj"):
-                csproj_text = read_text(csproj)
-                if "<OutputType>Exe</OutputType>" in csproj_text or "<OutputType>WinExe</OutputType>" in csproj_text:
-                    binaries.append(csproj.stem)
-            components.append({
-                "path": relpath(dotnet_dir, repo),
-                "language": "dotnet",
-                "build_tool": "dotnet",
-                "workspace": bool(list(dotnet_dir.glob("*.sln"))),
-                "binary_targets": unique_sorted(binaries),
-            })
-            languages.append("dotnet")
-            build_tools.append("dotnet")
-            binary_targets.extend(binaries)
+    # .NET uses the same ignored-directory traversal as the other inventories.
+    dotnet_roots: dict[Path, tuple[list[str], bool]] = {}
+    for directory, files in walk_repo(repo):
+        projects = fnmatch.filter(files, "*.csproj")
+        workspace = bool(fnmatch.filter(files, "*.sln"))
+        if projects or workspace:
+            dotnet_roots[directory] = (projects, workspace)
+    for dotnet_dir, (projects, workspace) in sorted(dotnet_roots.items()):
+        binaries: list[str] = []
+        for project in projects:
+            csproj = dotnet_dir / project
+            csproj_text = read_text(csproj)
+            if "<OutputType>Exe</OutputType>" in csproj_text or "<OutputType>WinExe</OutputType>" in csproj_text:
+                binaries.append(csproj.stem)
+        components.append({
+            "path": relpath(dotnet_dir, repo),
+            "language": "dotnet",
+            "build_tool": "dotnet",
+            "workspace": workspace,
+            "binary_targets": unique_sorted(binaries),
+        })
+        languages.append("dotnet")
+        build_tools.append("dotnet")
+        binary_targets.extend(binaries)
 
     # Zig
     for build_zig in find_file(repo, {"build.zig"}):
