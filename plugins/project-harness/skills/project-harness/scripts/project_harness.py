@@ -2930,15 +2930,13 @@ def run_shell(command: str, repo: Path, dry_run: bool = False) -> int:
         return 0
     # A login profile can change directory even though the shell starts at the target root.
     rooted_command = f"command cd {shlex.quote(repo.as_posix())} || exit\n{command}"
-    shell_cmd: list[str]
-    if shutil.which("bash"):
-        shell_cmd = ["bash", "-lc", rooted_command]
-    elif shutil.which("sh"):
-        shell_cmd = ["sh", "-lc", rooted_command]
-    else:
-        return fail("no POSIX shell found", "install bash or sh, or run in Git Bash / WSL on Windows")
-    result = subprocess.run(shell_cmd, cwd=repo)
-    return result.returncode
+    for shell in ("bash", "sh"):
+        if executable := shutil.which(shell):
+            # Windows bare-name lookup can differ from discovery. Keep POSIX child-cwd lookup.
+            program = os.path.abspath(executable) if sys.platform == "win32" else shell
+            result = subprocess.run([program, "-lc", rooted_command], cwd=repo)
+            return result.returncode
+    return fail("no POSIX shell found", "install bash or sh, or run in Git Bash / WSL on Windows")
 
 
 def extract_required_tools(commands: dict[str, list[str]]) -> dict[str, bool]:
