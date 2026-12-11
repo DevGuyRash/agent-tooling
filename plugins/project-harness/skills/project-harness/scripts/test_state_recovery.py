@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """State recovery, persisted selections, and tool availability through the real CLI."""
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
 import io
@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -390,6 +391,47 @@ class DoctorToolAvailability(unittest.TestCase):
                 self.assertEqual(records, [f'RECORDER=target|{repo}|{action}|configured'])
         self.available('just')
         self.assertEqual(launch('run', 'test', '--dry-run'), ['just --justfile justfile test'])
+
+    def test_direct_fallback_launches_the_selected_windows_shell_path(self):
+        root = self.root.resolve()
+        repo = root / 'target project'
+        repo.mkdir()
+        (repo / 'Makefile').write_text('test:\n', encoding='utf-8')
+        plan = ['run', str(repo), 'test']
+        command = 'make test'
+        rooted = f'command cd {shlex.quote(repo.as_posix())} || exit\n{command}'
+        tools = Path('selected tools')
+        bash = str(root / tools / 'bash.exe')
+        sh = str(tools / 'sh.EXE')
+        before = self.snapshot()
+        for platform_id, available, selected in (
+            ('win32', {'bash': bash, 'sh': sh}, bash),
+            ('win32', {'sh': sh}, str(root / sh)),
+            ('linux', {'bash': bash, 'sh': sh}, 'bash'),
+            ('linux', {'sh': sh}, 'sh'),
+        ):
+            with self.subTest(platform=platform_id, available=available):
+                output = io.StringIO()
+                # Model only the Harness branch; pathlib and the fixture still use the native host.
+                with chdir(root), redirect_stdout(output), patch.object(
+                    harness, 'sys', SimpleNamespace(platform=platform_id),
+                ), patch.object(harness.shutil, 'which', side_effect=available.get), patch.object(
+                    harness.subprocess, 'run', return_value=subprocess.CompletedProcess([], 37),
+                ) as run:
+                    status = harness.main(plan)
+                self.assertEqual(status, 37)
+                self.assertEqual(output.getvalue(), f'{command}\n')
+                run.assert_called_once_with([selected, '-lc', rooted], cwd=repo)
+
+        output = io.StringIO()
+        with redirect_stdout(output), patch.object(
+            harness, 'sys', SimpleNamespace(platform='win32'),
+        ), patch.object(harness.shutil, 'which', side_effect=AssertionError('dry-run looked up the shell')), patch.object(
+            harness.subprocess, 'run', side_effect=AssertionError('dry-run launched a command'),
+        ):
+            self.assertEqual(harness.main([*plan, '--dry-run']), 0)
+        self.assertEqual(output.getvalue(), f'{command}\n')
+        self.assertEqual(self.snapshot(), before)
 
     def test_doctor_has_no_missing_just_if_no_justfile_or_commands_are_detected(self):
         report = json.loads(self.cli('doctor').stdout)
