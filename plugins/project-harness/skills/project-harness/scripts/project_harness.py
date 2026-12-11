@@ -3263,19 +3263,19 @@ def do_bootstrap(args: argparse.Namespace) -> int:
     justfiles = root_justfiles(repo)
     if problem := justfile_execution_error(justfiles):
         return fail(problem)
-    existing_state, _existing_state_warnings = load_state(repo)
-    existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
     detected = detect_components(repo, justfiles=justfiles)
-    architecture = str(existing_selected.get("architecture", detected["selection_defaults"]["architecture"]))
-    dist_storage = str(existing_selected.get("dist_storage", detected["selection_defaults"].get("dist_storage", "none")))
-    if not args.dry_run:
-        ensure_gitattributes(repo, architecture, dist_storage)
-    if justfiles and shutil.which("just"):
-        return run_exec(["just", "--justfile", justfiles[0].name, "bootstrap"], repo, dry_run=args.dry_run)
-    commands = command_model_for_execution(repo, detected)
-    lines = commands.get("bootstrap", [])
-    if not lines:
+    use_just = bool(justfiles and shutil.which("just"))
+    lines = [] if use_just else command_model_for_execution(repo, detected).get("bootstrap", [])
+    if not use_just and not lines:
         return fail("no bootstrap command detected", "render the harness first or inspect the language-specific reference")
+    if not args.dry_run:
+        existing_state, _existing_state_warnings = load_state(repo)
+        existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
+        architecture = str(existing_selected.get("architecture", detected["selection_defaults"]["architecture"]))
+        dist_storage = str(existing_selected.get("dist_storage", detected["selection_defaults"].get("dist_storage", "none")))
+        ensure_gitattributes(repo, architecture, dist_storage)
+    if use_just:
+        return run_exec(["just", "--justfile", justfiles[0].name, "bootstrap"], repo, dry_run=args.dry_run)
     for line in lines:
         status = run_shell(strip_args_placeholder(line), repo, dry_run=args.dry_run)
         if status != 0:
