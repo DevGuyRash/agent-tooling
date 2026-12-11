@@ -2928,11 +2928,13 @@ def run_shell(command: str, repo: Path, dry_run: bool = False) -> int:
     print(command)
     if dry_run:
         return 0
+    # A login profile can change directory even though the shell starts at the target root.
+    rooted_command = f"command cd {shlex.quote(repo.as_posix())} || exit\n{command}"
     shell_cmd: list[str]
     if shutil.which("bash"):
-        shell_cmd = ["bash", "-lc", command]
+        shell_cmd = ["bash", "-lc", rooted_command]
     elif shutil.which("sh"):
-        shell_cmd = ["sh", "-lc", command]
+        shell_cmd = ["sh", "-lc", rooted_command]
     else:
         return fail("no POSIX shell found", "install bash or sh, or run in Git Bash / WSL on Windows")
     result = subprocess.run(shell_cmd, cwd=repo)
