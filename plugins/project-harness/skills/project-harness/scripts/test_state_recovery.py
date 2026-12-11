@@ -612,6 +612,70 @@ class PnpmWorkflowSetup(unittest.TestCase):
         self.assertIn('pnpm@<version>', warnings[0])
 
 
+class CacheDependencyPathRender(unittest.TestCase):
+    def render(self, *directories):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            backend = repo / 'backend'
+            (backend / 'src').mkdir(parents=True)
+            (backend / 'Cargo.toml').write_text(
+                '[package]\nname = "backend"\nversion = "0.1.0"\nedition = "2021"\n', encoding='utf-8',
+            )
+            (backend / 'src' / 'main.rs').write_text('fn main() {}\n', encoding='utf-8')
+            for directory in directories:
+                frontend = repo / directory
+                frontend.mkdir()
+                (frontend / 'package.json').write_text(
+                    json.dumps({'name': 'fixture', 'scripts': dict.fromkeys(
+                        ('build', 'test', 'lint'), 'fixture-must-not-run',
+                    )}), encoding='utf-8',
+                )
+                (frontend / 'package-lock.json').write_text('{}\n', encoding='utf-8')
+            output = subprocess.run(
+                [sys.executable, str(SCRIPT), 'render', str(repo), '--ci-mode', 'direct', '--ci-layout', 'single'],
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(output.returncode, 0, output.stderr)
+            report = json.loads(output.stdout)
+            self.assertFalse((repo / '.github' / 'workflows' / 'ci.yml').exists())
+            return (repo / report['render_dir'] / 'ci.yml').read_text(encoding='utf-8')
+
+    def cache_input(self, workflow):
+        lines = workflow.splitlines()
+        prefix = '          cache-dependency-path: '
+        indexes = [index for index, line in enumerate(lines) if line.startswith(prefix)]
+        self.assertEqual(len(indexes), 1, workflow)
+        index = indexes[0]
+        return lines[index].removeprefix(prefix), lines[index + 1:]
+
+    def test_ordinary_single_dependency_paths_stay_plain(self):
+        for directory in ['frontend', "frontend team's code"]:
+            with self.subTest(directory=directory):
+                value, _ = self.cache_input(self.render(directory))
+                self.assertEqual(value, f'{directory}/package-lock.json')
+
+    def test_yaml_sensitive_single_dependency_paths_are_literal(self):
+        directories = ['frontend # notes', "frontend team's # notes"]
+        if os.name != 'nt':
+            directories.append('frontend: bin')
+        for directory in directories:
+            with self.subTest(directory=directory):
+                value, _ = self.cache_input(self.render(directory))
+                expected = f'{directory}/package-lock.json'
+                # Either quote style represents these strings exactly in YAML.
+                single_quoted = "'" + expected.replace("'", "''") + "'"
+                self.assertIn(value, (single_quoted, json.dumps(expected)))
+
+    def test_multiple_dependency_paths_stay_a_literal_block(self):
+        directories = ['frontend # notes', "worker team's code"]
+        value, remaining = self.cache_input(self.render(*directories))
+        self.assertEqual(value, '|')
+        self.assertEqual(remaining[:len(directories)], [
+            f'            {directory}/package-lock.json' for directory in directories
+        ])
+        self.assertFalse(remaining[len(directories)].startswith('            '))
+
+
 class PythonProjectDetection(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

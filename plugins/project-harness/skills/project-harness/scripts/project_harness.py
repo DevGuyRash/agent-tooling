@@ -1927,6 +1927,30 @@ def pnpm_setup_manifest(repo: Path, components: list[dict[str, Any]]) -> tuple[s
                   "in the root package.json or in a safe checkout-relative manifest for a runnable pnpm component")
 
 
+def workflow_input_scalar(value: str) -> str:
+    # Only keep ordinary paths as plain scalars. A bare workspace name can
+    # otherwise parse as a boolean, null, number, or date.
+    if (
+        re.fullmatch(r"[\w./][\w./ '()-]*", value)
+        and not value.endswith(" ")
+        and (
+            "/" in value
+            or (
+                not (value[0].isdigit() or value.startswith("."))
+                and value.lower() not in {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}
+            )
+        )
+    ):
+        return value
+    quoted = json.dumps(value, ensure_ascii=False)
+    # YAML treats some additional Unicode characters as breaks or controls.
+    return re.sub(
+        r"[\x7f-\x9f\u2028\u2029\ufffe\uffff]",
+        lambda match: f"\\u{ord(match[0]):04x}",
+        quoted,
+    )
+
+
 def workflow_setup_steps(
     repo: Path, detected: dict[str, Any], *, python_for_dist: bool = False,
 ) -> tuple[list[str], list[str]]:
@@ -1958,11 +1982,16 @@ def workflow_setup_steps(
         if not values:
             return
         if len(values) == 1:
-            steps.extend([f"          {key}: {values[0]}"])
-            return
-        steps.extend([f"          {key}: |"])
-        for value in values:
-            steps.extend([f"            {value}"])
+            steps.append(f"          {key}: {workflow_input_scalar(values[0])}")
+        elif all(value.isprintable() for value in values):
+            # A literal block keeps a newline-separated action input, with no
+            # quoting inside it. Fix its indent if the first path starts with a space.
+            indicator = "|2" if values[0].startswith(" ") else "|"
+            steps.append(f"          {key}: {indicator}")
+            steps.extend(f"            {value}" for value in values)
+        else:
+            value = "\n".join(values) + "\n"
+            steps.append(f"          {key}: {workflow_input_scalar(value)}")
 
     def cache_paths_for(language: str, build_tool: str, filenames: list[str]) -> list[str]:
         paths: list[str] = []
