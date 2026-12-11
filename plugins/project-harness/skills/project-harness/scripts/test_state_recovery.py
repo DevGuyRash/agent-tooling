@@ -436,6 +436,35 @@ class DoctorToolAvailability(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         self.assertEqual(self.cli('run', 'test', '--dry-run').stdout.strip(), 'make test')
 
+    def test_dry_run_maps_literal_make_targets_from_a_shared_rule(self):
+        (self.repo / 'Makefile').write_text(
+            '.PHONY: test lint build nonexistent\n'
+            'test\tlint: prerequisite\n'
+            '\t@echo SHARED_RECIPE\n'
+            'build::\n'
+            '\t@echo SINGLE_RECIPE\n'
+            'clean := a variable, not a target\n'
+            '-include dev:missing.mk\n'
+            'define example\n'
+            'check fmt-check:\n'
+            'endef\n'
+            'continued = ignored \\\n'
+            'setup extra:\n',
+            encoding='utf-8',
+        )
+        self.forbid_descendant_processes()
+
+        self.assertEqual(json.loads(self.cli('detect').stdout)['make_targets'], ['build', 'lint', 'test'])
+        for recipe in ('test', 'lint', 'build'):
+            with self.subTest(recipe=recipe):
+                self.assertEqual(self.cli('run', recipe, '--dry-run').stdout, f'make {recipe}\n')
+        for recipe in ('nonexistent', 'clean', 'dev', 'ci', 'fmt-check', 'bootstrap'):
+            with self.subTest(recipe=recipe):
+                self.assertIn(
+                    f"no command detected for recipe '{recipe}'",
+                    self.cli('run', recipe, '--dry-run', status=1).stderr,
+                )
+
     def test_doctor_allows_a_repo_local_wrapper_fallback(self):
         self.justfile()
         (self.repo / 'build.gradle').write_text('// synthetic project\n', encoding='utf-8')
