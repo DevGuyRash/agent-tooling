@@ -790,5 +790,132 @@ class GoProjectPlanning(unittest.TestCase):
         self.assertEqual([shlex.split(line)[-1] for line in plan['dist_build']], ['.'])
 
 
+class ComponentCommandLiteralSpacing(unittest.TestCase):
+    def project(self, directory):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        repo = root / 'project'
+        frontend, backend = repo / directory, repo / 'backend'
+        frontend.mkdir(parents=True)
+        (backend / 'src').mkdir(parents=True)
+        (frontend / 'package.json').write_text(
+            '{"name":"frontend","scripts":{"test":"fixture-must-not-run"}}\n', encoding='utf-8',
+        )
+        (frontend / 'package-lock.json').write_text('{}\n', encoding='utf-8')
+        (backend / 'Cargo.toml').write_text(
+            '[package]\nname = "backend"\nversion = "0.1.0"\nedition = "2021"\n', encoding='utf-8',
+        )
+        (backend / 'src' / 'main.rs').write_text('fn main() {}\n', encoding='utf-8')
+        return root, repo
+
+    def cli(self, repo, command, *args, env=None):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT.resolve()), command, str(repo), *args],
+            cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+        )
+
+    def test_dry_run_preserves_literal_component_path_without_forwarding_syntax(self):
+        for directory in ['frontend', 'frontend  notes']:
+            with self.subTest(directory=directory):
+                _, repo = self.project(directory)
+                output = self.cli(repo, 'run', 'test', '--dry-run')
+                self.assertEqual(output.returncode, 0, output.stderr)
+                self.assertIn(
+                    f"(cd '{directory}' && npm run test --if-present)", output.stdout.splitlines(),
+                )
+
+    def test_direct_ci_and_release_previews_preserve_literal_component_path(self):
+        directory = 'frontend  notes'
+        _, repo = self.project(directory)
+        output = self.cli(
+            repo, 'render', '--ci-mode', 'direct', '--ci-layout', 'single', '--architecture', 'cross-os-dist',
+        )
+        self.assertEqual(output.returncode, 0, output.stderr)
+        preview = repo / json.loads(output.stdout)['render_dir']
+        for name in ['ci.yml', 'release-cross-os.yml']:
+            with self.subTest(workflow=name):
+                workflow = (preview / name).read_text(encoding='utf-8')
+                commands = [line.strip() for line in workflow.splitlines() if line.lstrip().startswith('(cd ')]
+                self.assertIn(f"(cd '{directory}' && npm ci)", commands)
+                if name == 'ci.yml':
+                    self.assertIn(f"(cd '{directory}' && npm run test --if-present)", commands)
+                self.assertFalse((repo / '.github' / 'workflows' / name).exists())
+
+    def test_repo_owned_extra_ci_command_is_not_normalized(self):
+        extra = "printf '%s\\n' 'literal  {{args}}  value'"
+        for layout in ['single', 'split']:
+            with self.subTest(layout=layout):
+                _, repo = self.project('frontend')
+                output = self.cli(
+                    repo, 'render', '--ci-mode', 'direct', '--ci-layout', layout, '--ci-extra-command', extra,
+                )
+                self.assertEqual(output.returncode, 0, output.stderr)
+                preview = repo / json.loads(output.stdout)['render_dir'] / 'ci.yml'
+                workflow = preview.read_text(encoding='utf-8')
+                self.assertIn(
+                    "      - name: Extra verification\n        shell: bash\n        run: |\n"
+                    f"          {extra}\n",
+                    workflow,
+                )
+
+    def test_extra_ci_command_block_preserves_leading_spaces_on_first_command(self):
+        first, second = '  echo first', 'echo second'
+        for layout in ['single', 'split']:
+            with self.subTest(layout=layout):
+                _, repo = self.project('frontend')
+                output = self.cli(
+                    repo, 'render', '--ci-mode', 'direct', '--ci-layout', layout,
+                    '--ci-extra-command', first, '--ci-extra-command', second,
+                )
+                self.assertEqual(output.returncode, 0, output.stderr)
+                preview = repo / json.loads(output.stdout)['render_dir'] / 'ci.yml'
+                workflow = preview.read_text(encoding='utf-8')
+                self.assertIn(
+                    "      - name: Extra verification\n        shell: bash\n        run: |2\n"
+                    f"          {first}\n          {second}\n",
+                    workflow,
+                )
+
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/sh').is_file(), 'requires a POSIX shell')
+    def test_fallback_executes_without_rewriting_the_working_directory(self):
+        directory = 'frontend  notes'
+        root, repo = self.project(directory)
+        (repo / 'frontend notes').mkdir()
+        bin_dir = root / 'bin'
+        bin_dir.mkdir()
+        trace = root / 'argv.jsonl'
+        shell = bin_dir / 'bash'
+        # A non-login POSIX shell behind the shim prevents host profiles from
+        # changing PATH; npm and cargo must both resolve to our local recorders.
+        shell.write_text(
+            '#!/bin/sh\ncase "$1" in -lc|-c) exec /bin/sh -c "$2";; *) exit 97;; esac\n',
+            encoding='utf-8',
+        )
+        shell.chmod(0o755)
+        recorder = (
+            'import json, os, sys\n'
+            'with open(os.environ["HARNESS_TEST_TRACE"], "a", encoding="utf-8") as log:\n'
+            '    log.write(json.dumps([sys.argv[1], os.getcwd(), sys.argv[2:]]) + "\\n")\n'
+        )
+        for name in ['npm', 'cargo']:
+            tool = bin_dir / name
+            tool.write_text(
+                f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(recorder)} {name} "$@"\n',
+                encoding='utf-8',
+            )
+            tool.chmod(0o755)
+
+        output = self.cli(repo, 'run', 'test', env={
+            'PATH': str(bin_dir), 'HARNESS_TEST_TRACE': str(trace),
+        })
+        self.assertEqual(output.returncode, 0, output.stdout + output.stderr)
+        calls = [json.loads(line) for line in trace.read_text(encoding='utf-8').splitlines()]
+        self.assertCountEqual(calls, [
+            ['cargo', str(repo / 'backend'), ['test']],
+            ['npm', str(repo / directory), ['run', 'test', '--if-present']],
+        ])
+
+
 if __name__ == '__main__':
     unittest.main()
