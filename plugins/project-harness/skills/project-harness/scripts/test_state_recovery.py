@@ -539,6 +539,36 @@ class DoctorToolAvailability(unittest.TestCase):
         self.assertEqual(output.getvalue(), f'{command}\n')
         self.assertEqual(self.snapshot(), before)
 
+    def test_generated_dotnet_manifests_do_not_add_lint_commands(self):
+        (self.repo / 'Makefile').write_text('lint:\n\t@echo FIXTURE_LINT\n', encoding='utf-8')
+        compiled = '<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>\n'
+        for relative, contents in (
+            ('dist/Generated.csproj', compiled),
+            ('.local/Scratch.sln', 'Microsoft Visual Studio Solution File, Format Version 12.00\n'),
+            ('examples/target/Ignored.csproj', compiled),
+        ):
+            manifest = self.repo / relative
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(contents, encoding='utf-8')
+        self.forbid_descendant_processes()
+
+        self.assertEqual(self.cli('run', 'lint', '--dry-run').stdout, 'make lint\n')
+        self.assertNotIn('dotnet', json.loads(self.cli('detect').stdout)['languages'])
+        self.available('make')
+        self.assertEqual(json.loads(self.cli('doctor').stdout)['tool_status'], {'make': True})
+
+        project = self.repo / 'app' / 'Tool.csproj'
+        project.parent.mkdir()
+        project.write_text(compiled, encoding='utf-8')
+        solution = self.repo / 'solution' / 'Existing.sln'
+        solution.parent.mkdir()
+        solution.write_text('Microsoft Visual Studio Solution File, Format Version 12.00\n', encoding='utf-8')
+        components = json.loads(self.cli('detect').stdout)['components']
+        self.assertEqual(
+            [(c['path'], c['language'], c['workspace'], c['binary_targets']) for c in components],
+            [('app', 'dotnet', False, ['Tool']), ('solution', 'dotnet', True, [])],
+        )
+
     def test_doctor_has_no_missing_just_if_no_justfile_or_commands_are_detected(self):
         report = json.loads(self.cli('doctor').stdout)
         self.assertIs(report['has_justfile'], False)
