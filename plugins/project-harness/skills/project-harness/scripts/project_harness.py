@@ -2959,10 +2959,18 @@ def extract_required_tools(commands: dict[str, list[str]]) -> dict[str, bool]:
     return tools
 
 
+def repo_root_error(repo: Path) -> str | None:
+    if repo.is_dir():
+        return None
+    if repo.exists():
+        return f"repo root is not a directory: {repo}"
+    return f"repo root does not exist: {repo}"
+
+
 def do_detect(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
-    if not repo.exists():
-        return fail(f"repo root does not exist: {repo}")
+    if problem := repo_root_error(repo):
+        return fail(problem)
     detected = detect_components(repo)
     print(json.dumps(detected, indent=2 if args.pretty else None, sort_keys=True))
     return 0
@@ -2970,8 +2978,8 @@ def do_detect(args: argparse.Namespace) -> int:
 
 def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
     repo = Path(args.repo_root).resolve()
-    if not repo.exists():
-        return fail(f"repo root does not exist: {repo}")
+    if problem := repo_root_error(repo):
+        return fail(problem)
     justfiles = root_justfiles(repo)
     existing_state, existing_state_warnings = load_state(repo)
     existing_selected = existing_state.get("selected", {}) if isinstance(existing_state, dict) else {}
@@ -3250,8 +3258,8 @@ def do_render_or_update(args: argparse.Namespace, write: bool) -> int:
 
 def do_bootstrap(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
-    if not repo.exists():
-        return fail(f"repo root does not exist: {repo}")
+    if problem := repo_root_error(repo):
+        return fail(problem)
     justfiles = root_justfiles(repo)
     if problem := justfile_execution_error(justfiles):
         return fail(problem)
@@ -3277,8 +3285,8 @@ def do_bootstrap(args: argparse.Namespace) -> int:
 
 def do_run(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
-    if not repo.exists():
-        return fail(f"repo root does not exist: {repo}")
+    if problem := repo_root_error(repo):
+        return fail(problem)
     justfiles = root_justfiles(repo)
     if problem := justfile_execution_error(justfiles):
         return fail(problem)
@@ -3299,8 +3307,8 @@ def do_run(args: argparse.Namespace) -> int:
 
 def do_doctor(args: argparse.Namespace) -> int:
     repo = Path(args.repo_root).resolve()
-    if not repo.exists():
-        return fail(f"repo root does not exist: {repo}")
+    if problem := repo_root_error(repo):
+        return fail(problem)
     justfiles = root_justfiles(repo)
     if problem := justfile_execution_error(justfiles):
         return fail(problem)

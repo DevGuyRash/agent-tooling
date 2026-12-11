@@ -287,15 +287,48 @@ class DoctorToolAvailability(unittest.TestCase):
             for path in self.root.rglob('*')
         }
 
-    def cli(self, command, *args, status=0):
+    def cli(self, command, *args, status=0, repo=None):
         before = self.snapshot()
         result = subprocess.run(
-            [sys.executable, '-B', str(SCRIPT.resolve()), command, str(self.repo), *args],
+            [sys.executable, '-B', str(SCRIPT.resolve()), command, str(self.repo if repo is None else repo), *args],
             cwd=self.repo, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
+
+    def test_cli_requires_a_repository_directory_before_work(self):
+        ordinary_file = self.root / 'existing project file'
+        ordinary_file.write_bytes(b'ordinary fixture file\n')
+        missing = self.root / 'missing project directory'
+        (self.repo / 'Makefile').write_text('test:\n', encoding='utf-8')
+        # Observe any attempted descendant launch inside the real CLI without running it.
+        (self.bin / 'sitecustomize.py').write_text(
+            'import sys\n'
+            'def require_no_children(event, args):\n'
+            '    if event in {"subprocess.Popen", "os.exec", "os.system", "os.spawn", "os.posix_spawn"}:\n'
+            '        raise SystemExit(97)\n'
+            'sys.addaudithook(require_no_children)\n',
+            encoding='utf-8',
+        )
+        self.env['PYTHONPATH'] = str(self.bin)
+        for command in ('detect', 'render', 'update', 'bootstrap', 'run', 'doctor'):
+            args = ('test',) if command == 'run' else ()
+            for root, message in (
+                (ordinary_file, 'repo root is not a directory'),
+                (missing, 'repo root does not exist'),
+            ):
+                with self.subTest(command=command, root=root.name):
+                    result = self.cli(command, *args, status=1, repo=root)
+                    self.assertEqual(result.stdout, '')
+                    self.assertEqual(result.stderr, f'error: {message}: {root.resolve()}\n')
+
+        detected = self.cli('detect')
+        self.assertEqual(json.loads(detected.stdout)['repo_root'], str(self.repo.resolve()))
+        self.assertEqual(detected.stderr, '')
+        preview = self.cli('run', 'test', '--dry-run')
+        self.assertEqual(preview.stdout, 'make test\n')
+        self.assertEqual(preview.stderr, '')
 
     def test_doctor_reports_just_is_missing_for_a_justfile_only_project(self):
         self.justfile()
