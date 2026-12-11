@@ -340,6 +340,57 @@ class DoctorToolAvailability(unittest.TestCase):
         self.assertEqual(report['tool_status'], {})
         self.assertEqual(self.cli('run', 'test', '--dry-run').stdout.strip(), './gradlew test')
 
+    @unittest.skipUnless(os.name == 'posix' and Path('/bin/sh').is_file(), 'requires a POSIX shell')
+    def test_direct_fallback_keeps_target_after_login_changes_directory(self):
+        repo = (self.root / 'target project').resolve()
+        other = self.root / 'other project'
+        caller = repo / 'nested' / 'work'
+        caller.mkdir(parents=True)
+        other.mkdir()
+        (repo / 'build.gradle').write_text('// synthetic project\n', encoding='utf-8')
+        (repo / 'justfile').write_text('test:\n    @echo FIXTURE_ONLY\n', encoding='utf-8')
+        for directory, name in ((repo, 'target'), (other, 'other')):
+            wrapper = directory / 'gradlew'
+            wrapper.write_text(
+                f'#!/bin/sh\nprintf "RECORDER=%s|%s|%s|%s\\n" {name} "$(pwd -P)" "$1" '
+                '"${HARNESS_LOGIN_VALUE:-unset}"\n',
+                encoding='utf-8',
+            )
+            wrapper.chmod(0o700)
+        profile = self.root / 'login profile'
+        profile.write_text(
+            'export HARNESS_LOGIN_VALUE=configured\ncd "$HARNESS_LOGIN_OTHER"\n', encoding='utf-8',
+        )
+        shell = self.bin / 'bash'
+        # Model the login effects without reading any host shell startup files.
+        shell.write_text(
+            '#!/bin/sh\n'
+            'if [ "$1" = "-lc" ]; then\n'
+            '    . "$HARNESS_LOGIN_PROFILE" || exit 97\n'
+            '    shift\n    exec /bin/sh -c "$@"\n'
+            'fi\nexec /bin/sh "$@"\n',
+            encoding='utf-8',
+        )
+        shell.chmod(0o700)
+        env = {**self.env, 'HARNESS_LOGIN_PROFILE': str(profile), 'HARNESS_LOGIN_OTHER': str(other)}
+
+        def launch(command, *args):
+            result = subprocess.run(
+                [sys.executable, '-B', str(SCRIPT.resolve()), command, '../..', *args],
+                cwd=caller, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout.splitlines()
+
+        self.assertEqual(launch('run', 'test', '--dry-run'), ['./gradlew test'])
+        for command, args, action in (('run', ('test',), 'test'), ('bootstrap', (), 'build')):
+            with self.subTest(command=command):
+                output = launch(command, *args)
+                records = [line for line in output if line.startswith('RECORDER=')]
+                self.assertEqual(records, [f'RECORDER=target|{repo}|{action}|configured'])
+        self.available('just')
+        self.assertEqual(launch('run', 'test', '--dry-run'), ['just --justfile justfile test'])
+
     def test_doctor_has_no_missing_just_if_no_justfile_or_commands_are_detected(self):
         report = json.loads(self.cli('doctor').stdout)
         self.assertIs(report['has_justfile'], False)
