@@ -465,6 +465,37 @@ class DoctorToolAvailability(unittest.TestCase):
                     self.cli('run', recipe, '--dry-run', status=1).stderr,
                 )
 
+    @unittest.skipUnless(os.name == 'posix', 'requires distinct case spellings and symlinks')
+    def test_detect_uses_the_selected_makefile_even_through_repo_links(self):
+        rules = self.root / 'local rule sources'
+        rules.mkdir()
+        project = self.root / 'project alias'
+        project.symlink_to(self.repo, target_is_directory=True)
+        self.forbid_descendant_processes()
+
+        # All three names coexist while the project migrates to a new entry point.
+        choices = (('GNUmakefile', 'build'), ('makefile', 'test'), ('Makefile', 'lint'))
+        for filename, recipe in choices:
+            target = rules / f'{recipe}.mk'
+            target.write_text(f'{recipe}:\n\t@echo {recipe.upper()}_FIXTURE\n', encoding='utf-8')
+            try:
+                (self.repo / filename).symlink_to(target)
+            except OSError as exc:
+                self.skipTest(f'distinct Makefile names or symlinks unavailable: {exc}')
+
+        for filename, recipe in choices:
+            with self.subTest(filename=filename):
+                info = json.loads(self.cli('detect', repo=project).stdout)
+                self.assertEqual(info['make_targets'], [recipe])
+                self.assertEqual(
+                    self.cli('run', recipe, '--dry-run', repo=project).stdout, f'make {recipe}\n',
+                )
+            (self.repo / filename).unlink()
+
+        (self.repo / 'Makefile').symlink_to(rules / 'lint.mk')
+        (self.repo / 'GNUmakefile').symlink_to(rules / 'not written.mk')
+        self.assertEqual(harness.detect_components(project.resolve())['make_targets'], [])
+
     def test_doctor_allows_a_repo_local_wrapper_fallback(self):
         self.justfile()
         (self.repo / 'build.gradle').write_text('// synthetic project\n', encoding='utf-8')

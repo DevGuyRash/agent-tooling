@@ -260,6 +260,7 @@ IGNORE_DIRS = {
     ".mypy_cache",
 }
 
+MAKEFILE_NAMES = ("GNUmakefile", "makefile", "Makefile")
 TASKFILE_NAMES = {"Taskfile.yml", "Taskfile.yaml", "taskfile.yml", "taskfile.yaml"}
 
 CANONICAL_ALIASES = {
@@ -511,8 +512,13 @@ def _detect_component_inventory(
     if len(justfiles) == 1 and justfiles[0].is_file():
         task_runners.append("just")
 
-    root_makefile = repo / "Makefile"
-    if root_makefile.exists():
+    # Match GNU Make's default file order, including names occupied by links.
+    # An unusable higher-priority entry must not expose a lower file's recipes.
+    root_makefile = next(
+        (path for name in MAKEFILE_NAMES if (path := repo / name).is_symlink() or path.exists()),
+        None,
+    )
+    if root_makefile is not None:
         task_runners.append("make")
 
     root_taskfile = next((repo / name for name in TASKFILE_NAMES if (repo / name).exists()), None)
@@ -529,7 +535,7 @@ def _detect_component_inventory(
     if (repo / "azure-pipelines.yml").exists():
         ci_systems.append("azure-pipelines")
 
-    make_targets = parse_make_targets(root_makefile) if root_makefile.exists() else []
+    make_targets = parse_make_targets(root_makefile) if root_makefile and root_makefile.is_file() else []
     task_targets = parse_taskfile_targets(root_taskfile) if root_taskfile is not None else []
 
     # Rust
@@ -2266,7 +2272,7 @@ def render_ci_trigger_block(detected: dict[str, Any], ci_paths: str) -> tuple[st
         ".gitattributes",
         ".gitignore",
         "justfile",
-        "Makefile",
+        *MAKEFILE_NAMES,
         "Taskfile.yml",
         "Taskfile.yaml",
         "taskfile.yml",
@@ -2531,7 +2537,7 @@ def build_change_detection_paths(repo: Path, detected: dict[str, Any]) -> tuple[
         ".gitattributes",
         ".gitignore",
         "justfile",
-        "Makefile",
+        *MAKEFILE_NAMES,
         *sorted(TASKFILE_NAMES),
     ]
     component_patterns: list[str] = []
