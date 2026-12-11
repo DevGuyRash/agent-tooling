@@ -1,0 +1,26 @@
+name: Project Harness native direct proof
+
+on:
+  push:
+    branches: [night-forge/proof-harness-native-git-bash-root]
+
+permissions:
+  contents: read
+
+jobs:
+  direct:
+    if: github.repository == 'DevGuyRash/agent-tooling'
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Compare exact parent and main without Just
+        shell: pwsh
+        run: python -B -I -S scripts/proofs/project_harness_git_bash_direct.py
