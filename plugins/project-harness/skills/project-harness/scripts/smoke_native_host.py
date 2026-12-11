@@ -23,6 +23,88 @@ def run(repo, env, *args, failure=False):
     return result
 
 
+def component_fixture(repo, *paths):
+    for path in paths:
+        component = repo / path
+        component.mkdir(parents=True)
+        manifest = {"scripts": {verb: "echo fixture" for verb in ("build", "test", "clean")}}
+        (component / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return repo
+
+
+def render_recipes(repo, env, architecture="general"):
+    preview = run(repo, env, sys.executable, str(HARNESS), "render", str(repo),
+                  "--architecture", architecture, "--ci-mode", "none", "--no-release-overlay")
+    info = json.loads(preview.stdout)
+    assert not info["managed_writes"] and not (repo / "justfile").exists(), info
+    candidate = repo / info["render_dir"] / "justfile"
+
+    def just(*args):
+        return run(repo, env, "just", "--justfile", str(candidate), "--working-directory", str(repo), *args)
+
+    recipes = json.loads(just("--dump", "--dump-format", "json").stdout)["recipes"]
+
+    def dry_run(recipe):
+        result = just("--dry-run", "--", recipe)
+        return (result.stdout + result.stderr).splitlines()
+
+    return recipes, dry_run
+
+
+def component_command(path, verb):
+    args = ' -- "$@"' if verb in ("build", "test") else ""
+    return f"(cd '{path}' && npm run {verb} --if-present{args})"
+
+
+def assert_component_route(recipes, dry_run, path, verb):
+    expected = component_command(path, verb)
+    # Ask Just for the actual callable ID instead of guessing the disambiguation suffix.
+    matching = [name for name, recipe in recipes.items() if recipe["body"] == [[expected]]]
+    assert len(matching) == 1, (path, verb, matching, list(recipes))
+    name, = matching
+    assert dry_run(name) == [expected], (name, path, expected)
+    return name
+
+
+def smoke_literal_component_names(tmp, env):
+    paths = ("api_service", "frontend site", "frontend # notes", "3frontend")
+    repo = component_fixture(tmp / "literal component paths", *paths)
+    recipes, dry_run = render_recipes(repo, env)
+    for path in paths:
+        name = assert_component_route(recipes, dry_run, path, "build")
+        if path == "api_service":
+            assert name == "api-service-build", name
+    assert sorted(dry_run("build")) == sorted(component_command(path, "build") for path in paths)
+
+
+def smoke_colliding_component_names(tmp, env):
+    paths = ("web-app", "web_app")
+    repo = component_fixture(tmp / "colliding component paths", *paths)
+    recipes, dry_run = render_recipes(repo, env)
+    for verb in ("build", "test"):
+        names = [assert_component_route(recipes, dry_run, path, verb) for path in paths]
+        assert len(set(names)) == 2, names
+        assert sorted(dry_run(verb)) == sorted(component_command(path, verb) for path in paths)
+
+
+def smoke_reserved_component_names(tmp, env):
+    repo = component_fixture(tmp / "conditional recipe reservations", "clean", "docker")
+    recipes, dry_run = render_recipes(repo, env)
+    for path in ("clean", "docker"):
+        assert assert_component_route(recipes, dry_run, path, "build") == f"{path}-build"
+    assert sorted(dry_run("clean")) == sorted(component_command(path, "clean") for path in ("clean", "docker"))
+
+    (repo / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+    (repo / "Cargo.toml").write_text('[package]\nname = "fixture-cli"\nversion = "0.1.0"\n', encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src" / "main.rs").write_text("fn main() {}\n", encoding="utf-8")
+    recipes, dry_run = render_recipes(repo, env, architecture="local-dist")
+    assert dry_run("docker-build") == ["docker compose build"]
+    assert dry_run("clean-build") == ["cargo clean"]
+    for path in ("clean", "docker"):
+        assert assert_component_route(recipes, dry_run, path, "build") != f"{path}-build"
+
+
 def smoke(tmp):
     os_id = {"linux": "linux", "darwin": "macos", "win32": "windows"}[sys.platform]
     arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}[platform.machine().lower()]
@@ -95,4 +177,8 @@ def smoke(tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="project-harness-native-smoke-") as directory:
-        smoke(Path(directory).resolve())
+        tmp = Path(directory).resolve()
+        for fixture in (smoke_literal_component_names, smoke_colliding_component_names, smoke_reserved_component_names):
+            fixture(tmp, os.environ.copy())
+        print("Just parsed and dry-ran separate component recipes with literal working directories")
+        smoke(tmp)

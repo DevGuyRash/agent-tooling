@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from runpy import run_path
 from typing import Any
@@ -28,6 +29,7 @@ ASSETS_DIR = SKILL_ROOT / "assets"
 STATE_VERSION = "2.6.0"
 MANAGED_MARKER = "# project-harness: managed-file"
 JUST_POSITIONAL_ARGUMENTS = "set positional-arguments"
+JUST_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 NO_NATIVE_PACKAGE_TARGETS = "no supported native executable targets; declare a repo-owned package recipe"
 GITATTRIBUTES_BEGIN = "# BEGIN project-harness managed gitattributes"
 GITATTRIBUTES_END = "# END project-harness managed gitattributes"
@@ -1618,32 +1620,60 @@ def component_label(component: dict[str, Any]) -> str:
     return f"the repo-root {language} surface"
 
 
-def render_component_recipe_blocks(repo: Path, detected: dict[str, Any]) -> str:
+def allocate_component_recipe_names(recipes: list[tuple[str, str]], occupied: set[str]) -> list[str]:
+    used = set(occupied)
+    names: dict[int, str] = {}
+    # Claim existing valid spellings before a cleaned name or numeric suffix can take them.
+    for index, (prefix, recipe) in enumerate(recipes):
+        name = f"{prefix}-{recipe}"
+        if JUST_IDENTIFIER.fullmatch(name) and name not in used:
+            names[index] = name
+            used.add(name)
+    for index, (prefix, recipe) in enumerate(recipes):
+        if index in names:
+            continue
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", prefix).strip("-") or "component"
+        if not JUST_IDENTIFIER.fullmatch(slug):
+            slug = f"component-{slug}"
+        name = f"{slug}-{recipe}"
+        suffix = 2
+        while name in used:
+            name = f"{slug}-{suffix}-{recipe}"
+            suffix += 1
+        names[index] = name
+        used.add(name)
+    return [names[index] for index in range(len(recipes))]
+
+
+def render_component_recipe_blocks(repo: Path, detected: dict[str, Any], occupied: set[str]) -> str:
     components = promoted_runnable_components(detected)
     if len(components) <= 1 and not any(component.get("workspace") for component in components):
         return ""
-    blocks: list[str] = []
+    recipes: list[tuple[str, str, list[str], bool, str]] = []
+    specs = [
+        ("build", True),
+        ("release", False),
+        ("test", True),
+        ("lint", False),
+        ("fmt", False),
+        ("fmt-check", False),
+        ("clean", False),
+        ("bootstrap", False),
+        ("dev", True),
+    ]
     for component in components:
         prefix = component_prefix(component)
         label = component_label(component)
         commands = commands_for_component(component, repo)
-        specs = [
-            ("build", True),
-            ("release", False),
-            ("test", True),
-            ("lint", False),
-            ("fmt", False),
-            ("fmt-check", False),
-            ("clean", False),
-            ("bootstrap", False),
-            ("dev", True),
-        ]
         for recipe, has_args in specs:
             lines = commands.get(recipe, [])
-            if not lines:
-                continue
-            blocks.append(render_recipe_block(f"{prefix}-{recipe}", lines, args=has_args, doc=component_recipe_doc(recipe, label)))
-    return "".join(blocks)
+            if lines:
+                recipes.append((prefix, recipe, lines, has_args, label))
+    names = allocate_component_recipe_names([(prefix, recipe) for prefix, recipe, *_ in recipes], occupied)
+    return "".join(
+        render_recipe_block(name, lines, args=has_args, doc=component_recipe_doc(recipe, label))
+        for name, (_, recipe, lines, has_args, label) in zip(names, recipes, strict=True)
+    )
 
 
 def guidance_comment_block(detected: dict[str, Any]) -> str:
@@ -1744,7 +1774,9 @@ def render_native_package(
     return heading + "\n".join("    " + line if line else "" for line in lines) + "\n", reason or ""
 
 
-def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: str) -> tuple[str, str]:
+def build_dist_section(
+    plan: dict[str, Any], architecture: str, dist_storage: str, render_block: Callable[..., str],
+) -> tuple[str, str]:
     if not plan.get("supported"):
         return "", "\n".join(plan.get("dist_variables", [])) + ("\n\n" if plan.get("dist_variables") else "")
 
@@ -1762,18 +1794,18 @@ def build_dist_section(plan: dict[str, Any], architecture: str, dist_storage: st
         ]
     preserve_dist = architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}
     dist_block = ""
-    dist_block += render_recipe_block("dist", dist_lines, doc="Compile release outputs and stage them into dist/ for local packaging")
+    dist_block += render_block("dist", dist_lines, doc="Compile release outputs and stage them into dist/ for local packaging")
     stage_doc = "Internal helper that builds and stages current release outputs" if plan["rust_targets"] else "Internal helper that copies compiled release outputs into dist/"
-    dist_block += render_recipe_block("_stage", stage_lines, private=True, doc=stage_doc)
-    dist_block += render_recipe_block("clean-build", unique_preserve_order(plan["clean_build"]), doc="Remove compiled build artifacts while preserving staged dist outputs")
+    dist_block += render_block("_stage", stage_lines, private=True, doc=stage_doc)
+    dist_block += render_block("clean-build", unique_preserve_order(plan["clean_build"]), doc="Remove compiled build artifacts while preserving staged dist outputs")
     clean_dist_doc = "Remove staged dist payloads without touching source files"
     if preserve_dist:
         clean_dist_doc = "Remove staged dist payloads. Use only when you intend to rebuild or restore committed deliverables."
-    dist_block += render_recipe_block("clean-dist", ['rm -rf "{{ dist_dir }}"'], doc=clean_dist_doc)
+    dist_block += render_block("clean-dist", ['rm -rf "{{ dist_dir }}"'], doc=clean_dist_doc)
     if preserve_dist:
-        dist_block += render_recipe_block("clean", ["just clean-build"], doc="Remove build artifacts while preserving committed dist deliverables")
+        dist_block += render_block("clean", ["just clean-build"], doc="Remove build artifacts while preserving committed dist deliverables")
     else:
-        dist_block += render_recipe_block("clean", ["just clean-build", "just clean-dist"], doc="Remove both compiled build artifacts and staged dist payloads")
+        dist_block += render_block("clean", ["just clean-build", "just clean-dist"], doc="Remove both compiled build artifacts and staged dist payloads")
     return dist_block, dist_variables
 
 
@@ -1798,8 +1830,8 @@ def render_repo_hook() -> str:
     )
 
 
-def render_hooks_block() -> str:
-    return render_recipe_block(
+def render_hooks_block(render_block: Callable[..., str]) -> str:
+    return render_block(
         "hooks-install",
         [
             "chmod +x githooks/pre-push",
@@ -1812,10 +1844,16 @@ def render_hooks_block() -> str:
 def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dist_storage: str, plan: dict[str, Any]) -> tuple[str, list[str], str]:
     commands = make_initial_recipe_commands(repo, detected)
     warnings: list[str] = list(detected.get("notes", []))
+    occupied = {"default"}  # Every template defines this recipe.
+
+    def fixed_block(name: str, lines: list[str], **options: Any) -> str:
+        occupied.add(name)
+        return render_recipe_block(name, lines, **options)
+
     dist_block = ""
     dist_variables = ""
     if architecture in {"local-dist", "committed-dist", "cross-os-dist"}:
-        dist_block, dist_variables = build_dist_section(plan, architecture, dist_storage)
+        dist_block, dist_variables = build_dist_section(plan, architecture, dist_storage, fixed_block)
         if not plan.get("supported"):
             warnings.append(f"{architecture} selected but automatic staged outputs were not obvious; dist section was omitted")
     template_name = {
@@ -1834,37 +1872,34 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
         template,
     )
 
-    ci_block = render_recipe_block("ci", [], doc=canonical_recipe_doc("ci"), deps=["lint", "fmt-check", "test"], allow_empty=True)
+    ci_block = fixed_block("ci", [], doc=canonical_recipe_doc("ci"), deps=["lint", "fmt-check", "test"], allow_empty=True)
     clean_block = ""
     hooks_block = ""
     hook_content = ""
     if architecture not in {"local-dist", "committed-dist", "cross-os-dist"}:
-        clean_block = render_recipe_block("clean", commands["clean"], doc=canonical_recipe_doc("clean"))
+        clean_block = fixed_block("clean", commands["clean"], doc=canonical_recipe_doc("clean"))
     if dist_block and not plan.get("blocker") and architecture in {"committed-dist", "cross-os-dist"} and dist_storage in {"git", "git-lfs"}:
-        hooks_block = render_hooks_block()
+        hooks_block = render_hooks_block(fixed_block)
         hook_content = render_repo_hook()
-    bootstrap_block = render_recipe_block("bootstrap", commands["bootstrap"], doc=canonical_recipe_doc("bootstrap"))
-    dev_block = render_recipe_block("dev", commands.get("dev", []), args=True, doc=canonical_recipe_doc("dev"))
+    bootstrap_block = fixed_block("bootstrap", commands["bootstrap"], doc=canonical_recipe_doc("bootstrap"))
+    dev_block = fixed_block("dev", commands.get("dev", []), args=True, doc=canonical_recipe_doc("dev"))
     docker_block = ""
     if detected["docker"]["compose_files"]:
-        docker_block += render_recipe_block("docker-build", commands.get("docker-build", []), doc=canonical_recipe_doc("docker-build"))
-        docker_block += render_recipe_block("docker-up", commands.get("docker-up", []), doc=canonical_recipe_doc("docker-up"))
-        docker_block += render_recipe_block("docker-down", commands.get("docker-down", []), doc=canonical_recipe_doc("docker-down"))
-        docker_block += render_recipe_block("docker-logs", commands.get("docker-logs", []), doc=canonical_recipe_doc("docker-logs"))
-        docker_block += render_recipe_block("docker-clean", commands.get("docker-clean", []), doc=canonical_recipe_doc("docker-clean"))
+        docker_block = "".join(fixed_block(name, commands.get(name, []), doc=canonical_recipe_doc(name))
+                               for name in ("docker-build", "docker-up", "docker-down", "docker-logs", "docker-clean"))
 
     replacements = {
         "__GUIDANCE_BLOCK__": guidance_comment_block(detected),
         "__VARIABLES__": build_variable_block(commands, architecture),
-        "__COMPONENT_BLOCKS__": render_component_recipe_blocks(repo, detected),
+        "__COMPONENT_BLOCKS__": "",
         "__DIST_VARIABLES__": dist_variables,
-        "__BUILD_BLOCK__": render_recipe_block("build", commands["build"], args=True, doc=canonical_recipe_doc("build")),
-        "__RELEASE_BLOCK__": render_recipe_block("release", [strip_args_placeholder(line) for line in (commands["release"] or commands["build"])], doc=canonical_recipe_doc("release")),
+        "__BUILD_BLOCK__": fixed_block("build", commands["build"], args=True, doc=canonical_recipe_doc("build")),
+        "__RELEASE_BLOCK__": fixed_block("release", [strip_args_placeholder(line) for line in (commands["release"] or commands["build"])], doc=canonical_recipe_doc("release")),
         "__DIST_BLOCK__": dist_block,
-        "__TEST_BLOCK__": render_recipe_block("test", commands["test"], args=True, doc=canonical_recipe_doc("test")),
-        "__LINT_BLOCK__": render_recipe_block("lint", commands["lint"], doc=canonical_recipe_doc("lint")),
-        "__FMT_BLOCK__": render_recipe_block("fmt", commands["fmt"], doc=canonical_recipe_doc("fmt")),
-        "__FMT_CHECK_BLOCK__": render_recipe_block("fmt-check", commands["fmt-check"], doc=canonical_recipe_doc("fmt-check")),
+        "__TEST_BLOCK__": fixed_block("test", commands["test"], args=True, doc=canonical_recipe_doc("test")),
+        "__LINT_BLOCK__": fixed_block("lint", commands["lint"], doc=canonical_recipe_doc("lint")),
+        "__FMT_BLOCK__": fixed_block("fmt", commands["fmt"], doc=canonical_recipe_doc("fmt")),
+        "__FMT_CHECK_BLOCK__": fixed_block("fmt-check", commands["fmt-check"], doc=canonical_recipe_doc("fmt-check")),
         "__CI_BLOCK__": ci_block,
         "__HOOKS_BLOCK__": hooks_block,
         "__CLEAN_BLOCK__": clean_block,
@@ -1872,6 +1907,7 @@ def render_justfile(repo: Path, detected: dict[str, Any], architecture: str, dis
         "__DEV_BLOCK__": dev_block,
         "__DOCKER_BLOCK__": docker_block,
     }
+    replacements["__COMPONENT_BLOCKS__"] = render_component_recipe_blocks(repo, detected, occupied)
     if any('"$@"' in block for block in replacements.values()):
         replacements["__VARIABLES__"] = f"{JUST_POSITIONAL_ARGUMENTS}\n\n" + replacements["__VARIABLES__"]
     output = template
