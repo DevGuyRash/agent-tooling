@@ -297,11 +297,7 @@ class DoctorToolAvailability(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
 
-    def test_cli_requires_a_repository_directory_before_work(self):
-        ordinary_file = self.root / 'existing project file'
-        ordinary_file.write_bytes(b'ordinary fixture file\n')
-        missing = self.root / 'missing project directory'
-        (self.repo / 'Makefile').write_text('test:\n', encoding='utf-8')
+    def forbid_descendant_processes(self):
         # Observe any attempted descendant launch inside the real CLI without running it.
         (self.bin / 'sitecustomize.py').write_text(
             'import sys\n'
@@ -312,6 +308,13 @@ class DoctorToolAvailability(unittest.TestCase):
             encoding='utf-8',
         )
         self.env['PYTHONPATH'] = str(self.bin)
+
+    def test_cli_requires_a_repository_directory_before_work(self):
+        ordinary_file = self.root / 'existing project file'
+        ordinary_file.write_bytes(b'ordinary fixture file\n')
+        missing = self.root / 'missing project directory'
+        (self.repo / 'Makefile').write_text('test:\n', encoding='utf-8')
+        self.forbid_descendant_processes()
         for command in ('detect', 'render', 'update', 'bootstrap', 'run', 'doctor'):
             args = ('test',) if command == 'run' else ()
             for root, message in (
@@ -329,6 +332,76 @@ class DoctorToolAvailability(unittest.TestCase):
         preview = self.cli('run', 'test', '--dry-run')
         self.assertEqual(preview.stdout, 'make test\n')
         self.assertEqual(preview.stderr, '')
+
+    def test_bootstrap_without_a_plan_keeps_repository_unchanged(self):
+        self.forbid_descendant_processes()
+        for existing_attributes in (False, True):
+            for dry_run in (False, True):
+                with self.subTest(existing_attributes=existing_attributes, dry_run=dry_run):
+                    repo = self.root / f'no bootstrap plan {existing_attributes} {dry_run}'
+                    repo.mkdir()
+                    if existing_attributes:
+                        (repo / '.gitattributes').write_bytes(b'# owner attributes\n*.note -text\n')
+                        (repo / 'Makefile').write_text('test:\n', encoding='utf-8')
+                        state = repo / '.local' / 'harness' / 'state.json'
+                        state.parent.mkdir(parents=True)
+                        state.write_bytes(b'{"selected":\n')
+                    args = ('--dry-run',) if dry_run else ()
+                    result = self.cli('bootstrap', *args, status=1, repo=repo)
+                    self.assertEqual(result.stdout, '')
+                    self.assertIn('error: no bootstrap command detected\n', result.stderr)
+
+    def test_bootstrap_with_a_plan_sets_attributes_before_running_not_during_preview(self):
+        for tool, filename, plan in (
+            ('just', 'justfile', 'just --justfile justfile bootstrap'),
+            ('bash', 'Makefile', 'make bootstrap'),
+        ):
+            with self.subTest(tool=tool):
+                repo = (self.root / f'bootstrap via {tool}').resolve()
+                repo.mkdir()
+                (repo / filename).write_text('bootstrap:\n', encoding='utf-8')
+                attrs = repo / '.gitattributes'
+                owner_rule = '*.note -text'
+                state = repo / '.local' / 'harness' / 'state.json'
+                corrupt = b'{"selected":\n'
+                if tool == 'bash':
+                    attrs.write_text(f'{owner_rule}\n', encoding='utf-8')
+                    state.parent.mkdir(parents=True)
+                    state.write_bytes(corrupt)
+                argv = ['bootstrap', str(repo)]
+
+                def launch(command, *, cwd):
+                    self.assertEqual(cwd, repo)
+                    merged = attrs.read_text(encoding='utf-8')
+                    self.assertIn(harness.GITATTRIBUTES_BEGIN, merged)
+                    if tool == 'bash':
+                        self.assertIn(owner_rule, merged)
+                        self.assertEqual(command[-1].splitlines()[-1], plan)
+                        self.assertFalse(state.exists())
+                        self.assertEqual(state.with_name('state.json.corrupt').read_bytes(), corrupt)
+                    else:
+                        self.assertEqual(command, plan.split())
+                    return subprocess.CompletedProcess(command, 0)
+
+                def which(name):
+                    return str(self.bin / name) if name == tool else None
+
+                before = self.snapshot()
+                with patch.object(harness.shutil, 'which', side_effect=which), patch.object(
+                    harness.subprocess, 'run', side_effect=launch,
+                ) as run:
+                    preview = io.StringIO()
+                    with redirect_stdout(preview):
+                        self.assertEqual(harness.main([*argv, '--dry-run']), 0)
+                    self.assertEqual(preview.getvalue(), f'{plan}\n')
+                    self.assertEqual(self.snapshot(), before)
+                    run.assert_not_called()
+
+                    actual = io.StringIO()
+                    with redirect_stdout(actual):
+                        self.assertEqual(harness.main(argv), 0)
+                    self.assertEqual(actual.getvalue(), f'{plan}\n')
+                    run.assert_called_once()
 
     def test_doctor_reports_just_is_missing_for_a_justfile_only_project(self):
         self.justfile()
