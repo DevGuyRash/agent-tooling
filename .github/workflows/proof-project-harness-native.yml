@@ -1,0 +1,28 @@
+name: Project Harness Windows selected Bash proof
+
+on:
+  push:
+    branches: [night-forge/proof-harness-native-git-bash-selected-shell]
+
+permissions:
+  contents: read
+
+jobs:
+  direct:
+    if: github.repository == 'DevGuyRash/agent-tooling'
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Read stock shell image and verify actual candidate root
+        shell: pwsh
+        env:
+          HARNESS_PROOF_CANDIDATE: 3308f7b761e2adeb3c02857561581983c3cff1db
+        run: python -B -I -S scripts/proofs/project_harness_git_bash_direct.py "$env:HARNESS_PROOF_CANDIDATE"
