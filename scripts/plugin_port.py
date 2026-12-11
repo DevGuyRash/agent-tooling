@@ -933,7 +933,7 @@ def skill_entrypoint_paths(root: Path) -> list[Path]:
     if root_skill is not None:
         paths.append(root_skill)
     skills_dir = root / "skills"
-    if skills_dir.exists():
+    if skills_dir.is_dir():
         for skill_dir in sorted(skills_dir.iterdir(), key=lambda path: path.name):
             if not skill_dir.is_dir():
                 continue
@@ -2529,6 +2529,8 @@ def validate_codex_manifest_shape(plugin_root: Path, manifest: dict[str, Any]) -
         validate_optional_non_empty_string(author, "email", errors, prefix="author")
         validate_optional_https_url(author, "url", errors, prefix="author")
     validate_optional_contract_path(manifest, "skills", "skills", errors)
+    if manifest.get("skills") is not None and not (plugin_root / "skills").is_dir():
+        errors.append("plugin.json field `skills` requires an existing skills directory")
     validate_optional_contract_path(manifest, "apps", ".app.json", errors)
     validate_optional_contract_path(manifest, "mcpServers", ".mcp.json", errors)
     if manifest.get("apps") is not None:
