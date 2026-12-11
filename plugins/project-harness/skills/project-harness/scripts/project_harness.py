@@ -387,8 +387,10 @@ def parse_make_targets(path: Path) -> list[str]:
     name = r"[A-Za-z0-9_.-]+"
     # Accept a list of literal rule targets, but not a colon assignment.
     pattern = re.compile(rf"^({name}(?:[ \t]+{name})*)[ \t]*:{{1,2}}(?![:=])")
+    # A variable named "define" is not a multiline definition (e.g. define := yes).
     define_boundary = re.compile(
-        r"^ *(?:(?:override|export|private)[ \t]+)*(define|endef)(?:[ \t]|$)"
+        r"^ *(?:(?:override|export|private)[ \t]+)*(define|endef)(?=[ \t]|$)"
+        r"(?![ \t]+(?:[+?!]|:{1,3})?=)"
     )
     directives = {
         "include", "-include", "sinclude", "vpath", "load", "-load",
@@ -396,11 +398,18 @@ def parse_make_targets(path: Path) -> list[str]:
         "ifeq", "ifneq", "ifdef", "ifndef", "else", "endif",
     }
     define_depth = 0
-    continued = False
+    # Match literal rules only after folding continuations. Never parse a
+    # continuation of a recipe, comment or assignment as its own rule.
+    parts: list[str] = []
     for line in read_text(path).splitlines():
-        was_continued = continued
-        continued = (len(line) - len(line.rstrip("\\"))) % 2 == 1
-        if was_continued or line.startswith("\t"):
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            parts.append(line[:-1])
+            continue
+        if parts:
+            parts.append(line)
+            line = " ".join(parts)
+            parts.clear()
+        if line.startswith("\t"):
             continue
         if boundary := define_boundary.match(line):
             if boundary[1] == "define":

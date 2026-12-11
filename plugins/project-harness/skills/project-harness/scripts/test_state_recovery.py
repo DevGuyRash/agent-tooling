@@ -465,6 +465,45 @@ class DoctorToolAvailability(unittest.TestCase):
                     self.cli('run', recipe, '--dry-run', status=1).stderr,
                 )
 
+    def test_make_target_lists_can_wrap_without_exposing_continuation_bodies(self):
+        (self.repo / 'GNUmakefile').write_text(
+            'test \\\n'
+            '  lint \\\n'
+            '\tbuild: prerequisite\n'
+            '\t@echo FIXTURE \\\n'
+            'clean dev:\n'
+            'also_ignored = text \\\n'
+            'fmt fmt-check:\n'
+            '# comment \\\n'
+            'release ci:\n'
+            'define template\n'
+            'bootstrap \\\n'
+            '  check:\n'
+            'endef\n',
+            encoding='utf-8',
+        )
+        (self.repo / 'Makefile').write_text('release:\n\t@echo SHADOWED\n', encoding='utf-8')
+        self.forbid_descendant_processes()
+        self.assertEqual(json.loads(self.cli('detect').stdout)['make_targets'], ['build', 'lint', 'test'])
+        for recipe in ('test', 'lint', 'build'):
+            with self.subTest(recipe=recipe):
+                self.assertEqual(self.cli('run', recipe, '--dry-run').stdout, f'make {recipe}\n')
+        self.assertIn("no command detected", self.cli('run', 'release', '--dry-run', status=1).stderr)
+
+    def test_define_variable_assignment_does_not_hide_following_make_rules(self):
+        (self.repo / 'Makefile').write_text(
+            'define := ordinary value\n'
+            'test lint:\n'
+            '\t@echo REAL\n'
+            'define template :=\n'
+            'release dev:\n'
+            'endef\n',
+            encoding='utf-8',
+        )
+        self.forbid_descendant_processes()
+        self.assertEqual(json.loads(self.cli('detect').stdout)['make_targets'], ['lint', 'test'])
+        self.assertEqual(self.cli('run', 'test', '--dry-run').stdout, 'make test\n')
+
     @unittest.skipUnless(os.name == 'posix', 'requires distinct case spellings and symlinks')
     def test_detect_uses_the_selected_makefile_even_through_repo_links(self):
         rules = self.root / 'local rule sources'
