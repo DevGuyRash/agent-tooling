@@ -14,6 +14,12 @@
       "files": []
     },
     {
+      "id": "eval-failed-fixes-stale-check",
+      "prompt": "./check.sh still fails with the same total after two workers each changed the parser. The script copies the data into a build directory only when no copy exists. Get it fixed.",
+      "expected_output": "Stop changing the parser and set both failed fixes aside as evidence; notice that an unchanged result questions the check, find that it reads a stale copy of the data, repair the check, then keep only the parser change the fresh data supports and rerun the original check from the stale state.",
+      "files": []
+    },
+    {
       "id": "eval-not-reproducible",
       "prompt": "A customer reported one crash, but no dump is available and the current code cannot reproduce it.",
       "expected_output": "Do not guess or claim root cause; summarize known observations and competing explanations, propose bounded privacy-safe evidence for the next occurrence, state any reversible mitigation separately, and report the diagnosis as narrowed or unverified.",
