@@ -1525,11 +1525,9 @@ def unique_preserve_order(items: list[str]) -> list[str]:
 
 
 def strip_args_placeholder(line: str) -> str:
-    cleaned = line.replace("{{args}}", "").rstrip()
-    cleaned = re.sub(r"\s+--\s*(\)|$)", r"\1", cleaned)
-    cleaned = re.sub(r"\s+(\))", r"\1", cleaned)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    return cleaned.strip()
+    # Generated argument slots end the command, or precede Go's fixed ./...
+    # operand. npm adds an adjacent --; component_cd adds the optional ).
+    return re.sub(r"(?: --)? \{\{args\}\}(?=(?: \./\.\.\.)?\)?\Z)", "", line)
 
 
 def canonical_recipe_doc(recipe: str) -> str:
@@ -2181,17 +2179,23 @@ def workflow_setup_steps(
     return steps, warnings
 
 
-def render_direct_workflow_steps(recipe_lines: list[str], name: str) -> list[str]:
+def render_direct_workflow_steps(
+    recipe_lines: list[str], name: str, *, generated: bool = True,
+) -> list[str]:
     if not recipe_lines:
         return []
-    out = [
+    if generated:
+        commands = [strip_args_placeholder(line) for line in recipe_lines]
+    else:
+        commands = [line for command in recipe_lines for line in command.split("\n")]
+    # An indented shell line must not establish the YAML block's indentation.
+    block = "|2" if any(line.startswith((" ", "\t")) for line in commands) else "|"
+    return [
         f"      - name: {name}",
         "        shell: bash",
-        "        run: |",
+        f"        run: {block}",
+        *(f"          {line}" for line in commands),
     ]
-    for line in recipe_lines:
-        out.append(f"          {strip_args_placeholder(line)}")
-    return out
 
 
 def normalize_ci_extra_commands(value: Any) -> list[str]:
@@ -2596,7 +2600,7 @@ def render_split_direct_ci(
     lint_steps.extend(render_direct_workflow_steps(commands["fmt-check"], "Check formatting"))
     lint_steps.extend(render_direct_workflow_steps(commands["lint"], "Lint"))
     test_steps = render_direct_workflow_steps(commands["test"], "Test")
-    test_steps.extend(render_direct_workflow_steps(ci_extra_commands, "Extra verification"))
+    test_steps.extend(render_direct_workflow_steps(ci_extra_commands, "Extra verification", generated=False))
     build_lines = commands["build"] or commands["release"]
     build_steps = render_direct_workflow_steps(build_lines, "Build")
     warnings: list[str] = []
@@ -2677,7 +2681,7 @@ def render_ci_workflow(
     run_steps.extend(render_direct_workflow_steps(commands["fmt-check"], "Check formatting"))
     run_steps.extend(render_direct_workflow_steps(commands["lint"], "Lint"))
     run_steps.extend(render_direct_workflow_steps(commands["test"], "Test"))
-    run_steps.extend(render_direct_workflow_steps(ci_extra_commands, "Extra verification"))
+    run_steps.extend(render_direct_workflow_steps(ci_extra_commands, "Extra verification", generated=False))
     setup_block = "\n".join(setup_steps)
     bootstrap_block = "\n".join(bootstrap_steps)
     run_block = "\n".join(run_steps)
