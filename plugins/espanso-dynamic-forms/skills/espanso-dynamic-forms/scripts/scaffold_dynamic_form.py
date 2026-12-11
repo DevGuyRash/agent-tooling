@@ -150,10 +150,19 @@ def _rust_string_literal(value: str) -> str:
 
 
 def provider_scaffold(provider: str, fields: list[str]) -> str:
-    field_reads = "\n".join(
-        f'    let {field} = request.field("{field}").unwrap_or("");'
-        for field in fields
-    )
+    reserved = {"request", "layout", "emit_layout"}
+    occupied = reserved.union(fields)
+    reads = []
+    for field in fields:
+        binding = field
+        if field in reserved:
+            # Preserve the provider field key while avoiding the scaffold's locals.
+            binding = f"field_{field}"
+            while binding in occupied:
+                binding += "_"
+            occupied.add(binding)
+        reads.append(f'    let {binding} = request.field("{field}").unwrap_or("");')
+    field_reads = "\n".join(reads)
     return f"""# Provider-dispatch pseudocode
 match request.provider.as_str() {{
     {_rust_string_literal(provider)} => {{
