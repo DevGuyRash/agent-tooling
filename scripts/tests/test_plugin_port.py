@@ -1308,6 +1308,34 @@ class PluginPortTests(unittest.TestCase):
         with self.assertRaisesRegex(plugin_port.PluginPortError, "frontmatter must be valid YAML"):
             plugin_port.validate_plugin(source, "codex", external=False)
 
+    def test_validate_command_requires_a_declared_skills_directory(self) -> None:
+        source = self.root / "incomplete-skills"
+        self.write_codex_plugin(source)
+        skills = source / "skills"
+        held_skills = self.root / "fixture-skills"
+        skills.rename(held_skills)
+        argv = [
+            sys.executable, "-B", str(MODULE_PATH), "validate", str(source),
+            "--host", "codex", "--no-external", "--summary", "json",
+        ]
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                if not missing:
+                    write(skills, "not a skills directory\n")
+                result = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+                self.assertEqual(plugin_port.EXIT_VALIDATION_FAILED, result.returncode, result)
+                self.assertIn("field `skills` requires an existing skills directory", result.stderr)
+                self.assertFalse(result.stdout)
+
+        skills.unlink()
+        manifest_path = source / ".codex-plugin" / "plugin.json"
+        manifest = read_json(manifest_path)
+        del manifest["skills"]
+        write(manifest_path, json.dumps(manifest))
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+        self.assertEqual(0, result.returncode, result)
+        self.assertTrue(json.loads(result.stdout)["validation_summary"]["internal"]["passed"])
+
     def test_codex_validation_rejects_unsupported_manifest_fields(self) -> None:
         source = self.root / "bad-manifest"
         self.write_codex_plugin(source)
