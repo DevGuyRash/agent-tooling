@@ -383,17 +383,37 @@ def justfile_execution_error(candidates: list[Path]) -> str:
 
 def parse_make_targets(path: Path) -> list[str]:
     targets: list[str] = []
-    pattern = re.compile(r"^([A-Za-z0-9_.-]+)\s*:\s*")
+    name = r"[A-Za-z0-9_.-]+"
+    # Accept a list of literal rule targets, but not a colon assignment.
+    pattern = re.compile(rf"^({name}(?:[ \t]+{name})*)[ \t]*:{{1,2}}(?![:=])")
+    define_boundary = re.compile(
+        r"^ *(?:(?:override|export|private)[ \t]+)*(define|endef)(?:[ \t]|$)"
+    )
+    directives = {
+        "include", "-include", "sinclude", "vpath", "load", "-load",
+        "override", "private", "export", "unexport", "undefine",
+        "ifeq", "ifneq", "ifdef", "ifndef", "else", "endif",
+    }
+    define_depth = 0
+    continued = False
     for line in read_text(path).splitlines():
-        if line.startswith("\t") or line.startswith(" ") or line.startswith("."):
+        was_continued = continued
+        continued = (len(line) - len(line.rstrip("\\"))) % 2 == 1
+        if was_continued or line.startswith("\t"):
             continue
-        match = pattern.match(line)
-        if not match:
+        if boundary := define_boundary.match(line):
+            if boundary[1] == "define":
+                define_depth += 1
+            elif define_depth:
+                define_depth -= 1
             continue
-        target = match.group(1)
-        if "%" in target or "/" in target:
+        if define_depth or line.startswith((" ", ".")):
             continue
-        targets.append(target)
+        if match := pattern.match(line):
+            names = match[1].split()
+            if len(names) > 1 and names[0] in directives:
+                continue
+            targets.extend(target for target in names if not target.startswith("."))
     return unique_sorted(targets)
 
 
