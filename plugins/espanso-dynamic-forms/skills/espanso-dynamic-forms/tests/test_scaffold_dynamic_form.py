@@ -158,6 +158,8 @@ class ScaffoldCliTests(unittest.TestCase):
 
     def test_cli_provider_bindings_do_not_shadow_scaffold_names_or_user_fields(self):
         fields_and_bindings = (
+            ("gen", "field_gen_"),
+            ("field_gen", "field_gen"),
             ("request", "field_request__"),
             ("field_request", "field_request"),
             ("field_request_", "field_request_"),

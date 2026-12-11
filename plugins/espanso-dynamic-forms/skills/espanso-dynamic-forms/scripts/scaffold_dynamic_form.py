@@ -150,13 +150,14 @@ def _rust_string_literal(value: str) -> str:
 
 
 def provider_scaffold(provider: str, fields: list[str]) -> str:
-    reserved = {"request", "layout", "emit_layout"}
+    # Keep existing "gen" field keys usable across editions: Rust 2024 reserves the name.
+    reserved = {"request", "layout", "emit_layout", "gen"}
     occupied = reserved.union(fields)
     reads = []
     for field in fields:
         binding = field
         if field in reserved:
-            # Preserve the provider field key while avoiding the scaffold's locals.
+            # Preserve the provider field key while choosing a safe local name.
             binding = f"field_{field}"
             while binding in occupied:
                 binding += "_"
