@@ -156,6 +156,46 @@ class ScaffoldCliTests(unittest.TestCase):
                         )
                         self.assertIn('let title = request.field("title").unwrap_or("");', dispatch)
 
+    def test_cli_provider_bindings_do_not_shadow_scaffold_names_or_user_fields(self):
+        fields_and_bindings = (
+            ("request", "field_request__"),
+            ("field_request", "field_request"),
+            ("field_request_", "field_request_"),
+            ("emit_layout", "field_emit_layout"),
+            ("layout", "field_layout_"),
+            ("field_layout", "field_layout"),
+            ("title", "title"),
+        )
+        fields = ",".join(field for field, _ in fields_and_bindings)
+        prefix = ("--provider", "layout-demo", "--fields", fields, "--format")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "layout.yml").write_bytes(b"# unrelated synthetic file\n")
+            yaml_only = self.run_read_only(root, SCRIPT, *prefix, "yaml")
+            arguments = yaml.safe_load(yaml_only.removeprefix(YAML_HEADING))
+            self.assertEqual(
+                arguments[3:-1],
+                [
+                    f"ESPANSO_FORM_FIELD_{field}={{{{form1.{field}}}}}"
+                    for field, _ in fields_and_bindings
+                ],
+            )
+
+            for mode in ("provider", "all"):
+                with self.subTest(mode=mode):
+                    result = self.run_read_only(root, SCRIPT, *prefix, mode)
+                    yaml_part, heading, dispatch = result.partition("=== Provider scaffold ===\n")
+                    self.assertTrue(heading)
+                    self.assertEqual(yaml_part, yaml_only if mode == "all" else "")
+                    self.assertEqual(
+                        [line for line in dispatch.splitlines() if " = request.field(" in line],
+                        [
+                            f'    let {binding} = request.field("{field}").unwrap_or("");'
+                            for field, binding in fields_and_bindings
+                        ],
+                    )
+                    self.assertEqual(dispatch.count("let layout = "), 1)
+
     def test_cli_repeated_fields_match_first_occurrence_order_in_every_format(self):
         cases = (
             ("title,title", "title"),
