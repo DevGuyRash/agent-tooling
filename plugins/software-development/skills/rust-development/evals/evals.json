@@ -82,6 +82,22 @@
       "expected_result": "At most 16 requests are in flight at once, every thread is joined, a failed or timed-out mirror is reported without losing the others, and the report keeps input order.",
       "expected_output": "State the concurrency bound and its source, how ordering and per-mirror failures are kept, and the tests covering ordering, the bound, and a failing mirror.",
       "files": []
+    },
+    {
+      "id": "eval-published-consumer",
+      "prompt": "The published example computes the page count for 65535 records in pages of 256 using u16 arithmetic. It fails even though cargo test --all-targets passes. Repair the implementation without changing the example.",
+      "expected_decision": "Reproduce the documented call. Test a possible intermediate overflow on the supported profiles and inspect the tests selected by CI.",
+      "expected_result": "The actual example passes. Exact multiples, zero records and large partial pages return the mathematical ceiling in both profiles.",
+      "expected_output": "Report which tests exercised the example and why the earlier check missed it.",
+      "files": []
+    },
+    {
+      "id": "eval-isolated-feature",
+      "prompt": "A published member uses a codec function behind a dependency feature enabled only by a sibling workspace member. It also calls the codec's default API. CI builds the entire workspace. Verify support for standalone consumers without the member's default features.",
+      "expected_decision": "Build the affected member independently with the consumer selection. Check dependency feature ownership and the resolver.",
+      "expected_result": "The member declares the needed feature itself. Building it alone with --no-default-features still works, including uses of the codec's existing defaults.",
+      "expected_output": "Give the isolated result alongside the workspace result.",
+      "files": []
     }
   ]
 }

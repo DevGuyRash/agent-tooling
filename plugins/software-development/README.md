@@ -1,21 +1,21 @@
 # Software Development
 
-`software-development` v2.9.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
+`software-development` v2.10.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
 
 ## How the plugin works
 
 The user, host and repository set delivery authority and required checks. This package grants no permissions and requires no particular personal prompt. [ADR 0001](../../docs/software-development/adr/0001-domain-only-skill-bodies.md) describes the split. An [example for standing instructions](../agentic-design-and-evaluation/skills/prompt-context-design/references/standing-instructions.md) illustrates one owner’s choices.
 
-[Software Foundation](skills/software-foundation/SKILL.md) covers shared design and verification decisions. Each specialist links it and states the hazards specific to its domain. Reuse the foundation across a task and open references when their conditions apply.
+[Software Foundation](skills/software-foundation/SKILL.md) covers shared design and verification decisions. Apply it once across a task. Pick the method for the question and the language skill for the implementation. Open a reference when its condition applies.
 
 ## How an agent assembles the set for a task
 
 1. The host may list names alone or include descriptions within its listing budget. A description names the work the skill fits and its nearest exclusion.
 2. Use the languages and specialists whose contracts the change affects. Embedded SQL brings in `sql-development` alongside its host language.
-3. Choose methods by the decision involved. Use `test-driven-development` for requested or project-required test-first work, `systematic-debugging` for failures of unknown cause, `refactoring` for restructuring that keeps behavior, `performance-engineering` for a performance target or claim, `concurrency-engineering` when code starts, bounds, cancels, or joins concurrent work (async Rust included), `behavior-preserving-migration` when consumers must keep working through a move, and `trunk-based-development` for slicing work into small merges.
+3. Choose methods by the decision involved. Start an unexplained slowdown with `systematic-debugging`. Use `performance-engineering` to make something faster or evaluate a claim, even when no target was supplied. A request to diagnose a regression and then beat an earlier baseline needs both. Apply `concurrency-engineering` when work overlaps and its lifecycle matters.
 4. Verify the combined behavior at the boundary the caller relies on. A single integration test may expose several failures that isolated tests of each component miss.
 
-There is no umbrella development skill, and the foundation is not a router: routing rests on the listing. Routine Git and GitHub operations and conceptual questions activate none of these skills.
+Use `test-driven-development` for requested or project-required test-first work, `refactoring` for restructuring that keeps behavior, `behavior-preserving-migration` for moving consumers without breaking them and `trunk-based-development` for slicing work into small merges. Routine Git operations and conceptual questions need none of these skills.
 
 ## Catalog
 

@@ -60,6 +60,22 @@
       "prompt": "Under overload, a candidate reports a much lower p99 because timed-out operations are omitted and queue rejections have no latency. Repair the measurement and decision contract without inventing latency values for work that never entered service.",
       "expected_output": "The work names each statistic's population, retains caller-observed timeout outcomes where defined, reports pre-service rejection separately, makes the decision fail or remain undefined when loss/error guardrails are exceeded, and proves that dropping slow work cannot turn the overall performance conclusion into a false win.",
       "files": []
+    },
+    {
+      "id": "eval-misleading-pooled-tail",
+      "prompt": "A report averages the p99 latency from one worker with 10 requests and one with a million to claim the overall p99. Assess the claim.",
+      "expected_decision": "Check which population the claim covers and how latency was collected. Neither an ordinary nor a request-weighted average of percentiles gives the combined percentile in general.",
+      "expected_result": "Use the combined observations or compatible histograms with stated precision. With just these summaries, keep overall p99 unresolved.",
+      "expected_output": "Name the missing evidence and preserve any valid per-worker result.",
+      "files": []
+    },
+    {
+      "id": "eval-warm-and-cold",
+      "prompt": "A cache wins after the first run. The command starts a fresh process for every input and ends as soon as it writes one report. Make it faster.",
+      "expected_decision": "Measure complete first-use latency under the real invocation pattern, including cache construction.",
+      "expected_result": "The decision follows equivalent reports delivered to callers. A warm-loop win alone earns no claim about this command.",
+      "expected_output": "Show matched before and after costs, output equality and uncertainty.",
+      "files": []
     }
   ]
 }

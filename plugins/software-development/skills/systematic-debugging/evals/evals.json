@@ -24,6 +24,22 @@
       "prompt": "A customer reported one crash, but no dump is available and the current code cannot reproduce it.",
       "expected_output": "Do not guess or claim root cause; summarize known observations and competing explanations, propose bounded privacy-safe evidence for the next occurrence, state any reversible mitigation separately, and report the diagnosis as narrowed or unverified.",
       "files": []
+    },
+    {
+      "id": "eval-producer-or-consumer",
+      "prompt": "An invoice renderer crashes on an absent rate. A zero rate means free. Our importer drops zero, and pending estimates legitimately have no rate. Repair the workflow.",
+      "expected_decision": "Follow a paid row, a free row and a pending estimate from import to rendering. Separate the invalid loss of zero from legitimate absence.",
+      "expected_result": "Free invoices retain a zero rate through every affected caller. Pending estimates remain pending. A default at the crash site cannot satisfy both.",
+      "expected_output": "Show the original failure and the distinct consumer outcomes after the fix.",
+      "files": []
+    },
+    {
+      "id": "eval-two-failed-fixes",
+      "prompt": "Two changes to the delay in a retry loop failed to fix duplicate deliveries. Production retries and user resubmissions use the same handler.",
+      "expected_decision": "Check whether the deliveries even came from the retry loop. Trace a duplicate and a single delivery by operation and attempt before tuning a delay again.",
+      "expected_result": "The correction addresses the demonstrated source. If the records cannot distinguish the paths, propose a discriminating observation and withhold attribution.",
+      "expected_output": "Identify what happened to the previous changes and which evidence separates the explanations.",
+      "files": []
     }
   ]
 }

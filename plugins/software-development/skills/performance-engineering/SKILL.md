@@ -1,18 +1,20 @@
 ---
 name: performance-engineering
-description: "Benchmark, tune or review a stated performance target or claim for latency, throughput, CPU, memory, I/O or cost. An unexplained slowdown alone calls for diagnosis first."
+description: "Make code faster or leaner, design benchmarks or check latency, throughput, CPU, memory, I/O and cost claims. Diagnose an unexpected slowdown first."
 ---
 
 # Performance Engineering
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Tie a target or claim to a metric, workload and threshold that would change the decision. For an unexplained slowdown, first establish what changed and under which conditions. A profile can localize a cost without proving that optimizing it improves the user’s experience.
+Start at the caller that needs the improvement. Identify the useful result, representative load and limiting resource. For an unexplained regression, isolate what changed before tuning. If no target was given, choose a measure that represents the request and establish the baseline.
 
-Compare the complete change with the unchanged system under equivalent useful work. Match input distribution, scale, concurrency, cold or warm state and environment. When queues matter, count offered, completed, rejected, timed-out and failed work. Preserve correctness and check for cost shifted to another stage or resource.
+Locate the cost before editing. A trace, a profile or an observable pattern such as one remote round trip per row can identify a candidate. Check how much of the caller's time or resource budget it can save. Preserve the unchanged implementation for comparison.
 
-Measure the outcome at its actual boundary. Use latency distributions for a tail target, scaling runs for capacity, and a microbenchmark to isolate a hot operation. Keep the measurements and conditions needed to reproduce them. Interleave repeats where noise or drift could change the decision.
+Compare complete outcomes under equivalent demand. Check the results and effects first. At the same offered load, count completions, retries, timeouts, rejections and errors. Faster survivors can hide dropped work. Check where time, memory or work moved.
 
-For attribution, vary the suspected cause. If two changes might interact, include the combination and the parts that would change the recommendation. Keep negative results. Stop tuning once the target holds or no supported candidate fits the constraints.
+Match build settings, input distribution, concurrency and warmup to actual use. Alternate runs where drift matters. Compare distributions for a tail target and several loads for capacity. Keep sample counts, variation and enough detail to reproduce the comparison. Limit a microbenchmark claim to the operation it measured.
 
-Read [measurement validity](references/measurement-validity.md) before designing a new benchmark, comparing noisy results, measuring JIT or managed runtimes, or turning a microbenchmark into a system-level claim; [complexity and data structures](references/complexity-and-data-structures.md) when the result depends on input growth, repeated passes, allocation shape, or choosing a data structure or algorithm; [load, parallelism, and resources](references/load-parallelism-and-resources.md) for queues, tail latency, async or parallel execution, worker counts, contention, topology, or a CPU, memory, storage, filesystem, or network ceiling; [optimization mechanics](references/optimization-mechanics.md) only after evidence localizes cost and you need language-neutral candidate mechanisms.
+Retain a change on evidence that it helps the requested outcome within the other constraints. If the result is unclear, say what comparison could settle it. Stop when the target holds or no supported candidate fits. For attribution, separate the parts that could change the decision, including combinations that may interact.
+
+Use [measurement validity](references/measurement-validity.md) to design or interpret a benchmark, [growth and data structures](references/complexity-and-data-structures.md) for scale or allocation, [load and resources](references/load-parallelism-and-resources.md) for queues, tails or worker limits and [optimization mechanics](references/optimization-mechanics.md) once you know where the cost lies.

@@ -88,6 +88,22 @@
       "expected_result": "The crate never executes instructions unsupported by the current CPU and preserves its declared target contract.",
       "expected_output": "State compile-time and runtime feature authority and show tests or CI evidence for both specialized and fallback paths.",
       "files": []
+    },
+    {
+      "id": "eval-empty-foreign-slice",
+      "prompt": "An ABI permits a null pointer for a zero-length buffer. A wrapper forms a slice before it checks for zero. Another wrapper returns an ordinary empty slice immediately for that case. Review both.",
+      "expected_decision": "Establish the slice requirements before construction, including alignment and non-nullness at length zero.",
+      "expected_result": "The permitted empty input succeeds without forming a null slice. Keep the valid early return. Require the actual allocation and lifetime guarantees for nonempty data.",
+      "expected_output": "Explain which path needs a change and verify both empty and nonempty calls.",
+      "files": []
+    },
+    {
+      "id": "eval-forgotten-guard",
+      "prompt": "A safe registration API lends a caller-owned buffer to an asynchronous consumer. The guard borrows the buffer and only its destructor stops the consumer. Is this enough?",
+      "expected_decision": "Check the safe sequence that forgets the guard and then reuses or drops the buffer.",
+      "expected_result": "Protect the buffer even when the destructor never runs, for instance by transferring ownership until completion or using a scope that guarantees the drain.",
+      "expected_output": "Show why a safe caller cannot release borrowed storage while the consumer can still reach it.",
+      "files": []
     }
   ]
 }

@@ -5,9 +5,9 @@ description: "Use for Go source, modules, or tooling: APIs, errors, context, gor
 
 # Go Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Go code fits the repository's declared Go and toolchain versions (`go.mod`, any `go.work`, vendoring, build tags, CI), its package boundaries, and the compatibility promises of what it is: an application, a command, an internal package, or a public module. Generated files change through their generator.
+Read `go.mod`, any `go.work`, build tags, vendoring and CI for the active language and toolchain versions. Check which packages import the changed API. Edit generated files through their generator.
 
 - Check syntax and library support on the oldest target. The effective language version also governs semantics. Since Go 1.22, variables declared by the loop are distinct per iteration. Assignment to an existing variable still reuses it. Check captures and saved addresses.
 - Go, dependencies, `go.mod` directives, and tooling stay as declared unless the task requires a change, and module, workspace, and vendor diffs hold only what the task needs.

@@ -36,4 +36,8 @@ Build scripts execute during compilation. Keep their inputs declared, outputs de
 
 Use the repository's feature and target matrix. At minimum, compile the affected package in every changed configuration that is locally available and run the tests that exercise public behavior. For a dependency-feature change, verify the resolved graph as well as compilation. For an MSRV claim, use the minimum compiler rather than a newer compiler's dependency resolution alone. Report unavailable targets rather than substituting the host build.
 
-Primary anchors: [Cargo reference](https://doc.rust-lang.org/cargo/reference/), [Cargo features](https://doc.rust-lang.org/cargo/reference/features.html), and [Rust reference: conditional compilation](https://doc.rust-lang.org/reference/conditional-compilation.html).
+When a check is green, identify what Cargo selected. A default Clippy invocation can leave test-only code unchecked. Choose the test or example targets when they matter. Run the library's doctests with `cargo test --doc` under the relevant package and features. Build or run the consumer to exercise concrete generic instantiations and linking.
+
+For a performance claim, match the deployed [profile](https://doc.rust-lang.org/cargo/reference/profiles.html), target and features. Verify the same results and work count in both builds. In a microbenchmark, vary inputs and consume outputs. [`black_box`](https://doc.rust-lang.org/std/hint/fn.black_box.html) can discourage optimization but cannot establish that the intended work ran.
+
+See [target selection](https://doc.rust-lang.org/cargo/commands/cargo-test.html) and [the limits of checking](https://doc.rust-lang.org/cargo/commands/cargo-check.html). Primary anchors: [Cargo reference](https://doc.rust-lang.org/cargo/reference/), [Cargo features](https://doc.rust-lang.org/cargo/reference/features.html), and [Rust reference: conditional compilation](https://doc.rust-lang.org/reference/conditional-compilation.html).

@@ -6,9 +6,9 @@ description: >-
 
 # Shell Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Shell code keeps the interpreter each script actually runs under: the configured runner, CI `shell`, or invoking command outranks the shebang, which outranks the file extension. Quoting, error handling, and syntax differ by dialect, so nothing from one dialect carries into another without checking. For another shell such as zsh or fish, its official documentation and the repository's supported-version tests are the syntax authority, and the interface, process, security, and verification rules here still apply.
+Identify the interpreter the caller actually launches. An explicit runner or CI shell can override the shebang. An extension alone proves little. For dialects outside these references, verify syntax against that shell’s documentation and supported versions.
 
 - A script's arguments, environment inputs, exit status, stdout and stderr, signals and traps, filesystem effects, and subprocess tree, and for sourced libraries and modules its exported functions, names, and module members, are its interface; progress output stays off a stdout that callers parse.
 - The interpreter, supported shell versions, and PowerShell editions stay unless the request changes them; never introduce Bash syntax into a POSIX sh script, and resolve conflicting interpreter evidence instead of blending dialects.

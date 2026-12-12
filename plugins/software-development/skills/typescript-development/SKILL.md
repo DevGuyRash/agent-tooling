@@ -6,9 +6,9 @@ description: >-
 
 # TypeScript Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-TypeScript makes real program invariants visible and maintainable without standing in for runtime validation. The configuration each package and command actually uses (the effective `tsconfig` with its `extends` chain, project references, and overrides, and the repository's type-check and build commands) outranks generic practice; a root `tsconfig` the package does not use, or an ad hoc `tsc` run that selects different projects or transforms than those commands, is not evidence. Generated `.d.ts` files, transpiled JavaScript, source maps, and schema-derived types change at their source.
+Find the effective `tsconfig` for the affected package, including inherited settings, project references and command overrides. Verify with the actual type-check and build commands. An ad hoc invocation can select other files or transforms. Edit the sources of generated declarations, source maps and schema types.
 
 - Keep unverified input from files, the network, storage, messages or the environment as `unknown` until validated. A type assertion leaves the runtime value unchanged.
 - Reuse the repository's validator or parser rather than adding a second schema system; where the stack supports it, derive types from runtime schemas, or schemas from one authoritative model.

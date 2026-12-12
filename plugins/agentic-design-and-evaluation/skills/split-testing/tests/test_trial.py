@@ -1187,6 +1187,38 @@ class TrialRunnerTest(unittest.TestCase):
         self.assertEqual(payload["arms"]["bad"]["commands_mean"], 0.0)  # a command arm is no agent: it ran none
         self.assertEqual(payload["arms"]["good"]["no_usage"], 0)  # every run here reported usage
 
+    def test_input_cost_comparison_uses_the_counting_basis_of_each_scenario(self):
+        self._hand_written_trial({(s, arm): [True, True] for s in ("comparable", "mixed", "unknown")
+                                  for arm in ("a", "b")})
+        for path in (self.out / "runs").glob("*/result.json"):
+            r = json.loads(path.read_text())
+            r["usage"] = {"output_tokens": 20, "input_tokens": 100}
+            if r["scenario"] != "unknown":
+                r["usage_basis"] = "shared"
+            if r["arm"] == "b":
+                r["usage"]["input_tokens"] = 150 if r["scenario"] == "comparable" else 10
+                if r["scenario"] == "mixed" and r["repeat"] == 2:
+                    del r["usage_basis"]
+                    r["identity"] = {"executor": "legacy"}
+            write(path, json.dumps(r))
+        for command in (["summarize", "--json"], ["report"]):
+            with self.subTest(command=command):
+                result = self.run_cli(*command, str(self.out), "--baseline", "a")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                pct = json.loads(result.stdout)["pct_vs_baseline"]["b"]
+                self.assertEqual(pct["input_tokens"], {"mean": 0.5, "median": 0.5, "n_scenarios": 1})
+                self.assertEqual(pct["output_tokens"]["n_scenarios"], 3)
+
+    def test_summary_and_report_count_a_broken_record_once_even_with_a_display_link(self):
+        self.assertEqual(self.run_cli("run", str(self.tmp / "plan.json"), "--out", str(self.out)).returncode, 0)
+        (self.out / "runs/make-file__good__r1/result.json").write_text("{")
+        report = trial.report(self.out)
+        self.assertEqual(len(report["skipped_results"]), 1)
+        summary = json.loads(self.run_cli("summarize", str(self.out), "--json").stdout)
+        self.assertEqual(summary["skipped_results"], report["skipped_results"])
+        self.assertEqual(summary["arms"]["good"]["runs"], 1)
+        self.assertIn("1 result", self.run_cli("summarize", str(self.out)).stdout)
+
     def test_baseline_percentages_are_per_scenario_and_include_invalid_runs(self):
         """The bug this replaces: pooling every run across every scenario, valid only, could flip the sign
         of the whole comparison when one scenario's expensive runs happened to be excluded as invalid. Two

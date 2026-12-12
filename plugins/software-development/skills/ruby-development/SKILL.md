@@ -6,9 +6,9 @@ description: >-
 
 # Ruby Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Ruby code fits the repository's supported interpreters, dependency graph, framework boundaries, and public behavior. Its `.ruby-version` and version-manager files, `Gemfile`, lockfile, gemspecs, Bundler configuration, `required_ruby_version`, CI matrix, deployment runtime, native-extension constraints, load paths, autoloading, and framework lifecycle outrank generic practice and any preferred style stack.
+Check the project's supported Ruby versions against its gemspecs, version files, CI and deployment runtime. Use the Gemfile, lockfile and Bundler settings for dependencies, including native extensions. Respect the framework's load paths and lifecycle.
 
 - Use only syntax and core APIs the declared minimum Ruby supports; the local Ruby alone does not show compatibility.
 - Bundler, the test framework, RuboCop or Standard, RBS or Sorbet, the package layout, and the minimum Ruby version change only when the request changes them.
@@ -28,7 +28,7 @@ Ruby code fits the repository's supported interpreters, dependency graph, framew
 - A bare `rescue` catches `StandardError`, while rescuing `Exception` also catches `Interrupt` and `SystemExit`.
 - Make ownership of files, sockets, transactions, locks, threads, and subprocesses explicit.
 - Use block forms such as `File.open` and `Mutex#synchronize` for scoped ownership. Use `ensure` for other cleanup. Check how the transaction API handles exceptions and nonlocal exits.
-- These stay as they are unless the request changes them: require paths, constants, autoload names, visibility, inheritance, and refinement scope; method names, positional and keyword parameters, defaults, block requirements, and return values; Enumerator behavior when no block is given, laziness, mutation, identity, equality, and ordering; exception classes, messages when asserted, callbacks, hooks, and framework conventions; CLI arguments, exit status, stdout and stderr, environment variables, serialized forms, and gem metadata.
+- Verify require paths, visibility and refinement scope with real callers. Check arguments, block forwarding and what a call returns without a block. Preserve enumerator laziness, identity, mutation and ordering when observable. Include consumers of framework hooks and gem metadata.
 - When the gemspec, executables, packaged files, or package metadata change, build and inspect the gem.
 
 Read each reference that matches the task:

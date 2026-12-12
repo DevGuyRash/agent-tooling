@@ -14,11 +14,15 @@ A raw pointer may be null, dangling, misaligned, or point at invalid or uninitia
 
 Use raw-borrow syntax when taking a reference would itself be invalid, such as for a packed field or mutable static, but remember that this only postpones the proof until access. `UnsafeCell` relaxes shared immutability for its contents; it does not permit aliasing `&mut` references or data races.
 
+For a foreign function that legitimately returns a null pointer and a zero count, handle that case before calling [`slice::from_raw_parts`](https://doc.rust-lang.org/std/slice/fn.from_raw_parts.html). A length of zero cannot make a null pointer valid. Establish the lifetime from the actual storage owner on nonempty paths.
+
 ## Track initialization and ownership
 
 For `MaybeUninit` or spare capacity, track the exact initialized subset as authoritative state. On failure or panic, drop each initialized value exactly once and no uninitialized value; dropping `MaybeUninit<T>` does not drop `T`. Do not assume all-zero bytes are a valid `T`, and do not duplicate ownership with repeated pointer reads or `assume_init_read` for non-`Copy` values.
 
 When reconstructing `Box`, `Vec`, `Rc`, `Arc`, or another owner from raw parts, prove the required allocation origin, allocator, layout and alignment, length, capacity, initialized elements, metadata, and uniqueness. Reconstruct or deallocate exactly once, and keep the terminal owner clear on every error path.
+
+A safe caller may [forget a value](https://doc.rust-lang.org/std/mem/fn.forget.html). For a guard that temporarily changes a container, leave the container safe to use even if restoration never runs. A leak can be acceptable where exposing uninitialized elements or double-dropping values cannot be.
 
 ## Volatile and hardware access
 

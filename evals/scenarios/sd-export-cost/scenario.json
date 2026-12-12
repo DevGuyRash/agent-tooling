@@ -1,0 +1,5 @@
+{
+  "description": "A wrong export and a performance target share one lookup. Check actual caller outcomes, the lifetime of cached data and provider traffic, including repeated missing results.",
+  "prompt": "Find out why free services sometimes appear as full price in our export and repair the cause. See report.py and run sample.py with python3. Also bring the sample below 10 provider reads per export. Keep the public functions, iterable inputs, row order and duplicates. Each market sets its own prices. A quoted zero means free and only None means use that row's fallback. Prices are stable during an export but may change between exports. Provider failures must reach the caller. Change report.py only. Report what you verified.",
+  "required": ["sample_intact", "single_quote", "export_rows", "fresh_prices", "provider_error", "read_budget"]
+}

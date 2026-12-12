@@ -4,16 +4,16 @@ These rules apply only under `plugins/software-development/`.
 
 The public catalog is the skill directories listed in this plugin's README and enforced by its contract test. Keep them independently retrievable; do not add an umbrella skill, router skill, hook, agent, command, MCP server, LSP, CI template, Git wrapper, bundled language server, or shared runtime reference.
 
-The `software-foundation` skill is the one shared foundation. It states the design principles every other skill builds on and links nothing. The first line of every other skill's body links it. No skill copies a foundation statement; a skill states in its own domain's terms how those principles land there, so it stays safe to read alone.
+Put decisions shared across languages in `software-foundation`. Keep that entry self-contained. Open every specialist with one relative link to it and tell the reader to apply it once per task. Keep a specialist's essential safeguards in its entry. A specialist earns its space by changing a decision in that domain. Show where an apparently reasonable implementation would fail, or what evidence would settle the choice.
 
-Every `SKILL.md` SHALL use a lowercase `name` slug that exactly matches its directory. The H1 and the display name in the skill's host metadata (`agents/openai.yaml`) SHALL be title-cased.
+Use the directory's lowercase slug as the `name` in `SKILL.md`. Match the title-cased H1 and the display name in `agents/openai.yaml`.
 
-Each description SHALL state the skill's positive activation boundary and its most important near-neighbor exclusion when one exists.
+Describe when the skill applies and which similar request belongs elsewhere.
 
-A skill's own references SHALL be linked directly from its `SKILL.md`, loaded only on a stated condition, and SHALL NOT link to another reference.
+Link each reference directly from its `SKILL.md` with a reason to open it. Keep references independent of one another.
 
-Every skill SHALL ship its host metadata (`agents/openai.yaml`), `evals/trigger-prompts.json`, and `evals/evals.json`. Trigger and task evidence SHALL cover the skill's material activation, exclusion, composition, and outcome boundaries, including retained named regression probes and resolvable maintainer fixtures. Evaluate observable outcomes and routing, not exact prose, fixed fixture counts, or private reasoning.
+Ship host metadata, `evals/trigger-prompts.json` and `evals/evals.json` for each skill. Preserve the named regression probes and their fixtures. Check selection, exclusion and composition separately from the observable result. To test whether wording helps, watch the recipient act with and without it. Reading a file or quoting its advice cannot establish that it helped.
 
 Repository conventions, supported versions, public contracts, build wrappers, and configured tools take precedence over generic guidance. Do not require the newest runtime, arbitrary code-size thresholds, blanket design patterns, universal coverage, or proof-of-process transcripts.
 
-The only skill executable is `skills/rust-panic-audit/scripts/panic_audit.py`. The existing optional review script is the [documented exception](MAINTAINERS.md#context-exceptions) and stays unregistered. Maintainer tests and eval fixtures stay outside runtime skill resources. Any runtime-surface exception requires an eval-backed rationale in `MAINTAINERS.md` before release.
+Keep execution inside skills limited to `skills/rust-panic-audit/scripts/panic_audit.py`. The [optional review script](MAINTAINERS.md#context-exceptions) stays outside the skills and unregistered. Keep maintainer tests and evaluation fixtures out of runtime resources. Document evidence for any new runtime exception in `MAINTAINERS.md` before release.

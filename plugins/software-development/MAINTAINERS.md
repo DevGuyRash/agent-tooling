@@ -6,6 +6,8 @@ Run the plugin contract tests, each skill validator, the repository plugin audit
 
 Trigger evaluation compares the no-plugin baseline, the prior Rust or GitOps behavior where relevant, and the new composition. Score correctness, repository-convention preservation, verification quality, unnecessary work, unsupported mandates, and active-context cost. Exact phrasing is not a pass condition.
 
+For a change in how skills work together, try a complete task through the installed catalog and inspect what reached the executor. Then supply the material directly if you need to distinguish selection from application. Compare the same case with the disputed part omitted. A successful outcome on every version leaves the benefit unresolved. Preserve policy boundaries and check an ordinary request that should need no extra work.
+
 Installed-host acceptance uses fresh tasks on every host the plugin publishes for, with the full agent-tooling marketplace visible. Confirm all 27 skills remain discoverable, explicit invocation works, an installed skill's link to the `software-foundation` skill resolves, and the composition corpus routes without damaging truncation or chronic sibling overlap. Stop release on omission or damaging host shortening; do not silently split the plugin.
 
 ## Context exceptions

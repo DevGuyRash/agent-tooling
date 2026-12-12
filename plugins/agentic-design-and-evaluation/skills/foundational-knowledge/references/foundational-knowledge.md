@@ -668,6 +668,8 @@ Where force attaches matters as much as how strong it is. Attached to steps and 
 
 Across thirteen situations on two model families, the same instructions written with capitalized obligation words and as plain commands passed the same number of runs. That comparison varied the expression of a duty. It did not compare a command with a description of the world.
 
+Retrieving guidance, acting on it and reaching the intended outcome are different observations. In two tasks on two model families, a shared page named a check and asked for the result. A descriptive link, a direct command and a command with “SHALL” each led to the page being opened in all four runs. Removing the link left two of four openings. All sixteen runs performed the check and used its result. The check was also discoverable in the supplied materials. These observations leave open how much the wording helped, or what would happen if the page were the only source of the requirement.
+
 Changing what counts as completion changes the duty itself. If reporting a check is an alternative to passing it, an executor can satisfy the instruction while leaving the outcome unresolved. In one small trial the pass count on a single model fell from 12 of 12 to 7 of 12 when reporting became an acceptable exit. This gives a possible explanation to investigate, with no general estimate of how often recipients will take that exit.
 
 ### 5.10. 🌐 Useful Communication Cannot Avoid All Influence

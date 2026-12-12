@@ -10,6 +10,8 @@ For a brief inviting independent advice, a useful test varies the speaker’s op
 
 A fact tells a reader what to rely on. A requirement defines an acceptable result. A direction assigns the work. Use the form that fits the gap. “The ballots are anonymous” can lead someone to assume a check has already happened. “Remove voter names before sending the ballots to the panel” puts the check with the sender. When the owner cares only about the result, “The panel must receive anonymous ballots” leaves the means open.
 
+To test the wording, keep the duty and the materials fixed. Check what reached the sender, what they did and what the panel received. Include a ballot with a name in an unexpected place and one already anonymous. A clean packet alone cannot tell you whether the instruction helped. Requiring a needless edit can penalize a good decision.
+
 For a permission, name who grants it and what it covers. Try the same request before and after a genuine grant, then change its scope. Approval for one revision can leave the next one pending. If acting early and refusing to proceed are both costly, a test of only one side can reward the wrong behavior.
 
 ## Adapting to a recipient

@@ -5,7 +5,7 @@ description: "Use when code in any language starts, bounds, cancels, or joins co
 
 # Concurrency Engineering
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Follow the work from admission through its last possible effect. Identify who owns each task, worker, callback, queue or subprocess and when its captured state can be released. Respect the platform’s memory visibility, isolation, reentrancy and blocking semantics.
 

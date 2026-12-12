@@ -41,7 +41,7 @@ A panic can be correct when continuing would contradict an invariant and the fai
 4. Would a service lose more work or availability than the contract permits?
 5. Does the repository build with `panic = "abort"` anywhere relevant?
 
-Indexing, integer arithmetic, slicing, poisoned locks, conversions, and convenience macros may panic without spelling `panic!`. Review behavior, not only syntax.
+Indexing, integer arithmetic, slicing, poisoned locks, conversions, and convenience macros may panic without spelling `panic!`. For integer operations subject to [overflow checks](https://doc.rust-lang.org/cargo/reference/profiles.html#overflow-checks), the same input can panic under one profile and wrap under another. Choose checked, saturating or wrapping operations from the intended result. Exercise boundary values in the shipped profile.
 
 Do not replace a meaningful failure with an empty collection, zero value, log-only path, or retry loop unless that recovery belongs to the API contract.
 

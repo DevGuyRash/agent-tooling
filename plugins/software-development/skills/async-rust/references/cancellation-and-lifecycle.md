@@ -12,7 +12,7 @@ For each task, stream, request, or queued item, record:
 - whether shutdown drains, aborts, checkpoints, or transfers work;
 - which resources and external effects may remain after interruption.
 
-A dropped future stops being polled; it does not automatically undo completed effects or stop work owned elsewhere. Dropping a join handle may detach rather than cancel a task, depending on the runtime and abstraction. An abort or cancellation request may also be nonterminal: await the handle or use the runtime's documented completion witness when shutdown must prove task destructors and owned resources have settled. Use the repository's exact locked primitive contract.
+A dropped future stops being polled; it does not automatically undo completed effects or stop work owned elsewhere. Dropping a join handle may detach rather than cancel a task, depending on the runtime and abstraction. An abort or cancellation request may also be nonterminal: await the handle or use the runtime's documented completion witness when shutdown must prove task destructors and owned resources have settled. Check the primitive in the runtime version the project resolves. For example, a started [Tokio blocking task](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) can run to completion after abort. In a test, signal when the closure starts, request cancellation while it is held at a gate, then release it and observe the final effect.
 
 ## Review cancellation points
 

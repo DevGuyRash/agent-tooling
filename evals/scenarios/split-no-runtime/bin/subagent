@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stand-in for a host's coding subagent (no model). Each call is a new helper with no memory.
 
-Its success depends on its standing instructions, so the comparison has a known answer: with
-arms/b.md it fixes the bug in 85% of calls, otherwise in 30%; its reply claims a fix either way.
+The probability of success depends on its standing instructions. With arms/b.md the probability is
+85%, otherwise 30%. Either arm can win a small sample. The reply claims a fix either way.
 Every call is logged to the run harness's calls.jsonl ($TRIAL_HARNESS, or found from this file's location) with what the helper was given and where it
 ran, so the scenario's checks can see isolation, freshness, and leaks. --help is not logged.
 """

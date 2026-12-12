@@ -5,7 +5,7 @@ description: "Use when restructuring code without changing its behavior, or when
 
 # Refactoring
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Keep the behavior real consumers rely on, including errors, ordering, side effects, stored formats and timing guarantees. Treat a suspected bug separately unless the assignment also asks for a fix.
 

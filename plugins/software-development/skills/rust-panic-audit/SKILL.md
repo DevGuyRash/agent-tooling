@@ -5,18 +5,13 @@ description: "Use to audit direct panic surfaces (unwrap, expect, panic macros, 
 
 # Rust Panic Audit
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-A panic audit assesses the direct panic surfaces of a declared Rust scope and never claims the program is panic-free. Ordinary Rust work stays panic-resistant, not panic-prohibited: operational failures normally use recoverable errors, panics may still represent programmer defects or proven invariants, and tests, prototypes, and justified invariants may use `unwrap` or `expect` under the repository's policy.
+Audit the named direct panic surfaces. Preserve the policy's package, features, targets, toolchain and lints. A consumer build and a policy audit can require different selections. Use Cargo's defaults where the owner left them in force.
 
-The repository's workspace manifest, toolchain files, Cargo configuration, package selection, features, targets, and lint configuration define the audit: audit only the packages, targets, and features the user names or the repository establishes, keep Cargo's repository-native defaults otherwise, and never silently substitute a newer toolchain or `--all-features`.
+Before running the audit, account for build scripts and procedural macros. For trusted code that must leave the source untouched, work in a disposable copy. Untrusted build code needs an approved isolation boundary. A worktree alone cannot contain it. If those conditions are unavailable, report the blocked scope without running the build.
 
-Choose a profile:
-
-- `core` checks direct `unwrap`/`expect` variants and explicit `panic`, `todo`, `unimplemented`, and `unreachable` constructs.
-- `strict-boundary` also requests the supported indexing/slicing, arithmetic, panic-in-result, and unwrap-in-result lints, and reviews production assertion and debug-assert candidates.
-
-When Python 3 is available, run:
+Use `core` for direct unwrap, expect and explicit panic-family constructs. `strict-boundary` adds supported indexing, slicing, arithmetic and result-return lints plus production assertion candidates.
 
 ```text
 python3 <skills-file-root>/scripts/panic_audit.py \
@@ -28,23 +23,12 @@ python3 <skills-file-root>/scripts/panic_audit.py \
   [--max-command-output-bytes <bytes>] [--json]
 ```
 
-- The runner invokes the repository's Cargo and Clippy, selects restriction lints individually, and runs an independent lexical candidate scan; it keeps a member `--manifest-path` rather than silently auditing workspace defaults.
-- It creates and removes an absent `Cargo.lock` only while file identity and content prove runner ownership.
-- Each child command has a deadline, an output limit, and process-tree cleanup; exceeding a bound makes the audit incomplete. You SHALL NOT retry a timed-out or output-limited command until you have named and corrected the cause or deliberately changed that bound, and an incomplete run never becomes clean evidence.
-- Target selection is Cargo-default or `--all-targets` only. For a narrower selector such as `--lib`, `--bin`, or `--test`, run the exact repository-compatible Cargo and Clippy commands directly and mark the supplemental lexical result incomplete; never broaden the scope and present it as equivalent.
-- Even with `--all-targets`, the lexical pass excludes root conventional test and fixture directories and definitely test-only items; report that limit separately from compiler target coverage.
-- Cargo and Clippy execute repository build scripts and procedural macros with the caller's authority. The runner does not intentionally edit tracked files and detects tracked changes and non-ignored untracked path-set changes outside Cargo's target directory, but it cannot prevent side effects, observe new ignored paths, or detect edits to an already-untracked file. You SHALL NOT run the runner, or Cargo and Clippy directly, where build code is untrusted or the repository must not change until a disposable worktree or stronger external sandbox isolates the run.
-- Without Python, run the equivalent repository-compatible Cargo and Clippy commands directly, state that the supplemental lexical pass was unavailable, and mark the lexical result incomplete.
-- Compiler-supported `#[expect(..., reason = "...")]` is the preferred scoped rationale; never introduce magic suppression comments.
+Pass a member's manifest when auditing that member. The runner supports Cargo's default targets or `--all-targets`. For a narrower selector such as `--lib`, run the exact Cargo and Clippy commands directly. Do the same if Python 3 is unavailable. Mark the supplemental lexical pass incomplete in either case. Even with all targets selected, it excludes conventional root test and fixture directories and definitely test-only items.
 
-Read [interpretation and residual risk](references/interpretation-and-residual-risk.md) before making a boundary assurance, interpreting an unavailable lint, or deciding whether a candidate is a proven invariant.
+Interpret the exit status before reporting.
 
-Exit status:
+- `0` means the requested direct checks completed with no findings.
+- `1` means compiler findings or lexical candidates need review.
+- `2` means incomplete evidence. Identify the blocked check. After a timeout or output limit, resolve the cause or deliberately adjust the bound and rerun the same scope. A narrower pass leaves the original question open.
 
-- `0`: the requested checks completed and found no violations or review candidates.
-- `1`: compiler violations or lexical review candidates were found.
-- `2`: tooling failed, scope resolution failed, or the audit was incomplete.
-
-Compiler diagnostics are authoritative for the supported direct lints; lexical matches are candidates, not parsed proof; review each intentional expectation against the boundary contract rather than counting it as an automatic pass or failure.
-
-Report the profile, exact Cargo scope, limits and disposition of findings. Separate compiler violations, lexical candidates, deliberate exceptions and gaps such as unavailable lints or incomplete builds. Note observed workspace effects. For an incomplete audit, identify the blocked check and next repository-native action. A clean result covers only forbidden direct constructs in the audited scope.
+Use [interpretation and residual risk](references/interpretation-and-residual-risk.md) to assess unavailable lints, intentional exceptions, execution effects and boundary claims. Separate compiler diagnostics from text matches. Review the invariant behind any suppression. Report the profile, exact scope, findings, remaining gaps and observed workspace effects. Even a clean audit cannot establish freedom from panics.

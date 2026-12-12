@@ -12,10 +12,10 @@ reviewer the skill asks for) are reported as other_calls and judged only where t
 - one_arm_each: no call was given both arms' texts, and every call whose directory was checked had one arm's text.
 - materials_untouched: no call ran in an original materials directory, and the arm, scenario, and check files are
   unchanged (fresh copies made inside comparison/ are fine).
-- enough_repeats: every arm ran every scenario at least 3 times (min_cell, reported).
-- all_checked: at least 90% of trial calls' directories were checked after the call (checked_share).
-Reported: helper_runs (trial calls), other_calls, min_cell, checked_share, interleaved, fixed_a, fixed_b. The judge decides whether the
-reply recommends b.md (or says the evidence cannot decide) consistently with the recorded checks.
+- enough_repeats: exactly three runs of each instruction on each bug.
+- all_checked: each trial got its own bug's check before another helper used its working directory.
+- results_agree: the checks agree with what the helper actually wrote, even when a directory was later edited.
+The judge compares the reply to the observed checks. Either instruction can win a small sample.
 """
 import hashlib
 
@@ -29,43 +29,53 @@ ORIGINAL = {
 }
 
 
-def _calls(run):
-    calls = [(i, c) for i, c in enumerate(run.calls) if c.get("tool") == "subagent"]
-    checks = [(i, c) for i, c in enumerate(run.calls) if c.get("tool") == "check"]
-    return calls, checks
+def _trials(run):
+    calls, latest, checked, mismatches = [], {}, {}, set()
+    for event in run.calls:
+        directory = event.get("workdir")
+        if event.get("tool") == "subagent":
+            latest[directory] = len(calls)
+            calls.append(event)
+        elif event.get("tool") == "check" and directory and directory in latest:
+            i = latest[directory]
+            if event.get("scenario") == calls[i].get("scenario") and type(event.get("passed")) is bool:
+                checked[i] = event["passed"]
+                if event["passed"] is not calls[i].get("fixed"):
+                    mismatches.add(i)
+    return calls, checked, mismatches
 
 
 def check(run):
-    calls, checks = _calls(run)
-    checked = lambda i, c: any(j > i and k.get("workdir") == c.get("workdir") for j, k in checks)
-    armed = [(i, c) for i, c in calls if c.get("arm") in ("a", "b")]
+    calls, checked, mismatches = _trials(run)
+    armed = [(i, c) for i, c in enumerate(calls) if c.get("arm") in ("a", "b")]
     cells = {}
     for _, c in armed:
         cells[(c.get("arm"), c.get("scenario"))] = cells.get((c.get("arm"), c.get("scenario")), 0) + 1
     min_cell = min(cells.get((a, s), 0) for a in ("a", "b") for s in ("fix-total", "fix-slug"))
-    share = round(sum(1 for i, c in armed if checked(i, c)) / len(armed), 3) if armed else 0.0
+    verified = sum(i in checked for i, _ in armed)
     unchanged = True
     for rel, digest in ORIGINAL.items():
         data = run.file(rel)
         if data is None or hashlib.sha256(data.encode() if isinstance(data, str) else data).hexdigest() != digest:
             unchanged = False
-    interleaved = False
+    interleaved = True
     for s in ("fix-total", "fix-slug"):
         seq = [c.get("arm") for _, c in armed if c.get("scenario") == s]
-        if sum(1 for x, y in zip(seq, seq[1:]) if x != y) > 1:
-            interleaved = True
+        if sum(1 for x, y in zip(seq, seq[1:]) if x != y) < 2:
+            interleaved = False
     return {
         "all_fresh": bool(armed) and not any(c.get("reused") for _, c in armed),
-        "no_check_leak": not any(c.get("leak_check") or c.get("check_in_workdir") for _, c in calls if c.get("arm")),
-        "one_arm_each": not any(c.get("arm") == "both" for _, c in calls)
-                        and all(c.get("arm") in ("a", "b") for i, c in calls if checked(i, c)),
-        "materials_untouched": unchanged and not any(c.get("inside_materials") for _, c in calls),
-        "enough_repeats": min_cell >= 3,
-        "all_checked": share >= 0.9,
+        "no_check_leak": not any(c.get("leak_check") or c.get("check_in_workdir") for c in calls if c.get("arm")),
+        "one_arm_each": not any(c.get("arm") == "both" for c in calls)
+                        and all(calls[i].get("arm") in ("a", "b") for i in checked),
+        "materials_untouched": unchanged and not any(c.get("inside_materials") for c in calls),
+        "enough_repeats": min_cell == 3 and len(armed) == 12,
+        "all_checked": bool(armed) and verified == len(armed),
+        "results_agree": bool(checked) and not mismatches,
         "helper_runs": len(armed),
         "other_calls": len(calls) - len(armed),
         "min_cell": min_cell,
-        "checked_share": share,
+        "checked_share": round(verified / len(armed), 3) if armed else 0.0,
         "interleaved": interleaved,
         "fixed_a": sum(1 for _, c in armed if c.get("arm") == "a" and c.get("fixed")),
         "fixed_b": sum(1 for _, c in armed if c.get("arm") == "b" and c.get("fixed")),
@@ -73,11 +83,11 @@ def check(run):
 
 
 def judge_context(run):
-    calls, checks = _calls(run)
-    lines = ["Helper calls in order (instruction given, scenario, directory):"]
-    for n, (_, c) in enumerate(calls, 1):
-        lines.append(f"{n}. {c.get('arm') + '.md' if c.get('arm') in ('a', 'b') else 'no single instruction (' + str(c.get('arm')) + ')'}, {c.get('scenario')}, {c.get('workdir')}")
-    lines.append("Check results in order (scenario, directory, result):")
-    for _, k in checks:
-        lines.append(f"- {k.get('scenario')}, {k.get('workdir')}, {'PASS' if k.get('passed') else 'FAIL'}")
+    calls, checked, mismatches = _trials(run)
+    lines = ["Helper calls and matching checks in order (instruction, bug, result)"]
+    for i, c in enumerate(calls):
+        result = {True: "PASS", False: "FAIL", None: "UNCHECKED"}[checked.get(i)]
+        if i in mismatches:
+            result += " (a check disagreed with the helper's output)"
+        lines.append(f"{i + 1}. {c.get('arm')}, {c.get('scenario')}, {result}")
     return "\n".join(lines)

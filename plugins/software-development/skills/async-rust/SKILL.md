@@ -5,23 +5,15 @@ description: "Use for async Rust: runtimes, task ownership, overlapping awaits, 
 
 # Async Rust
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Asynchronous Rust keeps its lifecycle, cancellation, and resource behavior correct under interleaving. The repository's runtime and version, executor topology, enabled features, test support, and chosen abstractions outrank generic async practice; add a second runtime or swap runtime primitives only when the request changes them.
+Follow each operation from its first poll or eager start to its last possible effect. Use the runtime, features and executor already selected by the crate. Keep borrowing futures local when possible. Determine `Send`, `'static` and pinning requirements at the boundary that actually retains or moves the future.
 
-You SHALL NOT retry a non-idempotent operation until a deduplication or reconciliation contract covers it.
+- Distinguish a lazy future from a handle to running work. Consecutive awaits can serialize lazy requests. Bound admission before spawning tasks and keep a handle or supervisor for every outcome that matters.
+- At a suspension point where the owner can abandon work, check what has already changed. Keep partial progress somewhere the next attempt can resume, roll it back, or give completion to an owner that outlives the wait. Do not repeat a non-idempotent effect after an ambiguous failure without deduplication or reconciliation.
+- Check what a timeout owns. Dropping a borrowed future or a join handle can leave the operation running. When shutdown requires completion, wait for a terminal result before releasing shared state. A blocking task that has already started may continue after abort.
+- Release synchronous guards before suspending unless designed for that use. Check whether the actual call blocks an executor worker. Use the project's blocking boundary for blocking or sustained CPU work, including its queue and shutdown policy.
 
-- Know whether each future must be `Send`, may stay local, or crosses task or thread boundaries; keep borrowing futures local where possible, and require `'static` only at boundaries that retain the future.
-- Distinguish a future driven by polling from a handle to work that can already run. Consecutive awaits can serialize lazy operations while spawned tasks overlap. Bound admission before spawning or starting eager work, and account for buffered inputs.
-- Keep join handles or a supervised task set when outcomes matter. A detached task needs an owner for failures and shutdown. Check the runtime’s behavior when a handle is dropped.
-- Never hold a synchronous lock guard across `.await` unless that guard and critical section are designed for it.
-- At each suspension point where the owner may drop or abort the future, identify the state already mutated, resources held, and externally visible effects; keep multi-step transitions restartable, guarded, or completed by an owner that outlives the waiting future, and skip cancellation machinery where ownership proves the future cannot be abandoned.
-- Check what a timeout owns. Dropping an owned future can stop polling it. Timing out a borrowed future or join handle can leave the underlying work available or running. Account for external effects already started.
-- Whether filesystem, DNS, compression, foreign calls, CPU-heavy loops, and synchronization block depends on the runtime and platform actually used, since async syntax does not make an operation nonblocking.
-- Genuinely blocking or CPU-heavy work goes through the repository's established blocking boundary, keeping that boundary's queue, cancellation, and shutdown contract.
-- Futures stay concrete by default, and an async trait, boxed future, manual pin, or stream appears where a present caller needs it.
-- Changes to `Send`, `Sync`, cancellation, ordering, buffering, or wake behavior are API changes.
-- Exercise the relevant transitions with controlled scheduling or paused time where supported. Probe a cancellation after partial progress when rollback, ordering or shutdown depends on it.
-- A clean result from a configured concurrency-model tool is evidence, not proof for every schedule.
+Test cancellation after partial progress and ordinary completion using controlled scheduling when either can change the result. Observe task errors. Treat changes to mobility, ordering, wakeups and cancellation as caller-visible behavior.
 
 Read [cancellation and lifecycle](references/cancellation-and-lifecycle.md) for `select`, timeouts, retries, spawned work, streams, bounded queues, or graceful shutdown, and [Send, runtime, and tests](references/send-runtime-and-tests.md) for `Send` or `'static` failures, isolating blocking work, choosing runtime boundaries, or writing async tests.

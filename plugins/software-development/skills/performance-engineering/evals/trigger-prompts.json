@@ -48,6 +48,11 @@
       "expected_skills": ["performance-engineering", "refactoring"],
       "excluded_skills": ["systematic-debugging"],
       "query": "A profile already identifies this behavior-neutral allocation path as the bottleneck. Restructure it and verify the p95 and memory effects against the baseline."
+    },
+    {
+      "id": "implicit-faster",
+      "should_trigger": true,
+      "query": "This export has always been slow. Make it faster without changing the report."
     }
   ]
 }

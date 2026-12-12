@@ -5,7 +5,7 @@ description: Use when integration strategy needs mergeable slices, short branche
 
 # Trunk-Based Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Plan changes that can reach a healthy trunk independently. Follow the repository’s integration path, including review, signatures, required checks and merge queues. An integration plan gives no permission to push, merge or deploy.
 

@@ -5,7 +5,7 @@ description: "Use when an API, schema, data store, dependency, runtime, implemen
 
 # Behavior-Preserving Migration
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Establish what must remain true for existing readers, writers and operators throughout the move. Include real dependencies on undocumented behavior. A suspected bug deserves investigation before changing its observable effects. Separate intended changes from preservation claims.
 

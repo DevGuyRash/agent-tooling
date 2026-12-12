@@ -6,9 +6,9 @@ description: >-
 
 # SQL Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-SQL code keeps query meaning, data invariants, and transaction behavior in the repository's engine and version, which its schema, migrations, driver, and CI establish; a `.sql` extension establishes no dialect. When the engine or version is unknown, use portable SQL or the dialect the evidence best supports; for engine-specific behavior, consult that engine and version's primary documentation and name assumptions and unverified semantics.
+Identify the engine and version from the schema, migrations, driver and CI. If they remain uncertain, favor portable SQL and flag dialect assumptions affecting the result. Verify engine-specific behavior against the corresponding documentation.
 
 - Choose deterministic ordering for stable pagination and output. Preserve intended peers in ranking windows. A tie-breaker inside `RANK()` can turn a shared rank into distinct ranks.
 - Identify what one row represents before and after a join. When each event must count once, test both failure directions. Join one event to several matches, then give two events identical values except for their primary keys. Assert the exact count and total. A missing match can also drop a whole group.

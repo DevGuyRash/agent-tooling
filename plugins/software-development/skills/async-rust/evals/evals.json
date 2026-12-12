@@ -64,6 +64,14 @@
       "expected_result": "Handler latency approaches the slowest lookup rather than their sum, no more than 20 price requests are in flight, a failed lookup is reported with the operation it came from, and canceling the request drops or settles every in-flight lookup.",
       "expected_output": "State which awaits overlap and why they are independent, where the concurrency limit is applied, how failures and cancellation propagate, and the deterministic tests for the limit, ordering, and a failing lookup.",
       "files": []
+    },
+    {
+      "id": "eval-borrowed-wait",
+      "prompt": "A service times out while awaiting &mut handle, then retries a non-idempotent charge. The first request may have committed.",
+      "expected_decision": "Distinguish loss of the wait from cancellation of the task and the remote outcome.",
+      "expected_result": "Retain ownership of the running task and reconcile or deduplicate the charge before any retry. Preserve the ordinary successful path.",
+      "expected_output": "Exercise expiry after commit but before reply, and check the actual number of charges.",
+      "files": []
     }
   ]
 }

@@ -3454,13 +3454,13 @@ def _load_results(out: Path):
     for p in sorted((out / "runs").glob("*/result.json")):
         if p.parent.name.startswith("."):
             continue  # a discarded tree
+        if p.parent.is_symlink() and os.readlink(p.parent) == _job_dir(out, p.parent.name).name:
+            continue  # Only the display link made by _link_job. A replaced run must still reach recheck.
         try:
             r = json.loads(_read(p, follow=False))
         except json.JSONDecodeError:
             r = None
         job = r.get("job") if isinstance(r, dict) and isinstance(r.get("job"), str) else None
-        if job is not None and p.parent.name == job and p.parent.is_symlink() and _job_dir(out, job) != p.parent:
-            continue  # the link a person finds a run by (see _job_dir): the run is read where it is
         if job is not None and _there(out / "runs" / f"{job}.pending"):
             continue  # an attempt the runner never finished
         # where its job's run is (see _job_dir); a result anywhere else was not written there by the runner
@@ -5611,12 +5611,11 @@ def _cost_measures(rs: list[dict]) -> dict:
     never ran the executor and so never has "commands" or "seconds" to contribute), plus how many of
     these runs reported no usage at all - a run whose executor never even started, or whose CLI reported
     none, contributes nothing to usage_mean and is called out here rather than silently thinning the mean."""
-    # Commands and seconds come from the runs whose executor reported usage, as usage does: an executor that
-    # died at launch spent a fraction of a second, and averaging that in makes a comparison against it absurd.
     ran = [r for r in rs if r.get("executed", r.get("usage") or r.get("status") in EXECUTED)]
     commands = [r["commands"] for r in ran if r.get("commands") is not None]
     seconds = [r["seconds"] for r in ran if r.get("seconds") is not None]
-    return {"usage_mean": _arm_usage_means(rs), "no_usage": sum(1 for r in rs if not r.get("usage")),
+    return {"usage_mean": _arm_usage_means(rs), "input_token_basis": _input_basis(rs),
+            "no_usage": sum(1 for r in rs if not r.get("usage")),
             "commands_mean": (sum(commands) / len(commands)) if commands else None,
             "seconds_mean": (sum(seconds) / len(seconds)) if seconds else None}
 
@@ -5650,17 +5649,18 @@ def _arm_stats(results: list[dict], arm: str, ledger: list[dict] | None = None) 
             **_cost_measures(rs), "spent": _spent(rs, ledger)}
 
 
-def _arm_executors(results: list[dict]) -> dict:
-    """Each arm's usage vocabulary, from the first result that recorded one: "shared" for a record in the launcher
-    contract's vocabulary, else the executor that reported it. Used only to decide whether "input_tokens" is a
-    comparable number between two arms (see _pct_vs_baseline): a run made before the shared vocabulary may count
-    cached input inside input_tokens or outside it, depending on the executor that reported it."""
-    out = {}
-    for r in results:
-        ex = r.get("usage_basis") or (r.get("identity") or {}).get("executor")
-        if ex and r["arm"] not in out:
-            out[r["arm"]] = ex
-    return out
+def _input_basis(runs: list[dict]) -> str | None:
+    """Legacy executors can count cache hits differently. Compare only one known convention."""
+    bases = set()
+    for r in runs:
+        if "input_tokens" not in r.get("usage", {}):
+            continue
+        identity = r.get("identity")
+        basis = r.get("usage_basis") or (identity.get("executor") if isinstance(identity, dict) else None)
+        if not isinstance(basis, str) or not basis:
+            return None
+        bases.add(basis)
+    return next(iter(bases)) if len(bases) == 1 else None
 
 
 def _pct(value, base) -> float | None:
@@ -5669,22 +5669,20 @@ def _pct(value, base) -> float | None:
     return (value - base) / base
 
 
-def _pct_vs_baseline(results: list[dict], scenarios: list[str], arm: str, baseline: str, arm_executor: dict) -> dict:
+def _pct_vs_baseline(results: list[dict], scenarios: list[str], arm: str, baseline: str) -> dict:
     """Percentage differences from the baseline arm, one field at a time: computed per scenario, on that
     scenario's own runs (valid or not - see _cost_measures), and only then aggregated across scenarios as
     {"median": ..., "mean": ..., "n_scenarios": ...} - never a single number pooled from every run across
     every scenario at once, which lets one scenario's mix of expensive, excluded runs flip the sign of the
     whole comparison (see trials.md). A scenario contributes to a field only when both arms have a value
-    for it there. "input_tokens" is left out entirely when `arm` and `baseline` used different executors,
-    since it is not the same measurement across them."""
+    for it there. Input tokens also require one counting convention within that scenario."""
     per_scenario: dict[str, dict[str, float]] = {}
-    same_executor = arm_executor.get(arm) == arm_executor.get(baseline)
     for s in scenarios:
         a, b = _cost_measures([r for r in results if r["scenario"] == s and r["arm"] == arm]), \
                _cost_measures([r for r in results if r["scenario"] == s and r["arm"] == baseline])
         fields = {}
         for k, v in a["usage_mean"].items():
-            if k == "input_tokens" and not same_executor:
+            if k == "input_tokens" and (not a["input_token_basis"] or a["input_token_basis"] != b["input_token_basis"]):
                 continue
             p = _pct(v, b["usage_mean"].get(k))
             if p is not None:
@@ -5743,17 +5741,17 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
     table = _scenario_cells(results, scenarios, arms, group)
     ledger = _ledger(out)
     arm_stats = {a: _arm_stats(results, a, ledger) for a in arms}
-    arm_executor = _arm_executors(results)
     if baseline and baseline not in arm_stats:
         if strict_baseline:  # an explicit --baseline naming no loaded arm is a mistake worth catching
             raise TrialError(f"--baseline {baseline!r} does not name a loaded arm; valid arms: " + ", ".join(arms))
         baseline = None  # the plan's own stored baseline naming none here (--arms filtered it out, say) is not an error
     pairwise_results, pairwise_withheld = _load_pairwise(out)
     if as_json:
-        payload = {"scenarios": {f"{s}|{a}": v for (s, a), v in table.items()}, "arms": arm_stats}
+        payload = {"scenarios": {f"{s}|{a}": v for (s, a), v in table.items()}, "arms": arm_stats,
+                   "skipped_results": skipped}
         if baseline:
             payload["baseline"] = baseline
-            payload["pct_vs_baseline"] = {a: _pct_vs_baseline(results, scenarios, a, baseline, arm_executor)
+            payload["pct_vs_baseline"] = {a: _pct_vs_baseline(results, scenarios, a, baseline)
                                           for a in arms if a != baseline}
         if pairwise_results:
             payload["pairwise"] = pairwise_results
@@ -5765,6 +5763,9 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
     named = _stored_plan(out).get("name")  # the plan's, which the run directory's own name need not be (see main)
     lines = [f"# Trial summary: {named} ({out.name})" if isinstance(named, str) and named != out.name
              else f"# Trial summary: {out.name}", ""]
+    if skipped:
+        lines += [f"Excluded {len(skipped)} result {'file' if len(skipped) == 1 else 'files'} that could not be read or validated. "
+                  "See skipped_results in the JSON summary for details.", ""]
     if _rescoring_interrupted(out):
         lines += [f"**Re-scoring interrupted**: a `trial.py recheck` of {', '.join(_rescoring_interrupted(out))} stopped "
                   "before it finished, so their runs may mix the scoring before it with the scoring after; run "
@@ -5851,15 +5852,13 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
     if baseline:
         lines += [f"Each arm's cost and timing columns show its percentage difference from the baseline "
                  f"arm `{baseline}`, computed per scenario and then given as the median and mean across "
-                 f"scenarios (n = how many scenarios both arms have a value for); input tokens carry no "
-                 f"percentage between two arms whose records count them differently (records made before the "
-                 f"shared vocabulary, by different executors) - the vocabulary is named instead. Usage, commands, "
-                 f"and seconds are meant over every run that reported a value, "
-                 f"whether or not it later passed; \"no usage\" counts runs an executor reported none for.", ""]
+                 "scenarios. Each n counts scenarios contributing to that comparison. Input percentages require "
+                 "a single known counting convention in both arms for that scenario. Means include every run "
+                 "that reported the measure, including failures. No usage counts runs without usage data.", ""]
     lines += ["| Arm | passed | valid | mean input tokens | mean output tokens | mean cost | mean commands | "
               "mean seconds | no usage |", "|---|---|---|---|---|---|---|---|---|"]
     base_st = arm_stats.get(baseline) if baseline else None
-    pct_by_arm = {a: _pct_vs_baseline(results, scenarios, a, baseline, arm_executor) for a in arms} if baseline else {}
+    pct_by_arm = {a: _pct_vs_baseline(results, scenarios, a, baseline) for a in arms} if baseline else {}
 
     def fmt_pct(pct: dict | None) -> str:
         if not pct:
@@ -5870,13 +5869,16 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
         if value is None:
             return "–"
         text = fmt.format(value)
+        if field == "input_tokens" and not arm_stats[a]["input_token_basis"]:
+            text += " (mixed or unknown basis)"
         own_baseline = base_st is not None and a == baseline
         if own_baseline or base_st is None:
             return text
         pct = pct_by_arm.get(a, {}).get(field)
         if pct is None and field == "input_tokens":
-            fam = arm_executor.get(a)
-            return f"{text} ({fam})" if fam and fam != arm_executor.get(baseline) else text
+            basis = arm_stats[a]["input_token_basis"]
+            if basis and basis != base_st["input_token_basis"]:
+                text += f" ({basis})"
         return text + fmt_pct(pct)
 
     for a in arms:
@@ -6217,7 +6219,6 @@ def report(out: Path, baseline: str | None = None, jobs: int = 6, strict_baselin
         if strict_baseline and explicit_baseline:
             raise TrialError(f"--baseline {baseline!r} does not name a loaded arm; valid arms: " + ", ".join(arms))
         baseline = None
-    arm_executor = _arm_executors(results)
     pairwise_results, pairwise_withheld = _load_pairwise(out)
     payload = {
         "name": plan.get("name"), "run_directory": str(out),
@@ -6242,7 +6243,7 @@ def report(out: Path, baseline: str | None = None, jobs: int = 6, strict_baselin
         payload["ran"] = {"first": _iso_utc(min(written)), "last": _iso_utc(max(written))}
     if baseline:
         payload["baseline"] = baseline
-        payload["pct_vs_baseline"] = {a: _pct_vs_baseline(results, scenarios, a, baseline, arm_executor)
+        payload["pct_vs_baseline"] = {a: _pct_vs_baseline(results, scenarios, a, baseline)
                                       for a in arms if a != baseline}
     return payload
 

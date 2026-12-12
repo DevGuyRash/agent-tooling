@@ -5,7 +5,7 @@ description: "Use for TDD or a test-first change requested by the user or projec
 
 # Test-Driven Development
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Use a failing example to drive an increment when test-first development is part of the assignment. The user’s working outcome sets the scope of the change.
 
