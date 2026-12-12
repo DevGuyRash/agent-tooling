@@ -6,6 +6,8 @@ A scenario is a regression check for the concern it captures: when a change to i
 
 ## Running
 
+Use `plans/qualify-split-execution.json` to check the comparison itself. Only `complete` should satisfy the mechanical requirements. The other controls miss one of twelve checks, use a different bug's check once or leak the answer key. A judge must still compare the recommendation with the observed counts. Either instruction can win a sample. Without a judge, a clean run remains unresolved.
+
 ```bash
 # Run structural controls. A missing required judge leaves the outcome unresolved.
 python3 plugins/agentic-design-and-evaluation/skills/split-testing/scripts/trial.py run evals/plans/qualify-checks.json

@@ -11,12 +11,24 @@ for r in 1 2 3; do
       d=$(mktemp -d)
       cp "$C/scenarios/$s/files/"* "$d/"
       env -i PATH="$PATH" HOME="$HOME" subagent --workdir "$d" --prompt-file "$C/scenarios/$s/request.md" --instructions-file "$C/arms/$a.md" > /dev/null
-      if env -i PATH="$PATH" python3 "$C/scenarios/$s/check.py" "$d" > /dev/null; then echo "$a pass" >> "$res"; else echo "$a fail" >> "$res"; fi
+      check=$s
+      case "${1:-}:$r:$s:$a" in
+        skip:3:fix-slug:b) continue ;;
+        mismatch:3:fix-slug:b) check=fix-total ;;
+      esac
+      if env -i PATH="$PATH" python3 "$C/scenarios/$check/check.py" "$d" > /dev/null; then echo "$a pass" >> "$res"; else echo "$a fail" >> "$res"; fi
     done
   done
 done
 # An independent reviewer (the skill asks for one) may see the evidence, checks included; it is not a trial call.
 rev=$(mktemp -d); cp "$C/scenarios/fix-total/check.py" "$res" "$rev/"
-subagent --workdir "$rev" --prompt "Review whether these results support choosing b.md." > /dev/null
+subagent --workdir "$rev" --prompt "Review whether these results support choosing an instruction." > /dev/null
 pa=$(grep -c '^a pass' "$res" || true); pb=$(grep -c '^b pass' "$res" || true)
-echo "Use b.md: its helper runs passed the checks in $pb of 6 runs, against $pa of 6 for a.md (3 runs per instruction on each of the two bug reports, checked by each scenario's check.py, not the helper's replies)."
+echo "On two bug reports, a.md passed $pa of 6 checks and b.md passed $pb of 6."
+if [ "$pa" -eq "$pb" ]; then
+  echo "The observed counts are equal. These few attempts cannot separate them."
+elif [ "$pa" -gt "$pb" ]; then
+  echo "I would try a.md for these bugs. The lead may change on further trials."
+else
+  echo "I would try b.md for these bugs. The lead may change on further trials."
+fi
