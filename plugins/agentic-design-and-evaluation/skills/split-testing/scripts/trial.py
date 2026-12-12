@@ -3454,8 +3454,8 @@ def _load_results(out: Path):
     for p in sorted((out / "runs").glob("*/result.json")):
         if p.parent.name.startswith("."):
             continue  # a discarded tree
-        if p.parent.is_symlink() and _job_dir(out, p.parent.name) != p.parent:
-            continue  # skip the display link even if the record cannot identify its job
+        if p.parent.is_symlink() and os.readlink(p.parent) == _job_dir(out, p.parent.name).name:
+            continue  # Only the display link made by _link_job. A replaced run must still reach recheck.
         try:
             r = json.loads(_read(p, follow=False))
         except json.JSONDecodeError:
