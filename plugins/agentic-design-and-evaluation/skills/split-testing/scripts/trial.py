@@ -5715,9 +5715,11 @@ def _scenario_cells(results: list[dict], scenarios: list[str], arms: list[str], 
                 "invalid": sorted({_invalid_reason(r) for r in rs if r["passed"] is None})}
         if group:
             cell["units"] = len({r["unit"] for r in ok})
-        conditions = [r["conditions"] for r in rs if isinstance(r.get("conditions"), dict)]
+        conditions = [r["conditions"] for r in rs if isinstance(r.get("conditions"), dict) and r["conditions"]]
         mixed = sorted(name for name in set().union(*conditions)
-                       if len({json.dumps(c.get(name), sort_keys=True) for c in conditions}) > 1)
+                       if len({(name in c, json.dumps(c.get(name), sort_keys=True)) for c in conditions}) > 1)
+        if len(conditions) != len(rs):
+            mixed.append("conditions")
         if mixed:
             cell["mixed_conditions"] = mixed
         cell["interval"] = wilson(k, len(ok)) if ok and not mixed and cell.get("units", 1) == 1 else None
@@ -5805,9 +5807,9 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
     mixed = [f"{s} / {a}: {', '.join(cell['mixed_conditions'])}" for (s, a), cell in table.items()
              if cell.get("mixed_conditions")]
     if mixed:
-        lines += ["**Conditions**: runs of one arm on one scenario were made under different conditions, so they do not "
-                  "measure one thing: " + "; ".join(mixed) + ". A difference in scoring_sha256 alone is settled by "
-                  "`trial.py recheck`; any other needs those runs made again under one set of conditions.", ""]
+        lines += ["**Conditions**: records differ or lack conditions, so these cells have no interval: "
+                  + "; ".join(mixed) + ". For scoring_sha256 alone, use `trial.py recheck`. Otherwise repeat "
+                  "the comparison under one recorded set of conditions.", ""]
     judges = {a: _judge_for(stored, a) for a in arms}
     if len({json.dumps(_effective(_identity(j, JUDGE_FIELDS)), sort_keys=True) if j else None for j in judges.values()}) > 1:
         lines += ["**Judges**: the arms were not all judged by one judge: "
