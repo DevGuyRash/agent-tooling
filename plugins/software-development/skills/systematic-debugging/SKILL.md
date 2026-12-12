@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-description: "Find and fix an unexplained failure, crash, hang, flaky test, wrong result or slowdown. Skip diagnosis when the cause is established."
+description: "Diagnose and fix a bug or regression of unknown cause, including a sudden slowdown, hang, crash, flaky test or wrong result. Skip diagnosis when the cause is known."
 ---
 
 # Systematic Debugging

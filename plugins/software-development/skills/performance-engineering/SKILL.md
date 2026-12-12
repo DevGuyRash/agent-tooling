@@ -1,6 +1,6 @@
 ---
 name: performance-engineering
-description: "Make code faster or leaner, design benchmarks or check latency, throughput, CPU, memory, I/O and cost claims. Diagnose an unexpected slowdown first."
+description: "Make code faster or leaner, design benchmarks and evaluate performance claims. For an unexplained slowdown, start with systematic-debugging. Add this skill when the request also calls for tuning or a performance target."
 ---
 
 # Performance Engineering
