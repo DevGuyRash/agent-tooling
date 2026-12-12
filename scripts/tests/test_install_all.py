@@ -17,6 +17,7 @@ from scripts.install_all import (
     Identity,
     InstallError,
     InstalledArtifact,
+    discover,
     hash_tree,
     parse_args,
     plan_host,
@@ -1322,6 +1323,29 @@ class ClaudeRegistryPreservationTests(unittest.TestCase):
                     entered = True
             self.assertFalse(entered)
             self.assertEqual(path.read_text(), original)
+
+    def test_fresh_profile_with_builtins_still_protects_other_registrations(self):
+        builtin = {"id": "helper@builtin", "scope": "user", "enabled": True, "defaultEnabled": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            args, plan, path, _, env = self.fixture(Path(tmp))
+            path.unlink()
+
+            def transaction(marketplaces, entries):
+                with patch("scripts.install_all.run_json", side_effect=[marketplaces, entries]):
+                    state = discover("claude", "claude", env)
+                return preserve_claude_registry(plan_host("claude", state, plan.selected, {}, args), args, env)
+
+            with transaction([], [builtin]):
+                self.assertFalse(path.exists())
+            for markets, entries in [
+                ([], [builtin, {"id": "other@local"}]),
+                ([], [{**builtin, "installPath": "/fixture/extra"}]),
+                ([], [builtin, {}]),
+                ([{"name": "builtin"}], [builtin]),
+            ]:
+                with self.subTest(entries=entries), self.assertRaisesRegex(InstallError, "registry could not be located"):
+                    with transaction(markets, entries):
+                        self.fail("entered a transaction with missing registration evidence")
 
     def test_missing_registry_with_observed_installations_blocks_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:

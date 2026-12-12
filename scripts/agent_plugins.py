@@ -384,6 +384,7 @@ class Installed:
     version: str | None
     root: Path | None
     scope: str | None
+    app_provided: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -448,7 +449,8 @@ def decode_installed(manifest: Manifest, client: str, payload: object) -> dict[s
         root = _path(item.get("installPath")) or (_path(item.get("cachePath")) if client == "codex" else None)
         if plugin in result:
             raise PluginError(f"duplicate installed plugin identity: {plugin}")
-        result[plugin] = Installed(marketplace, enabled, _text(item.get("version")), root, scope)
+        result[plugin] = Installed(marketplace, enabled, _text(item.get("version")), root, scope,
+                                   app_provided=client == "claude-code" and install_all.claude_builtin(item))
     return result
 
 
@@ -743,10 +745,7 @@ def update_tasks(manifest: Manifest, client: str, installed: Mapping[str, Instal
         if parts is None or parts[1] != entry.marketplace:
             raise PluginError(f"installed plugin marketplace disagrees with its identity: {plugin}")
         if client == "claude-code":
-            if entry.marketplace not in observed:
-                # App-provided plugins such as Claude Code's `builtin` set come
-                # from a marketplace the native inventory does not list, so the
-                # CLI can neither refresh nor update them; the app owns them.
+            if entry.app_provided or entry.marketplace not in observed:
                 continue
             if entry.scope not in (None, "user"):
                 deferred.append(f"{plugin}: outside user scope")
