@@ -26,6 +26,8 @@ Report the statistic the criterion names. For latency-sensitive work, include re
 
 Use confidence intervals, resampling, or a suitable comparison test when the decision needs statistical support. Statistical significance does not establish practical importance, and a percentage improvement without variability can be noise.
 
+For a percentile target, retain request-level observations or merge compatible distributions. Averaging workers' p99 values loses the sizes and shapes of their tails. For a throughput target, count completed units of the requested result over a common elapsed interval. Requests issued and bytes queued can both rise while completions fall.
+
 ## Profile without confusing observer cost
 
 Sampling profilers generally distort less than exhaustive tracing, while traces can reveal sequencing and waits that samples miss. Compare a profiled run with an unprofiled measurement when overhead may alter behavior. A profiler identifies where resources are spent; it does not by itself prove which change will help.

@@ -30,6 +30,10 @@ Trace one affected operation across boundaries using existing correlation identi
 
 Prefer narrow structured observations over dumping entire environments. Redact tokens, credentials, personal data, and unrelated tenant or request content.
 
+## A slower release
+
+Confirm the same work ran on both versions. A different input mix, cache state, build profile or timer boundary can produce the apparent regression. With noisy measurements, alternate versions under matched load and check the spread before using the result to bisect. Leave an ambiguous revision unclassified. Replay the actual change against the same workload once you narrow it down.
+
 ## Environment-specific failures
 
 Build a difference table between failing and working environments. Include only dimensions that can affect the path: architecture, runtime and dependency versions, feature flags, locale, timezone, permissions, filesystem behavior, resource limits, network policy, and generated artifacts.
@@ -44,4 +48,4 @@ For a test-order dependency, find a minimal preceding set or state mutation that
 
 ## Non-reproducible production failures
 
-Do not claim a cause from correlation alone. State the confidence and competing explanations. Add bounded telemetry or a safe diagnostic path that can capture the next occurrence, with a removal or review condition. If the consequence is high, separately state a reversible mitigation based on current evidence, and apply it when the request covers the fix.
+Do not claim a cause from correlation alone. State the confidence and competing explanations. Identify the smallest observation that would distinguish the remaining causes. If collection is authorized, bound its overhead and lifetime. Otherwise propose it. If the consequence is high, separately state a reversible mitigation based on current evidence, and apply it when the request covers the fix.

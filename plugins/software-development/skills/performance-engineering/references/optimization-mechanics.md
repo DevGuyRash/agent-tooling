@@ -1,6 +1,6 @@
 # Optimization Mechanics
 
-Read this reference only after measurement localizes a meaningful cost.
+Use these options once the workload or a measurement identifies a meaningful cost.
 
 ## Remove or avoid work
 

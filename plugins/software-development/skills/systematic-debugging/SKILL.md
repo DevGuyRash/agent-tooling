@@ -1,18 +1,22 @@
 ---
 name: systematic-debugging
-description: "Use when a bug, failure, crash, hang, flaky test, unexpected output, or regression has an unknown cause: reproduction, falsifiable hypotheses, discriminating probes, and a fix of the cause. Excludes known-cause fixes."
+description: "Find and fix an unexplained failure, crash, hang, flaky test, wrong result or slowdown. Skip diagnosis when the cause is established."
 ---
 
 # Systematic Debugging
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-For an unexplained failure, find evidence that distinguishes the cause from plausible alternatives. If harm is ongoing, contain it within the authorized scope while preserving evidence for diagnosis.
+For ongoing harm, contain it within scope and preserve the evidence. Keep mitigation distinct from a fix.
 
-Capture the symptom and its conditions without exposing private data. Compare a failing path with a nearby working one. A small reproducer helps when it keeps the relevant inputs, timing, load and environment. Probe where the paths first diverge. Isolate a suspected variable or reproduce the combination when causes interact.
+Reproduce the failure under its real conditions before changing code when you can do so safely. Otherwise use the original evidence and identify the observation still missing. Preserve the diagnostic signal without recording private data.
 
-Repair the supported cause. A retry or fallback needs a specific external condition it can safely handle. If a fix fails, preserve the evidence, remove speculative changes and check which build and conditions the probe actually exercised before trying another explanation.
+Trace one failure beside a nearby success. Find the first difference that violates the contract. Choose a probe whose result would distinguish plausible explanations. For a regression with a reliable check, narrow the change between known good and bad versions. Keep interacting conditions together until you can separate their effects.
 
-Replay the original failure and check the neighboring success. For an intermittent defect, report the exposure and remaining uncertainty. A single clean run may also occur on the broken version.
+Can the state at the symptom legitimately occur? If so, handle it there. If it should be impossible, repair the producer and check other paths through it. A guard or default can hide lost data. Retry only when the failure can clear and repetition is safe.
 
-Read [difficult failures](references/difficult-failures.md) for intermittent, concurrent, distributed, environment-specific, or cross-component failures.
+When a fix fails, save the evidence and remove your unsupported changes. Confirm which build, input and configuration actually ran. Test the premise shared by failed attempts before trying another variation.
+
+Replay the original failure and the neighboring success. For intermittent faults, report opportunities to fail and what remains uncertain. For a slowdown, verify recovery on the affected workload.
+
+Read [difficult failures](references/difficult-failures.md) when reproduction depends on timing, load, the environment or several components, or when you cannot reproduce the problem.
