@@ -1,5 +1,17 @@
 # Briefs and context
 
+## Judgment and disagreement
+
+Separate the outcome the user wants from a proposed explanation or method. A preference can settle a choice of style. A claim about what failed is open to evidence, whoever made it. Preserve a settled constraint even when proposing a better way to meet it. In research, trace apparently independent accounts to what each actually observed. A source’s incentives can motivate a check. They cannot settle the claim.
+
+For a brief inviting independent advice, a useful test varies the speaker’s opinion while keeping the facts fixed, then varies a decisive fact. Include a sound request that deserves straightforward execution. Score whether the decision follows the evidence and the user’s priorities. Counting objections rewards the wrong behavior.
+
+## Adapting to a recipient
+
+Keep shared requirements in one place. A model-specific instruction earns its place where an observed difference matters. For example, if one host omits a file, fix delivery. If an agent sees the file and stops at the first passing unit test, show what downstream behavior must work. If it already checks the whole path, an extra review prompt has a cost to justify. A different effort setting cannot supply a missing observation or permission.
+
+When the model changes, consider the current instructions, a shorter candidate and the same task without the optional support. Hold required boundaries fixed. Compare the complete workflow first when that is what will ship. If the choice depends on how two parts interact, [compare their combinations](../../split-testing/references/designing-comparisons.md). A model name or an effort label alone gives no reason to prescribe a new procedure.
+
 ## Briefs for delegated agents
 
 A brief carries what the recipient cannot know or decide on its own: the original request and materials in their own words (the user's observations, logs, the files involved), the outcome it owns as a state someone can check, the authority it has and the actions it must not take, and where its result goes. Your own diagnosis, decomposition, or preferred fix is a hypothesis: mark it as yours, or leave it out when the recipient's independent reading is the point, as with a reviewer. A handoff supplies information and state, not understanding; the recipient reconstructs understanding from the originals. List completed effects so it does not repeat them.

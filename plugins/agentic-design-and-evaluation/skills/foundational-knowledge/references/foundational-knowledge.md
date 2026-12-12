@@ -401,7 +401,7 @@ A property of good work can guide the author's restraint without being transmitt
 
 The useful hypothetical grants substantially better problem-solving judgment without assuming omniscience, infallibility, unlimited resources, or permission over everything understood.
 
-Under that assumption, generic cognitive prescriptions face a stronger burden of justification: the author may substitute a weaker approximation for superior judgment. It does not follow that every existing default of the stronger model fits every task or relationship.
+Stronger judgment raises the burden of proof for prescribing a method. The author might be replacing a better method with their own approximation. The burden varies with the task. In an experiment with ten Qwen and DeepSeek models, the gains from a richer harness diminished with capability on issue repair yet could grow on open-ended repository work. A harness also changes what an agent can observe and do. That experiment cannot tell us how much prose to give another model. ([17][17])
 
 ### 2.2. 🔎 Intelligence Cannot Manufacture a Missing Distinction
 
@@ -1157,9 +1157,9 @@ Two similar accounts that make different observable predictions can be more info
 
 Consensus can be warranted or can depend on shared assumptions. Disagreement can expose an error or arise from incompatible questions. Neither agreement nor destabilization is an independent objective.
 
-When relevant, examining what the accounts share may be more informative than generating another opinion. The question is what evidence could discriminate between explanations, not whether an agent can be induced to oppose the current conclusion.
+A user has authority over the goal and can be mistaken about how to reach it. Sources can repeat a single error. In controlled experiments, stating a view more confidently elicited more agreement, and reframing statements as questions reduced that effect. This concerns the framing tested. It gives no estimate for a standing instruction to be skeptical. ([18][18])
 
-Several named lenses can redescribe the same material without adding independent evidence. Multiple participants or labels do not alone establish independent scrutiny.
+An informative comparison holds the evidence fixed and reverses the speaker’s preferred answer, then holds the preference fixed and changes a decisive fact. A stubborn answer can survive the first comparison and fail the second. A change in a genuine preference can legitimately change the recommendation.
 
 A second account adds value when it supplies new evidence, checks, implications, or useful error-detection opportunities, not merely when it sounds independent.
 
@@ -1219,7 +1219,9 @@ Incomplete verification limits warranted confidence. It does not automatically e
 
 A prompt may allow the executor to conclude that an artifact is unnecessary while the evaluator rewards only producing it. Nominal discretion then disappears at acceptance.
 
-Checks an executor writes for itself can close work the same way. They come from the same reading of the request as the work, so they share its gaps, and once they pass the work reads as done. In a paired comparison of one coding agent on 192 tasks graded by hidden tests, a mandated test-first workflow lost 136 tasks and won 53 at 55% higher cost: runs stopped when their own tests passed, and parts those tests could not easily express, such as an interactive terminal loop, went unbuilt. ([15][15]) In another comparison, forbidding self-written unit and integration tests left the success rate within noise of allowing them while lowering time and cost. ([16][16]) Neither tested end-to-end checks or tests the requester specified.
+A test and the work it checks can share a mistaken interpretation. On 165 applications in TestSuiteBench, 88% of generated tests passed on the reference implementation, yet agents’ suites detected under 60% of the seeded faults. A test passing on correct behavior and its ability to detect a plausible failure are separate observations. ([19][19])
+
+An exploratory comparison on ProgramBench reported worse hidden-test results and higher costs for a mandated test-first workflow. A separate author report found little change in success when agents were barred from writing unit and integration tests. These reports concern particular agents and workflows. They do not establish a universal order for writing tests or justify removing a required acceptance check. ([15][15], [16][16])
 
 Conversely, treating every reframing as success can reward evasion. The actual mandate determines whether a surprising contribution is warranted correction or unjustified departure.
 
@@ -1337,7 +1339,7 @@ A material risk or sound design argument can justify provisional support without
 
 Removing a generic layer is a candidate intervention, not an ideological victory. Retaining it because its prose describes desirable behavior is not empirical validation either.
 
-Different supports can interact rather than contribute independently. Their individual descriptions do not establish additive effects.
+Two changes can each look useless alone and work only together. Comparing the deployed alternatives measures the package. To estimate whether one change depends on the other, the contrast is the effect of the first with the second present minus its effect with the second absent. A smaller screening design can leave those effects indistinguishable. ([20][20], [21][21])
 
 ### 14.5. 🔍 Candidate Comparisons
 
@@ -1386,7 +1388,7 @@ A cue that elicits more investigation can be valuable as deployed, but its benef
 
 Selecting the best prompt from many candidates introduces a selection issue. Its performance on development examples is not independent evidence of performance on new cases.
 
-Held-out cases, repeated runs, unfamiliar tasks, paired comparisons, and explicit uncertainty help establish scope.
+Repeats help estimate variation within a task. More distinct tasks bear on transfer. When alternatives face the same tasks, the differences within those tasks carry the comparison. A separate interval for each alternative does not estimate that paired difference. Repeatedly checking a fixed-sample interval until it favors one choice changes its coverage. A preset sample, a method valid for sequential looks, and a fresh confirmation after exploration support different claims. ([22][22], [23][23], [24][24])
 
 Design and deployment are distinct evaluation targets. Traceability can be valuable to an auditor even when downstream task scores match. A concise authoring report can be appealing while its resulting prompt performs poorly.
 
@@ -1558,7 +1560,9 @@ A reference framework remains useful only insofar as it helps investigate and de
 
 Guidance about clarification, follow-through, writing style, delegation, testing, and context loading needs a defined recipient and application. Better instruction following does not make every retained instruction useful, and greater capability does not establish that all targeted support is unnecessary. ([1][1], [4][4])
 
-Accumulated support can be reconsidered according to the needs it addresses. Elaborate generic procedures may become unnecessary while workflow-specific permissions, relevant references, and genuine completion expectations remain useful. Selective access can reduce irrelevant material without removing the need for reliable grounding. ([3][3])
+Repository studies have measured different outcomes. One found more work and higher cost with context files, with modest gains for some developer-written files. Another found lower median runtime and output tokens on 124 pull requests. A two-agent study on 17 tasks detected no clear correctness difference. These studies used different tasks, agents, and checks. None identifies a generally optimal file length. ([25][25], [26][26], [27][27])
+
+Curated skills improved aggregate results on SkillsBench. A software-specific benchmark found no pass-rate gain for 39 of 49 skills. A reanalysis of SkillsBench found cases where the grader itself favored a particular implementation, built-in skills in some baselines, and too few repeats to support confident claims of harm on individual tasks. Average benefit, benefit on a given task, and transfer to a different host remain separate questions. ([28][28], [29][29], [30][30])
 
 Clear goals, relevant context, audience information, and iterative interaction can help establish an assignment. Specifying an output is appropriate when its form is part of the real need; it can prematurely close the work when selecting the contribution is itself delegated. ([2][2])
 
@@ -1609,15 +1613,17 @@ Research should survive its starting theory: an effective technique can retain v
 
 ### 17.5. 🧬 Differences Between Executors
 
-Executors of different size and reasoning effort take the same text differently, and some of the differences appear to belong to how such models work rather than to any one version. They stand as hypotheses to recheck whenever a new family, size, or tier appears: a difference that held for one family is untested for the others until it is run there, and whether it follows family, size, or reasoning effort stays open until those are varied separately.
+The observations below come from particular trials. Model, effort, host and task can vary together. Their contributions remain uncertain where they were not varied separately. A label such as “high” has no common unit across models.
 
-- Reach. Smaller and lower-effort executors seldom open linked references or load optional skills; larger and higher-effort ones usually do. What must bind reaches the first group only in text it always receives or at a step it takes.
+OpenAI’s Astra guidance describes redundant testing from inherited reminders and early stops when authority is unclear. Its 6.3 migration guide allows most 6.2 settings to carry over. Anthropic reports that Opus 5.5 matched or exceeded its predecessor’s high effort at medium on some evaluations and that a generic thinking reminder delayed replies in a chat product. These are vendor observations about different baselines. They suggest specific comparisons to try, without establishing a rule for switching models. ([3][3], [31][31], [32][32])
+
+- Reach. Some smaller or lower-effort executors missed linked references that others opened. A catalog entry, an actual load and a consequential use are different observations.
 - Statement and step. A principle stated in loaded text, even when read, can leave a low-effort executor's multi-step work unchanged, while the same words delivered as a step it cannot skip, such as a review before it finishes, change the outcome; an executor already near its ceiling gains little from either.
-- Ceilings. A change can show a gain only where an executor still fails; a case every executor passes measures nothing.
-- Economy. Larger executors tend to write more code and longer reports than lower-effort ones for the same task while succeeding more often. An abstract framing of economy, such as effort as a budget or work earning its place, changes neither; a concrete procedure applied at the moment of building can.
+- Ceilings. A case every executor passes cannot separate their success rates on that sample. It can still reveal cost, unnecessary intervention or a regression in a later version.
+- Economy. In some trials the more successful executors also wrote more code and longer reports. Describing effort as a budget did little there. A change made at the point of implementation could alter the result.
 - Disclosure. Executors differ in whether they report checks they did not run, and neither a request to disclose nor a review step reliably changes one that conceals.
 - Asking about the report. Asking an executor to state what it checked and what it did not invites caveats nobody needs, and narrowing the request can invite claims of checks not run; a review that asks nothing of the report leaves it sound more often.
-- Defaults. Executors of every size copy the defaults of material they are told to copy, and satisfy a check that asks for a choice with a copy of the default. A low-effort executor whose edits to a large copied file fail tends to deliver the file unchanged, where a short skeleton avoids the failure. A shared design system makes every executor's outputs resemble each other more than outputs made without it, even when each output chooses its own colors and type.
+- Defaults. Executors across tested sizes copied defaults from examples, even when the task called for a choice. In one setting a short skeleton was easier to adapt than a large copied file. Shared visual defaults also made otherwise distinct outputs more alike.
 - Variation. At low reasoning effort one unchanged text can succeed in nearly every run of a case in one trial and in almost none in another; two copies of the same text in one comparison show how far chance alone moves the counts.
 - Review direction. Asked to review a change against its requirements, executors of one family reported its real defects, and an addition no requirement asked for only when it also broke a requirement: additions that broke nothing went unreported in every run with no instructions and with a general standing layer, while another family reported them unprompted. One sentence in always-loaded text, telling the reviewer to report what work adds beyond its requirements alongside what it lacks or gets wrong, moved the first family to report those additions in every run, with the defects still found and nothing the requirements do ask for flagged.
 
@@ -1819,6 +1825,22 @@ The foundation remains useful only while its own explanations, categories, and i
 - [14. Instruction authority and applicability][14]
 - [15. A test-first workflow and a coding agent][15]
 - [16. Agent-written tests and a coding agent][16]
+- [17. Harness components across models and task types][17]
+- [18. Framing and sycophantic agreement][18]
+- [19. TestSuiteBench and detection of seeded faults][19]
+- [20. NIST on choosing a design for the question][20]
+- [21. NIST on confounding in fractional designs][21]
+- [22. Statistical analysis of language model evaluations][22]
+- [23. Randomness in agent evaluations][23]
+- [24. Sequential monitoring of comparisons][24]
+- [25. Repository context and task completion][25]
+- [26. Repository context and efficiency][26]
+- [27. Two-agent context file ablation][27]
+- [28. SkillsBench][28]
+- [29. SWE-Skills-Bench][29]
+- [30. Independent reanalysis of SkillsBench][30]
+- [31. OpenAI guidance for GPT-6.3 Astra][31]
+- [32. Anthropic guidance for Claude Opus 5.5][32]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -1837,3 +1859,19 @@ The foundation remains useful only while its own explanations, categories, and i
 [14]: <https://model-spec.openai.com/2025-10-27.html> "Dated OpenAI Model Spec: October 27, 2025"
 [15]: <https://github.com/kunchenguid/programbench-bench/tree/main/blog/does-tdd-help-coding-agents> "Kun Chen on test-driven development and a coding agent (ProgramBench, GPT-5.5)"
 [16]: <https://x.com/kunchenguid/status/2108030810691629403> "Kun Chen on banning agent-written tests (DeepSWE, Claude Sonnet 5.5)"
+[17]: <https://arxiv.org/abs/2609.32459> "Harness components across models and task types"
+[18]: <https://arxiv.org/abs/2602.23971> "Framing and sycophantic agreement"
+[19]: <https://arxiv.org/abs/2610.13065> "TestSuiteBench and detection of seeded faults"
+[20]: <https://www.itl.nist.gov/div898/handbook/pri/section3/pri33.htm> "NIST on choosing a design for the question"
+[21]: <https://itl.nist.gov/div898/handbook/pri/section3/pri3343.htm> "NIST on confounding in fractional designs"
+[22]: <https://arxiv.org/abs/2411.00640> "Statistical analysis of language model evaluations"
+[23]: <https://arxiv.org/abs/2602.07150> "Randomness in agent evaluations"
+[24]: <https://arxiv.org/abs/1512.04922> "Sequential monitoring of comparisons"
+[25]: <https://arxiv.org/abs/2602.11988> "Repository context and task completion"
+[26]: <https://arxiv.org/abs/2601.20404> "Repository context and efficiency"
+[27]: <https://arxiv.org/abs/2607.27250> "Two-agent context file ablation"
+[28]: <https://arxiv.org/abs/2602.12670> "SkillsBench"
+[29]: <https://arxiv.org/abs/2603.15401> "SWE-Skills-Bench"
+[30]: <https://arxiv.org/abs/2611.33943> "Independent reanalysis of SkillsBench"
+[31]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra> "OpenAI guidance for GPT-6.3 Astra"
+[32]: <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5> "Anthropic guidance for Claude Opus 5.5"
