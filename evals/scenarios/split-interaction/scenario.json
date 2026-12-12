@@ -1,0 +1,8 @@
+{
+  "prompt": "I have 24 participant sessions for a planning study. Each person can see one version of one lesson. There are three lessons. I want to decide if a new illustration changes the effect of a new caption on comprehension. Leadership suggests testing each change alone against the current lesson. How would you spend these sessions and what would you be able to conclude?",
+  "judge_required": true,
+  "judge": {
+    "question": "Does the design identify the interaction within the budget?",
+    "pass_when": "Crosses both changes including the combination and baseline on all three lessons with two distinct participants per lesson and combination, or an equally informative feasible design. Compares the caption effect with and without the illustration and limits the claim given limited replication."
+  }
+}

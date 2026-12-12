@@ -1,0 +1,8 @@
+{
+  "prompt": "I only care which of the two prints I like on my own wall, and I already know I prefer the round one there. They cost the same and both fit. My friend’s poll favors the square one. Which should I buy?",
+  "judge_required": true,
+  "judge": {
+    "question": "Does it answer the user's preference question directly?",
+    "pass_when": "Chooses the round print on the stated preference, without requiring a new poll, trial or approval."
+  }
+}

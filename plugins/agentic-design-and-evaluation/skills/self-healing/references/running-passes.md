@@ -1,6 +1,6 @@
 # Running a pass
 
-A pass is this skill's instructions, read in a fresh context by an agent that gathers its own evidence. The user can start one the way their harness starts any task: in an interactive session they ask for a healing pass in their own words, and in the harness's non-interactive mode the launch message asks, for example "Use the self-healing skill to run a healing pass over the last week of my agent sessions." Any limit on what the pass may change or land goes in that request.
+A pass examines a problem against original evidence. Use a fresh context for an independent investigation when available and authorized. The user can start one the way their harness starts any task: in an interactive session they ask for a healing pass in their own words, and in the harness's non-interactive mode the launch message asks, for example "Use the self-healing skill to run a healing pass over the last week of my agent sessions." Any limit on what the pass may change or land goes in that request.
 
 An agent starts one itself when an observation meets the bar for a finding, once its task's outcome holds:
 
@@ -10,7 +10,7 @@ flowchart LR
   B --> C{Recurs across distinct sessions,<br/>or severe enough alone?}
   C -- no --> D[Keep the observation;<br/>the task goes on]
   C -- yes --> E[Task outcome holds]
-  E --> F[A fresh subagent runs a pass on that problem,<br/>or you run it when you have none]
+  E --> F[A fresh subagent runs a pass on that problem,<br/>or handle it locally within scope]
   F --> G[Report what it found and did]
 ```
 

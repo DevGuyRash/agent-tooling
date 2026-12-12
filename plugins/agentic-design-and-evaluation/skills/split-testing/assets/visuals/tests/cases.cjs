@@ -46,6 +46,16 @@ function variantTrial() {
 
 // ------------------------------------------------------------------ content
 
+test("case filtering preserves counts and the runtime's reason for withholding an interval", () => {
+  const t = variantTrial();
+  const read = () => dossier(render(t, { pairs: "off" }), "fix");
+  H.includes(read(), "95% interval ", "older reports with one stable case");
+  for (const r of t.runs.filter(r => r.scenario === "fix")) r.mixed_conditions = ["scenario_sha256"];
+  H.includes(read(), "3 of 3 valid runs passed", "counts remain visible");
+  H.excludes(read(), "95% interval ", "incompatible conditions");
+  H.includes(dossier(render(t, { pairs: "off" }), "other"), "95% interval ", "unaffected case");
+});
+
 test("a judged case is not said to lack a judge when the arms name their own", () => {
   const t = variantTrial();
   delete t.plan.judge;

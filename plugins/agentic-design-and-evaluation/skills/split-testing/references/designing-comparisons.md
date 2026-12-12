@@ -20,6 +20,29 @@ Include every live option, including the incumbent and, for guidance or instruct
 
 Alternatives can be directions that each hold alternatives of their own. Fix before results whether the decision is about the direction, the alternative within it, or both, and compare the alternatives within each direction and the directions as wholes over the same cases. A direction's result pools its alternatives, so report one carried by a single alternative as that alternative; choosing a direction and then its best alternative on the same observations overstates both, so confirm the pick on fresh cases.
 
+## Whole alternatives and interactions
+
+For adoption, start at the actual starting point and follow the result to its consumer. A recipe comparison can include shopping, preparation, taste and cleanup. A scheduling tool can produce a perfect calendar file that the receiving calendar rejects. A prompt can pass a writing rubric while the next agent it guides still fails. Measure the outcome after the handoff. A separate component test can explain a failure once there is one to explain.
+
+A fixed preference can settle which painting to hang. To predict what visitors prefer, sample the relevant visitors and vary left and right placement. If the room's lighting could change the choice, show both works in both lighting conditions. Repeated votes from one person still describe one person. Where the user only wants an arbitrary choice between equivalent options, pick one.
+
+For two changes A and B, a comparison of the original with A alone answers what A does **without B**. When that answer could differ with B, compare the original, A, B and both on the same cases. For a measure where higher is better, these illustrative values show why.
+
+| Setting | Without A | With A | Change with A |
+|---|---:|---:|---:|
+| Without B | 70 | 68 | −2 |
+| With B | 70 | 80 | +10 |
+
+Here the effect of A changes by 12 points. Dropping A after the first row would miss the best combination. Whether the difference persists needs replication. If only the original and both together can be deployed, comparing those two directly can settle adoption at half the runs. The mechanism remains open.
+
+With many possible factors, start with plausible packages or a screening design. Record which effects the design cannot separate. Where an interaction would reverse the decision, include its combinations or confirm them separately. A model, reasoning effort, skill and hook can each change the value of the others. A shared task does not make equal effort labels equal budgets.
+
+## Spending a limited budget
+
+Estimate runs as alternatives × cases × repeats for a complete grid. Include setup, judge calls, order reversals, failed starts and retries in the cost. A budget of 24 executions buys four combinations on three cases twice, or two complete alternatives on six cases twice. Choose according to the question. When generalization is the concern, another distinct case can tell more than another repeat. When the same case swings widely, repetition helps estimate that variation. A deterministic check may need only one execution per condition.
+
+Separate selection from confirmation. A cheap screen can rule out infeasible choices on hard requirements. Keep enough budget to confirm survivors on fresh cases in actual use, including one where the change should leave a good outcome alone. Report which candidates stopped early and why. For a fixed workload, compare total resources to obtain acceptable results, including failed attempts. For a fixed budget, compare acceptable work delivered within it. Keep cost, latency and quality distinct unless the decider supplies a trade-off. Tokens are not a direct reading of a subscription quota.
+
 ## Conditions and setup
 
 Which question the comparison answers decides how setup is treated:
@@ -50,9 +73,9 @@ The cases bound the claim. A comparison whose cases share one form, domain, or k
 
 Choose the unit that actually receives a condition independently. Runs sharing an agent, session, service, or mutable resource are dependent; repeated scoring of one output measures the judge, not the executor; nine cases run five times each are nine cases for generalization. Interleave conditions so drift in the environment or the provider does not align with one alternative. Identical alternatives (the same material under two labels) show how far chance and the harness alone move each measure; include them when assignment, instrumentation, or unexplained run-to-run differences are in doubt, and read every gap against theirs. Otherwise the analysis below carries the ordinary uncertainty.
 
-When behavior varies, repeat each alternative on each case before claiming an advantage, and report counts with intervals. Zero failures in n runs bounds the failure rate at roughly 1 - 0.05^(1/n) with 95% confidence: about 45% for 5 runs, 26% for 10, 10% for 30. Rare failures need cases that start at the moment the failure happens, so they occur often enough to measure.
+For variable behavior, use interleaved repeats. Estimate uncertainty at the level of independent observations. A streak is a meaningful outcome if the user needs consecutive successes in a fixed window. Waiting indefinitely for a streak selects a favorable window. Zero failures in n runs bounds the failure rate at roughly 1 - 0.05^(1/n) with 95% confidence: about 45% for 5 runs, 26% for 10, 10% for 30. Rare failures need cases that start at the moment the failure happens, so they occur often enough to measure.
 
-Searching many alternatives, peeking repeatedly, and picking favorable cases or judges inflate apparent gains; account for them or confirm on fresh cases.
+Repeatedly inspecting fixed-sample intervals until a winner emerges, searching many alternatives and selecting favorable cases or judges can exaggerate gains. Use a fixed analysis point, a method valid for sequential looks, or fresh confirmation data.
 
 Totals without their units (an analytics export, a published table) support rates and means with their stated n and no spread between units; analyze them as totals and say that variation between units is unknown.
 
@@ -85,7 +108,7 @@ A handoff or summary supplies information, not understanding. Reconstruct a cons
 
 ## Attribution and limits
 
-Keep apart infrastructure failures, invalid cases, instrument errors, candidate behavior, and causal explanation. Assign a cause only when evidence separates it from plausible alternatives, typically by intervention: change one thing, keep the rest, repeat. Removing an instruction after it shaped a plan tests response to a late edit, not the instruction's original influence; branch before the first relevant exposure instead, and include unchanged reruns as a baseline and a meaning-preserving rewording as a control for incidental wording sensitivity. When a premise or measurement fails, revisit every judgment and recommendation that depended on it.
+Keep apart infrastructure failures, invalid cases, instrument errors, candidate behavior, and causal explanation. Assign a cause only when evidence separates it from plausible alternatives, with a controlled contrast that varies the suspected cause under the conditions where it matters. Removing an instruction after it shaped a plan tests response to a late edit, not the instruction's original influence; branch before the first relevant exposure instead, and include unchanged reruns as a baseline and a meaning-preserving rewording as a control for incidental wording sensitivity. When a premise or measurement fails, revisit every judgment and recommendation that depended on it.
 
 Evidence keeps what produced it. Observing an agent execute instructions is direct evidence about that agent; an agent standing in for a customer, a novice, or a reader is a simulation. Simulated behavior supports claims about the simulation and can find failure modes, sharpen questions, or screen alternatives; a claim about people or deployment needs grounds for that transfer, such as validation against observed behavior in a comparable setting, or it is stated as a claim about the simulation. Route each claim to the observation that can support it: a correct procedure to its authoritative source, task success to observed performance, and reader preference to the readers themselves.
 
