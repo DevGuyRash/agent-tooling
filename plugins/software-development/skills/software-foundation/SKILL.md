@@ -1,30 +1,17 @@
 ---
 name: software-foundation
-description: "Use when writing, changing, reviewing, or revising code in any language: the design principles all code meets and existing code is brought to. Excludes questions, prose, and Git operations that touch no code."
+description: "Shared design and verification guidance for writing, changing or reviewing code in any language. Excludes prose, conceptual questions and Git-only work."
 ---
 
 # Software Foundation
 
-Code that a change writes or rewrites meets these statements. In a review, name where the code departs from them; in a revision, bring the code you are asked to revise to them. The repository's conventions decide the form they take.
+Use the repository’s conventions and supported targets. In reviews, flag concrete departures and unnecessary scope. In implementation, preserve what callers rely on unless a change is required.
 
-- Interfaces and behavior that callers, stored data, or other programs rely on, order, errors, and timing included, stay as they are unless the request changes them.
-- Correct behavior, edge and failure cases included, outranks every statement below.
-- Within a program, each rule or fact has one home.
-- Code that needs a rule or fact uses its home instead of restating it, exporting the home or moving it to where every user can depend on it.
-- Code that changes for the same reasons lives together.
-- Code that looks alike but changes for different reasons stays separate.
-- Dependencies between modules run one way, toward code that changes less often.
-- An interface, generic, layer, pattern, option, or extension point serves a variation, substitution, or test seam that exists now.
-- Tests check the behavior the request and the code's callers rely on, through the interfaces those callers use, at the level where that behavior can break, including across the boundaries it crosses.
-- A test that fails while that behavior still holds, or that adds no evidence another test does not already give, is a defect to remove or rewrite.
-- Data structures and algorithms fit the operations the code performs and the input sizes it will meet.
-- Memory held at once grows with the input only where the operation needs all of it together.
-- A failure is recovered from where the code can restore correct behavior, and otherwise reaches the caller with context naming the operation that failed.
-- Everything code acquires or starts has one owner that releases it or observes it end on every path, failure and cancellation included.
-- Calls to another system whose number grows with the input become batches where its interface accepts many items.
-- Waits that neither use each other's results nor need their effects in a set order overlap instead of running one after another.
-- Work in flight at once, counted across every level of fan-out, stays within the tightest limit it shares, such as a documented request limit, a connection pool, or memory.
-- A deadline that the request states, a contract sets, or a caller passes in is enforced on the operation itself, so giving up on a wait also releases what it holds.
-- An executor that must stay responsive, such as an event loop, hands blocking calls and long computation to the runtime's facility for them.
-- Asynchronous code shortens waiting, not computation.
-- Computation whose duration matters to its caller spreads across the cores available to it when it divides into parts that share no mutable state and dividing, coordinating, and combining them costs less than it saves; otherwise it runs on one core.
+- Follow the requested behavior through the actual caller, including errors, ordering, stored data and side effects. Check the assumption behind a proposed fix when the evidence points elsewhere.
+- Give each rule one owner. Group code that changes for the same reason. Let similar code diverge when its contracts differ. Build an abstraction or add a dependency for a current need.
+- Keep dependencies acyclic and point them toward stable contracts. When compatibility is unsettled, preserve it and identify what remains unverified.
+- Verify at the boundary where a failure would reach the consumer. For a workflow, exercise the whole path, including the handoffs a local test could miss. For a local invariant, a narrow check can suffice.
+- Derive expectations independently. A regression check should reject the broken behavior and accept a valid alternative implementation. Add coverage for distinct risks. Required checks still apply.
+- Choose algorithms and memory use for real input sizes. Batch repeated calls when the interface preserves the needed behavior. Overlap independent waits within the shared capacity limit. Keep ordered effects ordered.
+- Give resources and background work an owner through completion, failure and cancellation. Bound the operation itself when a deadline applies. Recover where correctness can be restored or propagate the failure with useful context.
+- Keep blocking work off responsive executors. Parallelize costly computation where the gain exceeds coordination costs.

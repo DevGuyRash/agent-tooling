@@ -15,7 +15,7 @@ JavaScript code fits the repository's language level, runtimes, module system (E
 - Choose arrays, objects, `Map`, and `Set` for their key, ordering, identity, and serialization semantics; `includes`, `indexOf`, and `find` on an array scan every element.
 - Copies and adapters keep prototypes, descriptors, symbols, and class identity.
 - Iteration order, sort stability, and locale-sensitive comparison are observable when output depends on them.
-- Independent waits overlap when all their operations start before the code awaits them, as with `Promise.all` or `Promise.allSettled`; `await` inside a loop runs them one after another.
+- Start independent operations together within capacity. An `await` in a loop serializes them. `Promise.all` rejects early and leaves other operations running.
 - Each event loop runs one callback at a time, so long computation delays every other callback until it returns, and it reaches other cores only through workers.
 - Every promise is awaited or deliberately returned; background work stays observable and its rejections are handled.
 - Bound concurrency where work is admitted, before it is invoked: a promise that exists is already running, and wrapping it restores no bound.

@@ -6,8 +6,8 @@ Write instructions other AI agents follow, audit them, compare alternatives with
 | --- | --- |
 | [Prompt and Context Design](skills/prompt-context-design/SKILL.md) | Writing or revising prompts, skills, instruction files, delegation briefs, and prompts for continuing or unattended work. |
 | [Skill Auditor](skills/skill-auditor/SKILL.md) | A verdict (keep, cut, move, rewrite) with evidence for each part of an existing skill, plugin, or instruction file. |
-| [Split Testing](skills/split-testing/SKILL.md) | Deciding between alternatives of any kind; for agent behavior, repeated isolated trials through the trial runtime. |
-| [Self-Healing](skills/self-healing/SKILL.md) | Records what goes differently than expected and heals the source of a recurring or serious problem, starting its own pass once the task is done; healing passes over recent sessions fix causes at their source, verified by trials, with a report of what only the user can decide. |
+| [Split Testing](skills/split-testing/SKILL.md) | Comparing complete alternatives, diagnosing interactions or making everyday choices. Use existing evidence or collect the observations the decision needs. |
+| [Self-Healing](skills/self-healing/SKILL.md) | Recording material incidents during work and resolving recurring or serious failures within scope. Automatic use depends on skill selection. A direct session review can be requested separately. |
 | [Foundational Knowledge](skills/foundational-knowledge/SKILL.md) | The research behind these choices and the authoring guidance, for large design sessions. |
 
 ## Shared resources
@@ -18,7 +18,7 @@ These entries carry domain knowledge, not the duties every task has (finishing, 
 
 ## Evidence over reading
 
-Whether an instruction helps is a question about behavior, and reading a text cannot settle it. The [trial runtime](skills/split-testing/references/trials.md) (`skills/split-testing/scripts/trial.py`, Python 3.11+ standard library) runs each alternative on each scenario several times in fresh, confined homes and working directories (bubblewrap on Linux), interleaves the order, applies deterministic checks on the resulting state and an optional blind judge, keeps every run's native record, and reports pass counts with intervals. Scenario checks are qualified against known-good and known-bad behavior before they are trusted, and judges against fixed reference outcomes, preferably with a judge from another model family than the executors; stored runs can be re-scored and re-judged when either changes, and a second stage can hand what one agent wrote to the agent that follows it.
+Whether an instruction helps is a question about behavior, and reading a text cannot settle it. The [trial runtime](skills/split-testing/references/trials.md) (`skills/split-testing/scripts/trial.py`, Python 3.9+ standard library) runs each alternative on each scenario several times in fresh, confined homes and working directories (bubblewrap on Linux), interleaves the order, applies deterministic checks on the resulting state and an optional blind judge, keeps every run's native record, and reports pass counts with intervals. Scenario checks are qualified against known-good and known-bad behavior before they are trusted, and judges against fixed reference outcomes, preferably with a judge from another model family than the executors; stored runs can be re-scored and re-judged when either changes, and a second stage can hand what one agent wrote to the agent that follows it.
 
 The repository's own scenarios live in `evals/` at the repository root; each is a regression check for a concern agents have failed on.
 

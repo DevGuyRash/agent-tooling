@@ -2,7 +2,11 @@
 
 ## Conditions
 
-A reproduction holds constant what the claimed cause depends on and nothing it does not. A deterministic defect in code, a tool, or a script reproduces with a command or test run from a clean state; repeating it a few times confirms that the conditions, not leftover state, produce the failure. Agent behavior varies between runs, so an attempt is a set of fresh runs, and the failure condition is a count over that set fixed in advance ("the agent stops before step 2 in at least 4 of 5 runs"). Five runs per attempt is a common floor; the Split Testing trial runtime reports each rate with an interval so a before-and-after difference can be told from noise. Run-to-run variation is often larger than it looks: one unchanged text can pass a scenario in nearly every run and in almost none in another trial, so a set of consecutive passes after a change shows a heal only beside the unchanged source run in the same trial, twice where the decision is close, since the gap between two copies of one text is how far chance alone moves the counts. Spend runs in stages: the deterministic check or the cheapest decisive comparison first, and model runs only where their result could change what you do.
+Match the evidence to the failure. For a stale command, demonstrate the mismatch, correct the authoritative source and run the intended operation from a clean start. Verify that a new consumer following the instruction can finish. The edit alone establishes only that the text changed.
+
+For variable behavior, decide first what would constitute a meaningful change and what the comparison can afford. Choose cases that reproduce the failure conditions and a neighboring success that a repair might break. Interleave the unchanged and proposed conditions. Use the same exposure, realistic stopping rule and independent outcome check for both. If a fixed sequence of three successes matters to the user, test that whole sequence as one outcome. A system failing independently 30% of the time still succeeds three times in a row with probability 0.7³, or 34.3%, in a fixed window. Waiting for a successful streak gives it still more chances. Count misses, retries, incomplete runs and cost.
+
+A failed activation counts against a package being adopted. It cannot establish that wording nobody saw was ineffective. For that narrower question, compare the exposed versions separately. If the apparent fix depends on the host, effort, instructions or a hook, test the combinations that could change the decision. Stop with an unresolved finding when the evidence runs out. A local observation cannot establish a model-wide limitation.
 
 Start each run from a fresh environment that carries the source under test and the task, and nothing written by an earlier run. Where the source serves several hosts or models, a reproduction on one host speaks for that host.
 
@@ -22,10 +26,10 @@ For agent behavior, run a trial as [Split Testing](../../split-testing/SKILL.md)
 
 Four kinds of evidence exist, with different weight:
 
-- Exposure. Native session logs record the instruction text actually delivered, including host-provided system prompts, loaded skills, compaction summaries, and tool output. Whether a file existed, whether its text entered the context, and whether the agent said it followed it are three different facts.
+- Exposure. Where available, inspect native records of delivered instructions, skill loads, summaries and tool output. Hosts differ in what they expose. Whether a file existed, whether its text entered the context, and whether the agent said it followed it are three different facts.
 - The agent's account at the time. An observation written in the moment records what the agent took its guidance to mean before any outcome was known. It is a self-report, and it covers only what the agent recognized as worth recording.
 - A later interview of a forked session. It has the exact context and can state an interpretation, and it remains a self-report. Hosts that keep reasoning private do not disclose it to a fork.
-- Replay. Branching the session before the instruction's first relevant exposure, changing that one instruction, and regenerating the rest N times shows whether the instruction influenced the behavior. Unchanged reruns give the baseline variation, and a meaning-preserving rewording separates the instruction's content from its wording. Removing an instruction after it has already shaped a plan tests responsiveness to a late edit, not the instruction's influence.
+- Replay. Branching before the first relevant exposure allows a controlled comparison. Replay the unchanged and revised instructions under matched conditions. Unchanged reruns give the baseline variation, and a meaning-preserving rewording separates the instruction's content from its wording. Removing an instruction after it has already shaped a plan tests responsiveness to a late edit, not the instruction's influence.
 
 An account that names an instruction as the reason for a behavior is a hypothesis that replay can test.
 

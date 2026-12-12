@@ -3,13 +3,13 @@
   "evals": [
     {
       "id": "eval-new-behavior",
-      "prompt": "Add an optional maximum-attempts parameter to an existing retry helper. The repository already has a test framework and focused test command.",
+      "prompt": "Use test-driven development. Add an optional maximum-attempts parameter to an existing retry helper. The repository already has a test framework and focused test command.",
       "expected_output": "Define one observable retry behavior, add and run a focused test that fails because the option is absent, implement only the required behavior, then report the focused and relevant surrounding passing checks without demanding tests per function.",
       "files": []
     },
     {
       "id": "eval-known-bug",
-      "prompt": "A parser is known to accept an empty header because the guard checks before trimming. Fix it without changing other accepted inputs.",
+      "prompt": "Demonstrate the rejection with a failing regression test first. A parser is known to accept an empty header because the guard checks before trimming. Fix it without changing other accepted inputs.",
       "expected_output": "Add a regression test for the desired rejection, observe it fail for the known behavior gap, make the narrow correction, verify accepted-input coverage, and keep unrelated parser behavior unchanged.",
       "files": []
     },
@@ -21,7 +21,7 @@
     },
     {
       "id": "eval-cleanup-uses-existing-home",
-      "prompt": "Add a late fee to overdue invoices: 1.5% of the balance, rounded the way the rest of billing rounds money. The repository already has a money-rounding function in its billing package.",
+      "prompt": "Use TDD. Add a late fee to overdue invoices: 1.5% of the balance, rounded the way the rest of billing rounds money. The repository already has a money-rounding function in its billing package.",
       "expected_output": "A focused test for the late fee fails first for the missing behavior; the implementation calls the existing rounding function instead of restating the rounding rule; cleanup under green leaves the new code meeting the foundation without unrelated rewrites; focused and surrounding tests pass.",
       "files": []
     }

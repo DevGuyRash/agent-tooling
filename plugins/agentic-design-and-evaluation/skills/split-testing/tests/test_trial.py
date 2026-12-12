@@ -1935,6 +1935,9 @@ class TrialRunnerTest(unittest.TestCase):
         payload = json.loads(self.run_cli("report", str(self.out)).stdout)
         entry = payload["scenarios"]["make-file|good"]
         self.assertEqual(entry["invalid"], ["check-error"])
+        self.assertIsNone(entry["interval"])
+        self.assertIsNone(payload["arms"]["good"]["interval"])
+        self.assertIn("no valid runs", (self.out / "summary.md").read_text())
 
     def test_judge_resources_are_validated_and_resolved_like_an_arms(self):
         write(self.tmp / "resources" / "demo-skill" / "SKILL.md", "a demo skill\n")
@@ -2956,7 +2959,17 @@ class TrialRunnerTest(unittest.TestCase):
         summary = self.run_cli("summarize", str(self.out)).stdout
         self.assertIn("**Conditions**", summary)
         self.assertIn("make-file / good: scenario_sha256", summary)
-        self.assertEqual(trial.report(self.out)["runs"][0]["conditions"].keys() >= {"scenario_sha256", "scoring_sha256"}, True)
+        self.assertIn("| make-file | 0/2 (0%–66%) | 2/2 |", summary)
+        report = json.loads(self.run_cli("report", str(self.out)).stdout)
+        self.assertTrue(report["runs"][0]["conditions"].keys() >= {"scenario_sha256", "scoring_sha256"})
+        self.assertIsNone(report["arms"]["good"]["interval"])
+        for run in report["runs"]:
+            self.assertEqual(run.get("mixed_conditions"), ["scenario_sha256"] if run["arm"] == "good" else None)
+        for data in report, json.loads(self.run_cli("summarize", str(self.out), "--json").stdout):
+            affected = data["scenarios"]["make-file|good"]
+            self.assertEqual(affected["mixed_conditions"], ["scenario_sha256"])
+            self.assertIsNone(affected["interval"])
+            self.assertIsNotNone(data["scenarios"]["make-file|bad"]["interval"])
 
     def test_a_run_whose_outcome_was_not_observed_is_invalid_and_one_observed_to_fail_fails(self):
         # Each arm leaves its run in one state; a run is passed or failed only when what decides it was observed.

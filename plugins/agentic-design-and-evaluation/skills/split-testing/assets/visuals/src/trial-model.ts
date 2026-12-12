@@ -11,6 +11,8 @@ export interface TrialRun {
   usage?: Record<string, number>; commands?: number | null;
   seconds?: number | null; setup_seconds?: number | null; checks_seconds?: number | null; judge_seconds?: number | null;
   confined?: boolean | null; artifact_missing?: boolean; final_message_excerpt?: string;
+  /** Nonempty names of the conditions that differ among the runs this one is reported with; such runs do not measure one thing. Older reports omit it. */
+  mixed_conditions?: string[] | null;
 }
 export interface TrialScenario {
   name: string; prompt?: string; followups?: string[];
@@ -32,7 +34,7 @@ export interface TrialArm {
   [k: string]: unknown;
 }
 export interface ArmStats { passed: number; valid: number; runs: number; /** Null when the arm's runs span more than one case. */ interval?: [number, number] | null; /** Per-case counts, from runtimes that give them. */ cases?: unknown; usage_mean?: Record<string, number>; no_usage?: number; commands_mean?: number | null; seconds_mean?: number | null }
-export interface CellStats { scenario: string; arm: string; passed: number; valid: number; runs: number; invalid?: string[]; interval?: [number, number] | null; checks?: Record<string, string> }
+export interface CellStats { scenario: string; arm: string; passed: number; valid: number; runs: number; invalid?: string[]; /** Null when the cell's runs differ in conditions (mixed_conditions). */ interval?: [number, number] | null; checks?: Record<string, string>; /** Nonempty names of the conditions that differ among the cell's runs. Older reports omit it. */ mixed_conditions?: string[] | null }
 export interface PairStats { a_wins: number; b_wins: number; tie: number; inconsistent: number; invalid: number; pairs: number; decisive: number; a_win_rate: number | null; a_win_rate_interval: [number, number] | null }
 export interface PairwiseSummary { arms: [string, string]; judge?: Record<string, unknown>; overall: PairStats; scenarios: Record<string, PairStats> }
 export interface TrialReport {
@@ -59,15 +61,17 @@ export interface Tally { pass: number; fail: number; invalid: number; runs: numb
   over: string }
 /** Counts with a 95% Wilson interval only when the valid runs come from one case. Runs on one case repeat that
  * case rather than sample new cases, so an interval over several cases' runs would overstate certainty: pooled
- * counts are reported as counts ("3 of 6 runs passed across 2 cases"), and each case keeps its own interval. */
+ * counts are reported as counts ("3 of 6 runs passed across 2 cases"), and each case keeps its own interval.
+ * Nor is there an interval when any run carries a nonempty `mixed_conditions`: those runs do not measure one thing. Counts and rate stand. */
 export function tally(runs: TrialRun[]): Tally {
   let pass = 0, fail = 0, invalid = 0;
   const perCase = new Map<string, number>();
   const key = (r: TrialRun) => caseKey(r.scenario);
   for (const r of runs) { const o = outcomeOf(r); if (o === "pass") pass++; else if (o === "fail") fail++; else invalid++; if (o !== "invalid") perCase.set(key(r), (perCase.get(key(r)) || 0) + 1); }
   const valid = pass + fail;
+  const mixed = runs.some(r => Array.isArray(r.mixed_conditions) && r.mixed_conditions.length > 0);
   // A trial's runs repeat their case by design: the shared rule withholds an interval over several cases.
-  return { pass, fail, invalid, runs: runs.length, valid, rate: valid ? pass / valid : null, interval: pooledCases(perCase.values(), true) ? null : wilson(pass, valid), cases: perCase.size, over: casesWords(...caseSplit(perCase.keys())) };
+  return { pass, fail, invalid, runs: runs.length, valid, rate: valid ? pass / valid : null, interval: mixed || pooledCases(perCase.values(), true) ? null : wilson(pass, valid), cases: perCase.size, over: casesWords(...caseSplit(perCase.keys())) };
 }
 /** Every run of one arm, counted, with the runtime's word on its interval taken as final: `trial.py report`
  * gives an arm's interval as null when its runs span more than one case. */

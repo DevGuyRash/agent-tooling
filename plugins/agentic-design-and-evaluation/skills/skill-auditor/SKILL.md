@@ -6,6 +6,6 @@ compatibility: Requires the complete Agentic Design & Evaluation plugin. Optiona
 
 # Skill Auditor
 
-Give each unit of the target a verdict (keep, cut, move, or rewrite) with its evidence, as [auditing](references/auditing.md) describes. Reading produces hypotheses; behavior trials decide them. A sound target is a valid result.
+Give each unit of the target a verdict (keep, cut, move, or rewrite) with its evidence, as [auditing](references/auditing.md) describes. Check the whole path from discovery to the result someone uses. A broken link or contradictory requirement can be shown directly. A claim about behavior needs observation. When two parts may compensate for each other, compare the complete alternatives before attributing the effect to one. A sound target is a valid result.
 
 An audit request alone does not authorize changing the target or the user's installations; changes the mandate includes go ahead, and repairs to instructions follow the [authoring guidance](../foundational-knowledge/references/governing-architecture.md). You SHALL NOT present a verdict about behavior as observed unless a trial observed it.

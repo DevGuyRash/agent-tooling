@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stop hook: once per turn that changed its repository, ask for a review of the work before the turn ends.
+"""Optional review for a dirty repository or a recent commit. Neither signal proves authorship.
 
 It acts only where the harness's stop event names the turn (a turn_id); where it does not, the hook does nothing.
 In trials the review helped a GPT model at low effort; with a Claude model it gained little and hurt clean

@@ -234,8 +234,10 @@ class PluginPortLiveTests(unittest.TestCase):
         )
         self.assertEqual(0, add.returncode, add.stdout + add.stderr)
 
+        # The default catalog can omit every description independently of the plugin and the token budget.
         prompt = subprocess.run(
-            [codex, "debug", "prompt-input", "$live-claude:ping Confirm visibility without running tools."],
+            [codex, "debug", "prompt-input", "-c", "features.omit_skill_descriptions=false",
+             "$live-claude:ping Confirm visibility without running tools."],
             env=env,
             capture_output=True,
             text=True,

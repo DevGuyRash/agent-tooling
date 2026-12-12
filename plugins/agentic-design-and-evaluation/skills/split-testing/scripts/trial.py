@@ -5702,6 +5702,29 @@ def _pct_vs_baseline(results: list[dict], scenarios: list[str], arm: str, baseli
     return out
 
 
+def _scenario_cells(results: list[dict], scenarios: list[str], arms: list[str], group: bool = False) -> dict:
+    """An interval describes repetitions of one arm under one set of conditions."""
+    cells = {(s, a): [] for s in scenarios for a in arms}
+    for r in results:
+        cells[r["scenario"], r["arm"]].append(r)
+    table = {}
+    for key, rs in cells.items():
+        ok = [r for r in rs if r["passed"] is not None]
+        k = sum(1 for r in ok if r["passed"])
+        cell = {"passed": k, "valid": len(ok), "runs": len(rs), "checks": _check_rates(ok),
+                "invalid": sorted({_invalid_reason(r) for r in rs if r["passed"] is None})}
+        if group:
+            cell["units"] = len({r["unit"] for r in ok})
+        conditions = [r["conditions"] for r in rs if isinstance(r.get("conditions"), dict)]
+        mixed = sorted(name for name in set().union(*conditions)
+                       if len({json.dumps(c.get(name), sort_keys=True) for c in conditions}) > 1)
+        if mixed:
+            cell["mixed_conditions"] = mixed
+        cell["interval"] = wilson(k, len(ok)) if ok and not mixed and cell.get("units", 1) == 1 else None
+        table[key] = cell
+    return table
+
+
 def summarize(out: Path, as_json=False, group=False, baseline=None, strict_baseline=False):
     loaded, skipped = _load_results(out)
     results = [r for _, r in loaded]
@@ -5715,22 +5738,7 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
             r["unit"], r["arm"] = r["arm"], r["arm"].split("~", 1)[0]
     arms = sorted({r["arm"] for r in results})
     scenarios = sorted({r["scenario"] for r in results})
-    table = {}
-    for s in scenarios:
-        for a in arms:
-            rs = [r for r in results if r["scenario"] == s and r["arm"] == a]
-            ok = [r for r in rs if r["passed"] is not None]
-            k = sum(1 for r in ok if r["passed"])
-            table[(s, a)] = {"passed": k, "valid": len(ok), "runs": len(rs),
-                             "invalid": sorted({_invalid_reason(r) for r in rs if r["passed"] is None}),
-                             "interval": wilson(k, len(ok)),
-                             "checks": _check_rates(ok)}
-            if group:
-                # Runs of one artifact are repeats of one unit, not independent observations of its authoring arm: an
-                # interval over all the runs would claim the precision of as many artifacts, so none is given.
-                table[(s, a)]["units"] = len({r["unit"] for r in ok})
-                if table[(s, a)]["units"] > 1:
-                    table[(s, a)]["interval"] = None
+    table = _scenario_cells(results, scenarios, arms, group)
     ledger = _ledger(out)
     arm_stats = {a: _arm_stats(results, a, ledger) for a in arms}
     arm_executor = _arm_executors(results)
@@ -5794,15 +5802,8 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
                  + "; ".join(f"{a}: requested {req}, reported {', '.join(sorted(seen))}" for a, (req, seen) in sorted(reported.items()))
                  + ". The runtime holds each arm's runs to one reported model; it cannot tell whether that one is what "
                  "the request meant.", ""]
-    varied: dict = {}
-    for r in results:
-        if isinstance(r.get("conditions"), dict):
-            varied.setdefault((r["scenario"], r["arm"]), []).append(r["conditions"])
-    mixed = []
-    for (s, a), conds in sorted(varied.items()):
-        keys = sorted(k for k in set().union(*conds) if len({json.dumps(c.get(k), sort_keys=True) for c in conds}) > 1)
-        if keys:
-            mixed.append(f"{s} / {a}: {', '.join(keys)}")
+    mixed = [f"{s} / {a}: {', '.join(cell['mixed_conditions'])}" for (s, a), cell in table.items()
+             if cell.get("mixed_conditions")]
     if mixed:
         lines += ["**Conditions**: runs of one arm on one scenario were made under different conditions, so they do not "
                   "measure one thing: " + "; ".join(mixed) + ". A difference in scoring_sha256 alone is settled by "
@@ -5834,11 +5835,12 @@ def summarize(out: Path, as_json=False, group=False, baseline=None, strict_basel
         cells = []
         for a in arms:
             v = table[(s, a)]
-            if v["interval"] is None:
-                cell = f"{v['passed']}/{v['valid']} runs of {v['units']} artifacts"
-            else:
+            cell = f"{v['passed']}/{v['valid']}" if v["valid"] else "no valid runs"
+            if v.get("units", 0) > 1:
+                cell += f" runs of {v['units']} artifacts"
+            if v["interval"] is not None:
                 lo, hi = v["interval"]
-                cell = f"{v['passed']}/{v['valid']} ({lo:.0%}–{hi:.0%})"
+                cell += f" ({lo:.0%}–{hi:.0%})"
             if v["invalid"]:
                 cell += f" · invalid {v['runs'] - v['valid']}: {', '.join(v['invalid'])}"
             cells.append(cell)
@@ -6195,23 +6197,18 @@ def report(out: Path, baseline: str | None = None, jobs: int = 6, strict_baselin
         runs = list(pool.map(lambda item: _run_record(item[0], item[1], specs), loaded))
     arms = sorted({r["arm"] for r in results})
     scenarios = sorted({r["scenario"] for r in results})
-    arm_stats, ledger = {}, _ledger(out)
-    for a in arms:
-        st = _arm_stats(results, a, ledger)
-        # Each scenario is a case of its own, and its repeats are not independent of one another across cases: a pass
-        # rate pooled over several scenarios gets no interval as if its runs were one sample.
-        st["cases"] = len({r["scenario"] for r in results if r["arm"] == a and r["passed"] is not None})
-        st["interval"] = wilson(st["passed"], st["valid"]) if st["cases"] <= 1 else None
-        arm_stats[a] = st
-    scenario_table = {}
-    for s in scenarios:
-        for a in arms:
-            rs = [r for r in results if r["scenario"] == s and r["arm"] == a]
-            ok = [r for r in rs if r["passed"] is not None]
-            k = sum(1 for r in ok if r["passed"])
-            scenario_table[f"{s}|{a}"] = {"scenario": s, "arm": a, "passed": k, "valid": len(ok), "runs": len(rs),
-                                          "invalid": sorted({_invalid_reason(r) for r in rs if r["passed"] is None}),
-                                          "interval": wilson(k, len(ok)), "checks": _check_rates(ok)}
+    table = _scenario_cells(results, scenarios, arms)
+    scenario_table = {f"{s}|{a}": {"scenario": s, "arm": a, **cell} for (s, a), cell in table.items()}
+    for run in runs:
+        cell = table[run["scenario"], run["arm"]]
+        if cell["valid"] and "mixed_conditions" in cell:
+            run["mixed_conditions"] = cell["mixed_conditions"]
+    ledger = _ledger(out)
+    arm_stats = {a: _arm_stats(results, a, ledger) for a in arms}
+    for a, st in arm_stats.items():
+        cases = [table[s, a] for s in scenarios if table[s, a]["valid"]]
+        st["cases"] = len(cases)
+        st["interval"] = cases[0]["interval"] if len(cases) == 1 else None
     explicit_baseline = baseline
     baseline = baseline or plan.get("baseline")
     if baseline and baseline not in arm_stats:

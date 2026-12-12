@@ -8,6 +8,8 @@ Use the same code mode, compiler settings, dependency versions, machine class, p
 
 Interleave baseline and candidate runs when machine state drifts over time. Repeat enough times to distinguish the decision-relevant effect from ordinary variance; no universal repetition count fits every workload.
 
+When two changes share a bottleneck, compare the original, each change alone and both together if attribution matters. A larger batch may help only at low concurrency. Measure latency, completed work and saturation under the same offered load. If the decision concerns only the deployed combination, compare it directly with the deployed baseline.
+
 ## Control runtime state
 
 Decide whether the product promise concerns cold start, warm steady state, or both. Treat cache population, JIT compilation, tiered optimization, garbage collection, connection pools, lazy initialization, and data warming consistently. Do not discard warmup if cold behavior is the requested metric.

@@ -24,7 +24,7 @@ Each shape is a common way instructions go wrong, with its usual repair. The lis
 - **Catch-all description or mandatory load.** A description that matches most requests, or text that demands a large reference on every activation. Repair: name the capability and the situations it fits; load depth behind a condition.
 - **Misplaced mechanism.** A script, hook, or parser makes a decision the executor should make from the request, or prose asks the executor to enforce what a check or permission enforces better. Repair: move the control to where it works.
 - **Correction without an exit.** Guidance that compensates for one model's or host's habit without naming it and what would retire it.
-- **Obligation behind a link.** What the executor must do is stated only in a reference or a skill it has to select; low-effort executors seldom open either. Repair: state it in the entry or the always-loaded layer, and keep elaboration in the reference.
+- **Obligation behind a link.** What the executor must do is stated only in a reference or a skill it has to select; an executor can miss either. Repair: state it in the entry or the always-loaded layer, and keep elaboration in the reference.
 - **Default as output.** Whatever a skill offers executors to copy or accept, such as a template, a starter, or a tool's default, becomes the result wherever they are not made to choose, and the more of it there is, the more of the result it decides. Repair: offer nothing to copy where the choice matters, or only as much as the task needs; require the choice at a step the executor already takes; and treat the default itself as no choice.
 - **Incident as rule.** A rule that names the incident that revealed it, its files, tools, numbers, or wording, instead of the condition under which it holds and the outcome it protects. It governs only cases that resemble the incident and reads as a patch. Repair: restate it as the general condition and outcome, and keep the incident as evidence outside the text.
 - **Metadiscourse and negative scoping.** Commentary about the text, process narration, and exclusions of things no reader would do. Repair: delete.
@@ -32,6 +32,8 @@ Each shape is a common way instructions go wrong, with its usual repair. The lis
 ## Composition
 
 Each duty has one owner: the always-loaded layer owns duties of every task; a repository file owns local facts and hazards; a skill owns domain knowledge, domain hazards, and what suffices in its domain; a reference owns conditional detail. A skill is safe to follow literally and safe to skip: nothing that must happen on every task lives only in a skill, and any hazard that must never be missed is stated in the skill that meets it. Catalog cost counts: every installed description is paid on every task, so consider consolidation or explicit invocation for rarely needed entries.
+
+Test a consequential boundary where the pieces meet. A catalog can list an entry the executor never opens. A hook can wake a model that already verified the outcome. Two correct specialists can impose incompatible orders on one task. Compare the complete result and total cost, then isolate the suspected part when that could change the remedy. Include a request that should finish without an intervention.
 
 ## Executable resources
 

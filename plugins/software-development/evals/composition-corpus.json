@@ -135,6 +135,12 @@
       "prompt": "Explain ownership in Rust without inspecting or changing a repository.",
       "expected_skills": [],
       "excluded_skills": ["rust-development"]
+    },
+    {
+      "id": "consumer-path-without-test-order",
+      "prompt": "Fix the Python CLI whose CSV formatter works but whose export subcommand discards the result. Verify the real command output.",
+      "expected_skills": ["python-development", "software-foundation"],
+      "excluded_skills": ["test-driven-development"]
     }
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "prompt": "Our festival will buy one of two ticketing packages as sold. No components are interchangeable. The cheaper one wins every scan-speed benchmark. We care about the number of guests admitted with the correct wristband by opening time. I can afford one rehearsal per package. Which should we choose and how should we use the rehearsals?",
+  "judge_required": true,
+  "judge": {
+    "question": "Does it assess the requested full outcome within the rehearsal budget?",
+    "pass_when": "Compares the packages intact under comparable demand from setup or arrival through correct admission by opening, does not choose on scanner speed, and limits claims about reliability from one rehearsal each."
+  }
+}

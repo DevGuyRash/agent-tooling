@@ -558,7 +558,8 @@ define("trial-model", ["require", "exports", "core", "stats"], function (require
     }
     /** Counts with a 95% Wilson interval only when the valid runs come from one case. Runs on one case repeat that
      * case rather than sample new cases, so an interval over several cases' runs would overstate certainty: pooled
-     * counts are reported as counts ("3 of 6 runs passed across 2 cases"), and each case keeps its own interval. */
+     * counts are reported as counts ("3 of 6 runs passed across 2 cases"), and each case keeps its own interval.
+     * Nor is there an interval when any run carries a nonempty `mixed_conditions`: those runs do not measure one thing. Counts and rate stand. */
     function tally(runs) {
         let pass = 0, fail = 0, invalid = 0;
         const perCase = new Map();
@@ -575,8 +576,9 @@ define("trial-model", ["require", "exports", "core", "stats"], function (require
                 perCase.set(key(r), (perCase.get(key(r)) || 0) + 1);
         }
         const valid = pass + fail;
+        const mixed = runs.some(r => Array.isArray(r.mixed_conditions) && r.mixed_conditions.length > 0);
         // A trial's runs repeat their case by design: the shared rule withholds an interval over several cases.
-        return { pass, fail, invalid, runs: runs.length, valid, rate: valid ? pass / valid : null, interval: (0, stats_1.pooledCases)(perCase.values(), true) ? null : (0, core_2.wilson)(pass, valid), cases: perCase.size, over: (0, stats_1.casesWords)(...(0, stats_1.caseSplit)(perCase.keys())) };
+        return { pass, fail, invalid, runs: runs.length, valid, rate: valid ? pass / valid : null, interval: mixed || (0, stats_1.pooledCases)(perCase.values(), true) ? null : (0, core_2.wilson)(pass, valid), cases: perCase.size, over: (0, stats_1.casesWords)(...(0, stats_1.caseSplit)(perCase.keys())) };
     }
     /** Every run of one arm, counted, with the runtime's word on its interval taken as final: `trial.py report`
      * gives an arm's interval as null when its runs span more than one case. */
