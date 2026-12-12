@@ -294,6 +294,15 @@ def scoped_project_path(scope: str, value: object) -> Path | None:
     return Path(value).resolve()
 
 
+def claude_builtin(row: object) -> bool:
+    """App-provided rows have no installation in the user's plugin registry."""
+    return (isinstance(row, dict) and isinstance(row.get("id"), str)
+            and re.fullmatch(r"[^@\s]+@builtin", row["id"]) is not None
+            and row.get("scope") == "user" and isinstance(row.get("defaultEnabled"), bool)
+            and isinstance(row.get("enabled"), bool)
+            and not any(key in row for key in ("pluginId", "installPath", "cachePath", "projectPath")))
+
+
 def discover(host: str, command: str, environment: Mapping[str, str], *,
              claude_scope: str = "user", claude_project_path: Path | None = None) -> HostState:
     raw_marketplaces = run_json(
@@ -309,6 +318,8 @@ def discover(host: str, command: str, environment: Mapping[str, str], *,
     installed_items = raw_plugins.get("installed", []) if isinstance(raw_plugins, dict) else raw_plugins
     if not isinstance(installed_items, list):
         raise InstallError(f"{host} plugin list has invalid shape")
+    if host == "claude" and not any(isinstance(m, dict) and m.get("name") == "builtin" for m in items):
+        installed_items = [item for item in installed_items if not claude_builtin(item)]
     installed: dict[str, InstalledArtifact] = {}
     for item in installed_items:
         if not isinstance(item, dict):

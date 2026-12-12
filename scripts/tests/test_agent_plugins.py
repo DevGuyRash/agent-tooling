@@ -519,6 +519,16 @@ class CursorVerifyOnlyTests(unittest.TestCase):
 
 
 class UnitTests(unittest.TestCase):
+    def test_builtin_remains_observable_without_becoming_an_update_target(self):
+        config = agent_plugins.parse_manifest(json.dumps(manifest(**{"claude-code": CLAUDE_SPEC})).encode())
+        rows = [{"id": "helper@builtin", "scope": "user", "enabled": False, "defaultEnabled": True},
+                {"id": "extra@builtin", "scope": "user", "enabled": True, "installPath": "/plugins/extra"}]
+        state = agent_plugins.decode_installed(config, "claude-code", rows)
+        self.assertFalse(state["helper@builtin"].enabled)
+        tasks, _ = agent_plugins.update_tasks(config, "claude-code", state,
+                                               {"builtin": agent_plugins.Marketplace("owner/builtin")})
+        self.assertEqual([t.resource for t in tasks if t.operation == "update-plugin"], ["extra@builtin"])
+
     def test_tree_digest_follows_the_receipt_format(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

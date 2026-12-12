@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.install_all import hash_tree
+from scripts.install_all import claude_builtin, hash_tree
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -92,6 +92,12 @@ else:
 '''
 
 
+def pristine_claude_inventory(entries: object, marketplaces: object) -> bool:
+    return marketplaces == [] and isinstance(entries, list) and all(
+        claude_builtin(row) and row["enabled"] == row["defaultEnabled"] for row in entries
+    )
+
+
 class RefreshFixture:
     def __init__(self, root: Path, *, scope: str = "user", native: str | None = None):
         self.root, self.scope = root, scope
@@ -128,9 +134,16 @@ class RefreshFixture:
         self.argv = [sys.executable, str(REPO / "scripts/install_all.py"), "--source", str(root / "repo"),
                      "--claude-only", "--claude-scope", scope]
         if native:
-            observed = subprocess.run([str(binary / "claude"), "plugin", "list", "--json"],
-                                      cwd=self.work, env=self.env, capture_output=True, text=True, timeout=60)
-            if observed.returncode or json.loads(observed.stdout) != []:
+            self.env["HOME"] = str(root)
+
+            def inventory(*args: str):
+                observed = subprocess.run(
+                    [str(binary / "claude"), "plugin", *args, "list", "--json"],
+                    cwd=self.work, env=self.env, capture_output=True, text=True, timeout=60, check=True,
+                )
+                return json.loads(observed.stdout)
+
+            if not pristine_claude_inventory(inventory(), inventory("marketplace")):
                 raise AssertionError("Native fixture profile is not empty; no mutation attempted")
 
     def run(self, *args: str, fail: bool = False, interrupt: bool = False,
@@ -164,6 +177,16 @@ class RefreshFixture:
 
 
 class ClaudeRefreshTests(unittest.TestCase):
+    def test_native_fixture_allows_only_unchanged_builtins_and_no_marketplaces(self):
+        builtin = {"id": "helper@builtin", "scope": "user", "defaultEnabled": True, "enabled": True}
+        self.assertTrue(pristine_claude_inventory([], []))
+        self.assertTrue(pristine_claude_inventory([builtin], []))
+        self.assertFalse(pristine_claude_inventory([builtin], [{"name": "builtin"}]))
+        for extra in ({"id": "installed@local"}, {**builtin, "installPath": "cached"},
+                      {**builtin, "enabled": False}, {"id": "unknown@builtin"}, {}):
+            with self.subTest(extra=extra):
+                self.assertFalse(pristine_claude_inventory([builtin, extra], []))
+
     def success(self, result: subprocess.CompletedProcess) -> None:
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
