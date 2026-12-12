@@ -7,7 +7,7 @@ description: "Use to audit direct panic surfaces (unwrap, expect, panic macros, 
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Audit the named direct panic surfaces. Preserve the selected package, features, targets, toolchain and lint policy. Use Cargo's defaults where the owner left them in force. Broader builds can miss the configuration a caller ships.
+Audit the named direct panic surfaces. Preserve the policy's package, features, targets, toolchain and lints. A consumer build and a policy audit can require different selections. Use Cargo's defaults where the owner left them in force.
 
 Before running the audit, account for build scripts and procedural macros. For trusted code that must leave the source untouched, work in a disposable copy. Untrusted build code needs an approved isolation boundary. A worktree alone cannot contain it. If those conditions are unavailable, report the blocked scope without running the build.
 
