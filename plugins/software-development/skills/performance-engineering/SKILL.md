@@ -5,7 +5,7 @@ description: "Benchmark, tune or review a stated performance target or claim for
 
 # Performance Engineering
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 Tie a target or claim to a metric, workload and threshold that would change the decision. For an unexplained slowdown, first establish what changed and under which conditions. A profile can localize a cost without proving that optimizing it improves the user’s experience.
 

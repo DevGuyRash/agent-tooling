@@ -5,7 +5,7 @@ description: "Use when a bug, failure, crash, hang, flaky test, unexpected outpu
 
 # Systematic Debugging
 
-This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
+Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
 For an unexplained failure, find evidence that distinguishes the cause from plausible alternatives. If harm is ongoing, contain it within the authorized scope while preserving evidence for diagnosis.
 

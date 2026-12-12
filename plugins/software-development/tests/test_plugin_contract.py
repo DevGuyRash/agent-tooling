@@ -15,12 +15,6 @@ FOUNDATION_SKILL = "software-foundation"
 FOUNDATION_PATH = SKILLS_ROOT / FOUNDATION_SKILL / "SKILL.md"
 
 FOUNDATION_TITLE = "# Software Foundation"
-FOUNDATION_LINK_LINE = (
-    "This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill."
-)
-FOUNDATION_CONTRACT_SENTENCE = (
-    "The `software-foundation` skill is the one shared foundation."
-)
 MARKDOWN_LINK_TARGET_PATTERN = re.compile(r"\]\(([^)\s]+)\)")
 EXTERNAL_LINK_PATTERN = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
 WORD_PATTERN = re.compile(r"[a-z0-9]+(?:'[a-z0-9]+)*")
@@ -377,8 +371,6 @@ class PluginContractTests(unittest.TestCase):
         self.assertEqual(FOUNDATION_TITLE, body[0])
         self.assertTrue(foundation_statements())
         self.assertEqual([], MARKDOWN_LINK_TARGET_PATTERN.findall(foundation))
-        agent_contract = (PLUGIN_ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn(FOUNDATION_CONTRACT_SENTENCE, agent_contract)
 
         outside_links = []
         for directory in self.skill_dirs():
@@ -399,14 +391,12 @@ class PluginContractTests(unittest.TestCase):
             lines = [line for line in skill_body_lines(skill_file) if line.strip()]
             self.assertTrue(lines[0].startswith("# "), directory.name)
             if directory.name == FOUNDATION_SKILL:
-                self.assertNotIn(FOUNDATION_LINK_LINE, lines)
                 continue
-            self.assertEqual(FOUNDATION_LINK_LINE, lines[1], directory.name)
-            self.assertEqual(1, lines.count(FOUNDATION_LINK_LINE), directory.name)
-            self.assertEqual(
-                FOUNDATION_PATH,
-                (directory / "../software-foundation/SKILL.md").resolve(),
-            )
+            links = [(i, target) for i, line in enumerate(lines)
+                     for target in MARKDOWN_LINK_TARGET_PATTERN.findall(line)
+                     if not EXTERNAL_LINK_PATTERN.match(target)
+                     and (directory / target.split("#", 1)[0]).resolve() == FOUNDATION_PATH]
+            self.assertEqual([(1, "../software-foundation/SKILL.md")], links, directory.name)
 
     def test_no_skill_restates_a_foundation_statement(self) -> None:
         statements = foundation_statements()

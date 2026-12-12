@@ -6,7 +6,7 @@
 
 The user, host and repository set delivery authority and required checks. This package grants no permissions and requires no particular personal prompt. [ADR 0001](../../docs/software-development/adr/0001-domain-only-skill-bodies.md) describes the split. An [example for standing instructions](../agentic-design-and-evaluation/skills/prompt-context-design/references/standing-instructions.md) illustrates one owner’s choices.
 
-[Software Foundation](skills/software-foundation/SKILL.md) covers shared design and verification decisions. Each specialist links it and states the hazards specific to its domain. Reuse the foundation across a task and open references when their conditions apply.
+[Software Foundation](skills/software-foundation/SKILL.md) covers shared design and verification decisions. Apply it once across a task. Pick the method for the question and the language skill for the implementation. Open a reference when its condition applies.
 
 ## How an agent assembles the set for a task
 
