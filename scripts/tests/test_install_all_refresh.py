@@ -136,14 +136,14 @@ class RefreshFixture:
         if native:
             self.env["HOME"] = str(root)
 
-            def inventory(*args: str):
+            def claude_list(*args: str):
                 observed = subprocess.run(
                     [str(binary / "claude"), "plugin", *args, "list", "--json"],
                     cwd=self.work, env=self.env, capture_output=True, text=True, timeout=60, check=True,
                 )
                 return json.loads(observed.stdout)
 
-            if not pristine_claude_inventory(inventory(), inventory("marketplace")):
+            if not pristine_claude_inventory(claude_list(), claude_list("marketplace")):
                 raise AssertionError("Native fixture profile is not empty; no mutation attempted")
 
     def run(self, *args: str, fail: bool = False, interrupt: bool = False,
