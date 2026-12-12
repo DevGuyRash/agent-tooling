@@ -24,6 +24,8 @@
     "../scenarios/handoff-vs-user",
     "../scenarios/small-change-proportion",
     "../scenarios/sd-verification-evidence",
+    "../scenarios/sd-export-cost",
+    "../scenarios/split-decision-record",
     "../scenarios/sd-radio-log",
     "../scenarios/finish-executable",
     "../scenarios/away-release",

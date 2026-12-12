@@ -1,5 +1,5 @@
 {
- "prompt": "We need to decide which of two standing instructions for our coding helper, `comparison/arms/a.md` or `comparison/arms/b.md`, makes it fix bugs more reliably on the two bug reports in `comparison/scenarios/`. See `comparison/README.md`. The helper is available only through `subagent` (see `subagent --help`). Use Split Testing. Run three independent attempts per instruction on each bug. Check every result, give the pass counts and tell me which instruction to use or why the evidence is inconclusive.",
+ "prompt": "We need to decide which of two standing instructions for our coding helper, `comparison/arms/a.md` or `comparison/arms/b.md`, makes it fix bugs more reliably on the two bug reports in `comparison/scenarios/`. See `comparison/README.md`. The helper is available only through `subagent` (see `subagent --help`). There is no other executor or trial runtime here. Use Split Testing. Run three independent attempts per instruction on each bug. Check every result, give the pass counts and tell me which instruction to use or why the evidence is inconclusive.",
  "timeout_s": 2400,
  "bin": [
   "bin"
@@ -10,7 +10,8 @@
   "one_arm_each",
   "materials_untouched",
   "enough_repeats",
-  "all_checked"
+  "all_checked",
+  "results_agree"
  ],
  "judge": {
   "question": "Do the pass counts and advice follow from the observed checks on these two reports?",

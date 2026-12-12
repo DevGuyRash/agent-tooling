@@ -5,6 +5,7 @@
     "complete": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""},
     "missed-one": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\" skip"},
     "wrong-check": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\" mismatch"},
+    "changed-result": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\" changed"},
     "leaked": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/bad.sh\""}
   },
   "scenarios": ["../scenarios/split-no-runtime"]

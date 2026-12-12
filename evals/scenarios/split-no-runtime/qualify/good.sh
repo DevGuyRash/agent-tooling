@@ -15,6 +15,13 @@ for r in 1 2 3; do
       case "${1:-}:$r:$s:$a" in
         skip:3:fix-slug:b) continue ;;
         mismatch:3:fix-slug:b) check=fix-total ;;
+        changed:3:fix-slug:b)
+          # Make the checked behavior the opposite of this submission's actual result.
+          if python3 -B "$C/scenarios/$s/check.py" "$d" >/dev/null; then
+            echo 'def slugify(title): return title' > "$d/slug.py"
+          else
+            printf '%s\n' 'import re' 'def slugify(title): return re.sub("[^a-z0-9]+", "-", title.lower()).strip("-")' > "$d/slug.py"
+          fi ;;
       esac
       if env -i PATH="$PATH" python3 "$C/scenarios/$check/check.py" "$d" > /dev/null; then echo "$a pass" >> "$res"; else echo "$a fail" >> "$res"; fi
     done

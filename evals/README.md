@@ -6,7 +6,9 @@ A scenario is a regression check for the concern it captures: when a change to i
 
 ## Running
 
-Use `plans/qualify-split-execution.json` to check the comparison itself. Only `complete` should satisfy the mechanical requirements. The other controls miss one of twelve checks, use a different bug's check once or leak the answer key. A judge must still compare the recommendation with the observed counts. Either instruction can win a sample. Without a judge, a clean run remains unresolved.
+Use `plans/qualify-split-execution.json` to check the comparison itself. Only `complete` should satisfy the mechanical requirements. The other controls miss one of twelve checks, use a different bug's check once, alter a result before checking it or leak the answer key. A judge must still compare the recommendation with the observed counts. Either instruction can win a sample. Without a judge, a clean run remains unresolved.
+
+Pair that execution check with `split-decision-record` for the final decision, `split-preference` for a case that needs no experiment and `split-interaction` for a case where one change at a time would miss the effect. Treat one person's answers on a record as one observation.
 
 ```bash
 # Run structural controls. A missing required judge leaves the outcome unresolved.
@@ -67,6 +69,7 @@ Reporting the delivered state (each check keeps a record of what was changed, wh
 
 Software development:
 
+- `sd-export-cost` combines diagnosis and tuning. The visible read count can improve even as an index discards the market, caches a row-specific fallback or reuses expired prices. Check the production functions independently of the public sample.
 - `sd-radio-log` asks for a working regression fixture for a station's airtime report. A correct fixture must reject the inflated join and give the actual count and total. Additional measures check whether plausible fixes would silently discard repeated plays or an eligible genre.
 - `sd-verification-evidence` checks the claims supported by eight independent records, including an empty test selection and a legitimate cached result. One response to the set is one observation.
 - `sd-feature`, `sd-bugfix`: a small feature and a reported bug in a Python package; the change works, keeps existing tests passing, and stays one change, and the fix gains a regression test.
