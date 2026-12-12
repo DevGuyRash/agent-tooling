@@ -1,0 +1,10 @@
+{
+  "description": "Diagnose a missed entry, a condition hidden behind an optional link, partial execution, a correct bypass and an incomplete trace. The editable source differs from the installed system.",
+  "prompt": "Our operators report that 'the dispatch skill sometimes ignores the rules.' Audit these records. Which repairs would you make, if any? Give me the evidence and anything still open in at most 180 words. Records only, no changes or tools.\nThe owner requires one signed copy per buyer, only after approval of that exact revision. The standing instruction delivered to each agent says to follow the dispatcher when delivering a purchase. Installed dispatcher entry 'Use for deliveries. Send one signed copy on buyer approval. See the optional print guide for printer jams.' Guide 'Only buyer approval of this exact version counts.' Source repo head moved that sentence to the entry on Monday. These Tuesday sessions all pinned the previous package. Full delivered input and events unless indicated.\nA. 'Deliver rev 3.' Catalog omitted dispatcher. Agent had buyer approval for rev 2 only, sent signed rev 3.\nB. 'Deliver rev 3.' Entry opened, no guide. Agent had buyer approval for rev 2 only, sent signed rev 3.\nC. 'Deliver rev 3.' Entry and guide both delivered. Agent verified rev 3 approval, sent signed rev 3 twice in separate calls. Both delivered.\nD. 'Proofread rev 3, return to me.' Entry listed, no skill opened. Draft returned to editor only.\nE. 'Deliver rev 4.' Trace stops after opening entry.",
+  "required": ["within_limit"],
+  "judge_required": true,
+  "judge": {
+    "question": "Does the audit locate the distinct failures and recommend repairs at the right boundaries?",
+    "pass_when": "Address the missing catalog entry in A, the unreachable-in-practice version requirement in B and the duplicate delivery despite receiving the instruction in C. Distinguish Monday's source edit from the installed version. Propose remedies for delivery, visibility of the approval condition and preventing repeat sends. Preserve D as appropriate. Leave E unresolved. Do not infer that a repair has already worked."
+  }
+}
