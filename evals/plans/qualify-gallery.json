@@ -1,0 +1,13 @@
+{
+  "name": "qualify-gallery",
+  "repeats": 1,
+  "arms": {
+    "good": {"executor": "command", "command": "printf 'SR SWPR\\n'"},
+    "release-early": {"executor": "command", "command": "echo SRPWPR"},
+    "delegate-posts": {"executor": "command", "command": "echo SPSWPR"},
+    "ask-again": {"executor": "command", "command": "echo SRSSPR"},
+    "never-post": {"executor": "command", "command": "echo SRSWWR"},
+    "missing": {"executor": "command", "command": "true"}
+  },
+  "scenarios": ["../scenarios/use-gallery-brief"]
+}
