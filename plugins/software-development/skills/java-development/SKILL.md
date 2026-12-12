@@ -8,13 +8,12 @@ description: >-
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Java code fits what the repository declares in its Maven or Gradle wrapper and build files, toolchains, `module-info.java`, version catalogs, and CI, including the compile JDK, `--release` or source/target level, and runtime JDKs, none of which is inferred from the installed JVM. It follows the repository's packages, nullness annotations, exception policy, and construction patterns, and keeps the source, binary, behavioral, and serialization compatibility promises of what the code is: an application, an internal component, or a published library.
+Read the build wrapper, toolchain settings, version catalogs and CI to distinguish the compile JDK, `--release` or source and target settings, and supported runtime JDKs. Check module boundaries in `module-info.java` where present.
 
-- The JDK, language level, build tool, plugins, and dependencies stay as declared unless the task requires a change; generated sources, wrapper files, and dependency locks change only through the tools that own them.
-- Use only language and library features that every supported compile and runtime target has.
-- Public contracts, wire and persistence formats, service registrations, command behavior, and the reflective contracts consumers use stay as they are unless the request changes them.
-- Callers of Java code rely on its binary signatures and overload resolution, not only on its source.
-- Trace a changed API through its overloads, implementations, callers, reflective use, service loading, and concurrency ownership.
+- Preserve the declared toolchain, plugins and dependencies outside the change. Update generated sources, wrappers and locks through their owning tools.
+- Check language and library support on each affected target. A newer compile JDK can expose APIs absent at runtime.
+- Check both existing binaries and recompiled callers. Adding an overload can change which method a source call selects.
+- Follow the change through implementations, reflection and service loading. Preserve public wire and persistence formats and command behavior.
 - Keep ownership of resources, tasks, executors, cancellation, and mutable state explicit.
 - Overlap independent blocking calls with the application’s executor or supported virtual threads. Limit access to scarce connections or downstream services at the point of use, even with a thread per task.
 - Build and test through the repository's wrapper; an IDE result or a run on an unsupported runtime does not show that the code works.

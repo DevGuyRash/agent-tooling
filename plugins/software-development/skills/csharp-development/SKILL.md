@@ -8,13 +8,12 @@ description: >-
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-C# code fits what the repository declares in its `global.json`, solution and project files, `Directory.Build.*`, `Directory.Packages.props`, NuGet configuration, and CI, including the SDK, target frameworks, C# language version, nullable context, implicit usings, and runtime identifiers, none of which is inferred from the installed SDK. It follows the repository's namespace, nullability, exception, disposal, async, dependency, and construction patterns, and keeps the source, binary, behavioral, and serialization contracts of what the code is: an application, a tool, an internal assembly, or a published library.
+Resolve the SDK from `global.json` and the build, then check the effective settings for each affected target framework and runtime. Project files and imported `Directory.Build.*` and `Directory.Packages.props` can change language version, nullable context, implicit usings and package selection. Verify against CI and the project's NuGet sources.
 
-- The SDK, language version, target frameworks, packages, and analyzers stay as declared unless the task requires a change; generated code, lock files, central package files, and API baselines change through the process that owns each.
-- Use only language features and BCL APIs that every supported target framework and runtime has.
-- Public contracts and the serialization, reflection, COM and native, configuration, and generated contracts consumers use stay as they are unless the request changes them.
-- Callers rely on C# binary signatures, optional-parameter defaults compiled into their call sites, and parameter names used as named arguments, not only on source.
-- Trace a changed API through its implementations, callers, reflection and dependency-injection use, native and platform use, and async and concurrency ownership.
+- Preserve build settings, analyzers and dependencies outside the change. Update generated code, lock files and API baselines through their owning tools.
+- Check language and BCL support on every affected target.
+- Check both existing binaries and recompiled callers. Call sites can embed optional defaults and use parameter names.
+- Trace changed signatures through dependency injection, generated code and reflection. Check serialization, configuration, COM and native consumers where relevant.
 - Keep ownership of disposable resources, tasks, cancellation, synchronization, and mutable state explicit.
 - Propagate async calls where the API permits. If a signature must stay synchronous, prefer a supported synchronous path. Check thread affinity, deadlock and starvation before bridging. Blocking on `Task.Run` still occupies the caller’s thread.
 - For bounded fan-out, acquire a shared permit before starting the operation or use an appropriately limited `Parallel.ForEachAsync` where supported. `Task.WhenAll` observes a group without limiting admission or cancelling siblings.

@@ -8,12 +8,12 @@ description: >-
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Python code fits the repository's supported interpreters, dependency model, and public contracts. Its configuration (`pyproject.toml`, lockfiles, the declared Python range, the CI matrix, and the configured formatter, linter, type checker, and test runner) outranks generic Python practice.
+Identify supported interpreters from `pyproject.toml` and CI. Use the repository’s dependency and lockfile workflow, formatter, linter, type checker and test runner.
 
 - Use only syntax and standard-library APIs that the declared minimum interpreter supports.
 - The package manager, layout, formatter, type checker, test framework, and minimum Python version change only when the request changes them.
 - Imports stay acyclic and follow the existing package dependency direction; a module-level import cycle runs code against a partially initialized module.
-- These surfaces stay as they are unless the request changes them: import paths and exported names, call signatures, sync or async call shape, defaults and keyword names, return shapes, exception types, warnings, context-manager and iterator timing, CLI arguments, exit status, stdout and stderr, environment variables, configuration formats, serialized formats, database schemas, plugin hooks, framework callbacks, stubs and `py.typed`, and what frameworks introspect: decorator metadata, descriptors, runtime registration, signatures, and annotations.
+- Check imports, keyword calls, exceptions and sync or async behavior from a consumer. Preserve iterator and context-manager timing. Frameworks may inspect descriptors, decorator metadata, annotations and registrations. Keep stubs and `py.typed` aligned with the installed package.
 - Replace repeated membership scans with a set or dictionary only when values are hashable and the required equality, multiplicity and ordering survive.
 - For large inputs, check what stays live across each yield. A generator can retain its source, a growing buffer or an open file. Unbounded `read()`, `readlines()` and `list()` can materialize the entire input.
 - Overlap independent waits using tasks or workers suited to the caller. Move blocking calls off an event loop. Check interpreter, serialization and startup costs before choosing threads or processes for computation.

@@ -8,7 +8,7 @@ description: >-
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Node.js code fits the repository's runtime, package, module, resource, and operational contracts and what the code is: a CLI, long-lived service, worker, serverless function, build tool, library, or a mix. Its supported Node range, package manager (with workspaces, lockfile, install mode, registry, and scripts), and module system outrank generic practice; where their sources (`engines`, version files, CI, containers, deployment, the nearest `package.json`, file extensions, `exports` and `imports` maps, compiler output, consumers) disagree, what CI and deployment use wins. Generated bundles, declarations, and vendored output change at their source.
+Identify the Node versions and entry points the application deploys or the package promises to support. Compare `engines`, version files, CI and deployment. A working deployment may cover only part of a published range. Use the workspace's package manager, lockfile and install mode. Change bundles, vendored output and declarations at their source.
 
 - Use only APIs the declared Node range supports unless changing that range is in scope.
 - ESM/CommonJS entry points, package conditions, file extensions, and import timing stay unless the task owns a migration.

@@ -7,15 +7,15 @@ description: "Use for C++ source, build-classified headers, or tooling: RAII and
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-C++ code keeps ownership, lifetime, error, ABI, and compilation contracts explicit. The repository's standard and accepted extensions, compiler and standard-library matrix (families, minimum versions, targets), warnings and sanitizers, build system, ownership, exception, RTTI, allocation, threading, and error conventions, and public API, ABI, visibility, and module or header promises outrank generic C++ practice; the standard, compiler floor, dependencies, warning policy, exception and RTTI mode, and ABI change only when the request changes them.
+Identify the standard, accepted extensions and compiler and library versions from the build. Keep the project's exception, RTTI, sanitizer and warning settings. Check both source and binary consumers before changing a public interface.
 
-- The compiler invocation and a `.cc`, `.cpp`, `.cxx`, or module file outrank syntax resemblance; classify a `.h` file from compile commands, build targets, includers, language flags, and compatibility requirements, not its extension, and keep a C API header that C++ also consumes valid C.
+- Follow the language flags in actual compile commands, including for modules. Check each language that includes a `.h` file. Keep C interfaces usable by C callers.
 - Values hold independent value-like state and RAII owners hold resources; choose `unique_ptr`, `shared_ptr`, weak observation, or a raw non-owner from the actual ownership graph.
 - Use references, pointers, spans, views, and iterators as non-owning vocabulary only where their valid lifetime and nullability are clear; never return or store a view into a temporary, a moved-from object, a reallocated container, or an owner whose lifetime is not tied to the view.
 - Interfaces stay narrow and make ownership transfer visible; a move is a state transition whose valid post-move use is documented where callers depend on it.
 - Declare `noexcept` only where the operation satisfies it; termination caused by a false declaration is observable behavior.
 - Destructors and cleanup paths stay safe during partial construction and stack unwinding where exceptions are enabled.
-- With binary consumers, public type layout, inline definitions, virtual tables, name mangling, calling convention, allocator ownership, exception propagation, and standard-library types are ABI; implementation details stay out of public headers unless that compile-time or ABI coupling is intended, and the repository's export macros, visibility, module boundaries, and explicit-instantiation strategy hold.
+- For binary consumers, check layout, vtables, calling convention and exported symbols. Inline code, template instantiations and standard-library types can tie clients to a particular build. Keep allocation and release compatible across the boundary and honor its exception policy.
 - Prefer standard algorithms and library types where supported and clearer than handwritten control flow; templates, concepts, inheritance, type erasure, and metaprogramming need a variation or constraint boundary that exists now.
 - Use the project’s executor or supported threading facilities for independent work. Retain futures and observe failures. Releasing the last reference to work launched with `std::launch::async` can block. Deferred work can remain uninvoked if nobody waits for it.
 - Build every impacted configuration and compiler and standard-library variant available, C consumers of a shared header included.

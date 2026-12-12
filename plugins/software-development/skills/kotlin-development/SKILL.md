@@ -8,13 +8,12 @@ description: >-
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Kotlin code fits what the repository declares in its Gradle or Maven wrapper, version catalogs, convention plugins, and CI, including the Kotlin, language and API, plugin, JVM toolchain and target, Java, and platform versions, none of which is inferred from local installations. It follows the repository's source-set boundaries, null conventions, coroutine ownership, and Java interop patterns.
+Read the build wrapper, convention plugins, version catalogs and CI for the Kotlin compiler, language and API levels. Check each source set's supported platforms. For JVM code, distinguish the build JDK from the target and Java compatibility level.
 
-- Kotlin, Gradle, plugins, targets, and dependencies stay as declared unless the task requires a change; generated code, wrapper files, lock files, and published API dumps change only through the tools that own them.
-- Code lives in the source set that owns its behavior and uses only language, standard-library, and compiler features that every target it compiles for has, whether JVM, JavaScript, Native, Wasm, or several through Multiplatform.
-- Public contracts, serialization, reflection, Java signatures, generated names, and binary behavior that consumers use stay as they are unless the request changes them.
-- Callers rely on Kotlin's JVM signatures, default-argument stubs, parameter names in named calls, and public inline bodies, not only on source.
-- Trace a changed API through its Java and other platform callers, library consumers, reflection and serialization use, and the owner of the coroutine scopes it touches.
+- Keep the declared toolchain, plugins and dependencies outside the change. Update generated sources, wrappers, locks and API dumps through their owning tools.
+- Place code in the source set that owns it. Verify common code against every platform that compiles it.
+- Check binary signatures, generated JVM names and default-argument stubs. Named calls use parameter names. Existing clients can retain copies of public inline bodies.
+- Follow a changed API into Java and other platform callers, reflection, serialization and the scopes that own the work.
 - Preserve caller-visible nullability, ownership, mutability, blocking and dispatch behavior. In suspending code, `runCatching` and broad catches also catch `CancellationException`. Propagate caller cancellation before retrying or returning a fallback.
 - Use the caller’s coroutine scope and the failure policy the operation needs. For independent suspending calls, bound access to the shared resource. Choose a dispatcher supported by the source set and workload. A coroutine alone promises no parallel execution.
 - Build and test through the repository's wrapper; IDE analysis is not evidence of behavior, and compiling one target or testing on one platform does not show that the others work.
