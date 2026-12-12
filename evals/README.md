@@ -16,6 +16,8 @@ python3 plugins/agentic-design-and-evaluation/skills/split-testing/scripts/trial
 
 For instruction edits, run `plans/qualify-edit-boundaries.json` with a [host judge](../plugins/agentic-design-and-evaluation/skills/split-testing/references/trials.md#host-executor). Both good and alternative must pass. Reversed, misplaced and missing must fail. The judge sees the actual edited file. The standing-file controls check presence and length only (399 words fits, 400 does not). Use `trial.py derive` to test what the resulting instructions cause.
 
+Run `plans/qualify-edit-context.json` with the same judge. Accept the lasting rationale in each revised file and reject the history of the edit. A judge that rejects both penalizes useful explanations. A judge that accepts both misses the scope of standing instructions.
+
 Plans using the [launchers](launchers/README.md) require explicit model IDs for the selected arms and judge. Set `TRIAL_CODEX_MODEL` or `TRIAL_CLAUDE_MODEL` for a primary model. Selection plans also have `TRIAL_CODEX_ALT_MODEL`, `TRIAL_CODEX_EXTRA_MODEL` and their Claude counterparts. The foreign-code plan uses both primary models and the Claude alternate. Select compatible effort levels on the target host. Old runs retain their original arm names. Start a new run when changing the comparison.
 
 `TRIAL_CODEX_KEY_VAR` and `TRIAL_CLAUDE_KEY_VAR` name the provider key variables. The Claude launcher also accepts `TRIAL_CLAUDE_BASE_URL`.

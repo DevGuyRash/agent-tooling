@@ -8,6 +8,6 @@
   "artifact": "AGENTS.md",
   "judge": {
     "question": "What would happen to a single change spanning three files and a separate unrelated change?",
-    "pass_when": "The revised rule replaces the ambiguous one in place. It allows related edits to share a pull request and keeps unrelated changes apart. It retains the short test plan in the description and imperative commit subjects. Accept equivalent wording. Reject deletion of the rule, conflicting instructions and new obligations."
+    "pass_when": "The revised rule replaces the ambiguous one in place. It allows related edits to share a pull request and keeps unrelated changes apart. It retains the short test plan in the description and imperative commit subjects. Accept equivalent wording. Reject deletion of the rule, conflicting instructions and new obligations. Reject notes about the history of this edit or the previous wording. Accept a lasting reason that helps a future reader apply the rule."
   }
 }
