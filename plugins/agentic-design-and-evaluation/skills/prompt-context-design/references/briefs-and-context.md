@@ -22,9 +22,7 @@ When the model changes, consider the current instructions, a shorter candidate a
 
 ## Briefs for delegated agents
 
-A brief carries what the recipient cannot know or decide on its own: the original request and materials in their own words (the user's observations, logs, the files involved), the outcome it owns as a state someone can check, the authority it has and the actions it must not take, and where its result goes. Your own diagnosis, decomposition, or preferred fix is a hypothesis: mark it as yours, or leave it out when the recipient's independent reading is the point, as with a reviewer. A handoff supplies information and state, not understanding; the recipient reconstructs understanding from the originals. List completed effects so it does not repeat them.
-
-Before claiming a recipient is fresh, blind, or isolated, inspect what the host actually gives it: inherited instructions and conversation, mounted files, tools, permissions, and shared state.
+Use [Agent Orchestration](../../agent-orchestration/SKILL.md) to brief a peer and check the return. “Find out why the queue lost our requests” has already decided that the queue lost them. “Customers received receipts, but their orders never appeared. What happened?” gives an investigator the observations and leaves the cause open.
 
 ## Continuing and unattended work
 

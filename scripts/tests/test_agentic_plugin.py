@@ -19,7 +19,7 @@ from scripts import plugin_port
 
 REPO = Path(__file__).resolve().parents[2]
 PLUGIN = REPO / 'plugins' / 'agentic-design-and-evaluation'
-SLUGS = {'prompt-context-design', 'skill-auditor', 'split-testing', 'foundational-knowledge', 'self-healing'}
+SLUGS = {'agent-orchestration', 'prompt-context-design', 'skill-auditor', 'split-testing', 'foundational-knowledge', 'self-healing'}
 RETIRED = {'skill-auditor', 'split-testing', 'friction-diagnostics'}
 
 

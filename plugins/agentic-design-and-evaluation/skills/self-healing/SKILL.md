@@ -22,7 +22,9 @@ For a requested review, follow the specified scope. Use the relevant originals d
 
 Distinguish the user’s words from injected text even in user-role messages. Identify what reached the executor and whether the defect lies in the instructions, discovery, access, tools or evaluation. Establish the cause before editing its maintained source. A repeated symptom alone cannot locate it.
 
-For an instruction repair, apply the [authoring guidance](../foundational-knowledge/references/governing-architecture.md). If the check itself is wrong, correct it against the original requirement and show it can still detect a real failure. Verify the outcome and a nearby case that should keep working. For intermittent failures, [compare](../split-testing/SKILL.md) matched conditions and count every attempt. [Reproducing and verifying](references/reproducing-and-verifying.md) covers evidence and regression cases.
+If a clear rule reached the agent and still failed, look for a repair where the action happens. For example, a sender can check what was already delivered before repeating a send. For instruction repairs, use [Prompt and Context Design](../prompt-context-design/SKILL.md). If the check itself is wrong, correct it against the original requirement and show it can still detect a real failure.
+
+Verify the outcome and a nearby case that should keep working. For intermittent failures, [compare](../split-testing/SKILL.md) matched conditions and count every attempt. [Reproducing and verifying](references/reproducing-and-verifying.md) covers evidence and regression cases.
 
 ## Authority and delivery
 

@@ -1,14 +1,23 @@
 # Agentic Design & Evaluation
 
-Write instructions other AI agents follow, audit them, compare alternatives with repeated blind trials, and heal what keeps going wrong from the evidence agents leave behind. The package works across hosts and models: its trial runtime starts agents through a launcher the agent writes for whatever command line it can run, holding it to a contract it probes, or leaves them to the host's own subagents, and its evidence gatherer reads any harness's session records from the places the agent names, without a reader per product.
+Write instructions other AI agents follow, coordinate their work, audit their behavior, compare alternatives with repeated blind trials, and heal what keeps going wrong from the evidence agents leave behind. The package works across hosts and models: its trial runtime starts agents through a launcher the agent writes for whatever command line it can run, holding it to a contract it probes, or leaves them to the host's own subagents, and its evidence gatherer reads any harness's session records from the places the agent names, without a reader per product.
 
 | Entry | Use it for |
 | --- | --- |
-| [Prompt and Context Design](skills/prompt-context-design/SKILL.md) | Writing or revising prompts, skills, instruction files, delegation briefs, and prompts for continuing or unattended work. |
+| [Prompt and Context Design](skills/prompt-context-design/SKILL.md) | Writing or revising prompts, skills, instruction files, session handoffs, and prompts for continuing or unattended work. |
+| [Agent Orchestration](skills/agent-orchestration/SKILL.md) | Briefing an independent advisor, assigning work, reconciling returns and checking the combined result. |
 | [Skill Auditor](skills/skill-auditor/SKILL.md) | Tracing failures, unintended behavior and unnecessary work across the installed system, from discovery to use. |
 | [Split Testing](skills/split-testing/SKILL.md) | Comparing complete alternatives, diagnosing interactions or making everyday choices. Use existing evidence or collect the observations the decision needs. |
 | [Self-Healing](skills/self-healing/SKILL.md) | Recording material incidents during work and resolving recurring or serious failures within scope. Automatic use depends on skill selection. A direct session review can be requested separately. |
 | [Foundational Knowledge](skills/foundational-knowledge/SKILL.md) | The research behind these choices and the authoring guidance, for large design sessions. |
+
+## Choosing a workflow
+
+Start with the work in front of you. When writing a standing instruction, try the decision it governs with only the delivered text. When sending work to a peer, give them what they need to make their own decision. When a result falls short, trace where the guidance stopped working. An audit can end with a diagnosis. A repair can lead to a comparison when the effect is uncertain.
+
+For example, a reviewer needs the original observations to investigate a failed shipment independently. Including a filename that names the suspected cause can bias the review. If the assignment is to reproduce a measurement, the original procedure is part of the task. In both cases the coordinator checks what comes back against the request.
+
+Installation makes the skills available. Selection depends on the host and task. A repository that requires a particular workflow can name it at the decision it governs. No entry starts background work or grants permission to delegate.
 
 ## Shared resources
 
@@ -28,7 +37,7 @@ The repository's own scenarios live in `evals/` at the repository root; each is 
 
 ## Installation
 
-Install the complete plugin; the entries share resources and extracting one skill directory omits them. In a harness this repository's marketplace does not serve, place the five skill directories side by side wherever that harness loads skills: they reach each other by relative paths, and their scripts need Python 3, git, and a POSIX shell. For this repository, run `scripts/install-all --include agentic-design-and-evaluation` from the repository root after publication to its canonical GitHub marketplace, omitting `--source` for normal installation. A fresh session picks up the installed catalog.
+Install the complete plugin; the entries share resources and extracting one skill directory omits them. In a harness this repository's marketplace does not serve, place the skill directories side by side wherever that harness loads skills: they reach each other by relative paths, and their scripts need Python 3, git, and a POSIX shell. For this repository, run `scripts/install-all --include agentic-design-and-evaluation` from the repository root after publication to its canonical GitHub marketplace, omitting `--source` for normal installation. A fresh session picks up the installed catalog.
 
 This package replaces the earlier `skill-auditor`, `split-testing`, and `friction-diagnostics` plugin identities. Friction Diagnostics stores (`.local/reports/friction/events.jsonl`) remain readable evidence, alongside whatever `gather.py` wrote.
 

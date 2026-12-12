@@ -38,8 +38,8 @@
     {
       "name": "agentic-design-and-evaluation",
       "source": "./plugins/agentic-design-and-evaluation",
-      "description": "Design, compare, and improve from evidence",
-      "version": "4.10.0"
+      "description": "Design instructions, coordinate agents and evaluate results",
+      "version": "4.11.0"
     },
     {
       "name": "chatgpt-browser",

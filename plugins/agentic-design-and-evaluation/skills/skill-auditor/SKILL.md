@@ -1,13 +1,15 @@
 ---
 name: skill-auditor
-description: Audit skills, plugins and instruction files for usefulness, discovery, cost and working resources. Trace what agents receive and what users get.
+description: Audit skills, plugins and instruction files. Diagnose missed or partial instructions, discovery failures, unnecessary work and broken resources.
 compatibility: Requires the complete Agentic Design & Evaluation plugin. Optional reporters use a POSIX shell, standard Unix tools and Python 3.
 ---
 
 # Skill Auditor
 
-Follow a representative request through the installed system to the outcome. Include a nearby request where intervention would hurt. Check what reached the recipient, what they used and what changed for the user. A listed title can influence a decision even when the skill stays unopened. [Auditing](references/auditing.md) covers failure patterns and interactions.
+Start with what the user needed. Trace an ordinary request that names no skill and a nearby one where intervention would hurt. A listing can influence the choice even if the skill stays unopened. When safe and authorized, replay a miss with the skill supplied directly to see whether discovery explains the failure.
+
+At each consequential divergence, compare what reached the recipient with what they did. They may have followed part of a rule, or followed it exactly and still failed the user. Check what reached the next person or tool. A file read proves access. A gap in the record leaves behavior unknown. [Auditing](references/auditing.md) covers interactions and failure patterns.
 
 Distinguish [portable requirements](references/open-standard.md), [host behavior](references/host-contracts.md) and [repository policy](references/repo-overlay.md). [Structural reporters](references/reporter-tools.md) locate candidates for inspection. A behavior claim needs observed behavior.
 
-Report consequential defects, omissions and unrequested effects with evidence. Say what to preserve and where uncertainty matters. A sound target can stay unchanged. Apply the [authoring guidance](../foundational-knowledge/references/governing-architecture.md) to authorized repairs. An audit alone grants no permission to edit or install.
+Report consequential defects, omissions and unrequested effects with evidence. Say what to preserve, what remains uncertain and where a repair belongs. A sound target can stay unchanged. An audit alone grants no permission to edit or install. For authorized instruction repairs, use [Prompt and Context Design](../prompt-context-design/SKILL.md).
