@@ -7,20 +7,17 @@ description: "Use for Rust source, Cargo, or tooling: ownership and borrowing, A
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Rust code keeps ownership and failure behavior visible at its boundaries. It fits the crate's role (library, binary, procedural macro, test support, or workspace tooling) and the edition, minimum supported Rust version, feature policy, targets, `no_std` status, lockfile policy, and public API and serialization compatibility that the nearest `Cargo.toml`, workspace manifest, and CI establish, and it leaves those choices, the dependencies, feature defaults, and lockfile as they are unless the request changes them.
+Use the member manifest, workspace root, toolchain and CI to identify the crate's role, edition, minimum Rust version, targets and feature policy. Preserve `no_std` support, dependencies, defaults and lockfile policy unless the change requires otherwise.
 
 - Implement the requested behavior in the language of the code you are changing. Shipped code that runs a program written in another language, through an interpreter, a shell, or a copy embedded in it, keeps that language's runtime as a dependency and makes the requested code a launcher rather than the implementation; port the logic, even when a working version in another language sits in the repository. Running a program the request names, or running another implementation only to compare results in tests, is not this.
-- Model invariants with types and ownership before adding runtime checks; borrow for temporary access, and transfer ownership when the callee retains or consumes the value.
-- Before cloning to satisfy the borrow checker, decide which component should own the value; a clone is right when it is the clearest correct tradeoff and its cost fits the path.
-- Types are concrete by default, and a trait or generic needs a real substitution boundary; conversions stay explicit at trust, precision, and allocation boundaries.
-- Use iterators, pattern matching, and standard-library types where they make intent clearer.
-- Unexpected panic is an API decision, not a blanket syntax ban: return `Result` or `Option` for recoverable conditions the caller can act on, and reserve assertions and panics for violated invariants, impossible states, or process-level policy explicit in context.
-- Use `unwrap` or `expect` only for a local, reviewable invariant, in tests, or in tightly scoped startup code whose stated policy is to abort; prefer an explanatory `expect` message to one that repeats the operation.
-- Never discard an error or turn it into a default unless the contract defines that recovery; add context at boundaries where it identifies the failed operation without leaking secrets.
-- Visibility stays as narrow as callers require; for public items, weigh semver impact, downstream inference, exhaustiveness, auto traits, feature availability, and documented error behavior, and never expose an implementation dependency through a public signature by accident.
-- Platform-specific code stays behind the existing `cfg` and feature structure; the default feature set does not represent every supported build, so compile each feature set the change touches.
-- For independent work choose facilities compatible with the crate’s runtime and minimum Rust version. Joined futures can share one thread. For parallel computation consider scoped threads or an existing data-parallel executor.
-- Clippy, compiler warnings, and static analysis are evidence, not substitutes for behavior tests.
+- Decide who owns a value before cloning it. Borrow for temporary access and transfer ownership when a caller retains it. Encode invariants with types. Keep types concrete until a real substitution boundary calls for a trait.
+- Return a recoverable error to the caller that can handle it. Preserve its cause when adding context. Use a default only when the contract defines that recovery. Reserve panics for explicit policy or violated invariants. An `expect` in production should explain the local fact that makes failure impossible or fatal.
+- Check changed public behavior from a dependent crate. Inference, auto traits and feature availability can change even when the declaration looks the same. Keep implementation dependencies out of public signatures unless intended.
+- Distinguish overlapping waits from parallel computation. Joined futures can share one thread. For independent CPU work, consider scoped threads or the existing executor within the crate's runtime and version constraints.
+
+Declare the dependency features the crate needs, or gate the code that uses them. Preserve unrelated defaults. Build a member separately when a sibling could supply a missing feature. `--no-default-features` applies to the selected packages, leaving their dependencies' own defaults to the manifests.
+
+Check what Cargo actually built. `cargo check` skips final code generation and linking. `cargo test --all-targets` skips doctests. Exercise the affected consumer, including published examples. Measure performance under the profile and features users run.
 
 Read each reference that matches the task:
 

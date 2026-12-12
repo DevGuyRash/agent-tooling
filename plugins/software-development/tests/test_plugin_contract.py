@@ -161,6 +161,22 @@ REQUIRED_TRIGGER_PROBES = {
 }
 
 CANONICAL_COMPOSITION_ROUTES = {
+    "rust-faster": (
+        frozenset({"rust-development", "performance-engineering"}),
+        frozenset({"systematic-debugging", "unsafe-rust"}),
+    ),
+    "rust-regression-and-cost": (
+        frozenset({"rust-development", "systematic-debugging", "performance-engineering"}),
+        frozenset({"unsafe-rust"}),
+    ),
+    "rust-async-ffi-drain": (
+        frozenset({"rust-development", "async-rust", "unsafe-rust", "concurrency-engineering"}),
+        frozenset({"rust-panic-audit"}),
+    ),
+    "rust-safe-atomic": (
+        frozenset({"rust-development"}),
+        frozenset({"unsafe-rust", "async-rust", "rust-panic-audit"}),
+    ),
     "consumer-path-without-test-order": (
         frozenset({"python-development", "software-foundation"}),
         frozenset({"test-driven-development"}),

@@ -1,27 +1,21 @@
 ---
 name: unsafe-rust
-description: "Use for unsafe Rust: unsafe blocks, fns, traits, impls, and attributes, `static mut`, extern blocks, raw pointers, MaybeUninit, FFI and layout, assembly and intrinsics, provenance and aliasing, pin projection, unsafe Send or Sync, lock-free code, and thread-affine handles. Compose with rust-development; exclude safe-only Rust."
+description: "Use for unsafe Rust contracts, raw access, initialization, FFI and layout, unsafe traits or attributes, pin projection, unchecked thread safety, inline assembly and target features. Exclude safe-only borrowing, atomics and ordinary panic audits."
 ---
 
 # Unsafe Rust
 
 Read and apply [Software Foundation](../software-foundation/SKILL.md) once for this task.
 
-Each unsafe boundary is small, necessary, and justified by invariants that safe callers cannot violate. The repository's targets, compiler and lint policy, dependencies, and existing safety documentation outrank generic unsafe practice.
+First try to express the invariant with safe ownership or a checked API. A borrow error calls for a lifetime or ownership decision. For a proposed speedup, measure the safe path first. Use `unsafe` only for the operation that needs it.
 
-You SHALL NOT use unsafe to silence the borrow checker, remove a check, or imitate an optimization until evidence supports it and a maintained safety contract covers it.
+At the boundary, distinguish imposing an obligation from discharging one. Document what callers and implementors must guarantee, including on private interfaces. Put public obligations in the API's safety documentation. For each unsafe operation, implementation, declaration or attribute, connect its preconditions to the facts that establish them in a nearby `SAFETY` comment. Keep validation and ordinary control flow safe. Follow the project's explicit-block and lint policies, including inside `unsafe fn`.
 
-- Name the unsafe operation, why safe Rust cannot express the behavior adequately, and whether the code introduces an unchecked obligation for callers or implementors or asserts that an existing one is discharged.
-- Identify which party establishes each precondition and for how long; the allocation origin, object lifetime, aliasing, alignment, initialization, and mutability rules; the unwind, panic, thread, signal, and callback boundaries; and the supported architectures, hardware features, and layout or ABI assumptions.
-- Every unsafe interface, private ones included, has a written safety contract, in API documentation where callers or implementors must see it; at each unsafe block, unsafe impl, extern declaration, or unsafe attribute, keep the evidence close enough for a reviewer to connect every precondition to the fact that establishes it, with a focused `SAFETY` comment making that connection rather than restating the operation.
-- Distinguish requirements enforced by types from those enforced by runtime checks, privacy, construction paths, or external contracts; if safe callers can reach undefined behavior, the abstraction is unsound even when current callers behave correctly.
-- Unsafe blocks stay narrower than the surrounding algorithm, with validation and ordinary control flow in safe code where practical; the safe abstraction's constructors establish the invariant, its private state represents it, and its methods preserve it.
-- Raw pointers, unconstrained lifetimes, and mutable aliases stay in the layer that needs them; never broaden visibility or weaken types for implementation convenience.
-- Inside `unsafe fn` bodies, explicit unsafe blocks keep each discharged obligation visible, per the repository's `unsafe_op_in_unsafe_fn` policy.
-- Check provenance, range, alignment, initialization, validity, aliasing, lifetime, and ownership for every pointer-derived access against the exact operation's contract, including zero-sized types, overflow in layout math, partially initialized state, destructors, and panic or unwind.
-- Never create a reference before its validity and aliasing requirements hold; the violation happens at creation, not at dereference.
-- Test at the safe boundary, including invalid inputs that must be rejected before unsafe code runs, with Miri, sanitizers, concurrency modeling, layout randomization, or target-specific tests where supported and relevant.
-- Tests and dynamic tools sample executions and do not prove the contract: review the invariant against every constructor, mutation path, destructor, callback, and concurrency edge, and treat experimental aliasing models and incomplete memory-model guidance as diagnostics, not stable language guarantees.
+Check the exact contract of each pointer operation. Establish allocation, range, alignment, validity, lifetime and aliasing before forming a reference. Even a zero-length slice requires a non-null, aligned pointer. Keep raw access and lifetime choices inside the layer that can justify them.
+
+Try to invalidate the argument using only the safe API. Consider partial construction, panic, reentrant calls, concurrent teardown and a caller that forgets a guard. Safe Rust can skip destructors. If any safe sequence can break the invariant, change the interface or its implementation before exposing it.
+
+Exercise the safe boundary, including inputs that must be rejected before raw access. Use Miri, sanitizers, concurrency models or target tests where applicable. Investigate a finding against the operation's contract. An experimental model can expose a problem without defining the language, and a clean run covers only the executions it observed.
 
 Use the references for the hazards involved. A foreign callback with concurrent teardown brings together FFI and concurrency.
 

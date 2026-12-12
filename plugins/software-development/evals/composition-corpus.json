@@ -2,6 +2,30 @@
   "schema_version": "1.0",
   "cases": [
     {
+      "id": "rust-faster",
+      "prompt": "Our Rust importer has always been slow. Make it faster without changing its output.",
+      "expected_skills": ["rust-development", "performance-engineering"],
+      "excluded_skills": ["systematic-debugging", "unsafe-rust"]
+    },
+    {
+      "id": "rust-regression-and-cost",
+      "prompt": "Our Rust exporter became slower after the release and we do not know why. Find the cause, then beat the old release's time by 10% on the same input.",
+      "expected_skills": ["rust-development", "systematic-debugging", "performance-engineering"],
+      "excluded_skills": ["unsafe-rust"]
+    },
+    {
+      "id": "rust-async-ffi-drain",
+      "prompt": "Change cancellation in our async Rust encoder so a timed-out task cannot free a buffer while a C callback is using its raw pointer. The foreign worker can keep running after timeout.",
+      "expected_skills": ["rust-development", "async-rust", "unsafe-rust", "concurrency-engineering"],
+      "excluded_skills": ["rust-panic-audit"]
+    },
+    {
+      "id": "rust-safe-atomic",
+      "prompt": "Use a safe AtomicUsize for this Rust worker pool's independent event count. The count publishes no other state.",
+      "expected_skills": ["rust-development"],
+      "excluded_skills": ["unsafe-rust", "async-rust", "rust-panic-audit"]
+    },
+    {
       "id": "python-feature-tdd",
       "prompt": "Add retry limits to this maintained Python client and first prove the missing behavior with an automated test.",
       "expected_skills": ["python-development", "test-driven-development"],

@@ -14,7 +14,7 @@ Rust panics either unwind or abort according to the compiled panic strategy and 
 
 ## Execution effects and bounds
 
-Cargo and Clippy may compile and execute `build.rs` and procedural macros. Run the audit in a disposable worktree or externally enforced sandbox when those programs are untrusted or mutation prevention is required. The runner's before/after checks detect tracked-content changes and changes to the set of non-ignored untracked paths outside Cargo's target directory; they do not prevent execution, roll back side effects, observe newly ignored paths, or detect content changes to a path that was already untracked.
+Cargo and Clippy may compile and execute `build.rs` and procedural macros. A disposable copy protects the original files from ordinary build writes. It does not restrict what [build scripts](https://doc.rust-lang.org/cargo/reference/build-scripts.html) or [procedural macros](https://doc.rust-lang.org/reference/procedural-macros.html) can access. Apply the execution boundary in the skill before invoking Cargo. The runner removes a newly created lockfile only while its identity and content establish ownership. The runner's before/after checks detect tracked-content changes and changes to the set of non-ignored untracked paths outside Cargo's target directory; they do not prevent execution, roll back side effects, observe newly ignored paths, or detect content changes to a path that was already untracked.
 
 A command deadline, output limit, surviving descendant, worktree mutation, or uncertain temporary-lockfile ownership makes the result incomplete. A retry is comparable evidence only when it preserves the declared scope; if a bound changes, record the new bound. Compact JSON changes representation, not evidence completeness.
 
