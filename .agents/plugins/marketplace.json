@@ -75,7 +75,7 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Developer Tools",
-      "description": "Design, compare, and improve from evidence"
+      "description": "Design instructions, coordinate agents and evaluate results"
     },
     {
       "name": "chatgpt-browser",

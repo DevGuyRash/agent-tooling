@@ -1,13 +1,14 @@
 {
   "name": "agentic-design-and-evaluation",
-  "version": "4.10.0",
-  "description": "Write instructions other AI agents follow, audit them, compare alternatives with repeated blind trials, and heal recurring problems at their source from session evidence.",
+  "version": "4.11.0",
+  "description": "Design instructions, coordinate agents, audit what they actually do, compare alternatives and repair recurring problems using evidence from real tasks.",
   "author": {
     "name": "Agent Tooling Contributors"
   },
   "license": "MIT",
   "keywords": [
     "prompt-design",
+    "agent-orchestration",
     "context-engineering",
     "skills",
     "plugins",

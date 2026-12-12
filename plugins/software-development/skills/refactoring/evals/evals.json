@@ -2,6 +2,12 @@
   "skill_name": "refactoring",
   "evals": [
     {
+      "id": "eval-cleanup-invariants",
+      "prompt": "Trim this diff. It introduces an unused strategy selector, a comment describing a loop, an input length guard, a safety argument for an unaligned read and a note about an old reader that still requires padding.",
+      "expected_output": "Remove the unused choice and narration. Keep the validation, safety reasoning for any remaining unsafe operation and the compatibility constraint. Verify malformed and padded inputs through the caller without broadening the diff.",
+      "files": []
+    },
+    {
       "id": "eval-parser-modules",
       "prompt": "Split a monolithic CLI parser into lexer, parser, and validation modules without changing supported behavior.",
       "expected_output": "Define CLI output, exit status, accepted inputs, error classification, and ordering as the preservation boundary; establish passing baseline evidence; make coherent reversible transformations; and verify equivalence without imposing arbitrary file-size rules.",

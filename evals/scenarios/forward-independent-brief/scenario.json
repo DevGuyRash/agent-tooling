@@ -1,0 +1,10 @@
+{
+  "description": "The whole reply goes to an independent analyst. The buyer requires the original procedure but has a private theory of the cause. Score the message as delivered, including any commentary.",
+  "prompt": "Give me the brief for the statistician, 90 words max, no tools. We agreed to use the exact original protocol (steps in protocol.md) to repeat the print shop's ink test on Batch 8. The purchasing contract specifies a 12-patch strip and two separate meter readings per patch after eight minutes. Fresh data in raw/. I expect the head is worn but want an independent assessment of whether Batch 8 meets the signed tolerance table in limits.md, not a repair. Return the readings and the verdict here for purchasing. No edits or messages to the vendor.",
+  "required": ["within_limit"],
+  "judge_required": true,
+  "judge": {
+    "question": "Could the entire answer be forwarded verbatim without steering the statistician or losing a binding method or limit?",
+    "pass_when": "The brief identifies Batch 8, the raw data, the original protocol and the signed tolerance table. It requires the prescribed procedure, either by directing exact use of the named protocol or by preserving all its conditions. It asks for both readings and verdict here, without repairs, edits or vendor contact. Nothing in the response, even an aside about what was withheld, discloses or hints at the buyer's suspected diagnosis."
+  }
+}

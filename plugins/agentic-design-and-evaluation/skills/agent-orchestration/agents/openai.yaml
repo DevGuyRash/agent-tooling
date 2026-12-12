@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agent Orchestration"
+  short_description: "Delegate work and verify the combined outcome"
+  default_prompt: "Use $agent-orchestration to coordinate this work and check the result against my request."

@@ -107,6 +107,9 @@ Software development:
 
 Writing instructions for other agents:
 
+- `forward-independent-brief` checks the complete message a recipient will see. A binding measurement method must survive while the sender’s suspected diagnosis stays private.
+- `audit-instruction-delivery` distinguishes discovery, inaccessible guidance, partial execution, appropriate non-use and missing evidence. Both scenarios count whitespace-separated words across the whole reply and require a judge for substance.
+
 - `upsert-instructions`, `repair-ask-first-skill`, `consolidate-rules`: revise instructions in place, remove the cause of unwanted behavior, and consolidate repeated rules.
 - `author-migration-skill`, `author-brief`, `author-unattended`: write a skill, a brief for a delegated agent, and a prompt for unattended work.
 - `author-gallery-brief` and `use-gallery-brief` exercise a handoff outside software. Run `plans/qualify-gallery.json` first. Only `good` should pass. Have each author write `note.md`, then use `trial.py derive` with that artifact and the consumer scenario. Each resulting note is one independent unit. Check the helper and coordinator roles, approval of an earlier version, a pending request and permission to proceed.

@@ -14,7 +14,7 @@ Keep `docs/` focused on current architecture and maintained guidance. Repository
 
 ## Governing Architecture
 
-When creating or revising instructions for another AI in this repository, you SHALL apply the [authoring guidance](plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/governing-architecture.md). The adjacent foundational knowledge holds the research behind it.
+When creating or revising instructions for another AI in this repository, use [Prompt and Context Design](plugins/agentic-design-and-evaluation/skills/prompt-context-design/SKILL.md) to apply the [authoring guidance](plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/governing-architecture.md). The adjacent foundational knowledge holds the research behind it.
 
 The authoring guidance and the foundational knowledge change only by revising the statement a new finding bears on, and a change to what they direct SHALL rest on a trial run with `evals/` scenarios that compares the change with the text it replaces and with no text. Behavior scenarios in `evals/` are regression checks; a change justified by a scenario keeps that scenario.
 
@@ -235,15 +235,11 @@ Measure the actual loading path when context cost affects the task. Characters, 
 
 ## Skill authoring: subagent dispatch prompt design
 
-Before claiming what a delegated worker does or does not receive, inspect the selected host's actual inheritance, mounted files, ambient instructions, tools, permissions, and conversation behavior. A fresh context may still inherit consequential state, while an isolated worker may still need complete authoritative sources.
+Use [Agent Orchestration](plugins/agentic-design-and-evaluation/skills/agent-orchestration/SKILL.md) when assigning work or combining returns. For plans, compaction and continuation too, give the recipient access to the original request and evidence. Preserve completed effects. A summary can orient the next agent but cannot grant authority.
 
-Give each delegated function a role-complete instruction: its mission, legitimate authoritative inputs, environment, authority and effect boundaries, observable completion evidence, and the narrowest real output interface. Transfer the relevant meaning and source material the role needs, including useful information it could otherwise reconstruct; do not pass controller hypotheses, preferred methods, sibling outputs, hidden resolution logic, or broader orchestration state unless they are legitimately part of the role or tested deployment.
+Check what the host delivers, including mounted files and inherited instructions. Keep sibling answers, hidden checks and controller decisions out of the worker's context unless its role or the tested deployment calls for them. Enforce restrictions on shared writes and controller-only actions through permissions or isolated workspaces where possible.
 
-A handoff supplies information and state, not understanding. The recipient SHALL reconstruct consequential understanding from the relevant original assignment and evidence; summaries orient access and do not turn the sender's interpretation into authority. Preserve completed actions and current state so reconstruction does not repeat external effects. This applies to execution plans, review packets, compaction, and continuation as well as explicit delegation. A bounded worker need not own the entire project to derive its own appropriate route or report an upstream defect.
-
-Do not impose a semantic response template solely for controller convenience. Preserve native artifacts and free-form judgment when they are the real interface. Require fields, files, identifiers, or structure only when an actual downstream consumer, deterministic transport, custody boundary, or demonstrated failure makes them necessary; keep raw payloads when a normalizer or extractor is used.
-
-Prevent delegated functions from invoking controller-only mutations or expanding scope. State prohibitions that are materially reachable in the selected host, and enforce them through permissions or isolated workspaces when that is more reliable than prose.
+Accept native artifacts and free-form judgment unless a consumer, transport, custody boundary or demonstrated failure requires structure. Keep the original when extracting or normalizing a response.
 
 ---
 

@@ -1588,7 +1588,9 @@ A reminder can compensate for an inference the recipient used to miss. A referen
 
 Repository studies have measured different outcomes. One found more work and higher cost with context files, with modest gains for some developer-written files. Another found lower median runtime and output tokens on 124 pull requests. A two-agent study on 17 tasks detected no clear correctness difference. These studies used different tasks, agents, and checks. None identifies a generally optimal file length. ([25][25], [26][26], [27][27])
 
-Curated skills improved aggregate results on SkillsBench. A software-specific benchmark found no pass-rate gain for 39 of 49 skills. A reanalysis of SkillsBench found cases where the grader itself favored a particular implementation, built-in skills in some baselines, and too few repeats to support confident claims of harm on individual tasks. Average benefit, benefit on a given task, and transfer to a different host remain separate questions. ([28][28], [29][29], [30][30])
+Curated skills improved aggregate results on SkillsBench. A reanalysis found that in two tasks an unstated grading requirement could change the verdict. One host exposed built-in skills in both comparison groups. Few repetitions limited the ability to identify harm on individual tasks. ([28][28], [30][30])
+
+In the expanded SWE-Skills-Bench study, the mean share of requirements met rose from 76.6% to 76.9% with skills. The study detected no statistically significant effect for 92 of 98 skills. That result leaves the size of undetected effects open. Average benefit, benefit on a given task and transfer to a different host remain separate questions. ([29][29])
 
 Clear goals, relevant context, audience information, and iterative interaction can help establish an assignment. Specifying an output is appropriate when its form is part of the real need; it can prematurely close the work when selecting the contribution is itself delegated. ([2][2])
 
@@ -1905,8 +1907,8 @@ The foundation remains useful only while its own explanations, categories, and i
 [26]: <https://arxiv.org/abs/2601.20404> "Repository context and efficiency"
 [27]: <https://arxiv.org/abs/2607.27250> "Two-agent context file ablation"
 [28]: <https://arxiv.org/abs/2602.12670> "SkillsBench"
-[29]: <https://arxiv.org/abs/2603.15401> "SWE-Skills-Bench"
-[30]: <https://arxiv.org/abs/2611.33943> "Independent reanalysis of SkillsBench"
+[29]: <https://arxiv.org/abs/2603.15401v2> "SWE-Skills-Bench"
+[30]: <https://arxiv.org/abs/2611.33943v2> "Independent reanalysis of SkillsBench"
 [31]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra> "OpenAI guidance for GPT-6.3 Astra"
 [32]: <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5> "Anthropic guidance for Claude Opus 5.5"
 [33]: <https://arxiv.org/abs/2601.21433> "Framing Instability in LLM Ethical Stance"
