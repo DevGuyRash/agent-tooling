@@ -81,10 +81,14 @@ the shapes secrets commonly have; it cannot catch every secret (a password in pl
 few characters short of a run, one split across lines), and the output is as sensitive as the logs it
 came from.
 
-    gather.py [PLACE ...] [--since 7d|YYYY-MM-DD] [--until YYYY-MM-DD] [--out DIR] [--force]
+    gather.py [PLACE ...] [--since 7d|YYYY-MM-DD] [--until YYYY-MM-DD] [--out DIR] [--records-only | --force]
               [--max-chars N]
 
-It looks for places itself, knowing no harness: under the home directory's hidden directories and each
+With --records-only, give at least one place and use a fresh output directory. This skips discovery,
+repository and scheduler probes, and workspace.md. Without it, even when places are named, discovery
+samples other stores and workspace.md includes local repository and scheduler information.
+
+By default it looks for places itself, knowing no harness: under the home directory's hidden directories and each
 directory in the platform's per-user data, state and configuration directories (a link among them
 followed; not the cache directory or anything in it, whose copies are not the records a harness keeps),
 each directory just under one of them is searched for record files written since --since, its newest
@@ -95,7 +99,7 @@ however large a directory), and is a place when one of the six newest is a conve
 labeled as the side that answers ("assistant", "model" and the like) or holding a call or reasoning. So is
 such a directory whose own files are. A file it cannot read is not one, and stops nothing; discovery stops
 after 2,000,000 entries in all, and says so. Given no place, it reads the places it finds; given places, it
-reads those, and the index names the places it found that none of them covers, unread. A store it does not
+renders those, and the index names the other stores sampled for discovery. A store it does not
 find is not read: name it. Nor is the cache directory, wherever it lies under a place.
 
 A session is selected by its own records' times: it is in the window when its latest record is at or
@@ -1689,8 +1693,8 @@ def write_index(out: Path, sessions, coverage, places, discovered=False, others=
         lines.append("- none found: name the places where the harnesses that did the work keep their session records")
     lines += [f"- {line}" for line in coverage]  # composed with each value from a log masked, its paths as pointers
     if others:
-        lines += ["", "Also holding recent session records, found and not read (name any that holds the work's sessions "
-                      "to read it):"] + [f"- {rel_or_abs(place)}" for place in others]
+        lines += ["", "Also holding recent session records, sampled for discovery (name a store "
+                      "to include it):"] + [f"- {rel_or_abs(place)}" for place in others]
     if stopped:
         lines += ["", f"Discovery stopped after looking at {DISCOVERY_TOTAL:,} entries and did not look everywhere: name any "
                       "other places where the harnesses that did the work keep their session records."]
@@ -1837,7 +1841,7 @@ def write_workspace(out: Path, sessions):
 
 # ---------------------------------------------------------------- main
 
-def prepare_out_dir(path, force: bool) -> Path:
+def prepare_out_dir(path, force: bool, records_only: bool = False) -> Path:
     """No --out: a private (0700) temp directory, never the current directory (which risks
     landing real transcripts in a git worktree). An explicit --out that already has content in
     it is refused unless --force, so a rerun cannot silently mix old and new output."""
@@ -1850,9 +1854,8 @@ def prepare_out_dir(path, force: bool) -> Path:
         if not out.is_dir():
             raise SystemExit(f"error: --out {out} exists and is not a directory")
         if not force and any(out.iterdir()):
-            raise SystemExit(
-                f"error: --out {out} already exists and is not empty\n"
-                "hint: pass --force to write into it anyway, or choose a different --out")
+            hint = "choose a different --out" if records_only else "choose a different --out or pass --force"
+            raise SystemExit(f"error: --out {out} already exists and is not empty\nhint: {hint}")
         return out
     out.mkdir(parents=True)
     try:
@@ -1873,9 +1876,14 @@ def main(argv=None):
     ap.add_argument("--out", default=None,
                     help="default: a new private (0700) temp directory, printed on completion")
     ap.add_argument("--max-chars", type=int, default=2000)
-    ap.add_argument("--force", action="store_true",
-                    help="write into an already-nonempty --out instead of refusing")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--records-only", action="store_true",
+                      help="read only named places, skip discovery, Git and scheduled jobs, use fresh output")
+    mode.add_argument("--force", action="store_true",
+                      help="write into an already-nonempty --out instead of refusing")
     args = ap.parse_args(argv)
+    if args.records_only and not args.places:
+        ap.error("--records-only requires at least one PLACE")
     try:  # what is printed can hold text from a log (a lone surrogate); never fail on printing it
         sys.stdout.reconfigure(errors="backslashreplace")
     except (AttributeError, ValueError):
@@ -1885,13 +1893,13 @@ def main(argv=None):
     until = parse_until(args.until)
     # Expand `~` here: a place quoted, or passed by a program rather than a shell, keeps it literally.
     places = [Path(p).expanduser() for p in args.places]
-    found, stopped = discover_places(since)  # where harnesses on this machine keep recent records, places given or not
+    found, stopped = ([], False) if args.records_only else discover_places(since)
     discovered = not places
     if discovered:
         places = found
     given = [p.resolve() for p in places]
     others = [] if discovered else [p for p in found if not any(g == p.resolve() or g in p.resolve().parents for g in given)]
-    out = prepare_out_dir(Path(args.out) if args.out else None, args.force)
+    out = prepare_out_dir(Path(args.out) if args.out else None, args.force, args.records_only)
     (out / "sessions").mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(out / "sessions", 0o700)
@@ -1903,7 +1911,8 @@ def main(argv=None):
     write_index(out, sessions, coverage, places, discovered, others, stopped)
     for s in sessions:
         write_session(out, s)
-    write_workspace(out, sessions)
+    if not args.records_only:
+        write_workspace(out, sessions)
 
     notes = sum(1 for s in sessions for e in s.entries if e.kind == "note")
     note_lines = sum(1 for s in sessions for e, run in group_notes(s.entries) if run is not None or e.kind == "note")
@@ -1913,7 +1922,7 @@ def main(argv=None):
     if discovered:
         print(f"no places given; found {len(places)}: name any others where the harnesses that did the work keep their records")
     for place in others:
-        print(mask_written(f"also found, not read: {rel_or_abs(place)}: name it to read it"))
+        print(mask_written(f"also found, sampled for discovery: {rel_or_abs(place)}: name it to include it"))
     if stopped:
         print(f"discovery stopped after looking at {DISCOVERY_TOTAL:,} entries; it did not look everywhere: name any other "
               "places where the harnesses that did the work keep their records")

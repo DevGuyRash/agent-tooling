@@ -1,10 +1,10 @@
 ---
 name: foundational-knowledge
-description: The research behind this plugin on delegating work to AI agents (authority, grounding, done states, evidence, how instructions steer and compose) and the authoring guidance for instructions another AI will follow. Use for large design or prompt-engineering sessions and for questions about why the guidance says what it says.
+description: Research on delegation, instruction design, authority and evaluation. Use to investigate why guidance works, where it fails and what might change with a more capable model.
 ---
 
 # Foundational Knowledge
 
-[Foundational knowledge](references/foundational-knowledge.md) is the research: principles with their grounds, open questions, and the evidence behind this plugin's choices. Read the parts the question needs; ordinary work does not start by reading it.
+Apply the [authoring guidance](references/governing-architecture.md) when writing instructions for another AI.
 
-Apply the [authoring guidance](references/governing-architecture.md) when you write or revise instructions another AI will follow.
+For design questions, use the [research and its sources](references/foundational-knowledge.md). Its contents map the relevant sections. Distinguish observations about a particular deployment from requirements that still hold if the model changes.

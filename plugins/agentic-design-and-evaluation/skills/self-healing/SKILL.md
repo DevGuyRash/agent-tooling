@@ -1,29 +1,31 @@
 ---
 name: self-healing
-description: Diagnose and repair recurring agent failures, wasted work and serious incidents from session evidence. During a task, when an instruction fails, a user correction exposes a recurring mistake or a completion claim fails verification, check local observations for that problem. Record a first material occurrence. After the task, resolve a recurrence or serious incident at its source within the original scope. Also use for an explicit review of agent sessions.
-compatibility: Requires the complete Agentic Design & Evaluation plugin. Optional scripts/gather.py needs Python 3.9+ and Git. It reads local JSON Lines and JSON session records, including supported compressed formats.
+description: Diagnose and repair recurring agent mistakes, wasted work and serious incidents. Use when instructions fail, a correction reveals a pattern, verification contradicts a completion claim, or the user requests a session review.
+compatibility: Requires the complete Agentic Design & Evaluation plugin. Optional gather.py uses Python 3.9+ for local JSON or JSON Lines records and Git for repository facts.
 ---
 
 # Self-Healing
 
-Protect the requested outcome first. During ordinary work, record a problem that could matter again. When the same problem recurs across distinct sessions or one incident is serious enough on its own, address it after the task, or sooner if it blocks the task. A direct request for a healing pass starts with the scope the user gives.
+Protect the requested outcome first. Resolve a blocker now. A changed goal can explain a correction. Check the original request, relevant records and delivered state before treating it as a fault.
 
 ## Observations
 
-Look in the workspace’s local working records under `observations/`, outside deliverables. Keep one note per open problem. Record what happened and what was expected, the relevant instruction or evidence with its source and your interpretation, then what you did. Keep explanations separate from observations. Use short, safe excerpts. A clarification may simply change the goal. A retry or fork that repeats an earlier record adds no independent occurrence.
+Use `observations/` in the project’s designated private records. Otherwise, in a private Git checkout where local notes are authorized, use `ade/observations/` under `git rev-parse --path-format=absolute --git-common-dir`. Linked worktrees share it. Separate clones do not. If no suitable store is available, report the observation in the task instead.
 
-## A healing pass
+Check for an existing note before treating an incident as new. For a first material occurrence that could matter again, create one note per open problem. Include expected and observed behavior, the session and source, and what you did. Separate interpretation from evidence. Keep excerpts minimal and safe.
 
-For an automatic pass, investigate just that problem. Use a fresh agent where available and authorized, otherwise do it here. The pass inherits the task’s limits. Keep the work in this turn and report the result. A pass handles its own verification without launching another pass on itself. [Running a pass](references/running-passes.md) covers the handoff and user-requested scheduling.
+A recurrence in a distinct session or one serious incident warrants a focused pass within the task’s limits. Retries and forks of the same record add no occurrence. Finish the task first unless blocked. Handle the pass in this turn, locally or through an authorized independent investigation. A pass verifies its own repair once without triggering another pass.
 
-**Evidence.** Start with the original request, the relevant session records and the resulting state. Distinguish the user’s words from automation, injected notes and agent proposals, even in user-role messages. Check reported completion against what was delivered. A finding names its sessions and observations before explaining the cause. A repeated symptom alone does not locate it.
+## Evidence and repair
 
-For a broad session review, cover the stores and time range the request includes. [The gatherer](scripts/gather.py) renders local records, repository facts and scheduled jobs. [Session logs](references/reproducing-and-verifying.md#session-logs) describes selection, omitted records and privacy limits. Read the relevant originals, including gaps in the gatherer’s coverage. For a local incident with sufficient evidence, use it directly.
+For a requested review, follow the specified scope. Use the relevant originals directly when sufficient. For specific logs, use [gather.py](scripts/gather.py) with `--records-only PLACE`. Its default discovery samples other stores and collects workspace and scheduler facts. Reserve that for an authorized broad review. [Session logs](references/reproducing-and-verifying.md#session-logs) covers formats, omissions and privacy.
 
-**Repair.** Establish what is still intended from the user’s words, source history and working behavior. Correct a demonstrated defect at its maintained source, removing obsolete guidance there. If the check measures the wrong thing, fix it against independent expectations before judging the repair. Preserve valid requirements. When a fix shifts the failure, reconsider the shared design or premise.
+Distinguish the user’s words from injected text even in user-role messages. Identify what reached the executor and whether the defect lies in the instructions, discovery, access, tools or evaluation. Establish the cause before editing its maintained source. A repeated symptom alone cannot locate it.
 
-Distinguish missing instructions, failed discovery, inaccessible context, misunderstood guidance and a tool that cannot deliver the result. Check what actually reached the executor. For an intermittent behavior claim, [compare](../split-testing/SKILL.md) the unchanged and proposed systems under matched conditions, with a baseline omitting optional support when deciding whether to retain it. Fix the observation budget, failure definition and decision rule in advance. Count all attempts. Verify the user’s path and a neighboring case that should keep working. Retain a regression case for a demonstrated failure. [Reproducing and verifying](references/reproducing-and-verifying.md) covers isolation, checks and attribution.
+Check the actual outcome and a nearby case that should keep working. Keep a regression case where practical. For intermittent failures, [compare](../split-testing/SKILL.md) matched conditions and account for all attempts. [Reproducing and verifying](references/reproducing-and-verifying.md) covers attribution and isolation.
 
-**Closure.** Close a resolved observation with its evidence. Mark a deliberate decision to leave the source unchanged with the reason. If evidence or authority is insufficient, retain the open problem with exactly what would resolve it. Resume when that changes. Only report a repair as effective where the evidence supports it. Keep local incidents in local records. A public research claim needs transferable evidence and its own authorization.
+## Authority and delivery
 
-**Authority and delivery.** Preserve the user’s control over permission rules and sources they maintain verbatim. Propose changes to them with evidence. Within the mandate, deliver supported changes together on a `heal` branch per repository following its checks and conventions, unless the user asks for less. Account for consequences the problem left behind and report consequential findings first. A clean review leaves no new work.
+Preserve owner-controlled permissions and verbatim sources. Propose changes to them with evidence. Follow the task’s delivery mandate and repository conventions. Keep private incidents local. Report consequential effects and close resolved observations with evidence. Record a deliberate decision to leave the source unchanged, or name the missing evidence or authority that would reopen an unresolved case. A clean pass ends here.
+
+[Running a pass](references/running-passes.md) covers handoffs and user-requested scheduling.

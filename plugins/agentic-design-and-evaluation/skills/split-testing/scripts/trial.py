@@ -1733,8 +1733,8 @@ def _cover_above(job_dir: Path, hidden: list[Path]) -> list[str]:
     for above in job_dir.parents:
         if any(above == h or above.is_relative_to(h) for h in hidden):
             continue
-        with contextlib.suppress(OSError):
-            for entry in os.scandir(above):
+        with contextlib.suppress(OSError), os.scandir(above) as entries:
+            for entry in entries:
                 if entry.is_symlink():
                     target = Path(os.path.realpath(entry.path))
                     inside = lambda dirs: any(target == d or target.is_relative_to(d) for d in dirs)
