@@ -1,6 +1,6 @@
 # Software Development
 
-`software-development` v2.6.1 is a plugin of skills and one review hook for writing, changing, reviewing, and revising code in any language. It is instruction-first: one foundation skill of shared design principles, focused language and engineering-method skills built on it, and one runtime helper, the Rust panic-audit runner.
+`software-development` v2.7.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
 
 ## How the plugin works
 
@@ -14,9 +14,9 @@ No skill copies a foundation statement, and the foundation names no skill. Every
 
 ## How an agent assembles the set for a task
 
-1. The host lists the skills by name and, within its listing budget, by description. A description names the work the skill fits and its nearest exclusion.
+1. The host may list names alone or include descriptions within its listing budget. A description names the work the skill fits and its nearest exclusion.
 2. The agent loads the language skill for each language whose code the work writes, changes, or reviews, and a specialist when its runtime or construct is in play. Embedded SQL brings in `sql-development` alongside its host language.
-3. The agent adds each method skill whose discipline the request calls for: `test-driven-development` for new or changed behavior and known bugs, `systematic-debugging` for failures of unknown cause, `refactoring` for restructuring that keeps behavior, `performance-engineering` for a performance target or claim, `concurrency-engineering` when code starts, bounds, cancels, or joins concurrent work (async Rust included), `behavior-preserving-migration` when consumers must keep working through a move, and `trunk-based-development` for slicing work into small merges.
+3. The agent adds each method skill whose discipline the request calls for: `test-driven-development` for requested or project-required test-first work, `systematic-debugging` for failures of unknown cause, `refactoring` for restructuring that keeps behavior, `performance-engineering` for a performance target or claim, `concurrency-engineering` when code starts, bounds, cancels, or joins concurrent work (async Rust included), `behavior-preserving-migration` when consumers must keep working through a move, and `trunk-based-development` for slicing work into small merges.
 4. The foundation is itself a listed skill whose description covers any code task, and every other skill opens with a link to it, so it is listed and one read away from whichever skill the agent loads, and one read serves every skill loaded for the task.
 
 There is no umbrella development skill, and the foundation is not a router: routing rests on the listing. Routine Git and GitHub operations and conceptual questions activate none of these skills.
@@ -48,7 +48,7 @@ Focused specialists:
 
 Each harness exposes the skills its own way, through its skill picker or by invoking a skill by name, such as `rust-development`. Any harness that loads Agent Skills uses them as they are: place the skill directories side by side wherever it loads skills, since every skill reaches `software-foundation` by a relative path.
 
-Leave selection to the harness. In this repository's trials with a Claude model, bug-fix runs with these skills listed added a regression test in 5 of 5 runs, against 0 of 5 without them, with no skill body loaded: the descriptions alone carried the method. A standing instruction to read the skills before every code task raised how often they were read and cost about 40% more, and added no passes across the three scenarios tested, on Claude Sonnet 5.5 at medium effort.
+Select the skills that cover the actual risks. For a known Python export failure, verify the command a user runs. Add test-driven development if the project or user specifies that order. If the cause is unknown, use systematic debugging. Check the integrated outcome even when each specialist’s own component works.
 
 ## Migration from the retired plugins
 
@@ -68,6 +68,6 @@ just audit-plugins software-development
 
 Maintainer acceptance, context budgets, and exception policy are documented in `MAINTAINERS.md`. Skill-specific trigger and task fixtures are canonical under each skill's `evals/` directory; cross-skill routing cases are under `evals/`.
 
-## Review turn
+## Optional review turn
 
-The plugin ships a `Stop` hook (`hooks/`) that, once per turn that changed its repository, asks for one review of the work before the turn ends, wherever the harness's stop event names the turn. In the agent-tooling repository's trials it raised a low-effort executor's passes on design and concurrency tasks from 30.5 to 45 of 56, at about twice the output tokens and with an occasional overclaimed check in its reports; the same words as an instruction did nothing. With Claude models the review gained little and hurt clean reports. A harness may ask for trust before it first runs; where the stop event names no turn, or the harness runs no plugin hooks, it does nothing. Evidence and details: [docs/software-development/review-turn.md](../../docs/software-development/review-turn.md).
+The plugin does not register an automatic end-of-turn review. The existing script is available for an explicit opt-in on hosts with turn identifiers. [Review evidence and setup](../../docs/software-development/review-turn.md) describes the workload trade-off and limitations.

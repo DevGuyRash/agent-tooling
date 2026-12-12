@@ -167,6 +167,10 @@ REQUIRED_TRIGGER_PROBES = {
 }
 
 CANONICAL_COMPOSITION_ROUTES = {
+    "consumer-path-without-test-order": (
+        frozenset({"python-development", "software-foundation"}),
+        frozenset({"test-driven-development"}),
+    ),
     "python-feature-tdd": (
         frozenset({"python-development", "test-driven-development"}),
         frozenset(),

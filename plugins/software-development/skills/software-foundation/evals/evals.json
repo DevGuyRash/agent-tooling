@@ -24,6 +24,12 @@
       "prompt": "Revise an existing import job that reads the whole input file into memory only to count matching lines, and opens a database connection for every row without closing it when a row fails.",
       "expected_output": "The revision streams the input because counting needs no whole file, gives the connection one owner that releases it on every path including failure, batches the per-row calls where the database accepts many items, keeps the job's outputs and errors as they were, and runs the tests that cover the job.",
       "files": []
+    },
+    {
+      "id": "eval-consumer-path",
+      "prompt": "Fix a CLI whose export helper returns correct CSV but whose command still sends an empty body to stdout. Preserve diagnostics on stderr.",
+      "expected_output": "Exercise the command with a known nonempty record and check stdout and stderr independently. The check rejects the old wiring even if the helper is correct. A helper-only assertion cannot establish delivery.",
+      "files": []
     }
   ]
 }

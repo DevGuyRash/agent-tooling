@@ -33,6 +33,11 @@
       "expected_skills": ["test-driven-development", "refactoring"],
       "excluded_skills": ["systematic-debugging"],
       "query": "A payment test exposes a known rounding bug. Add the regression expectation before the fix, then extract the calculation helper without changing any other behavior."
+    },
+    {
+      "id": "negative-ordinary-feature",
+      "should_trigger": false,
+      "query": "Add a CSV export command and verify that users can import the result."
     }
   ]
 }

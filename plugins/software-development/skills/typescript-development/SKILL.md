@@ -21,7 +21,7 @@ TypeScript makes real program invariants visible and maintainable without standi
 - An export added to a package entry point widens its public API, so code shared only within the package is exported from an internal module.
 - Moving code across modules can create an import cycle, which runs a module before the bindings it imports are initialized even when the types check.
 - A type import creates no runtime value, and imports and exports keep the type-only forms that the project's isolated-transformation and verbatim-module settings require.
-- Independent waits overlap when every promise is created before the code awaits them together, as with `Promise.all` or `Promise.allSettled`; `await` inside a loop runs them one after another.
+- Promise types describe results. They provide no limit on how many operations a mapped async callback starts before the aggregate is awaited.
 - A promise that exists is already running, so a concurrency limit applies where work starts, not to promises already created.
 - The event loop runs one callback at a time, so long computation delays every other callback, and it reaches other cores only through workers.
 - The module format (ESM or CommonJS) and compiler-wide strictness stay unless the task owns that migration.
