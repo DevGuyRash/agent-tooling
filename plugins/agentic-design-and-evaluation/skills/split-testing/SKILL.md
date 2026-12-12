@@ -6,18 +6,22 @@ compatibility: Requires the complete Agentic Design & Evaluation plugin. Optiona
 
 # Split Testing
 
-Answer the decision the user faces. Constraints, taste or existing evidence may settle it immediately. If either option works and the user wants a pick, choose one. A claim about others’ preferences or comparative performance needs evidence about those people or outcomes.
+Start with the decision. Rule out options that fail a requirement, even if none remain. If facts or personal taste settle it, answer directly. If either works and the user wants a pick, choose one. To predict what others will prefer, use evidence about them.
 
-Compare finished alternatives as people will use them, including setup, handoffs, failures and cost. To explain a cause, isolate the suspected difference. When one change may depend on another, compare the combinations that could reverse the choice. A winning package alone cannot tell you which part helped.
+Compare finished alternatives as people will use them, including setup, handoffs, failures and cost. To explain a cause, isolate the suspected difference. If changes may interact, compare the effect of one with the other present and absent. A winning package alone cannot tell you which part helped.
 
-## When new observations could change the decision
+## When observations could change the decision
 
-- Before seeing results, decide what rules an option out, what difference matters, how to judge it and when to stop. Include the incumbent or doing nothing where viable. Budget for setup, assessment and failures. Reserve fresh cases for confirmation after screening.
-- Check what reached each participant. For adoption, failed discovery counts. The effect of unseen wording remains unknown. On a costly choice, have someone challenge the criteria and setup against the original need. Ask what could pass yet fail in use, and what good alternative could be unfairly rejected.
-- Compare on matched cases, including ordinary successes and situations where intervention would hurt. Test legitimate requirements. Interleave alternatives, repeat variable outcomes and balance order. Keep identities and expected winners from independent judges where possible. Check the same measure or panel against a plausible failure, a sound alternative and a sample of actual outputs. For taste, check that raters understand the question.
-- Track each outcome with its case, conditions and source. Count missing outcomes, retries and total cost. Distinguish simulation, observation and opinion. Separate groups before pooling and count independent units. Uncertainty can leave a decision open. A practical tie needs evidence within the tolerance that matters.
+Run the comparison within the user's scope and budget. Stop at a plan when requested. If you cannot observe the outcome here, say what the available evidence supports and what remains open.
 
-When reviewing a consequential conclusion, give an independent reviewer the original evidence and ask what could overturn the decision. [Designing comparisons](references/designing-comparisons.md) covers selection, interactions, budgets, analysis and [who receives what](references/designing-comparisons.md#independent-review). Give the choice, its grounds, limits and what could change it. A plan suffices when the user wants a plan.
+- Before observing, define what counts, how much difference would change the choice and when to stop. Derive tradeoffs from the decision maker’s needs. Leave unknown weights open. Include the incumbent where viable. Allow for assessment and failed attempts. Reserve fresh cases for confirmation after screening.
+- Check the outcome directly where possible. Test the measure on a realistic failure, a sound alternative and actual outputs. Fix a judge that gets known cases wrong before using its verdicts. Apply the same standard across options. Keep cases private if needed. Judge only stated or genuinely implied requirements. For taste, check that raters understand the question.
+- Match cases, including ones where intervention would hurt. Interleave alternatives, repeat variable outcomes and balance order. Start agent trials fresh, apart from other alternatives and hidden checks. Preserve prior state only when the task calls for it. Keep identities and preferred results from judges where possible.
+- Record what reached each participant. Failed discovery counts for adoption. Unseen wording remains untested. Keep each observation with its case, conditions and source. Count independent units, missing outcomes, retries and cost. Compare within groups before pooling. Distinguish simulation, observation and opinion.
+
+For a consequential decision, ask someone independent to challenge the setup against the original need and [review the evidence](references/designing-comparisons.md#independent-review) before seeing your conclusion. [Designing comparisons](references/designing-comparisons.md) covers selection, interactions, budgets and analysis.
+
+Give the choice, grounds, limits and what could change it. Call a practical tie only when the evidence rules out differences large enough to matter. Otherwise the decision may remain open.
 
 ## Tools for particular comparisons
 
