@@ -10,7 +10,9 @@ Installed-host acceptance uses fresh tasks on every host the plugin publishes fo
 
 ## Context exceptions
 
-There are no v1 context-budget or runtime-surface exceptions. Add one only with the failing eval, measured before/after context, why a smaller instruction or existing repository tool cannot close the gap, and a condition for removal.
+The [review script](hooks/review-turn-stop.py) remains available for existing opt-in users. [Comparison results](../../docs/software-development/review-turn.md) show a gain on some design tasks where a standing sentence had little effect. The extra turn also cost time and sometimes introduced false claims about checks. Keep it unregistered on both hosts. Retire the exception if the targeted workload no longer benefits or the host cannot bound it to a single turn.
+
+A new exception needs a failing evaluation, the measured change in cost, why existing tools or a smaller instruction cannot close the gap and a condition for removal.
 
 ## Deferred capabilities
 

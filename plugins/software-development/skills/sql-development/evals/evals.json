@@ -56,6 +56,12 @@
       "prompt": "Add the query behind an account page that lists each active customer's order count and most recent order date; the orders table holds tens of millions of rows and the page shows 50 customers at a time.",
       "expected_output": "Write one set-based query per page rather than a query per customer, keep customers without orders with a zero count and NULL date, paginate with a deterministic tie-breaker, check that keys or indexes serve the customer filter, join, and ordering and weigh any new index's write cost, bind values as parameters, and test customers with zero, one, and many orders plus tied sort keys on the detected engine.",
       "files": []
+    },
+    {
+      "id": "eval-ranking-peers",
+      "prompt": "Scores are 90, 90 and 80 with unique ids 1, 2 and 3. Require shared competition ranks and repeatable display. Should id be in the ranking window?",
+      "expected_output": "Rank by score descending alone to obtain 1, 1, 3. Order the displayed results by score descending then id.",
+      "files": []
     }
   ]
 }

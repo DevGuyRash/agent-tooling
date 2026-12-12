@@ -28,7 +28,7 @@ An arm names the executable and its key variable, for example:
 
 ```json
 {"executor": "launcher", "script": "../launchers/codex.py", "binary": "${TRIAL_CODEX_BIN:-codex}",
- "model": "${TRIAL_CODEX_MODEL:-gpt-6.1-sol}", "api_key_var": "${TRIAL_CODEX_KEY_VAR:-OPENAI_API_KEY}",
+ "model": "${TRIAL_CODEX_MODEL}", "api_key_var": "${TRIAL_CODEX_KEY_VAR:-OPENAI_API_KEY}",
  "copy": {".launcher/host-codex.toml": "~/.codex/config.toml"}}
 ```
 

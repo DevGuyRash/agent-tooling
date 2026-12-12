@@ -12,14 +12,12 @@ JavaScript code fits the repository's language level, runtimes, module system (E
 
 - Choose `??` or `||` from what a falsy value means in the domain, and keep missing, `undefined`, and `null` distinct where callers can see the difference.
 - Use strict equality by default, keeping a deliberate coercive comparison only where its contract is clear and tested.
-- Choose arrays, objects, `Map`, and `Set` for their key, ordering, identity, and serialization semantics; `includes`, `indexOf`, and `find` on an array scan every element.
+- Choose arrays, objects, `Map` and `Set` for key, ordering, identity and serialization semantics. Repeated linear searches with `includes`, `indexOf` or `find` can dominate large inputs.
 - Copies and adapters keep prototypes, descriptors, symbols, and class identity.
 - Iteration order, sort stability, and locale-sensitive comparison are observable when output depends on them.
-- Start independent operations together within capacity. An `await` in a loop serializes them. `Promise.all` rejects early and leaves other operations running.
-- Each event loop runs one callback at a time, so long computation delays every other callback until it returns, and it reaches other cores only through workers.
-- Every promise is awaited or deliberately returned; background work stays observable and its rejections are handled.
-- Bound concurrency where work is admitted, before it is invoked: a promise that exists is already running, and wrapping it restores no bound.
-- Aggregate settlement, a cancellation request, an observed timeout, and completion of owned work are separate events; a race or an early rejection does not stop the losing work.
+- Limit requests before invoking an eager operation such as `fetch`. Awaiting results in sequence can leave previously started work concurrent. Use sequential starts when later effects depend on earlier ones.
+- Observe rejections, including background work. `Promise.all` can reject while siblings continue. A timeout or lost race can also leave effects in progress. Use cancellation the operation supports and account for late outcomes.
+- Keep long computation off a responsive event loop. Worker overhead includes transferring inputs and results.
 - Error identity and `cause` stay intact where callers inspect them, and listeners, timers, and subscriptions are removed on success, failure, and cancellation.
 - Exported names, default versus named exports, whether a function returns a promise, module side effects, package entry points, and import timing are public behavior, and the module system stays as it is unless the request changes it; dependencies, transpilation targets, and tooling change only for a task-specific reason, and environment-specific APIs stay behind an explicit boundary when code runs in more than one runtime.
 

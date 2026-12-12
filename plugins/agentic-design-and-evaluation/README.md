@@ -5,7 +5,7 @@ Write instructions other AI agents follow, audit them, compare alternatives with
 | Entry | Use it for |
 | --- | --- |
 | [Prompt and Context Design](skills/prompt-context-design/SKILL.md) | Writing or revising prompts, skills, instruction files, delegation briefs, and prompts for continuing or unattended work. |
-| [Skill Auditor](skills/skill-auditor/SKILL.md) | A verdict (keep, cut, move, rewrite) with evidence for each part of an existing skill, plugin, or instruction file. |
+| [Skill Auditor](skills/skill-auditor/SKILL.md) | Tracing failures, unintended behavior and unnecessary work across the installed system, from discovery to use. |
 | [Split Testing](skills/split-testing/SKILL.md) | Comparing complete alternatives, diagnosing interactions or making everyday choices. Use existing evidence or collect the observations the decision needs. |
 | [Self-Healing](skills/self-healing/SKILL.md) | Recording material incidents during work and resolving recurring or serious failures within scope. Automatic use depends on skill selection. A direct session review can be requested separately. |
 | [Foundational Knowledge](skills/foundational-knowledge/SKILL.md) | The research behind these choices and the authoring guidance, for large design sessions. |
@@ -14,7 +14,7 @@ Write instructions other AI agents follow, audit them, compare alternatives with
 
 These can be read directly, without invoking an entry: the [foundational knowledge](skills/foundational-knowledge/references/foundational-knowledge.md) (the research behind the package), the [authoring guidance](skills/foundational-knowledge/references/governing-architecture.md) (what instructions written for another AI hold), the [portable skill format](skills/skill-auditor/references/open-standard.md), and [host delivery](skills/skill-auditor/references/host-contracts.md) (what each host actually loads).
 
-These entries carry domain knowledge, not the duties every task has (finishing, checking, gates, cleanup); those belong to the always-loaded instruction layer, and [Prompt and Context Design's tested standing-instruction text](skills/prompt-context-design/SKILL.md#a-tested-standing-instruction-text) is the trialed example of it.
+The owner or host sets standing duties such as delivery authority. [A tested example](skills/prompt-context-design/references/standing-instructions.md) illustrates one owner’s choices. Installing the plugin grants none of those permissions.
 
 ## Evidence over reading
 
@@ -24,7 +24,7 @@ The repository's own scenarios live in `evals/` at the repository root; each is 
 
 ## Self-healing tools
 
-[`gather.py`](skills/self-healing/scripts/gather.py) renders the session records of any harness, from the places the agent names or, given none, the stores it finds itself (JSON Lines or JSON, compressed or not), into a small output directory ready to read: an index of every session, a faithful timestamped transcript per session that shows each record in its own words (its type and role, the rare facts it carries, its text, thinking, tool calls and results, and anything else noted rather than dropped), and the git facts of the working directories those sessions name with the operating system's scheduled jobs. It does no classification of what a message means or who wrote it; that reading is left to the executor. [Running a pass](skills/self-healing/references/running-passes.md) covers starting a pass, including one an agent starts itself when a problem recurs, and scheduling one, when asked, with the harness's own features or the operating system's scheduler.
+[`gather.py`](skills/self-healing/scripts/gather.py) renders local sessions as an index and transcripts. For a specific file or directory, use `--records-only PLACE`. The default samples other stores for discovery even with a named place, and reports repository and scheduled-job facts. Without a place it renders the stores it finds. Treat output as private. [Running a pass](skills/self-healing/references/running-passes.md) explains when a finding warrants intervention. The plugin installs no recurring job or automatic end-of-turn review.
 
 ## Installation
 

@@ -33,13 +33,13 @@
       "name": "software-development",
       "source": "./plugins/software-development",
       "description": "Focused, progressively disclosed language and engineering-method skills for repository-adaptive software development, including concurrency and runtime-specific guidance.",
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
       "name": "agentic-design-and-evaluation",
       "source": "./plugins/agentic-design-and-evaluation",
       "description": "Design, compare, and improve from evidence",
-      "version": "4.7.0"
+      "version": "4.8.0"
     },
     {
       "name": "chatgpt-browser",

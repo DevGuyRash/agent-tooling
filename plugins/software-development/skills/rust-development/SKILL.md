@@ -19,8 +19,7 @@ Rust code keeps ownership and failure behavior visible at its boundaries. It fit
 - Never discard an error or turn it into a default unless the contract defines that recovery; add context at boundaries where it identifies the failed operation without leaking secrets.
 - Visibility stays as narrow as callers require; for public items, weigh semver impact, downstream inference, exhaustiveness, auto traits, feature availability, and documented error behavior, and never expose an implementation dependency through a public signature by accident.
 - Platform-specific code stays behind the existing `cfg` and feature structure; the default feature set does not represent every supported build, so compile each feature set the change touches.
-- Overlapped waits are futures joined on the crate's async runtime where it has one, and scoped threads (`std::thread::scope`) otherwise.
-- Computation spread across cores uses scoped threads or the data-parallel library the repository already uses.
+- For independent work choose facilities compatible with the crate’s runtime and minimum Rust version. Joined futures can share one thread. For parallel computation consider scoped threads or an existing data-parallel executor.
 - Clippy, compiler warnings, and static analysis are evidence, not substitutes for behavior tests.
 
 Read each reference that matches the task:

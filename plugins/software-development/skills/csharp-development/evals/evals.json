@@ -92,6 +92,12 @@
       "prompt": "Change a C# Entity Framework entity API and its relationship mapping.",
       "expected_output": "Core C# type, null, and API decisions use this skill while EF tracking/mapping/migration semantics are routed to an EF skill.",
       "files": []
+    },
+    {
+      "id": "eval-pool-pressure",
+      "prompt": "A request handler uses Task.Run(() => FetchAsync()).GetAwaiter().GetResult() and stalls under load. Its callers support async. Review the proposed fix of adding a second Task.Run.",
+      "expected_output": "Propagate async to callers and inspect blocking under load. Moving work again still leaves a caller thread blocked.",
+      "files": []
     }
   ]
 }

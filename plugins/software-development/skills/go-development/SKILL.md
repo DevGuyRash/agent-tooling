@@ -16,8 +16,7 @@ Go code fits the repository's declared Go and toolchain versions (`go.mod`, any 
 - Trace a changed interface through its callers, implementations, and tests, and through whoever owns the mutable or concurrent state it touches.
 - Searching a slice scans every element, while a map lookup hashes the key.
 - Map iteration order is unspecified and varies from one loop to the next, so ordered output comes from a slice or from sorted keys.
-- Go overlaps waits by running ordinary blocking calls in goroutines.
-- Goroutines spread computation across cores up to `GOMAXPROCS`, which divides its running time by at most that count and leaves how that time grows with the input unchanged.
+- Goroutines can overlap blocking calls. Bound fan-out before spawning when queued work matters. `GOMAXPROCS` limits simultaneous execution of Go code. It predicts neither useful parallelism nor speedup.
 - A cached test result covers only what its cache key covers; use the repository's convention or `-count=1` when tests read uncached state.
 
 Read each reference that matches the task: [language and API](references/language-and-api.md) for semantics, package and API design, data ownership, interfaces, or generics; [errors and concurrency](references/errors-and-concurrency.md) for errors, context, goroutines, channels, synchronization, or cancellation; [modules and tooling](references/modules-and-tooling.md) for modules, workspaces, dependencies, build constraints, generation, or toolchains; [testing and verification](references/testing-and-verification.md) for tests, fuzzing, race checks, static analysis, or benchmarks.

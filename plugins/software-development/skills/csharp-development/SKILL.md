@@ -16,10 +16,8 @@ C# code fits what the repository declares in its `global.json`, solution and pro
 - Callers rely on C# binary signatures, optional-parameter defaults compiled into their call sites, and parameter names used as named arguments, not only on source.
 - Trace a changed API through its implementations, callers, reflection and dependency-injection use, native and platform use, and async and concurrency ownership.
 - Keep ownership of disposable resources, tasks, cancellation, synchronization, and mutable state explicit.
-- Independent waits overlap by starting their tasks before awaiting them together with `Task.WhenAll`, or through `Parallel.ForEachAsync`.
-- `SemaphoreSlim.WaitAsync` or `MaxDegreeOfParallelism` holds the shared limit on waits in flight.
-- A member that stays synchronous does its I/O through a synchronous API where every supported target has one.
-- Where a synchronous member has only an asynchronous API to call, it blocks on `Task.Run(...).GetAwaiter().GetResult()`, so the call's continuations run on the thread pool instead of waiting for the blocked caller's synchronization context.
+- Propagate async calls where the API permits. If a signature must stay synchronous, prefer a supported synchronous path. Check thread affinity, deadlock and starvation before bridging. Blocking on `Task.Run` still occupies the caller’s thread.
+- For bounded fan-out, acquire a shared permit before starting the operation or use an appropriately limited `Parallel.ForEachAsync` where supported. `Task.WhenAll` observes a group without limiting admission or cancelling siblings.
 - An `HttpClient` created per call repeats connection setup and can exhaust sockets, so calls share a long-lived client or one from `IHttpClientFactory`.
 - Restore alone, IDE analysis, or a build of one target framework does not show that every supported target builds and passes, or that the configured trimming and AOT checks hold.
 

@@ -2,19 +2,9 @@
 
 A pass examines a problem against original evidence. Use a fresh context for an independent investigation when available and authorized. The user can start one the way their harness starts any task: in an interactive session they ask for a healing pass in their own words, and in the harness's non-interactive mode the launch message asks, for example "Use the self-healing skill to run a healing pass over the last week of my agent sessions." Any limit on what the pass may change or land goes in that request.
 
-An agent starts one itself when an observation meets the bar for a finding, once its task's outcome holds:
+For an automatic pass, use the [entry’s threshold and timing](../SKILL.md#observations). If the problem blocks delivery, investigate it immediately. A pass inherits the original authority and cannot start another pass.
 
-```mermaid
-flowchart LR
-  A[Work turns out differently than expected] --> B[Leave an observation,<br/>or add to the one for that problem]
-  B --> C{Recurs across distinct sessions,<br/>or severe enough alone?}
-  C -- no --> D[Keep the observation;<br/>the task goes on]
-  C -- yes --> E[Task outcome holds]
-  E --> F[A fresh subagent runs a pass on that problem,<br/>or handle it locally within scope]
-  F --> G[Report what it found and did]
-```
-
-Its brief names the problem and the observation file, the repositories and sessions in scope, and the mandate of the task that started it, which bounds what the pass may change and land. The pass reports its findings and end states back to the agent that started it, which includes them in its reply.
+A delegated brief names the problem and the observation file, the repositories and sessions in scope, and the mandate of the task that started it, which bounds what the pass may change and land. The pass reports its findings and end states back to the agent that started it, which includes them in its reply.
 
 ## Scheduling a pass
 

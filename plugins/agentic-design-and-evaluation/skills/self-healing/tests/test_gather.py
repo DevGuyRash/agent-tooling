@@ -623,7 +623,36 @@ class PlacesTest(LogHome):
                       self.stdout)
         self.assertTrue((out / "index.md").read_text(encoding="utf-8").splitlines()[2].startswith("Places (none were given;"))
 
-    def test_with_places_given_the_stores_found_that_none_of_them_covers_are_named_and_not_read(self):
+    def test_records_only_skips_other_stores_and_workspace_probes(self):
+        home = self.root / "home"
+        named = home / ".agent-a" / "logs" / "one.jsonl"
+        self.conversation(named, "one", hours_ago(1))
+        self.conversation(home / ".agent-b" / "logs" / "two.jsonl", "two", hours_ago(1))
+        env = {"HOME": str(home), "USERPROFILE": str(home), "PATH": str(home)}
+        for tool in ("git", "crontab", "systemctl"):
+            stub = home / tool
+            stub.write_text('#!/bin/sh\necho called >> "$HOME/probes"\n')
+            stub.chmod(0o700)
+        out = self.gather(named, extra=("--records-only",), extra_env=env)
+        self.assertEqual(self.session_ids(out), {"one"})
+        self.assertNotIn(".agent-b", self.stdout + (out / "index.md").read_text())
+        self.assertFalse((out / "workspace.md").exists())
+        self.assertFalse((home / "probes").exists())
+
+    def test_records_only_requires_scope_and_cannot_mix_output(self):
+        out = self.root / "out"
+        args = ["--records-only", "--out", out]
+        self.assertNotEqual(run_gather_script(args).returncode, 0)
+        self.assertFalse(out.exists())
+        out.mkdir()
+        previous = out / "workspace.md"
+        previous.write_text("previous")
+        for suffix in ([], ["--force"]):
+            self.assertNotEqual(run_gather_script([self.logs, *args, *suffix]).returncode, 0)
+        self.assertEqual(previous.read_text(), "previous")
+        self.assertFalse((out / "index.md").exists())
+
+    def test_with_places_given_uncovered_stores_are_named_after_sampling(self):
         # A given place covers a store it is or holds; one given inside a store leaves the rest of that store out.
         home = self.root / "home"
         recent = hours_ago(1)
@@ -637,7 +666,7 @@ class PlacesTest(LogHome):
         lines = (out / "index.md").read_text(encoding="utf-8").splitlines()
         start = next(i for i, line in enumerate(lines) if line.startswith("Also holding recent session records")) + 1
         self.assertEqual(lines[start:lines.index("", start)], ["- ~/.agent-b/projects", "- ~/.agent-e/chats"])
-        self.assertIn("also found, not read: ~/.agent-e/chats: name it to read it", self.stdout.splitlines())
+        self.assertIn("also found, sampled for discovery: ~/.agent-e/chats: name it to include it", self.stdout.splitlines())
 
     def test_a_store_found_and_not_read_is_named_masked(self):
         home = self.root / "home"
@@ -648,7 +677,7 @@ class PlacesTest(LogHome):
         self.assertNotIn(run, self.stdout)
         self.assertNotIn(run, (out / "index.md").read_text(encoding="utf-8"))
         self.assertEqual([line for line in self.stdout.splitlines() if line.startswith("also found")],
-                         ["also found, not read: ~/.agent-k/[masked]: name it to read it"])
+                         ["also found, sampled for discovery: ~/.agent-k/[masked]: name it to include it"])
 
     def test_discovery_reads_a_stores_newest_directories_first_within_its_budget(self):
         # A store's ancestors keep old times while new sessions land in its newest directory, so each directory just

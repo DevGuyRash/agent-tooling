@@ -1,6 +1,6 @@
 # ADR 0002: One shared foundation states the design principles every skill builds on
 
-- Status: Proposed. A trial decides how the foundation reaches an agent before this record is accepted.
+- Status: Implemented. The comparative advantage of alternative delivery methods is open.
 - Scope: all software-development skills from 2.1.0, and the always-loaded instruction layer they assume.
 
 ## Context
@@ -17,7 +17,7 @@ A skill states how those principles land in its domain; a language skill names s
 
 The requested-language statement stays in rust-development, where its effect was measured, until a placement trial shows the effect holds from a shared home and counter-scenarios show it does not flag legitimate glue, shell pipelines, or embedded SQL in other languages.
 
-How the foundation reaches an agent is open. Three deliveries carry the same text: a plugin-level file that every skill links, a listed skill that every other skill links, and a section of the always-loaded instruction layer. A trial on weak settings compares them, with how often the foundation is read and whether a skill read alone does worse than before.
+The foundation ships as a listed skill. Each specialist opens with a link to it. This makes the source available from the installed package even when a host displays only names. One shared location allows reuse and independent updates. Catalog visibility and link resolution establish access. The frequency of use and its effect on a given task still require observation.
 
 ## Consequences
 

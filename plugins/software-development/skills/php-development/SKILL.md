@@ -23,9 +23,7 @@ PHP code fits the repository's supported runtime, SAPIs, extensions, Composer gr
 - `Throwable` spans `Exception` and engine `Error`s such as `TypeError`, so catching it also catches programming defects.
 - Make ownership of streams, locks, transactions, temporary files, processes, and long-lived services visible.
 - A destructor can run late or never, so `finally` releases streams, locks, transactions, temporary files, and processes.
-- Within one request or job, HTTP waits overlap through `curl_multi` or the HTTP client's concurrent requests.
-- Other waits within one request or job overlap through Fibers under the project's event loop library.
-- Computation spreads across cores through separate processes.
+- For concurrent HTTP requests, use the client’s facilities or `curl_multi` where supported. Fibers need cooperative scheduling and an I/O mechanism that yields. A blocking call can stall every fiber on that loop.
 - Progress every owned pipe of a child process without deadlock, bound the wait, and keep termination request, process exit, pipe completion, reaping, and descendant ownership distinct.
 - These stay as they are unless the request changes them: namespaces, class names, Composer autoload paths, public constants, properties, and visibility; parameter names (named arguments make them observable), positions, defaults, by-reference behavior, variadics, native and PHPDoc types, and return values; inheritance variance, interfaces, traits, attributes, magic methods, and reflection-visible metadata; exceptions, warnings, deprecations, resource ownership, serialization, and framework hooks; observed array keys, shapes, ordering, missing-versus-null distinctions, reference aliasing, and interior object mutation; CLI arguments, exit status, streams, environment and configuration, HTTP messages, and database behavior.
 - After a Composer metadata or lock change, run Composer validation and check lock consistency deliberately.

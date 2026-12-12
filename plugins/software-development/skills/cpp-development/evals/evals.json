@@ -66,6 +66,12 @@
       "expected_result": "The lookups run concurrently, report time approaches the slowest lookup, no shared field is written concurrently, and an exception from any lookup reaches the caller with the lookup it came from.",
       "expected_output": "Explain the destructor behavior that serialized the work, the ownership of each future, exception propagation, and the deterministic tests or ThreadSanitizer evidence used.",
       "files": []
+    },
+    {
+      "id": "eval-deferred-work",
+      "prompt": "A caller drops the only future returned by std::async(std::launch::deferred, save). Is save guaranteed to run?",
+      "expected_output": "No. The deferred operation can be skipped. Observe the result through a suitable wait or get if saving must happen.",
+      "files": []
     }
   ]
 }

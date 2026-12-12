@@ -54,6 +54,12 @@
       "prompt": "A flaky concurrency regression currently uses a 50 ms sleep and passes once. Replace it with evidence that can distinguish the intended ordering and state what a clean run proves.",
       "expected_output": "The test uses barriers, handshakes, controlled scheduling, or another observable condition, reaches the decisive assertion, records exposure for residual probabilistic checks, and avoids claiming universal race freedom from non-occurrence.",
       "files": []
+    },
+    {
+      "id": "eval-batch-errors",
+      "prompt": "A bounded importer promises a result for each record, even if the first record fails validation. Does the first failure cancel the batch?",
+      "expected_output": "Continue admitting independent records within capacity and preserve every result. Treat operation-wide cancellation separately.",
+      "files": []
     }
   ]
 }

@@ -10,14 +10,14 @@ This skill builds on the [Software Foundation](../software-foundation/SKILL.md) 
 
 SQL code keeps query meaning, data invariants, and transaction behavior in the repository's engine and version, which its schema, migrations, driver, and CI establish; a `.sql` extension establishes no dialect. When the engine or version is unknown, use portable SQL or the dialect the evidence best supports; for engine-specific behavior, consult that engine and version's primary documentation and name assumptions and unverified semantics.
 
-- Rows are unordered unless an `ORDER BY` orders them, and pagination, limits, windows, and external output need a deterministic tie-breaker.
+- Choose deterministic ordering for stable pagination and output. Preserve intended peers in ranking windows. A tie-breaker inside `RANK()` can turn a shared rank into distinct ranks.
 - Know the multiplicity each join produces; `DISTINCT` does not repair an accidental many-to-many join.
-- A predicate on the nullable side of an outer join changes the join's meaning in `WHERE`; place it where the intended rows survive.
+- A null-rejecting filter in `WHERE` can discard an outer join’s unmatched rows. Distinguish conditions on which rows match from conditions on the final result.
 - NULL is not empty, zero, false, or an absent row: account for three-valued logic in filters, checks, joins, and nullable `NOT IN` inputs.
 - Compare with NULL predicates or a supported null-safe operator, never ordinary equality, and avoid relying on implicit casts, default collation, timezone, precision, identifier folding, NULL ordering, or empty-string behavior.
 - Invariants the database should protect use keys, foreign keys, uniqueness, nullability, and checks the engine supports and enforces; types follow domain range, precision, temporal, collation, and storage semantics.
-- Work over many rows runs as set-based statements, with joins, filters, and aggregates inside the query and multi-row writes or the engine's bulk load for changes.
-- Predicates, joins, and orderings that run against a growing table use a key or index whose leading columns match them, and each added index is weighed against its write, storage, and lock cost.
+- Prefer set operations and bulk writes where they preserve the required effects and transaction boundaries.
+- Judge index choices by the engine’s plan for representative data and parameters. A scan may be appropriate. Account for writes, storage and locking before adding an index.
 - Destructive DML has a defined scope and an expected affected-row count before it runs; applied migrations stay as they are, and a destructive or irreversible change needs a recovery plan.
 - A transaction covers the invariant it protects and no more, with isolation and locking chosen from the anomalies to prevent; account for autocommit, pooled state, savepoints, DDL, deadlocks, and retry safety.
 - Values go through the driver's parameters; identifiers and fragments that parameters cannot carry are allowlisted and quoted; parameterization provides no authorization, tenant isolation, or least privilege.
