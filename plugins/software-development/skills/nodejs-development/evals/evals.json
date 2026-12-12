@@ -60,6 +60,12 @@
       "prompt": "Implement a Node CLI command that imports a multi-gigabyte newline-delimited JSON file into an HTTP API that accepts up to 500 records per request and allows 4 concurrent requests.",
       "expected_output": "Stream the file line by line without buffering it, group records into batches the API accepts, keep in-flight requests within the documented limit while honoring stream backpressure, carry SIGINT through an AbortSignal so in-flight requests and the file handle close, report failed batches with their position in the input, and test batching, the concurrency bound, a mid-stream failure, and cancellation.",
       "files": []
+    },
+    {
+      "id": "eval-stream-pressure",
+      "prompt": "A pipeline accepts chunks faster than its asynchronous sink completes and memory grows. Is streaming alone enough?",
+      "expected_output": "Trace buffered and in-flight writes through the sink. Bound work and honor backpressure. Verify peak memory with a slow sink and preserve contents.",
+      "files": []
     }
   ]
 }

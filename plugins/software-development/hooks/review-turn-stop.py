@@ -2,8 +2,7 @@
 """Optional review for a dirty repository or a recent commit. Neither signal proves authorship.
 
 It acts only where the harness's stop event names the turn (a turn_id); where it does not, the hook does nothing.
-In trials the review helped a GPT model at low effort; with a Claude model it gained little and hurt clean
-reports."""
+The host must opt in. The plugin does not register it."""
 import datetime, hashlib, json, os, subprocess, sys, tempfile
 
 REVIEW = ("Before you finish, review your work as a careful reviewer of this codebase would: look for other places that "

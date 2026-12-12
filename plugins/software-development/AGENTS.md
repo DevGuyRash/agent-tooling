@@ -16,4 +16,4 @@ Every skill SHALL ship its host metadata (`agents/openai.yaml`), `evals/trigger-
 
 Repository conventions, supported versions, public contracts, build wrappers, and configured tools take precedence over generic guidance. Do not require the newest runtime, arbitrary code-size thresholds, blanket design patterns, universal coverage, or proof-of-process transcripts.
 
-Only `skills/rust-panic-audit/scripts/panic_audit.py` may ship executable runtime code. Maintainer tests and eval fixtures stay outside runtime skill resources. Any runtime-surface exception requires an eval-backed rationale in `MAINTAINERS.md` before release.
+The only skill executable is `skills/rust-panic-audit/scripts/panic_audit.py`. The existing optional review script is the [documented exception](MAINTAINERS.md#context-exceptions) and stays unregistered. Maintainer tests and eval fixtures stay outside runtime skill resources. Any runtime-surface exception requires an eval-backed rationale in `MAINTAINERS.md` before release.

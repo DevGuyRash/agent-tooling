@@ -15,8 +15,7 @@ Shell code keeps the interpreter each script actually runs under: the configured
 - Quote for the selected dialect, keep data separate from code, and pass arguments to external commands without reparsing.
 - Check a command's status where the code knows which exit codes are acceptable; a later success does not hide an earlier failure.
 - Each external command a loop starts per line or item costs a process start, so work over many lines runs as one pipeline stage over the whole stream.
-- Independent commands overlap as background jobs whose PIDs are collected with `wait`, or in PowerShell as thread jobs or `ForEach-Object -Parallel`.
-- Bound concurrency from one budget and define output order and partial-failure behavior. Work whose result a script reports is settled where it starts: waiting for a command does not wait for jobs it leaves running.
+- When independent commands can overlap, limit active jobs and retain each PID or PowerShell job. Collect exit statuses and output in the required order. Waiting for a wrapper can leave descendants running.
 - Temporary files, locks, and processes are released on success, error, interruption, and cancellation.
 - Encoding, line endings, and locale stay as consumers depend on them.
 - In PowerShell, pipeline objects stay objects, and terminating errors, non-terminating errors, and native exit codes are handled separately.

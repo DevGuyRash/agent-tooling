@@ -600,11 +600,22 @@ class PluginContractTests(unittest.TestCase):
                 internal_companions = expected - {directory.name}
                 self.assertTrue(internal_companions or external, context)
 
-    def test_only_panic_audit_ships_runtime_code(self) -> None:
-        scripts = sorted(path for path in SKILLS_ROOT.glob("*/scripts/*") if path.is_file())
-        self.assertEqual(
-            [SKILLS_ROOT / "rust-panic-audit" / "scripts" / "panic_audit.py"], scripts
-        )
+    def test_runtime_scripts_and_explicit_review_opt_in(self) -> None:
+        scripts = {
+            path.relative_to(PLUGIN_ROOT).as_posix()
+            for path in PLUGIN_ROOT.rglob("*")
+            if path.is_file()
+            and not {"tests", "evals", "__pycache__"}.intersection(path.relative_to(PLUGIN_ROOT).parts)
+            and (path.suffix in {".py", ".sh", ".js", ".mjs"} or path.stat().st_mode & 0o111)
+        }
+        self.assertEqual(scripts, {
+            "skills/rust-panic-audit/scripts/panic_audit.py",
+            "hooks/review-turn-stop.py",
+        })
+        for host in (".claude-plugin", ".codex-plugin"):
+            manifest = json.loads((PLUGIN_ROOT / host / "plugin.json").read_text())
+            self.assertNotIn("hooks", manifest)
+        self.assertFalse((PLUGIN_ROOT / "hooks/hooks.json").exists())
 
     def test_requested_language_statement_stays_in_rust_development(self) -> None:
         homes = [

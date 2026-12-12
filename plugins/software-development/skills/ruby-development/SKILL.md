@@ -22,8 +22,7 @@ Ruby code fits the repository's supported interpreters, dependency graph, framew
 - Use the established typing system only where it improves a real boundary.
 - `include?` and `find` on an `Array` scan it, while `Hash` and `Set` lookups hash.
 - `File.foreach` or a lazy enumerator holds one item at a time, while `read` or `readlines` holds all of it.
-- Independent waits overlap on threads, whose exceptions reach the owner through `join` or `value`, or on non-blocking fibers where the project runs a fiber scheduler.
-- In CRuby, the interpreter lock lets threads overlap waiting but runs Ruby computation on one core at a time, so computation spreads across cores through processes.
+- For independent I/O use supervised threads or a compatible fiber scheduler. In CRuby the interpreter lock can limit CPU parallelism. Weigh process overhead and runtime support before changing execution models.
 - `Timeout.timeout` interrupts its block at an arbitrary point, so a deadline uses the operation's own timeout where one exists.
 - Rescue only where the code can recover, translate, add boundary context, retry deliberately, or clean up.
 - A bare `rescue` catches `StandardError`, while rescuing `Exception` also catches `Interrupt` and `SystemExit`.

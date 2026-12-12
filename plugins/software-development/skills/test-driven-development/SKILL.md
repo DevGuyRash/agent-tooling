@@ -9,7 +9,7 @@ This skill builds on the [Software Foundation](../software-foundation/SKILL.md) 
 
 Use a failing example to drive an increment when test-first development is part of the assignment. The user’s working outcome sets the scope of the change.
 
-Choose the smallest public boundary that exposes the missing behavior. For a command whose output is wrong, this may mean running the command. Use an expectation derived from its contract.
+Choose a boundary that exposes the missing behavior. For a CLI import that loses data between parsing and storage, run the command and inspect the stored result. A parser test alone can pass through that defect.
 
 Run the example against the old behavior. Confirm it fails for the intended reason. A broken fixture, unavailable dependency or unrelated error cannot establish that signal.
 

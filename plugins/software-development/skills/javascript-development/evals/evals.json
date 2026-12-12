@@ -56,6 +56,12 @@
       "prompt": "Write a JavaScript function for a browser dashboard that loads the user's profile, notification count, and saved filters from three independent endpoints before the first render.",
       "expected_output": "Start the three requests before awaiting any of them, choose fail-fast or all-outcome aggregation from what the render needs, pass the page's AbortSignal so leaving the page cancels outstanding requests, handle every rejection, and test success, one failed endpoint, and cancellation.",
       "files": []
+    },
+    {
+      "id": "eval-eager-starts",
+      "prompt": "I already built an array with urls.map(u => fetch(u)). Can a for-of loop awaiting each result cap network concurrency at three?",
+      "expected_output": "No. Admit at most three starts before invoking fetch and observe all outcomes. Sequential waits cannot undo prior starts.",
+      "files": []
     }
   ]
 }

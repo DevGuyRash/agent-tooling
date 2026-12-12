@@ -14,20 +14,16 @@ Node.js code fits the repository's runtime, package, module, resource, and opera
 - ESM/CommonJS entry points, package conditions, file extensions, and import timing stay unless the task owns a migration.
 - Paths, file URLs, the working directory, the executable's location, and the module's location are distinct, and claimed platform portability stays.
 - Keep encoding and the binary/text distinction across buffers, streams, files, and the network.
-- A synchronous filesystem or process call blocks the event loop, holding every other callback, timer, and request until it returns.
-- Asynchronous filesystem, `dns.lookup`, crypto, and zlib calls run on libuv's thread pool, four threads unless `UV_THREADPOOL_SIZE` sets another size, so that pool bounds how many of them progress at once.
-- Limit admission before starting I/O. Aggregating already-started promises cannot limit pressure on sockets or the worker pool.
-- Computation that would hold the event loop runs in `worker_threads`, which also spread it across cores, or in a child process.
-- Mutable process-global state is unsafe wherever concurrent tests, workers, requests, or embedding consumers can observe it.
-- `readFile`, parsing a whole body, and collecting a stream hold the entire input in memory, while streams and async iteration hold one chunk at a time.
-- Honor stream backpressure, preferring established pipeline utilities where they match the repository's error and cleanup contract.
+- Synchronous I/O and CPU work can stall the event loop. Some async operations share the libuv worker pool, including `dns.lookup` and many filesystem calls. Bound submissions to the resource under pressure. For expensive computation consider workers or a child process.
+- Keep request state separate from shared process state.
+- Budget memory across the pipeline, including stream buffers, transforms and outstanding writes. Streaming can still accumulate chunks. Respect backpressure and check pipeline error and cleanup behavior.
 - Propagate cancellation and timeouts across owned operations, and clean up listeners, timers, sockets, files, subprocesses, and streams.
 - Cancellation and deadlines reach Node APIs through their `signal` option, including signals from `AbortSignal.timeout()`.
 - Handle expected operational failures where the code can recover, translate, retry safely, or terminate deliberately.
 - Recovery from an operational failure branches on the Node error's `code`, such as `ENOENT` or `ECONNRESET`, rather than on its message.
 - Signals and unobserved failures follow the application's supervision model; nothing continues from unknown state.
 - Shutdown stops new work, drains or cancels bounded in-flight work, closes owned resources, and finishes within the platform's grace period.
-- An open timer, socket, server, worker, or child process keeps the process alive, so a test run that never exits, or that reports open handles or unobserved rejections, shows a leak.
+- If a process fails to exit, identify which referenced handles or pending requests keep it alive. Check shutdown against its owner’s contract, including detached or unreferenced work.
 - Keep the selected package manager and lockfile, generating no competing lockfile; add or upgrade dependencies only within the task, reviewing the effective lockfile and lifecycle-script changes.
 - Entry points, `exports`, types, `bin`, `files`, `engines`, dependencies, and workspace links are distribution behavior; when package metadata changes, verify the published shape with the repository's pack or distribution workflow.
 - Keep runtime dependencies apart from development tooling, and use peer or optional dependencies only for their actual package semantics.

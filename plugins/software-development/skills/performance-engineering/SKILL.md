@@ -1,23 +1,18 @@
 ---
 name: performance-engineering
-description: "Use when new or existing code must reach, verify, or review a performance target or claim: latency, throughput, CPU, memory, I/O, or cost, with baselines, profiles, and benchmarks. Excludes slowdowns whose cause is unknown."
+description: "Benchmark, tune or review a stated performance target or claim for latency, throughput, CPU, memory, I/O or cost. An unexplained slowdown alone calls for diagnosis first."
 ---
 
 # Performance Engineering
 
 This skill builds on the [Software Foundation](../software-foundation/SKILL.md) skill.
 
-Performance work toward a target or claim is falsifiable: define what should improve, measure a representative baseline, localize the limiting resource, and compare without silently spending correctness or another resource. A bare "make it faster" gets a decision-relevant criterion from product or operational evidence. The foundation's statements apply without a baseline; measurement decides the claims made about a change and the tuning that goes beyond them.
+Tie a target or claim to a metric, workload and threshold that would change the decision. For an unexplained slowdown, first establish what changed and under which conditions. A profile can localize a cost without proving that optimizing it improves the user’s experience.
 
-For a performance target or claim, name the metric and unit (p99 latency, throughput, peak resident memory, allocations, artifact size, energy, cost per operation); the target or decision threshold; the workload's input distribution, concurrency, scale, and steady-state or cold-start conditions; the correctness, security, reliability, readability, and resource guardrails; and the environment and repository-native command for comparison.
+Compare the complete change with the unchanged system under equivalent useful work. Match input distribution, scale, concurrency, cold or warm state and environment. When queues matter, count offered, completed, rejected, timed-out and failed work. Preserve correctness and check for cost shifted to another stage or resource.
 
-- When load or queues change how much useful work is measured, count offered, admitted, completed, rejected, timed-out, and failed work.
-- Compare a target or claim with the unchanged system under that workload, keeping raw results and enough environment metadata to reproduce the comparison, and repeating or interleaving runs when noise could change the decision.
-- A profile of the representative workload, taken with the least-distorting tool and the counters the metric needs (CPU, allocation, heap, I/O, lock, scheduler, trace, system), attributes cost to a path and input, and optimization goes where that cost is.
-- An asymptotic improvement predicts scaling but is not runtime evidence; constant factors, cache behavior, allocation, vectorization, contention, and realistic input sizes can reverse it.
-- Compare the complete change under equivalent useful work. To isolate a cause, vary the suspected factor under comparable conditions. Where the effect could reverse, test the combination and its parts. Include contention, variability and costs shifted elsewhere.
-- Keep negative results as evidence; benchmarks do not replace correctness tests.
-- Re-profile when another optimization depends on the result. Stop at the target or when no supported candidate can reach it within the guardrails.
-- Evidence matches the claim and reaches no further: end-to-end or workload benchmarks for user-visible latency and throughput; microbenchmarks only to isolate a known hot operation; latency distributions for tail-sensitive systems, where an average can hide the regression; memory, I/O, cost, or energy deltas when resources can trade off; scaling runs at relevant sizes for complexity or capacity claims.
+Measure the outcome at its actual boundary. Use latency distributions for a tail target, scaling runs for capacity, and a microbenchmark to isolate a hot operation. Keep the measurements and conditions needed to reproduce them. Interleave repeats where noise or drift could change the decision.
+
+For attribution, vary the suspected cause. If two changes might interact, include the combination and the parts that would change the recommendation. Keep negative results. Stop tuning once the target holds or no supported candidate fits the constraints.
 
 Read [measurement validity](references/measurement-validity.md) before designing a new benchmark, comparing noisy results, measuring JIT or managed runtimes, or turning a microbenchmark into a system-level claim; [complexity and data structures](references/complexity-and-data-structures.md) when the result depends on input growth, repeated passes, allocation shape, or choosing a data structure or algorithm; [load, parallelism, and resources](references/load-parallelism-and-resources.md) for queues, tail latency, async or parallel execution, worker counts, contention, topology, or a CPU, memory, storage, filesystem, or network ceiling; [optimization mechanics](references/optimization-mechanics.md) only after evidence localizes cost and you need language-neutral candidate mechanisms.

@@ -16,13 +16,19 @@
     {
       "id": "eval-existing-implementation",
       "prompt": "The requested feature was already implemented before this task but has no tests. Add trustworthy coverage now.",
-      "expected_output": "Preserve the existing implementation, describe the work honestly as characterization or test-after rather than deleting code or fabricating a red phase, prove the test reaches the behavior when practical, and report any remaining verification limitation.",
+      "expected_output": "Keep the existing implementation. The added check exercises the requested behavior and can distinguish it from a plausible regression. Claims about a prior failure require an observed failure.",
       "files": []
     },
     {
       "id": "eval-cleanup-uses-existing-home",
       "prompt": "Use TDD. Add a late fee to overdue invoices: 1.5% of the balance, rounded the way the rest of billing rounds money. The repository already has a money-rounding function in its billing package.",
       "expected_output": "A focused test for the late fee fails first for the missing behavior; the implementation calls the existing rounding function instead of restating the rounding rule; cleanup under green leaves the new code meeting the foundation without unrelated rewrites; focused and surrounding tests pass.",
+      "files": []
+    },
+    {
+      "id": "eval-import-handoff",
+      "prompt": "Drive a fix test-first for a command whose parser returns 13 but whose stored total is 4. The parser tests are green.",
+      "expected_output": "Exercise the real import against a disposable store, observe 4 where 13 is expected before the repair, then check stored 13. A parser-only assertion would miss the fault.",
       "files": []
     }
   ]

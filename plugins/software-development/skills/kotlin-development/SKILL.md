@@ -16,8 +16,7 @@ Kotlin code fits what the repository declares in its Gradle or Maven wrapper, ve
 - Callers rely on Kotlin's JVM signatures, default-argument stubs, parameter names in named calls, and public inline bodies, not only on source.
 - Trace a changed API through its Java and other platform callers, library consumers, reflection and serialization use, and the owner of the coroutine scopes it touches.
 - Keep nullability, mutability, ownership, blocking, cancellation, and dispatch behavior explicit where callers observe them.
-- In coroutine code, independent waits overlap as `async` or `launch` children inside `coroutineScope`, with a `kotlinx.coroutines.sync.Semaphore` holding the shared limit.
-- Computation that warrants parallelism runs as `async` children on `Dispatchers.Default`, which is sized to the cores, inside one `coroutineScope`.
+- Use the caller’s coroutine scope and the failure policy the operation needs. For independent suspending calls, bound access to the shared resource. Choose a dispatcher supported by the source set and workload. A coroutine alone promises no parallel execution.
 - Build and test through the repository's wrapper; IDE analysis is not evidence of behavior, and compiling one target or testing on one platform does not show that the others work.
 
 Read each reference that matches the task:

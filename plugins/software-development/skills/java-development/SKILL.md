@@ -16,8 +16,7 @@ Java code fits what the repository declares in its Maven or Gradle wrapper and b
 - Callers of Java code rely on its binary signatures and overload resolution, not only on its source.
 - Trace a changed API through its overloads, implementations, callers, reflective use, service loading, and concurrency ownership.
 - Keep ownership of resources, tasks, executors, cancellation, and mutable state explicit.
-- Independent blocking waits overlap on virtual threads where every supported runtime has them, and otherwise on an `ExecutorService` sized to the shared limit.
-- Virtual threads have no limit of their own, so a `Semaphore` or the downstream's own pool holds the shared limit.
+- Overlap independent blocking calls with the application’s executor or supported virtual threads. Limit access to scarce connections or downstream services at the point of use, even with a thread per task.
 - Build and test through the repository's wrapper; an IDE result or a run on an unsupported runtime does not show that the code works.
 
 Read each reference that matches the task:

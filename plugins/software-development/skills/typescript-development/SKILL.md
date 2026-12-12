@@ -21,9 +21,7 @@ TypeScript makes real program invariants visible and maintainable without standi
 - An export added to a package entry point widens its public API, so code shared only within the package is exported from an internal module.
 - Moving code across modules can create an import cycle, which runs a module before the bindings it imports are initialized even when the types check.
 - A type import creates no runtime value, and imports and exports keep the type-only forms that the project's isolated-transformation and verbatim-module settings require.
-- Promise types describe results. They provide no limit on how many operations a mapped async callback starts before the aggregate is awaited.
-- A promise that exists is already running, so a concurrency limit applies where work starts, not to promises already created.
-- The event loop runs one callback at a time, so long computation delays every other callback, and it reaches other cores only through workers.
+- A `Promise<T>` describes the eventual value. It says nothing about admission or cancellation. An eager async callback in `map` can start every request before any aggregate is awaited. Preserve cancellation and failure behavior through typed wrappers.
 - The module format (ESM or CommonJS) and compiler-wide strictness stay unless the task owns that migration.
 - A clean type check is not runtime execution: when the supported runtime runs emitted JavaScript, loader or transform output, or native TypeScript syntax, exercise that path.
 - Check a changed public type or package boundary against its consumers, from a packed or external fixture where internal path aliases could hide declaration or export defects.
