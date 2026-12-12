@@ -9,13 +9,13 @@ This skill builds on the [Software Foundation](../software-foundation/SKILL.md) 
 
 Go code fits the repository's declared Go and toolchain versions (`go.mod`, any `go.work`, vendoring, build tags, CI), its package boundaries, and the compatibility promises of what it is: an application, a command, an internal package, or a public module. Generated files change through their generator.
 
-- Use syntax and standard-library APIs that every supported Go version has.
+- Check syntax and library support on the oldest target. The effective language version also governs semantics. Since Go 1.22, variables declared by the loop are distinct per iteration. Assignment to an existing variable still reuses it. Check captures and saved addresses.
 - Go, dependencies, `go.mod` directives, and tooling stay as declared unless the task requires a change, and module, workspace, and vendor diffs hold only what the task needs.
 - Exported contracts, serialization, and command, environment, filesystem, and network behavior stay as they are unless the request changes them.
 - Ownership, cancellation, blocking, and error behavior are explicit at the boundaries where callers observe them.
 - Trace a changed interface through its callers, implementations, and tests, and through whoever owns the mutable or concurrent state it touches.
-- Searching a slice scans every element, while a map lookup hashes the key.
-- Map iteration order is unspecified and varies from one loop to the next, so ordered output comes from a slice or from sorted keys.
+- For frequent lookups, consider an index with comparable keys. A single map value per key can discard repeated entries. A scan may be cheaper for a short slice.
+- Map iteration order is unspecified. Preserve an input sequence or sort keys where callers require stable output.
 - Goroutines can overlap blocking calls. Bound fan-out before spawning when queued work matters. `GOMAXPROCS` limits simultaneous execution of Go code. It predicts neither useful parallelism nor speedup.
 - A cached test result covers only what its cache key covers; use the repository's convention or `-count=1` when tests read uncached state.
 

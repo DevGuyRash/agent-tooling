@@ -66,6 +66,12 @@
       "prompt": "A pipeline accepts chunks faster than its asynchronous sink completes and memory grows. Is streaming alone enough?",
       "expected_output": "Trace buffered and in-flight writes through the sink. Bound work and honor backpressure. Verify peak memory with a slow sink and preserve contents.",
       "files": []
+    },
+    {
+      "id": "eval-write-accepted",
+      "prompt": "A writable stream returns false during an export. The exporter resends that chunk after drain. Some records appear twice.",
+      "expected_output": "Distinguish accepting the current chunk from permission to write the next one. Exercise a slow sink and early termination and check the exact output without duplication or a stuck wait.",
+      "files": []
     }
   ]
 }

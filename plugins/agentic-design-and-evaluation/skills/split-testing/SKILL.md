@@ -1,6 +1,6 @@
 ---
 name: split-testing
-description: Choose between alternatives or design, run and interpret comparisons. Covers everyday preferences, designs, bids, A/B tests, experiments, prompts, models and workflows.
+description: Choose between alternatives, or design, run and interpret comparisons. Covers everyday preferences, designs, bids, A/B tests, experiments, prompts, models and workflows.
 compatibility: Requires the complete Agentic Design & Evaluation plugin. Optional runtime uses Python 3.9+ on Linux or macOS (Windows via WSL). Confinement needs bubblewrap on Linux. Without it use --sandbox none only for trusted tasks and disclose the limit.
 ---
 
@@ -12,12 +12,12 @@ Compare finished alternatives as people will use them, including setup, handoffs
 
 ## When new observations could change the decision
 
-- Decide what would rule an option out, what difference matters, how to judge it and when to stop. Include the incumbent or doing nothing where viable. Budget for setup, assessment and failed attempts. Reserve fresh cases for confirmation after screening.
-- Check what each participant received. For adoption, failed discovery counts. For the effect of unseen instructions, the result is unknown. Use original inputs and fresh contexts where independence matters. Seek independent scrutiny of consequential criteria and setup.
-- Compare on matched cases where possible. Include ordinary successes and cases where intervention would hurt. Interleave alternatives, repeat variable outcomes and balance presentation order. Check the same judge or measure against a plausible failure and a sound alternative. Hide identities where possible.
+- Before seeing results, decide what rules an option out, what difference matters, how to judge it and when to stop. Include the incumbent or doing nothing where viable. Budget for setup, assessment and failures. Reserve fresh cases for confirmation after screening.
+- Check what reached each participant. For adoption, failed discovery counts. The effect of unseen wording remains unknown. On a costly choice, have someone challenge the criteria and setup against the original need. Ask what could pass yet fail in use, and what good alternative could be unfairly rejected.
+- Compare on matched cases, including ordinary successes and situations where intervention would hurt. Test legitimate requirements. Interleave alternatives, repeat variable outcomes and balance order. Keep identities and expected winners from independent judges where possible. Check the same measure or panel against a plausible failure, a sound alternative and a sample of actual outputs. For taste, check that raters understand the question.
 - Track each outcome with its case, conditions and source. Count missing outcomes, retries and total cost. Distinguish simulation, observation and opinion. Separate groups before pooling and count independent units. Uncertainty can leave a decision open. A practical tie needs evidence within the tolerance that matters.
 
-[Designing comparisons](references/designing-comparisons.md) covers selection, interactions, limited budgets, raters and analysis. Give the choice, grounds and limits the decision needs. A plan suffices when the user wants a plan.
+When reviewing a consequential conclusion, give an independent reviewer the original evidence and ask what could overturn the decision. [Designing comparisons](references/designing-comparisons.md) covers selection, interactions, budgets, analysis and [who receives what](references/designing-comparisons.md#independent-review). Give the choice, its grounds, limits and what could change it. A plan suffices when the user wants a plan.
 
 ## Tools for particular comparisons
 

@@ -1,6 +1,6 @@
 # Software Development
 
-`software-development` v2.8.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
+`software-development` v2.9.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
 
 ## How the plugin works
 

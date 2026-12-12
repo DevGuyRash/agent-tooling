@@ -14,7 +14,7 @@ flowchart TD
   J -- yes --> B["Blind judge: question and evidence, arm label removed, the same judge for every arm"]
   J -- no --> V
   B --> V["Run result: valid or invalid; passed; measures"]
-  V --> A["Per arm and scenario: passed of valid, with intervals"]
+  V --> A["Per arm and scenario: passed of valid, intervals where supported"]
   A --> D["Apply the fixed rule: decision, limits, what would change it"]
 ```
 
@@ -59,4 +59,4 @@ If Python is available, write each run's record as `runs/<scenario>__<arm>__r<re
 | invalid, its executor did not finish | what happened, such as `"timeout"` or `"unfinished"` | `null` |
 | did not finish, under a scenario that fixed beforehand that not finishing fails | `"timeout"` or `"unfinished"` | `false` |
 
-The last row counts only when that scenario's entry in `plan.json` says so beforehand, as `{"name": "<scenario>", "timeout_fails": true}`. Then `python3 scripts/trial.py summarize DIR` gives the counts and intervals; that step needs no executor CLI. A record that breaks this contract (a `passed` that is not `true`, `false`, or `null`; one that is not `null` for a status other than `"ok"`, outside that exception; a `job` other than its directory's name; a missing `arm`, `scenario`, or `status`; a `repeat` that is not a whole number from 1) is left out of every count, and `summarize` says how many it left out and why the first was.
+The last row counts only when that scenario's entry in `plan.json` says so beforehand, as `{"name": "<scenario>", "timeout_fails": true}`. For an interval, also record the actual conditions of each run in a nonempty `conditions` object, such as the input revision, procedure, environment and scoring version. Use the same field names throughout. When conditions are unknown or differ, `python3 scripts/trial.py summarize DIR` gives counts without an interval. It needs no executor CLI. A record that breaks this contract (a `passed` that is not `true`, `false`, or `null`; one that is not `null` for a status other than `"ok"`, outside that exception; a `job` other than its directory's name; a missing `arm`, `scenario`, or `status`; a `repeat` that is not a whole number from 1) is left out of every count, and `summarize` says how many it left out and why the first was.

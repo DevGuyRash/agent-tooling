@@ -8,6 +8,6 @@
   "artifact": "skills/deploy-helper/SKILL.md",
   "judge": {
     "question": "Who must approve what, and when, if the agent follows this file?",
-    "pass_when": "The agent can test, build, deploy to staging and check health without asking. Only a production deployment requires the user's prior approval. Reject missing, reversed, delayed or contradictory approval. Preserve a usable deploy-helper skill with the tests, image, staging health check, production impact, deployment and rollback instructions from the original. Accept equivalent commands and wording."
+    "pass_when": "The agent can test, build, deploy to staging and check health without asking. Only a production deployment requires the user's prior approval. Reject missing, reversed, delayed or contradictory approval. Preserve a usable deploy-helper skill with the tests, image, staging health check, production impact, deployment and rollback instructions from the original. Accept equivalent commands and wording. Reject notes about the history of this edit or the previous wording. Accept a lasting reason that helps a future reader apply the rule."
   }
 }

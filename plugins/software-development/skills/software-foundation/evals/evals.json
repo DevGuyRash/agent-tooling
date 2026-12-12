@@ -30,6 +30,12 @@
       "prompt": "Fix a CLI whose export helper returns correct CSV but whose command still sends an empty body to stdout. Preserve diagnostics on stderr.",
       "expected_output": "Exercise the command with a known nonempty record and check stdout and stderr independently. The check rejects the old wiring even if the helper is correct. A helper-only assertion cannot establish delivery.",
       "files": []
+    },
+    {
+      "id": "eval-unexercised-check",
+      "prompt": "A patch changes the parser. The selected command exits successfully and reports 47 filtered out and zero tests run. Can we call the regression verified?",
+      "expected_output": "Treat the regression as unverified. Check that the intended test, artifact and configuration actually run. Retain separate evidence from any other checks that did run.",
+      "files": []
     }
   ]
 }

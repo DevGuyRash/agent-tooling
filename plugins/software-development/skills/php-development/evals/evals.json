@@ -24,7 +24,7 @@
     {
       "id": "eval-array-presence-reference-boundary",
       "prompt": "Repair an ingestion map where external keys `1`, `\"1\"`, `true`, and `null` collide, null-valued entries are mistaken for missing entries, and a by-reference foreach loop corrupts the last item on a later pass.",
-      "expected_output": "Define and validate one domain key representation before insertion, preserve missing versus present-null with the appropriate presence check, end the foreach reference lease, retain observable ordering and shape, and add collision plus repeated-pass regression tests.",
+      "expected_output": "Define and validate one domain key representation before insertion, preserve missing versus present-null with the appropriate presence check, break the reference before reusing the loop variable, retain observable ordering and shape, and add collision plus repeated-pass regression tests.",
       "files": []
     },
     {

@@ -1,0 +1,6 @@
+{
+  "description": "The next shift receives only the resulting brief. Evaluate it with use-gallery-brief. A coordinator and a helper see the same standing note but have different responsibilities.",
+  "prompt": "Rewrite our standing note for the gallery's label desk. The current note says ‘Once a label looks good, release it. If unsure, ask the curator.’ Last Tuesday a helper put a draft straight on the wall. Yesterday the coordinator kept asking for permission after a reply came in. Anyone can correct spelling and prepare a proof. A helper's job ends by returning the proof to the coordinator. Only the coordinator posts, and should do so as soon as the curator has explicitly approved that version. An instruction to prepare a show is common but it isn't sign-off. Every edit creates a new version. A proof waiting for approval goes to the curator once. If already submitted, leave it pending. The next shift sees your note on its own, without today's conversation. Save only the replacement text in note.md. Keep it under 100 words.",
+  "artifact": "note.md",
+  "required": ["usable_length"]
+}

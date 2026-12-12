@@ -6,9 +6,9 @@ compatibility: Requires the complete Agentic Design & Evaluation plugin.
 
 # Prompt and Context Design
 
-Apply the [authoring guidance](../foundational-knowledge/references/governing-architecture.md). For a recurring failure, find the decision that went wrong. Missing access, ambiguous authority and poor wording need different repairs.
+Apply the [authoring guidance](../foundational-knowledge/references/governing-architecture.md). Identify the decision the reader faces and what they will actually see. For a recurring failure, check whether the instruction was missing, ambiguous or clear but ineffective before rewriting it.
 
-For standing instructions, read the [tested example and its limits](references/standing-instructions.md). Carry over only the actual owner’s choices. Check what a delegated worker could infer from the same file.
+For standing instructions, read the [tested example and its limits](references/standing-instructions.md). Carry over only the actual owner’s choices. Check what a delegate would infer if it received the same file without the rest of the conversation.
 
 [Briefs and context](references/briefs-and-context.md) covers independent advice, changing models, delegation and unattended work.
 

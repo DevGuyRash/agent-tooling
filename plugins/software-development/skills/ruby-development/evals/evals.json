@@ -32,6 +32,12 @@
       "prompt": "Add a method to a Ruby gem's synchronous client that fetches metadata for a list of package names from a registry API documented to allow 10 concurrent connections, returning results in input order.",
       "expected_output": "Overlap the independent requests on threads, or on the project's fiber scheduler where it runs one, within the documented limit; use the HTTP library's own timeouts rather than Timeout.timeout; join every thread and surface a failure with the package name it concerns; keep the method's synchronous call shape and input order; and test ordering, a failing request, and the concurrency bound.",
       "files": []
+    },
+    {
+      "id": "eval-index-equality",
+      "prompt": "Speed up repeated Array#include? checks on mixed numeric values. Existing callers match 1.0 when the list contains the integer 1.",
+      "expected_output": "Check equality before choosing a hash or set. Preserve the match across numeric representations and verify behavior on a miss and repeated values.",
+      "files": []
     }
   ]
 }

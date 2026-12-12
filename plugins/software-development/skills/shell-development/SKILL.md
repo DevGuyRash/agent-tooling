@@ -13,10 +13,10 @@ Shell code keeps the interpreter each script actually runs under: the configured
 - A script's arguments, environment inputs, exit status, stdout and stderr, signals and traps, filesystem effects, and subprocess tree, and for sourced libraries and modules its exported functions, names, and module members, are its interface; progress output stays off a stdout that callers parse.
 - The interpreter, supported shell versions, and PowerShell editions stay unless the request changes them; never introduce Bash syntax into a POSIX sh script, and resolve conflicting interpreter evidence instead of blending dialects.
 - Quote for the selected dialect, keep data separate from code, and pass arguments to external commands without reparsing.
-- Check a command's status where the code knows which exit codes are acceptable; a later success does not hide an earlier failure.
-- Each external command a loop starts per line or item costs a process start, so work over many lines runs as one pipeline stage over the whole stream.
+- Handle meaningful failures where the status is still available. By default a shell pipeline can succeed when an earlier stage fails. In Bash, split `local value` from `value=$(command)` so the declaration cannot mask a failed substitution.
+- For a large stream, avoid starting a process per record when one invocation preserves record boundaries, failure reporting and order.
 - When independent commands can overlap, limit active jobs and retain each PID or PowerShell job. Collect exit statuses and output in the required order. Waiting for a wrapper can leave descendants running.
-- Temporary files, locks, and processes are released on success, error, interruption, and cancellation.
+- Arrange cleanup for owned temporary files, locks and processes on normal exit and handled interruptions. Preserve the original failure status through cleanup.
 - Encoding, line endings, and locale stay as consumers depend on them.
 - In PowerShell, pipeline objects stay objects, and terminating errors, non-terminating errors, and native exit codes are handled separately.
 - One local interpreter does not show portability: parse-check under the supported interpreter, and exercise the supported shells, editions, and platforms when portability-sensitive behavior changes.

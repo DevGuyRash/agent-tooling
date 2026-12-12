@@ -108,6 +108,31 @@ For human judgments, record relevant participant characteristics and what each p
 
 A handoff or summary supplies information, not understanding. Reconstruct a consequential judgment you rely on from the relevant originals, and trace every decisive claim to a retained record. Summaries guide navigation and do not become authority.
 
+## Independent review
+
+An early challenge tests what the evaluation can miss. A final review tests what the observations warrant. When an independent judgment matters, obtain it before revealing the proposed conclusion. A reviewer may find the conclusion sound. A real defect in the criteria can require a new comparison. Keep the original observations and distinguish any later changes.
+
+For example, a panel comparing works for a commission can judge the work without knowing the sponsor's favorite. Here the reviewer can reconstruct the result from the original submissions and ratings. These roles are useful when that independence matters. Someone choosing a painting for their own room can usually decide directly.
+
+```mermaid
+sequenceDiagram
+    participant L as Lead
+    participant C as Challenger
+    participant J as Panel
+    participant R as Reviewer
+    L->>C: Original brief and proposed criteria
+    C-->>L: What could pass but fail in use?
+    Note over L,C: Resolve objections and fix the decision rule
+    L->>J: Comparable work in varied order
+    Note over L,J: Keep identities and the expected winner from the panel
+    J-->>L: Independent ratings and reasons
+    L->>R: Brief, criteria and raw observations
+    R-->>L: Independent assessment
+    L->>R: Proposed conclusion
+    R-->>L: Challenge or confirm it from the evidence
+    Note over L,R: Explain the choice or why none qualifies
+```
+
 ## Attribution and limits
 
 Keep apart infrastructure failures, invalid cases, instrument errors, candidate behavior, and causal explanation. Assign a cause only when evidence separates it from plausible alternatives, with a controlled contrast that varies the suspected cause under the conditions where it matters. Removing an instruction after it shaped a plan tests response to a late edit, not the instruction's original influence; branch before the first relevant exposure instead, and include unchanged reruns as a baseline and a meaning-preserving rewording as a control for incidental wording sensitivity. When a premise or measurement fails, revisit every judgment and recommendation that depended on it.

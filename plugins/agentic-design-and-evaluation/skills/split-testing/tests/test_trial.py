@@ -2948,7 +2948,34 @@ class TrialRunnerTest(unittest.TestCase):
         r = self.run_cli("run", plan, "--out", str(self.out), "--repeats", "2")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("earlier trial.py", r.stderr)
-        self.assertEqual(self.run_cli("summarize", str(self.out)).returncode, 0)  # its results still read as before
+        report = json.loads(self.run_cli("report", str(self.out)).stdout)
+        self.assertEqual(report["arms"]["good"]["passed"], 1)
+        self.assertIsNone(report["arms"]["good"]["interval"])
+
+    def test_missing_conditions_keep_counts_but_cannot_support_an_interval(self):
+        self.assertEqual(self.run_cli("run", str(self.tmp / "plan.json"), "--out", str(self.out)).returncode, 0)
+        path = self.out / "runs" / "make-file__good__r2" / "result.json"
+        record = json.loads(path.read_text())
+        for condition in (None, {}):
+            with self.subTest(condition=condition):
+                if condition is None:
+                    del record["conditions"]
+                else:
+                    record["conditions"] = condition
+                path.write_text(json.dumps(record))
+                summary = self.run_cli("summarize", str(self.out)).stdout
+                self.assertIn("make-file / good: conditions", summary)
+                self.assertIn("| make-file | 0/2 (0%–66%) | 2/2 |", summary)
+                report = json.loads(self.run_cli("report", str(self.out)).stdout)
+                self.assertIsNone(report["arms"]["good"]["interval"])
+                self.assertIsNotNone(report["arms"]["bad"]["interval"])
+                for run in report["runs"]:
+                    self.assertEqual(run.get("mixed_conditions"), ["conditions"] if run["arm"] == "good" else None)
+                for data in report, json.loads(self.run_cli("summarize", str(self.out), "--json").stdout):
+                    affected = data["scenarios"]["make-file|good"]
+                    self.assertEqual((affected["passed"], affected["valid"]), (2, 2))
+                    self.assertIsNone(affected["interval"])
+                    self.assertIsNotNone(data["scenarios"]["make-file|bad"]["interval"])
 
     def test_runs_of_one_arm_and_scenario_made_under_different_conditions_are_named_in_the_summary(self):
         self.assertEqual(self.run_cli("run", str(self.tmp / "plan.json"), "--out", str(self.out)).returncode, 0)
@@ -3596,7 +3623,8 @@ class TrialRunnerTest(unittest.TestCase):
             for rep, passed in enumerate(passes, 1):
                 job = f"{scenario}__{arm}__r{rep}"
                 write(self.out / "runs" / job / "result.json", json.dumps(
-                    {"job": job, "arm": arm, "scenario": scenario, "repeat": rep, "status": "ok", "passed": passed, "checks": {}}))
+                    {"job": job, "arm": arm, "scenario": scenario, "repeat": rep, "status": "ok", "passed": passed,
+                     "checks": {}, "conditions": {"task": scenario, "rubric": "first"}}))
 
     def test_a_check_is_never_given_the_name_of_the_run_it_scores(self):
         # The run's name names its arm and scenario: a check (or its judge_context) that could read either could score by

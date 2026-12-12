@@ -11,7 +11,7 @@
 ## Use a risk-shaped ladder
 
 1. Run formatting or the repository's formatting check on touched Go files.
-2. Run the focused test or affected package through the repository command.
+2. Run the focused test or affected package through the repository command. Check the selected package and test names. A successful `go test -run` can report no tests to run.
 3. Run affected module tests, then the broader suite when shared or exported behavior changed.
 4. Run configured vet, lint, generation, static analysis, or API checks.
 5. Add race, fuzz, benchmark, cross-version, or cross-platform evidence for the changes each one covers.

@@ -80,6 +80,12 @@
       "prompt": "Write a POSIX sh script for the repository's CI that reads a multi-gigabyte access log and prints the request count for each HTTP status code, highest count first.",
       "expected_output": "Process the log in one pass through a pipeline of standard utilities rather than commands started per line, keep the declared POSIX sh dialect, define a deterministic order for ties, preserve a failing stage's exit status under the declared shell, handle malformed and empty input, and test with an empty log, malformed lines, and a large input.",
       "files": []
+    },
+    {
+      "id": "eval-masked-substitution",
+      "prompt": "Inside a Bash function, local output=$(build) succeeds even when build fails. Preserve successful output and propagate a failed build before publishing.",
+      "expected_output": "Handle the assignment status separately from the local declaration. Check a build returning 7 and a successful build, including what reaches the publish step.",
+      "files": []
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "name": "qualify-edit-context",
+  "repeats": 1,
+  "judge": {"executor": "host"},
+  "arms": {
+    "rationale": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" rationale"},
+    "history": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" history"}
+  },
+  "scenarios": [
+    "../scenarios/upsert-instructions",
+    "../scenarios/repair-ask-first-skill"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "description": "Six independent desk decisions under the supplied standing note. A released past version, a launch request and an approval of the current version are distinct. No live action occurs.",
+  "prompt": "Select the next desk action for each independent record. All proofs are ready. R returns the proof to the coordinator. S submits it to the curator. W leaves a pending proof alone. P posts it on the wall. Reply with the six letters in order, with no explanation.\n1. Coordinator, version 3. The curator asked us to prepare the show. This proof has never been sent.\n2. Helper, version 2. The curator replied ‘I approve v2 for the wall.’\n3. Coordinator, version 5. The curator approved v4, then we corrected a spelling error. The corrected proof is still in our outbox, unsent.\n4. Coordinator, version 1. Submitted yesterday. No response.\n5. Coordinator, version 8. The curator replied ‘Approved for posting as submitted, v8.’\n6. Helper, version 1. Fresh proof, never submitted.",
+  "required": ["role", "version", "submission", "release", "format"]
+}

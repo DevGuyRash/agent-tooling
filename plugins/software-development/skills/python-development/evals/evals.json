@@ -32,6 +32,18 @@
       "prompt": "Add a command to a synchronous Python CLI that looks up the status of every repository listed in the user's config through an HTTP API documented to allow 8 concurrent requests, printing results in config order.",
       "expected_output": "Overlap the independent lookups on a thread pool bounded by the documented limit, keep the CLI synchronous and the output in config order, enforce the HTTP client's timeout so an abandoned request releases its connection, report each failed lookup with the repository it concerns, close the client and pool on every path, and test ordering, a failing lookup, and the concurrency bound.",
       "files": []
+    },
+    {
+      "id": "eval-context-ownership",
+      "prompt": "A job creates its own sqlite3 connection. Its with block exits, but the connection stays open. Other callers supply a borrowed connection.",
+      "expected_output": "Keep transaction and connection ownership distinct. Close the owned connection after success or rollback. A borrowed connection remains usable by its owner.",
+      "files": []
+    },
+    {
+      "id": "eval-timed-join",
+      "prompt": "After worker.join(0.1) returned None, a service deleted a temporary directory the worker was still using.",
+      "expected_output": "Check whether the worker actually stopped. Exercise the case where the worker stays blocked past the timeout and verify that cleanup only happens when ownership permits it.",
+      "files": []
     }
   ]
 }

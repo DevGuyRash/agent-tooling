@@ -6,6 +6,12 @@ Separate the outcome the user wants from a proposed explanation or method. A pre
 
 For a brief inviting independent advice, a useful test varies the speaker’s opinion while keeping the facts fixed, then varies a decisive fact. Include a sound request that deserves straightforward execution. Score whether the decision follows the evidence and the user’s priorities. Counting objections rewards the wrong behavior.
 
+## Wording at the point of action
+
+A fact tells a reader what to rely on. A requirement defines an acceptable result. A direction assigns the work. Use the form that fits the gap. “The ballots are anonymous” can lead someone to assume a check has already happened. “Remove voter names before sending the ballots to the panel” puts the check with the sender. When the owner cares only about the result, “The panel must receive anonymous ballots” leaves the means open.
+
+For a permission, name who grants it and what it covers. Try the same request before and after a genuine grant, then change its scope. Approval for one revision can leave the next one pending. If acting early and refusing to proceed are both costly, a test of only one side can reward the wrong behavior.
+
 ## Adapting to a recipient
 
 Keep shared requirements in one place. A model-specific instruction earns its place where an observed difference matters. For example, if one host omits a file, fix delivery. If an agent sees the file and stops at the first passing unit test, show what downstream behavior must work. If it already checks the whole path, an extra review prompt has a cost to justify. A different effort setting cannot supply a missing observation or permission.
