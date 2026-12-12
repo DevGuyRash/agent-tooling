@@ -1,6 +1,6 @@
 # Software Development
 
-`software-development` v2.10.1 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
+`software-development` v2.11.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
 
 ## How the plugin works
 
@@ -18,6 +18,8 @@ The user, host and repository set delivery authority and required checks. This p
 Use `test-driven-development` for requested or project-required test-first work, `refactoring` for restructuring that keeps behavior, `behavior-preserving-migration` for moving consumers without breaking them and `trunk-based-development` for slicing work into small merges. Routine Git operations and conceptual questions need none of these skills.
 
 ## Catalog
+
+For a review, start with [Software Foundation](skills/software-foundation/SKILL.md) and the contracts the change touches. For example, if a report loses rows, check what the command prints for two records with the same local number in different regions. A passing helper test may miss that collision. If the change also adds a new cache, check what requires it. Use [Refactoring](skills/refactoring/SKILL.md) for requested cleanup. Keep the boundary checks and the reasons for surprising behavior.
 
 Foundation:
 

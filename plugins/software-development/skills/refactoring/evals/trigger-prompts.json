@@ -3,6 +3,16 @@
   "comment": "Boundary probes for behavior-neutral restructuring and its review versus behavior change, migration, and performance work.",
   "queries": [
     {
+      "id": "implicit-cleanup",
+      "should_trigger": true,
+      "query": "Clean up the excess wrappers and narration in my diff without changing anything the client sees."
+    },
+    {
+      "id": "negative-prose",
+      "should_trigger": false,
+      "query": "Clean up the wording of my PR description. Leave the code alone."
+    },
+    {
       "id": "explicit-refactor",
       "should_trigger": true,
       "query": "Use $refactoring to separate this parser into cohesive modules without changing any observable behavior."

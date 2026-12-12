@@ -5,7 +5,9 @@ description: "Shared design and verification guidance for writing, changing or r
 
 # Software Foundation
 
-Use the repository’s conventions and supported targets. Preserve caller behavior outside the requested change. In reviews, flag omissions, defects and unnecessary scope.
+Check the rules and tooling that apply where you are working. Compare a maintained neighbor and its callers before inferring a convention. Generated copies and older code can outnumber the examples that still apply. Preserve supported targets and caller behavior outside the requested change.
+
+In review, trace the request to the delivered behavior to find omissions and defects. Then work back from each new option, layer and piece of state. What requirement, caller or constraint needs it? Flag excess and preserve unusual behavior the contract requires.
 
 - Follow the requested behavior through the actual caller, including errors, ordering, stored data and side effects. Check the assumption behind a proposed fix when the evidence points elsewhere.
 - Give each rule one owner. Group code that changes for the same reason. Keep similar code separate when the contracts differ. Add an abstraction or dependency for a current need.

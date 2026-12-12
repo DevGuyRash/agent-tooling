@@ -2,6 +2,18 @@
   "skill_name": "software-foundation",
   "evals": [
     {
+      "id": "eval-local-conventions",
+      "prompt": "Review the new parcel export. The three legacy importers use an integer parcel number as the key. The active depot-aware exporter uses the full depot and number text. Numbers can repeat between depots and leading zeros matter. The patch follows the importers.",
+      "expected_output": "Trace the active export contract and its caller. Challenge the patch with equal numbers from two depots and a padded number beside its unpadded form. Preserve all three distinct identities. Do not infer a rule from the number of old copies.",
+      "files": []
+    },
+    {
+      "id": "eval-review-scope",
+      "prompt": "Review a one-shot invoice command against its single fixed rounding rule. The patch adds a choice of rounding modes, a rule registry and an expiring cache. It also retries a locked file three times at the interval the contract requires.",
+      "expected_output": "Check the displayed and stored amounts against the fixed rule. Question all three unsupported additions while retaining the required retry. Separate findings from edits.",
+      "files": []
+    },
+    {
       "id": "eval-write-overlapped-bounded-waits",
       "prompt": "Write code that fetches a profile for each of several thousand user IDs from a service that documents a limit of 20 concurrent requests and has no batch endpoint, and returns the profiles in input order.",
       "expected_output": "Requests overlap instead of running one after another; work in flight stays within the documented limit across every level of fan-out; results keep input order; a failed fetch reaches the caller with context naming the operation and user, or is handled as the request specifies; everything started is awaited or cancelled on every path.",
