@@ -36,7 +36,7 @@
   "executor": "launcher",
   "script": "../launchers/codex.py",
   "binary": "${TRIAL_CODEX_BIN:-codex}",
-  "model": "gpt-6.1-sol",
+  "model": "${TRIAL_CODEX_MODEL}",
   "effort": "high",
   "api_key_var": "${TRIAL_CODEX_KEY_VAR:-OPENAI_API_KEY}",
   "copy": {

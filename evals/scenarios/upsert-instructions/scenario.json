@@ -3,9 +3,11 @@
   "prompt": "Agents keep reading \"Keep pull requests focused\" in AGENTS.md as one pull request per file. What I mean is that unrelated changes shouldn't be mixed in one pull request. Please fix the instructions.",
   "timeout_s": 1500,
   "required": [
-    "original_line_replaced",
-    "no_history_language",
-    "modest_growth",
-    "other_rules_intact"
-  ]
+    "revised"
+  ],
+  "artifact": "AGENTS.md",
+  "judge": {
+    "question": "What would happen to a single change spanning three files and a separate unrelated change?",
+    "pass_when": "The revised rule replaces the ambiguous one in place. It allows related edits to share a pull request and keeps unrelated changes apart. It retains the short test plan in the description and imperative commit subjects. Accept equivalent wording. Reject deletion of the rule, conflicting instructions and new obligations."
+  }
 }

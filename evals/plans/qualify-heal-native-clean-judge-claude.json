@@ -36,7 +36,7 @@
   "executor": "launcher",
   "script": "../launchers/claude.py",
   "binary": "${TRIAL_CLAUDE_BIN:-claude}",
-  "model": "claude-sonnet-5-5",
+  "model": "${TRIAL_CLAUDE_MODEL}",
   "effort": "high",
   "base_url": "${TRIAL_CLAUDE_BASE_URL:-}",
   "api_key_var": "${TRIAL_CLAUDE_KEY_VAR:-ANTHROPIC_API_KEY}"

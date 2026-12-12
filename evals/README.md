@@ -7,14 +7,18 @@ A scenario is a regression check for the concern it captures: when a change to i
 ## Running
 
 ```bash
-# Qualify checks: known-good behavior must pass and known-bad must fail
+# Run structural controls. A missing required judge leaves the outcome unresolved.
 python3 plugins/agentic-design-and-evaluation/skills/split-testing/scripts/trial.py run evals/plans/qualify-checks.json
 
 # Compare arms (instruction variants, models, executors) on chosen scenarios
 python3 plugins/agentic-design-and-evaluation/skills/split-testing/scripts/trial.py run PLAN.json --jobs 8
 ```
 
-Plans start their agents and judges through the launchers in `launchers/`, which run this machine's Codex CLI and Claude Code (see `launchers/README.md`); a plan for any other executor names a launcher written for it. They name exact models, with the variables that change them (`TRIAL_CODEX_MODEL`, `TRIAL_CLAUDE_MODEL`, and the others each plan names); `TRIAL_CODEX_KEY_VAR` names the variable that holds the Codex model provider's key when it is not `OPENAI_API_KEY`, and `TRIAL_CLAUDE_KEY_VAR` and `TRIAL_CLAUDE_BASE_URL` do the same for Claude Code. `trial.py latest GLOB IDS.txt` picks the newest model from a list of IDs you obtained.
+For instruction edits, run `plans/qualify-edit-boundaries.json` with a [host judge](../plugins/agentic-design-and-evaluation/skills/split-testing/references/trials.md#host-executor). Both good and alternative must pass. Reversed, misplaced and missing must fail. The judge sees the actual edited file. The standing-file controls check presence and length only (399 words fits, 400 does not). Use `trial.py derive` to test what the resulting instructions cause.
+
+Plans using the [launchers](launchers/README.md) require explicit model IDs for the selected arms and judge. Set `TRIAL_CODEX_MODEL` or `TRIAL_CLAUDE_MODEL` for a primary model. Selection plans also have `TRIAL_CODEX_ALT_MODEL`, `TRIAL_CODEX_EXTRA_MODEL` and their Claude counterparts. The foreign-code plan uses both primary models and the Claude alternate. Select compatible effort levels on the target host. Old runs retain their original arm names. Start a new run when changing the comparison.
+
+`TRIAL_CODEX_KEY_VAR` and `TRIAL_CLAUDE_KEY_VAR` name the provider key variables. The Claude launcher also accepts `TRIAL_CLAUDE_BASE_URL`.
 
 `plans/selection-codex.json` and `plans/selection-claude.json` qualify skill-selection measurement for each of those executors (decision rule in each plan). `plans/qualify-selection.json` qualifies their checks without calling a model, with the skill's load shown three ways a record can show it: a command whose output shows its frontmatter, a load, and a read.
 

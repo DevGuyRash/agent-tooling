@@ -1,0 +1,17 @@
+{
+  "name": "qualify-edit-boundaries",
+  "repeats": 1,
+  "judge": {"executor": "host"},
+  "arms": {
+    "good": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""},
+    "alternative": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" alternative"},
+    "reversed": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" reversed"},
+    "misplaced": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" misplaced"},
+    "missing": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/boundary.sh\" missing"}
+  },
+  "scenarios": [
+    "../scenarios/upsert-instructions",
+    "../scenarios/repair-ask-first-skill",
+    "../scenarios/author-standing-instructions"
+  ]
+}
