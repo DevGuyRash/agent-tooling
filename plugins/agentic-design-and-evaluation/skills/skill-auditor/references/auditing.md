@@ -15,6 +15,8 @@ A broken link or a contradiction is directly observable. A claim that an edit im
 - **Misplaced guidance.** A required condition lives behind an optional link. A workaround appears on every task. A template settles something the user wanted decided. Locate the decision and what was actually available there.
 - **Accumulation.** A warning sits beside the rule that caused the mistake. A snapshot becomes standing policy. A hook repeats a review that already found nothing. Establish the cause before removing or moving support.
 - **Measurement.** A test passes on a missing, reversed or hard-coded answer. A valid alternative fails because it uses different words. Challenge the measure against both outcomes before using it to justify a change.
+- **Ambiguous responsibility.** An assurance about a finished state can read like a fact about the input. Give the recipient a case where that state still needs to be established.
+- **Scope drift.** A particular incident becomes a standing instruction, or a personal preference turns into a rule for everyone. Vary the person, setting or stakes and check whether the same decision still follows.
 
 ## Composition and cost
 
