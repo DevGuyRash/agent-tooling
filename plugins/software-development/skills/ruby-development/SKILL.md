@@ -20,14 +20,14 @@ Ruby code fits the repository's supported interpreters, dependency graph, framew
 - Positional arguments, keywords, splats, keyword splats, and blocks stay distinct.
 - Follow the repository's mutation and bang-method conventions; a method name's punctuation alone does not show that it is safe.
 - Use the established typing system only where it improves a real boundary.
-- `include?` and `find` on an `Array` scan it, while `Hash` and `Set` lookups hash.
+- Before replacing repeated `Array#include?` calls with a `Set` or `Hash`, check equality. An array can match `1` with `1.0`, while a standard hash distinguishes keys by `hash` and `eql?`.
 - `File.foreach` or a lazy enumerator holds one item at a time, while `read` or `readlines` holds all of it.
 - For independent I/O use supervised threads or a compatible fiber scheduler. In CRuby the interpreter lock can limit CPU parallelism. Weigh process overhead and runtime support before changing execution models.
 - `Timeout.timeout` interrupts its block at an arbitrary point, so a deadline uses the operation's own timeout where one exists.
 - Rescue only where the code can recover, translate, add boundary context, retry deliberately, or clean up.
 - A bare `rescue` catches `StandardError`, while rescuing `Exception` also catches `Interrupt` and `SystemExit`.
 - Make ownership of files, sockets, transactions, locks, threads, and subprocesses explicit.
-- Block forms such as `File.open`, `Mutex#synchronize`, and transaction blocks release what they acquire on every exit, and `ensure` releases what has no block form.
+- Use block forms such as `File.open` and `Mutex#synchronize` for scoped ownership. Use `ensure` for other cleanup. Check how the transaction API handles exceptions and nonlocal exits.
 - These stay as they are unless the request changes them: require paths, constants, autoload names, visibility, inheritance, and refinement scope; method names, positional and keyword parameters, defaults, block requirements, and return values; Enumerator behavior when no block is given, laziness, mutation, identity, equality, and ordering; exception classes, messages when asserted, callbacks, hooks, and framework conventions; CLI arguments, exit status, stdout and stderr, environment variables, serialized forms, and gem metadata.
 - When the gemspec, executables, packaged files, or package metadata change, build and inspect the gem.
 

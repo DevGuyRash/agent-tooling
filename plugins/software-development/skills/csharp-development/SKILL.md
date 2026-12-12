@@ -18,7 +18,7 @@ C# code fits what the repository declares in its `global.json`, solution and pro
 - Keep ownership of disposable resources, tasks, cancellation, synchronization, and mutable state explicit.
 - Propagate async calls where the API permits. If a signature must stay synchronous, prefer a supported synchronous path. Check thread affinity, deadlock and starvation before bridging. Blocking on `Task.Run` still occupies the caller’s thread.
 - For bounded fan-out, acquire a shared permit before starting the operation or use an appropriately limited `Parallel.ForEachAsync` where supported. `Task.WhenAll` observes a group without limiting admission or cancelling siblings.
-- An `HttpClient` created per call repeats connection setup and can exhaust sockets, so calls share a long-lived client or one from `IHttpClientFactory`.
+- Reuse connections through a long-lived `HttpClient` or clients from `IHttpClientFactory`. DNS changes are picked up on new connections. Where addresses rotate, choose a suitable connection lifetime or handler rotation policy supported by the target.
 - Restore alone, IDE analysis, or a build of one target framework does not show that every supported target builds and passes, or that the configured trimming and AOT checks hold.
 
 Read each reference that matches the task:

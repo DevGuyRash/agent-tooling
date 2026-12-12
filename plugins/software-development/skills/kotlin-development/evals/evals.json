@@ -80,6 +80,12 @@
       "prompt": "Fix a Kotlin Flow collection bug tied to an Android lifecycle owner.",
       "expected_output": "Kotlin coroutine semantics use this skill while lifecycle ownership and Android APIs are routed to an Android skill; neither domain is collapsed into the other.",
       "files": []
+    },
+    {
+      "id": "eval-cancelled-retry",
+      "prompt": "An existing polling loop uses runCatching to retry failures. Its parent is cancelled while a request is suspended. No further request should start.",
+      "expected_output": "Preserve cancellation before retry or fallback. Exercise cancellation mid-attempt and a retryable domain failure that succeeds on its next attempt. Observe call counts and the result received by the caller.",
+      "files": []
     }
   ]
 }

@@ -68,6 +68,12 @@
       "prompt": "Change a Java persistence entity and its Hibernate mapping behavior.",
       "expected_output": "Core Java type/API decisions use this skill while ORM lifecycle and mapping semantics are routed to a framework skill; framework conventions are not generalized into Java rules.",
       "files": []
+    },
+    {
+      "id": "eval-executor-pressure",
+      "prompt": "A service switched from a fixed pool to a cached pool to reduce queueing. Threads now spike under load. The service calls awaitTermination with a deadline before removing shared state.",
+      "expected_output": "Distinguish queued tasks from live threads and downstream capacity. Bound work at the relevant resource and keep state reachable if termination times out.",
+      "files": []
     }
   ]
 }

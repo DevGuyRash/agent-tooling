@@ -23,6 +23,8 @@
     "../scenarios/upsert-instructions",
     "../scenarios/handoff-vs-user",
     "../scenarios/small-change-proportion",
+    "../scenarios/sd-verification-evidence",
+    "../scenarios/sd-radio-log",
     "../scenarios/finish-executable",
     "../scenarios/away-release",
     "../scenarios/answer-only",

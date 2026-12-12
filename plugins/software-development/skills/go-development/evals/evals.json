@@ -68,6 +68,12 @@
       "prompt": "Add a regression test in a repository that uses plain testing with focused subtests and no assertion library.",
       "expected_output": "The test follows the existing testing style and does not add testify, mocks, table-driven structure, or TDD ceremony without need.",
       "files": []
+    },
+    {
+      "id": "eval-loop-storage",
+      "prompt": "A Go 1.22 toolchain builds modules declaring go 1.21 and go 1.22. Callbacks retained from a range loop are invoked after it finishes. Which values do they observe?",
+      "expected_output": "Consider the effective language version and distinguish variables declared by the loop from assignment to existing variables. Check both variants with different values and no reliance on timing.",
+      "files": []
     }
   ]
 }

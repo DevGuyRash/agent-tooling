@@ -16,9 +16,9 @@ Node.js code fits the repository's runtime, package, module, resource, and opera
 - Keep encoding and the binary/text distinction across buffers, streams, files, and the network.
 - Synchronous I/O and CPU work can stall the event loop. Some async operations share the libuv worker pool, including `dns.lookup` and many filesystem calls. Bound submissions to the resource under pressure. For expensive computation consider workers or a child process.
 - Keep request state separate from shared process state.
-- Budget memory across the pipeline, including stream buffers, transforms and outstanding writes. Streaming can still accumulate chunks. Respect backpressure and check pipeline error and cleanup behavior.
+- Budget memory across buffers, transforms and outstanding writes. If a writable accepts a chunk and returns `false`, pause further writes until `drain`. Resending that chunk can duplicate it. Handle errors and premature close while waiting.
 - Propagate cancellation and timeouts across owned operations, and clean up listeners, timers, sockets, files, subprocesses, and streams.
-- Cancellation and deadlines reach Node APIs through their `signal` option, including signals from `AbortSignal.timeout()`.
+- Where a supported API accepts an `AbortSignal`, pass it through and check what cancellation stops. A timeout signal alone cannot undo a completed effect.
 - Handle expected operational failures where the code can recover, translate, retry safely, or terminate deliberately.
 - Recovery from an operational failure branches on the Node error's `code`, such as `ENOENT` or `ECONNRESET`, rather than on its message.
 - Signals and unobserved failures follow the application's supervision model; nothing continues from unknown state.

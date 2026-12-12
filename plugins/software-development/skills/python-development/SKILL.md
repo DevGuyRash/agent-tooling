@@ -14,14 +14,14 @@ Python code fits the repository's supported interpreters, dependency model, and 
 - The package manager, layout, formatter, type checker, test framework, and minimum Python version change only when the request changes them.
 - Imports stay acyclic and follow the existing package dependency direction; a module-level import cycle runs code against a partially initialized module.
 - These surfaces stay as they are unless the request changes them: import paths and exported names, call signatures, sync or async call shape, defaults and keyword names, return shapes, exception types, warnings, context-manager and iterator timing, CLI arguments, exit status, stdout and stderr, environment variables, configuration formats, serialized formats, database schemas, plugin hooks, framework callbacks, stubs and `py.typed`, and what frameworks introspect: decorator metadata, descriptors, runtime registration, signatures, and annotations.
-- Membership tests on a `list` or `tuple` scan it, while `set` and `dict` hash.
-- Iterating a generator or file holds one item at a time, while `list()`, `read()`, or `readlines()` holds all of it.
+- Replace repeated membership scans with a set or dictionary only when values are hashable and the required equality, multiplicity and ordering survive.
+- For large inputs, check what stays live across each yield. A generator can retain its source, a growing buffer or an open file. Unbounded `read()`, `readlines()` and `list()` can materialize the entire input.
 - Overlap independent waits using tasks or workers suited to the caller. Move blocking calls off an event loop. Check interpreter, serialization and startup costs before choosing threads or processes for computation.
 - Bound submissions as well as execution. A semaphore inside each coroutine can still leave a task per input in memory. For large streams use bounded workers or a submission window such as `Executor.map(buffersize=...)` on Python 3.14+.
 - The interpreter lock is no synchronization contract.
-- Ownership of files, connections, locks, tasks, and processes is visible where they are acquired, and submission, cancellation or termination, result delivery, and terminal cleanup form one lifecycle; a request to stop is not evidence that the work has settled.
-- Context managers such as `with`, `async with`, `contextlib.ExitStack`, and `asyncio.TaskGroup` give files, connections, locks, tasks, and processes an owner that releases them on every exit.
-- `cancel()` and `terminate()` only request an end, and a timeout exception only reports that a wait gave up; awaiting, joining, or reaping the work shows that it ended.
+- Identify the owner of each open file, connection, task and process, including after early exit from iteration.
+- Check what a context manager actually closes. A `sqlite3.Connection` context manages the transaction and leaves the connection open. Close owned connections separately.
+- After cancellation or a timeout, establish what stopped. A timed `Thread.join()` returns `None` even when the thread is alive. Check `is_alive()` before releasing shared state.
 - Catch an exception only where the code can recover, translate it, add boundary context, or clean up.
 - A translated exception keeps its cause through `raise ... from`.
 - A bare `except` or `except BaseException` also catches cancellation and interpreter exit.

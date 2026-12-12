@@ -21,7 +21,7 @@
 
 ## Preserve cancellation
 
-- Cancellation is cooperative and commonly represented by `CancellationException`. Do not swallow it in broad exception handling.
+- Cancellation is cooperative. Rethrow cancellation from the caller. If a local timeout has its own recovery policy, scope it to that operation. Check the current context before retrying after another failure. Test that cancelling mid-attempt prevents a further call.
 - A canceled wait does not necessarily interrupt a blocking Java call or close its resource. If the public contract promises prompt termination, route cancellation to the actual operation through its supported interrupt, close, or cancellation mechanism and await the owned terminal boundary.
 - For a blocking operation that requires `close` or another action to unblock, initiate that action at cancellation onset before joining the blocking worker. Closing only after `await` or `join` returns creates a cycle when return itself depends on close; `runInterruptible` helps only when the operation actually responds to interruption.
 - Put cleanup in `finally`; use `NonCancellable` only for the smallest suspending cleanup that must complete, and preserve the initiating cancellation or failure when cleanup also fails.

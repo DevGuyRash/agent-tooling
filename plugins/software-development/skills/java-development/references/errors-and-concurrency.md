@@ -35,14 +35,13 @@
 
 ## Own tasks and executors
 
-- `Executors.newFixedThreadPool` queues submitted tasks without bound, and `newCachedThreadPool` and the virtual-thread-per-task executor start a thread for every task, so none of them limits in-flight work by itself.
-- An `ExecutorService` keeps its threads, and non-daemon threads keep the JVM running, until its owner shuts it down and awaits termination.
+- `newFixedThreadPool` bounds active workers but can queue work without limit. `newCachedThreadPool` reuses idle threads and can create more on demand. A virtual-thread-per-task executor creates a new virtual thread for each task. Limit admission where work consumes a scarce resource.
+- Shut down executors the component owns. A shutdown request returns before tasks necessarily finish. A false return from `awaitTermination` means the wait expired.
 - From Java 19, `try`-with-resources on an executor shuts it down and awaits termination.
 - Reuse repository-managed executors rather than creating an unbounded pool per call.
 - Distinguish CPU-bound work from blocking work when sizing or selecting an executor.
-- Computation spread across cores runs on a `ForkJoinPool` or a parallel stream.
-- Parallel streams, and `CompletableFuture` async stages given no executor, share the common `ForkJoinPool`, so a blocking stage there stalls every other user of that pool.
-- Side effects in a parallel stream stage run in no fixed order.
+- Identify which executor a stage actually uses. Blocking work in the common `ForkJoinPool` can delay unrelated tasks. Supply a suitable executor for blocking stages when the contract allows it.
+- Distinguish stream encounter order from execution order. Use an ordered terminal operation when the sequence of effects matters.
 - A task passed to `submit` keeps its exception inside the returned `Future` until `get` is called, while `execute` hands it to the thread's uncaught-exception handler.
 - A `CompletableFuture` holds its failure until a stage handles or joins it, so fire-and-forget is an explicit error and lifecycle policy.
 - A synchronous public method that overlaps waits inside keeps its signature by joining the work it started before it returns; returning a `CompletableFuture` instead changes the API for every caller.
@@ -59,9 +58,8 @@
 
 ## Treat newer concurrency features as versioned choices
 
-- Virtual threads exist from Java 21 and do not make computation faster or shared state safe.
+- Virtual threads became final in JDK 21. On JDK 21–23, blocking inside `synchronized` can pin the carrier. JDK 24 removed that source of pinning. Check long blocking paths in native code separately. Virtual threads do not make computation faster or shared state safe.
 - Virtual threads are created per task rather than pooled.
-- A virtual thread blocked inside native code, or inside `synchronized` before Java 24, pins its carrier thread.
 - Per-thread state such as `ThreadLocal` caches and thread-keyed monitoring sees one virtual thread per task.
 - Treat structured-concurrency and scoped-value APIs according to their status in the target JDK; preview APIs require explicit build and runtime enablement.
 

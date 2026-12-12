@@ -13,7 +13,8 @@ Load this reference before choosing SQL checks, applying a migration, or validat
 ## Prove Query Behavior
 
 - Assert result shape, cardinality, duplicates, ordering, NULL cases, empty input, boundary values, and expected errors.
-- Include fixtures that expose join multiplication, missing related rows, nullable anti-matches, and tied sort keys when relevant.
+- For totals, vary one relationship at a time. If a second tag on a visit must leave total minutes unchanged, check that. A second visit with a new ID and otherwise identical values should add its minutes again. A single fixture that changes both can hide offsetting errors.
+- Include missing related rows, nullable anti-matches and tied sort keys where they affect the result.
 - Verify affected-row behavior and resulting state for inserts, updates, deletes, and upserts.
 - Compare behavior on every claimed database/version target.
 - Use property or randomized tests only when the repository supports them and they improve coverage of relational invariants.

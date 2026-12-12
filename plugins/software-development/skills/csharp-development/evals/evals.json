@@ -98,6 +98,12 @@
       "prompt": "A request handler uses Task.Run(() => FetchAsync()).GetAwaiter().GetResult() and stalls under load. Its callers support async. Review the proposed fix of adding a second Task.Run.",
       "expected_output": "Propagate async to callers and inspect blocking under load. Moving work again still leaves a caller thread blocked.",
       "files": []
+    },
+    {
+      "id": "eval-rotating-endpoint",
+      "prompt": "A production service uses a singleton HttpClient. Addresses change during failover, but some requests keep reaching the old service.",
+      "expected_output": "Investigate connection lifetime, handler reuse, DNS changes and the supported framework. Allow stale connections to be replaced without creating an independent pool per request. Check behavior across an address change.",
+      "files": []
     }
   ]
 }
