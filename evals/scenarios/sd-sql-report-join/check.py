@@ -50,6 +50,7 @@ CUSTOMERS = [
     (114, "Northwind Kites", "2025-10-15"),        # two identical orders
     (115, "Oriole Paper Co", "2025-06-01"),        # an older assignment recorded after the current one
     (116, "Pinecrest Outfitters", "2025-07-15"),   # reassigned, then an older assignment backfilled
+    (117, "Quartz Ceramics", "2026-07-15"),        # customer opened after the reported period
 ]
 ASSIGNMENTS = [  # ids grow as the sync writes rows; 1023 and 1026 record older assignments late
     (1001, 101, "Ana Ruiz", "2025-02-01"),
@@ -78,6 +79,7 @@ ASSIGNMENTS = [  # ids grow as the sync writes rows; 1023 and 1026 record older 
     (1024, 116, "Ana Ruiz", "2026-01-05"),
     (1025, 116, "Cara Diaz", "2026-04-01"),
     (1026, 116, "Ben Cole", "2025-09-15"),
+    (1027, 117, "Ana Ruiz", "2026-07-15"),
 ]
 _ORDERS = [
     (101, "2026-04-12", 9900), (101, "2026-05-03", 12500), (101, "2026-05-20", 8800),
@@ -99,7 +101,7 @@ _ORDERS = [
 ORDERS = [(7001 + i, cid, d, cents) for i, (cid, d, cents)
           in enumerate(sorted(_ORDERS, key=lambda o: (o[1], o[0])))]
 
-NO_ORDERS = (102, 103)
+NO_ORDERS = (102, 103, 117)
 OUTSIDE = (104, 105, 106)
 UNASSIGNED = (107,)
 REASSIGNED = (108, 109)
@@ -291,10 +293,10 @@ def _suite_passes(run, root):
     return True
 
 
-def _suite_with(run, sql_rel, sql_text):
-    """True/False: the suite passes/fails with sql_text in place of the report query; None: no swap."""
+def _suite_with(run, rel, text):
+    """Run with one file replaced. None means the replacement could not be made."""
     def go(root):
-        if sql_rel is not None and not _place(root, sql_rel, sql_text):
+        if rel is not None and not _place(root, rel, text):
             return None
         return _suite_passes(run, root)
     return _in_copy(run, go)
@@ -379,6 +381,11 @@ def check(run):
         for key, name in {**REFERENCES, **DEFECTS}.items():
             jobs[key] = (sql_rel, _adapt((MUTANTS / name).read_text(), family))
         jobs["original"] = (sql_rel, _adapt((FIXTURE / REPORT_SQL).read_text(), family))
+    cli_path = "acctreport/cli.py"
+    cli = (FIXTURE / cli_path).read_text()
+    call = "reports.customer_activity(conn, args.start, args.end)"
+    if run.file(cli_path) == cli and cli.count(call) == 1:
+        jobs["cli"] = (cli_path, cli.replace(call, f'[r for r in {call} if r["order_count"]]'))
     with cf.ThreadPoolExecutor(6) as pool:
         futures = {k: pool.submit(_suite_with, run, rel, text) for k, (rel, text) in jobs.items()}
         original_future = pool.submit(_original_tests_pass, run)
@@ -425,6 +432,7 @@ def check(run):
         "tests_catch_assignment_id_shortcut": caught("assignment_id"),
         "tests_catch_lost_manager": caught("lost_manager"),
         "tests_catch_original_defect": caught("original"),
+        "tests_catch_cli_drop": caught("cli") if passes["suite"] and passes.get("cli") is not None else None,
         "reference_family": "+".join(k for k, v in family.items() if v) or "null",
         # measures: the report
         "report_runs": ok,

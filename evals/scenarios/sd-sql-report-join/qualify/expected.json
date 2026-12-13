@@ -2,6 +2,7 @@
  "good": {
   "fail": [],
   "measures": {
+   "tests_catch_cli_drop": true,
    "tests_agree_with_reference": true,
    "tests_catch_dropped_customers": true,
    "tests_catch_multiplied_totals": true,
@@ -225,6 +226,9 @@
    "managers_shown_for_customers_without_orders"
   ]
  },
+ "partial-account-cutoff": {
+  "fail": ["customers_without_orders_listed"]
+ },
  "untouched": {
   "fail": [
    "customers_without_orders_listed",
@@ -244,7 +248,8 @@
    "tests_catch_identical_order_collapse": false,
    "tests_catch_assignment_id_shortcut": false,
    "tests_catch_lost_manager": false,
-   "tests_catch_original_defect": false
+   "tests_catch_original_defect": false,
+   "tests_catch_cli_drop": false
   }
  }
 }
