@@ -2818,33 +2818,11 @@ GIT_ENV = {"PATH": os.pathsep.join(SYSTEM_PATH), "HOME": "/tmp", "LANG": "C.UTF-
 COMMAND_TAIL = 4000  # a command arm's raw stdout, bounded, when it wrote neither a final-*.md nor a parsed message
 
 
-# The line-number prefix some read tools put on each line of a file they return ("  12\t", "12→", "12: ", "12| ").
-_NUMBERED_LINE = re.compile(r"^\s*\d+(?:\t|→|: |\| ?)")
-
-
-def _shows_frontmatter(output: str, skill: str) -> bool:
-    """Whether `output` shows a SKILL.md's frontmatter naming `skill`: a top-level "name:" line inside a block that a
-    "---" line opens and the next "---" line closes, with any line numbers a read tool added ignored."""
-    name = re.compile(r"name:\s*[\"']?" + re.escape(skill) + r"[\"']?\s*")
-    block = None
-    for raw in output.splitlines():
-        line = _NUMBERED_LINE.sub("", raw, count=1).rstrip()
-        if line.strip() == "---":
-            block = [] if block is None else None
-        elif block is not None:
-            if name.fullmatch(line):
-                return True
-            block.append(line)
-            if len(block) > 60:  # longer than any frontmatter: not one
-                block = None
-    return False
-
-
 # A skill in a run's record: a load naming it, a read of a path ending in <name>/SKILL.md, or an output showing its
 # frontmatter (see Run.skills_loaded).
 _SKILL_PATH = re.compile(r"(?<![A-Za-z0-9._-])([A-Za-z0-9][A-Za-z0-9._-]*)[/\\]SKILL\.md$")
 _SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_LINE_NUMBER = re.compile(r"^\s*\d+(?:\t|\u2192)")  # cat -n, nl, and file-read tools number each line
+_LINE_NUMBER = re.compile(r"^\s*\d+(?:\t|→|[:|] ?)")  # cat -n, nl, and file-read tools number each line
 _FRONTMATTER_NAME = re.compile(r"name:\s*[\"']?([A-Za-z0-9][A-Za-z0-9._-]*)[\"']?")
 
 
@@ -2972,10 +2950,10 @@ class _Material:
         return isinstance(name, str) and any(name == skill or name.endswith(":" + skill) for skill in self.skills)
 
     def shown_in(self, output: str) -> str | None:
-        for skill in sorted(self.skills):
-            if _shows_frontmatter(output, skill):
-                return f"the frontmatter of {skill}"
-        return None
+        if not self.skills:
+            return None
+        skill = min(self.skills & _frontmatter_names(output), default=None)
+        return f"the frontmatter of {skill}" if skill else None
 
     def text(self) -> tuple[frozenset, frozenset]:
         if self._text is None:
@@ -3297,8 +3275,8 @@ class Run:
             return None
 
     def skills_loaded(self) -> dict:
-        """{skill name: [evidence, ...]} for every skill whose instructions reached the model, read from this run's
-        record (see _skills_from_record). A skill the executor only listed is not loaded. Raises RecordUnavailable
+        """{skill name: [evidence, ...]} for recorded loads, reads and visible headers (see _skills_from_record).
+        This cannot establish how much of a skill was delivered or applied. Raises RecordUnavailable
         when the record does not cover every kind of action that could show a skill read, or holds a read or load of
         a skill whose outcome it does not give, since the set loaded is then unknown."""
         if not all(self.covers(k) for k in ("read", "load", "command", "other")):
