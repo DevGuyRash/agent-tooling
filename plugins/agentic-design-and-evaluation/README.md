@@ -25,7 +25,7 @@ The host controls which settings are available. The owner decides who may change
 
 ## Shared resources
 
-These can be read directly, without invoking an entry: the [foundational knowledge](skills/foundational-knowledge/references/foundational-knowledge.md) (the research behind the package), the [authoring guidance](skills/foundational-knowledge/references/governing-architecture.md) (what instructions written for another AI hold), the [portable skill format](skills/skill-auditor/references/open-standard.md), and [host delivery](skills/skill-auditor/references/host-contracts.md) (what each host actually loads).
+These can be read directly, without invoking an entry: the [foundational knowledge](skills/foundational-knowledge/references/foundational-knowledge.md) (the research behind the package), [model observations](skills/foundational-knowledge/references/model-observations.md) (what happened on particular hosts and tasks), the [authoring guidance](skills/foundational-knowledge/references/governing-architecture.md) (what instructions written for another AI hold), the [portable skill format](skills/skill-auditor/references/open-standard.md), and [host delivery](skills/skill-auditor/references/host-contracts.md) (what each host actually loads).
 
 The owner or host sets standing duties such as delivery authority. [A tested example](skills/prompt-context-design/references/standing-instructions.md) illustrates one owner’s choices. Installing the plugin grants none of those permissions.
 

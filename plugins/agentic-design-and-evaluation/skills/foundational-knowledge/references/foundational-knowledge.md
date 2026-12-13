@@ -1157,7 +1157,9 @@ A polished system description must not imply that these mechanisms exist when th
 
 Sending a request, observing activity, ending an operation, identifying completion, receiving a response, reading its full contents, and obtaining a usable artifact are different accomplishments.
 
-A success-shaped message does not establish all of them.
+A report of success can arrive even when the recipient cannot use the result.
+
+Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In a [local handoff comparison](model-observations.md#coordinators-and-workers), every final answer worked. Five of the sixteen worker replies needed extraction before the same consumer could use them. A system that forwards the entire reply would expose that difference. The trial did not test whether the notes helped anyone catch an error.
 
 Handoff integrity includes what exists, which revision it represents, what was actually checked, what support is available, and which limitations or action-changing issues remain.
 
@@ -1205,7 +1207,9 @@ Three reports derived from a single interview can repeat one error. A second rea
 
 Changing who judges, what the judge sees and whose work the judge believes it to be are separate interventions. In a study of narrative constraints selected from a common pool, ten model judges favored choices labeled as their own and penalized choices attributed to others even when their origin did not change. ([44][44]) In a study of code against written requirements, prompts asking for explanations and corrections sometimes increased rejection of correct work. ([50][50]) Neither result tells us how many reviewers another task needs.
 
-In a local ADE screen, three readers judged each of two six-item batches. One saw handoff messages presented as earlier work, one used the same model family without those messages and one used the other family without them. All three identified the same departures from the reference behavior. Two generated answers made the same extra assumption. Seeing several alternatives together may have made the difference easier to spot. The consequential discovery was a missing case in the check itself. The first condition replayed a message in a fresh session. It did not preserve the author’s working context. With few cases and no divergent verdicts, the value of another reader on harder decisions remains open.
+In an early ADE comparison, three readers agreed on every item in two batches of six. One fresh session received a handoff presented as its own earlier work. Two other fresh readers, one from each model family, saw no handoff. Seeing several alternatives together may have made discrepancies easier to spot. Two solutions added a date restriction. The original check lacked a case that could distinguish the two readings. Replaying a handoff tested exposure to a message and left the author's working context untested.
+
+A [follow-up with the original authors](model-observations.md#reviewing-the-same-change) held one independent review fixed and compared the author with a fresh reader from the author's model family on the same work. Of twelve changes with confirmed defects, both pairs flagged ten, only the pair with the author flagged one and both missed one. A reasonable change in how a disputed finding was scored erased the difference. Each kind of reader found something the others missed. This evidence leaves the better arrangement for a new task open.
 
 A person can have authority over the goal and be mistaken about how to reach it. In controlled experiments, greater confidence expressed by the speaker elicited more agreement, and recasting statements as questions reduced that effect. The tone of a reply and the decision it commits to were measured separately. These results concern the framing tested. They give no estimate for a standing instruction to be skeptical. ([18][18])
 
@@ -1276,6 +1280,8 @@ A passing check and its power to detect a plausible error are separate observati
 Detecting a local error and detecting a correct result lost on its way to the recipient are different capabilities. In a local ADE comparison on a report, all twelve submitted changes passed the original required checks. Four accompanying suites also rejected a correct implementation. They assumed a date limit on customers where the reference applied it only to orders. None of the original hidden examples distinguished those readings. A new example did, and the task was clarified for future trials.
 
 For a separate probe the query remained correct while the printed report dropped customers with no orders. Three of four submissions with a draft of revised guidance caught this loss and accepted the reference, compared with zero of four with prior guidance and zero of four without it. All three conditions caught the collapse of identical orders in two of four submissions apiece. In a separate task all twelve new invitation suites caught a missing stored record despite a correct return value. These were two attempts per family per condition, with the task files supplied directly. The standing instruction and shared guidance changed together. The comparison concerns these faults and leaves both attribution and general benefit open.
+
+Finding one reason to reject a result and finding what needs repair are different outcomes. In the review comparison in §12.2, both pairs flagged an export change. A reader identified loss of a directory reached through a link. All three readers missed loss of a regular file at the destination. A repair limited to refusing links would have left the second failure intact. An executable check distinguished the two.
 
 A proxy may change value with the question. In a replication study, coverage and mutation scores carried information about regression protection in some comparisons but were unreliable guides to whether generated tests exposed defects already in the supplied implementation. ([51][51])
 
@@ -1682,6 +1688,8 @@ A stable concern can outlast the technique used to address it. Clear responsibil
 Research should survive its starting theory: an effective technique can retain value after its explanation is rejected, while a framework can become unnecessary even though the questions it raised remain important.
 
 ### 17.5. 🧬 Differences Between Executors
+
+The [model observations](model-observations.md) separate host, version, assignment and effort where the records permit. They preserve contrary examples as well as recurring findings.
 
 A difference observed on one recipient is a hypothesis about another. It may reflect what reached the recipient, what they were able to do or how the outcome was measured. Model, effort, host and task can vary together. Where they did, their separate contributions remain uncertain.
 
