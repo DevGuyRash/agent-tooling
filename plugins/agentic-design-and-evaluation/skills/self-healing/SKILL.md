@@ -18,7 +18,7 @@ A recurrence in an independent session or one serious incident warrants a focuse
 
 ## Evidence and repair
 
-For a requested review, follow the specified scope. Use the relevant originals directly when sufficient. For specific logs, use [gather.py](scripts/gather.py) with `--records-only PLACE`. Its default discovery samples other stores and collects workspace and scheduler facts. Reserve that for an authorized broad review. [Session logs](references/reproducing-and-verifying.md#session-logs) covers formats, omissions and privacy.
+For a requested review, follow the specified scope. Use the originals directly when sufficient. For specific logs, use [gather.py](scripts/gather.py) with `--records-only PLACE`. Reserve discovery, including a run without a place or with `--with-context`, for an authorized broad review. [Session logs](references/reproducing-and-verifying.md#session-logs) covers formats, omissions and privacy.
 
 Distinguish the user’s words from injected text even in user-role messages. Identify what reached the executor and whether the defect lies in the instructions, discovery, access, tools or evaluation. Establish the cause before editing its maintained source. A repeated symptom alone cannot locate it.
 
