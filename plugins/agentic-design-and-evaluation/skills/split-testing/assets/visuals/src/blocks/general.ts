@@ -72,7 +72,7 @@ export interface MatrixInput extends FrameInput {
 }
 export function matrix(input: MatrixInput, ctx: RenderContext): string {
   const find = (r: string, c: string) => (input.cells || []).find(x => x.row === r && x.column === c);
-  const head = `<thead><tr><th scope="col" class="av-heat-corner"></th>${input.columns.map(c => `<th scope="col">${c.arm ? ctx.arms.tag(c.id, { id: false }) : esc(c.label)}</th>`).join("")}</tr></thead>`;
+  const head = `<thead><tr><td class="av-heat-corner"></td>${input.columns.map(c => `<th scope="col">${c.arm ? ctx.arms.tag(c.id, { id: false }) : esc(c.label)}</th>`).join("")}</tr></thead>`;
   const body = input.rows.map(r => `<tr><th scope="row">${esc(r.label)}${r.detail ? `<span class="av-cell-note">${esc(r.detail)}</span>` : ""}</th>${input.columns.map(c => {
     const x = find(r.id, c.id);
     if (!x || x.status === "missing") return `<td class="av-mx av-mx--missing">${missing("not established")}${x?.note ? `<span class="av-cell-note">${esc(x.note)}</span>` : ""}</td>`;

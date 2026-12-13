@@ -87,11 +87,13 @@ export function renderReport(spec: ReportSpec): string {
   // A section's head is a spread: its numeral in the margin, its title and lead, and beside them the author's reading of
   // what its views show, so the claim and the evidence under it are read together.
   const body = sections.map(s => `<section class="av-section" id="${esc(s.id)}" aria-labelledby="${esc(s.id)}-h"><header class="av-section-head"><span class="av-section-n" aria-hidden="true">${s.n}</span><div class="av-section-heading"><h2 id="${esc(s.id)}-h" class="av-section-title">${esc(s.title)}</h2>${prose(s.lead, "av-section-lead")}</div>${s.reading ? `<div class="av-section-reading"><span class="av-read-tag">What this shows</span>${prose(s.reading, "av-read-prose")}</div>` : ""}</header>${s.story ? storyHtml(spec.story!, ctx) : ""}${s.problem ? `<div class="av-block av-block-error" role="note"><strong>${esc(s.problem)}</strong> Each section needs a title and a blocks list.</div>` : ""}${s.blocks.map(b => renderBlock(b, ctx)).join("")}</section>`).join("");
+  // The top bar is the page's one banner; the title block opens the main content, where a reader moving by landmark
+  // expects the report itself to begin.
   return `<div class="av-report" data-av-report>
 <a class="av-skip" href="#${esc(sections[0]?.id || "top")}">Skip to the first section</a>
 <header class="av-topbar"><div class="av-topbar-inner"><a class="av-brand" href="#av-top"><span class="av-brand-mark" aria-hidden="true"></span><span class="av-brand-text">${esc(spec.kicker || "Report")}</span></a><nav class="av-toc" aria-label="Sections"><ol>${toc}</ol></nav><button type="button" class="av-theme-toggle" data-av-theme-toggle hidden><span class="av-theme-icon" aria-hidden="true"></span><span class="av-theme-word">Auto</span></button></div></header>
-<header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${esc(spec.kicker)}</p>` : ""}<h1 class="av-title">${esc(spec.title)}</h1>${prose(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
-<main class="av-sections">${renderProblems([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...validateSpec(spec)])}${body}</main>
+<main><header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${esc(spec.kicker)}</p>` : ""}<h1 class="av-title">${esc(spec.title)}</h1>${prose(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
+<div class="av-sections">${renderProblems([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...validateSpec(spec)])}${body}</div></main>
 <footer class="av-footer"><p>${esc(spec.footer || "A self-contained report: every view is drawn from the data embedded in this file, and each run names its native record.")}</p></footer>
 <dialog class="av-drawer" data-av-drawer aria-labelledby="av-drawer-title"><div class="av-drawer-inner" data-av-drawer-body></div></dialog>
 </div>`;

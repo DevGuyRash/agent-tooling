@@ -10,7 +10,7 @@ import { diffBody } from "./diff-view";
 import { fingerprint } from "../identity";
 import type { RenderContext } from "../model";
 import { casePairs, displayPath, displayText, trialAxes, TrialArm, TrialReport, TrialScenario } from "../trial-model";
-import { empty, frame, FrameInput } from "./frame";
+import { empty, frame, FrameInput, innerHeading } from "./frame";
 
 export interface SetupInput extends FrameInput {
   /** Arms to show, a subset of the trial's; identity order still sets their order. */
@@ -174,7 +174,7 @@ function diffView(ref: Material, m: Material, refName: string): { html: string; 
   };
 }
 
-function materialSection(kind: Kind, list: Material[], baseline: string | undefined, runDir: string | undefined, ctx: RenderContext, armCount: number): string {
+function materialSection(kind: Kind, list: Material[], baseline: string | undefined, runDir: string | undefined, ctx: RenderContext, armCount: number, hx: string): string {
   if (!list.length) return "";
   const noun = kind.noun === "Text" ? "text" : "artifact", nouns = `${noun}s`;
   const fromBaseline = baseline ? list.find(m => m.arms.includes(baseline) && m.text !== undefined) : undefined;
@@ -206,7 +206,7 @@ function materialSection(kind: Kind, list: Material[], baseline: string | undefi
     ? (armCount === 1 ? `one ${noun}` : without ? `one ${noun}` : `one ${noun}, given to every arm`)
     : `${list.length} distinct ${nouns}${ref ? `; each other ${noun} shows its changes from ${refName}` : ""}`;
   const none = without > 0 ? `; ${plural(without, "arm")} received none` : "";
-  return `<div class="av-setup-materials"><h4 class="av-setup-subhead"><span class="av-eyebrow">${esc(kind.heading)}</span><span class="av-setup-subnote">${esc(count + none)}</span></h4><div class="av-setup-texts">${items}</div></div>`;
+  return `<div class="av-setup-materials"><${hx} class="av-setup-subhead"><span class="av-eyebrow">${esc(kind.heading)}</span><span class="av-setup-subnote">${esc(count + none)}</span></${hx}><div class="av-setup-texts">${items}</div></div>`;
 }
 
 // ------------------------------------------------------------------ case variants
@@ -238,7 +238,7 @@ function variantsOf(data: TrialReport, input: SetupInput, ctx: RenderContext): {
   return { added, other, count: pairs.length };
 }
 
-function variantSection(v: { added: Added[]; other: Pair[]; count: number }, ctx: RenderContext): string {
+function variantSection(v: { added: Added[]; other: Pair[]; count: number }, ctx: RenderContext, hx: string): string {
   if (!v.count) return "";
   const caseName = (id: string) => { const l = ctx.caseLabels[id]; return l && l !== id ? `${esc(l)} <code>${esc(id)}</code>` : `<code>${esc(id)}</code>`; };
   const pairList = (pairs: Pair[]) => `<ul class="av-setup-pairlist">${pairs.map(p => `<li><span>${caseName(p.base)}</span><span class="av-setup-arrow" aria-hidden="true">→</span>${sr(" becomes ")}<span>${caseName(p.variant)}</span></li>`).join("")}</ul>`;
@@ -252,7 +252,7 @@ function variantSection(v: { added: Added[]; other: Pair[]; count: number }, ctx
   const other = v.other.length ? `<p class="av-setup-textnote">${esc(`${v.other.length === 1 ? "This pair was named as a variant but differs" : "These pairs were named as variants but differ"} from the base case in more than added turns:`)}</p>${pairList(v.other)}` : "";
   const n = v.added.reduce((k, g) => k + g.pairs.length, 0);
   const note = n ? `${casesWords(n, false)} also ran as a variant with ${v.added.every(g => g.turns.length === 1) ? "one follow-up turn" : "follow-up turns"} added${many || n === 1 ? "" : `, the same ${v.added[0].turns.length === 1 ? "turn" : "turns"} in every variant`}` : `${plural(v.other.length, "named variant")}`;
-  return `<div class="av-setup-materials av-setup-variants"><h4 class="av-setup-subhead"><span class="av-eyebrow">Case variants</span><span class="av-setup-subnote">${esc(note)}</span></h4><div class="av-setup-texts">${items}</div>${other}</div>`;
+  return `<div class="av-setup-materials av-setup-variants"><${hx} class="av-setup-subhead"><span class="av-eyebrow">Case variants</span><span class="av-setup-subnote">${esc(note)}</span></${hx}><div class="av-setup-texts">${items}</div>${other}</div>`;
 }
 
 // ------------------------------------------------------------------ the view
@@ -385,8 +385,9 @@ export function setup(input: SetupInput, ctx: RenderContext): string {
     if (jkeys.length && scored.length) judge = `<div class="av-setup-shared av-setup-judge"><span class="av-eyebrow">${scored.length === arms.length ? "Judge" : "Judge for the arms with none of their own"}</span>${pairs(jkeys, { arm: null, settings: judgeSettings, materials: new Map() })}${selfNote}</div>`;
   }
 
-  const texts = KINDS.map(kind => materialSection(kind, lists.get(kind.digest)!, baseline, data?.run_directory, ctx, n)).join("");
-  const variantHtml = variantSection(variants, ctx);
+  const hx = innerHeading(input);
+  const texts = KINDS.map(kind => materialSection(kind, lists.get(kind.digest)!, baseline, data?.run_directory, ctx, n, hx)).join("");
+  const variantHtml = variantSection(variants, ctx, hx);
   const variantsFirst = n === 1 || !!varied;
   return frame("setup", input, `<p class="av-setup-lede">${variantLede}${lede}</p>${scope}${variantsFirst ? variantHtml : ""}${singleHead}${sharedHtml}${table}${judge}${texts}${variantsFirst ? "" : variantHtml}${foot}`);
 }

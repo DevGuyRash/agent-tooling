@@ -1,7 +1,7 @@
 """Renderer behavior, checked against the built bundle in node:vm.
 
 Each class runs one Node case script (escaping.cjs, outcomes.cjs,
-composition.cjs, pooled.cjs, views.cjs) and reports each of its cases as a subtest.
+composition.cjs, pooled.cjs, views.cjs, navigation.cjs) and reports each of its cases as a subtest.
 """
 from __future__ import annotations
 
@@ -64,6 +64,16 @@ class ViewsTest(NodeCases):
     minimum = 10
 
     def test_counts_texts_shares_and_lead_figures(self) -> None:
+        self.run_script_cases()
+
+
+class NavigationTest(NodeCases):
+    """One banner and the report in main, headings that skip no level, and header cells that name something."""
+
+    script = "navigation.cjs"
+    minimum = 5
+
+    def test_landmarks_headings_and_header_cells(self) -> None:
         self.run_script_cases()
 
 

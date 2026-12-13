@@ -649,7 +649,7 @@ test("grouped verdict checks sit under their own subheading, apart from the term
     { label: "Main term", observed: "87%", met: true },
     { label: "Other arm meets the bar", observed: "68%", met: false, group: "Other candidates" },
   ] }, V.createContext({}));
-  H.ok(html.indexOf("Main term") < html.indexOf('<h5 class="av-rule-group">Other candidates</h5>') && html.indexOf("Other candidates") < html.indexOf("Other arm meets the bar"), "the group after the deciding terms");
+  H.ok(html.indexOf("Main term") < html.indexOf('<h4 class="av-rule-group">Other candidates</h4>') && html.indexOf("Other candidates") < html.indexOf("Other arm meets the bar"), "the group after the deciding terms");
   H.equal(H.withoutStory(V.validateSpec({ title: "T", sections: [{ title: "V", blocks: [{ type: "verdict", headline: "h", checks: [{ label: "l", observed: "o", group: "g" }] }] }] })).filter(p => p.level === "error").length, 0, "group is a known field");
 });
 

@@ -19,6 +19,12 @@ export function frame(kind: string, input: FrameInput, body: string, extra: Reco
   return `<section${attrs({ class: `av-block av-block--${kind}`, id: input.id, ...extra })}>${head}${readHtml(readAs, input.read)}${body}${note}</section>`;
 }
 
+/** The tag of a heading inside a block: under the block's title when it has one, else directly under its section's,
+ * so a reader moving by heading level finds none skipped; `depth` nests it that many levels further. */
+export function innerHeading(input: FrameInput, depth = 0): string {
+  return `h${(input.title ? 4 : 3) + depth}`;
+}
+
 /** A block that has nothing to show says so, rather than disappearing. */
 export function empty(message: string): string {
   return `<p class="av-empty">${esc(message)}</p>`;

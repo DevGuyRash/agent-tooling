@@ -13,7 +13,7 @@ import type { RenderContext } from "../model";
 import { outcomeOf, trialAxes } from "../trial-model";
 import type { TrialReport, TrialRun, TrialScenario } from "../trial-model";
 import { clip, failureCause, FailureCause, failureDetail, invalidReason, judgeDecides, judgeFailed, oneLine, plainText, unmetChecks } from "../failure";
-import { frame, FrameInput, runCard } from "./frame";
+import { frame, FrameInput, innerHeading, runCard } from "./frame";
 
 export interface FailuresInput extends FrameInput {
   /** Cases (scenario names) to include; default every case that ran. */
@@ -82,7 +82,7 @@ export function failures(input: FailuresInput, ctx: RenderContext): string {
 
   // ------------------------------------------------------------ pieces
   // Group titles sit one level under the section, or under the block's own title.
-  const hx = input.title ? "h4" : "h3";
+  const hx = innerHeading(input);
   const who = (f: Failed) => `${caseLabel(f.run.scenario)} · ${ctx.arms.label(f.run.arm)} · repeat ${num(f.run.repeat) ?? "?"}`;
   const mark = (f: Failed) => {
     const label = `${who(f)}: Failed. ${f.cause.text}`;

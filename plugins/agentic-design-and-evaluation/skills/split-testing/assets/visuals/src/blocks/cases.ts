@@ -8,7 +8,7 @@ import { failureCause, failureDetail, oneLine } from "../failure";
 import type { RenderContext } from "../model";
 import { casesWords, newcombe } from "../stats";
 import { judgeFor, outcomeOf, tally, Tally, TrialReport, TrialRun, TrialScenario, trialAxes } from "../trial-model";
-import { empty, frame, FrameInput, pos, runCard } from "./frame";
+import { empty, frame, FrameInput, innerHeading, pos, runCard } from "./frame";
 
 export interface CaseGroup { label: string | number; cases: string[]; note?: string | number }
 /** One explicit variant set: `[base, variant]`; `{base, variant | variants, label?, baseLabel?}`
@@ -488,6 +488,7 @@ export function cases(input: CasesInput, ctx: RenderContext): string {
 
   const planJudge = !!data.plan?.judge || arms.some(a => judgeFor(data, a));  // a judge named for the plan, or for an arm of its own
   const single = arms.length === 1;
+  const hx = innerHeading(input);
   const dossier = (e: Entry, n: number) => {
     const ms = e.kind === "case" ? [e.m] : e.ms, head = ms[0];
     const number = String(n).padStart(2, "0");
@@ -503,7 +504,7 @@ export function cases(input: CasesInput, ctx: RenderContext): string {
       : single
         ? `<div class="av-cs-result"><span class="av-cs-big"><b>${count(head.pooled.pass)}</b>/${count(head.pooled.valid)}</span><span class="av-cs-result-sub">${head.pooled.valid ? `${fmtPct(head.pooled.rate)} passed` : "no valid runs"}${head.pooled.interval ? ` · ${fmtPct(head.pooled.interval[0])}–${fmtPct(head.pooled.interval[1])}` : ""}</span>${invalidChip(head.pooled.invalid)}</div>`
         : `<ul class="av-cs-result av-cs-result--arms" aria-label="Passed of valid runs, by arm">${head.cells.filter(c => c.runs.length).map(c => `<li title="${esc(`${ctx.arms.label(c.arm)}: ${sayRate(c.t)}`)}" data-arm="${esc(c.arm)}">${ctx.arms.glyph(c.arm)}<span class="av-cs-sr">${esc(ctx.arms.label(c.arm))}</span><span class="av-frac"><b>${count(c.t.pass)}</b>/${count(c.t.valid)}</span>${c.t.invalid ? `<span class="av-cs-mres-inv" aria-label="${esc(`${c.t.invalid} invalid`)}">${outcomeMark("invalid")}${fmtInt(c.t.invalid)}</span>` : ""}</li>`).join("")}</ul>`;
-    const header = `<header class="av-cs-head"><span class="av-cs-n" aria-hidden="true">${number}</span><div class="av-cs-titles"><h4 class="av-cs-title" id="${esc(head.anchor)}-h">${esc(label)}</h4><p class="av-cs-sub">${e.kind === "set" ? e.ms.map(m => `<code>${esc(m.name)}</code>`).join('<span class="av-muted"> and </span>') : label !== head.name ? `<code>${esc(head.name)}</code>` : ""}${chips}</p></div>${result}</header>`;
+    const header = `<header class="av-cs-head"><span class="av-cs-n" aria-hidden="true">${number}</span><div class="av-cs-titles"><${hx} class="av-cs-title" id="${esc(head.anchor)}-h">${esc(label)}</${hx}><p class="av-cs-sub">${e.kind === "set" ? e.ms.map(m => `<code>${esc(m.name)}</code>`).join('<span class="av-muted"> and </span>') : label !== head.name ? `<code>${esc(head.name)}</code>` : ""}${chips}</p></div>${result}</header>`;
     if (e.kind === "case") {
       const m = e.m;
       return `<article class="av-cs" id="${esc(m.anchor)}" data-case="${esc(m.name)}" aria-labelledby="${esc(m.anchor)}-h" data-av-roving>${header}<div class="av-cs-body"><div class="av-cs-task"><p class="av-cs-eyebrow">The task</p>${taskHtml(m)}</div><div class="av-cs-pass"><p class="av-cs-eyebrow">What counted as a pass</p><p class="av-cs-lead">${esc(criteriaLead(m, planJudge))}</p>${criteriaTable([m])}${judgeTexts(m.judge)}</div></div><div class="av-cs-went"><p class="av-cs-eyebrow">How it went</p>${armRows(ctx, m)}${reasons(ctx, m)}${invalidLine(m)}</div></article>`;
@@ -582,7 +583,7 @@ export function cases(input: CasesInput, ctx: RenderContext): string {
   const body = blocks.map(b => {
     const head = b.group ? (() => {
       const cs = b.items.flatMap(([e]) => e.kind === "case" ? [e.m] : e.ms), t = tally(cs.flatMap(m => m.runs));
-      return `<div class="av-cs-group"><h4 class="av-cs-group-label">${esc(b.group.label)}</h4><span class="av-muted">${casesWords(cs.length, false)} · ${count(t.pass)}/${count(t.valid)} passed${t.invalid ? ` · ${fmtInt(t.invalid)} invalid` : ""}${b.group.note ? ` · ${esc(b.group.note)}` : ""}</span></div>`;
+      return `<div class="av-cs-group"><${hx} class="av-cs-group-label">${esc(b.group.label)}</${hx}><span class="av-muted">${casesWords(cs.length, false)} · ${count(t.pass)}/${count(t.valid)} passed${t.invalid ? ` · ${fmtInt(t.invalid)} invalid` : ""}${b.group.note ? ` · ${esc(b.group.note)}` : ""}</span></div>`;
     })() : "";
     return head + b.items.map(([e, k]) => dossier(e, k)).join("");
   }).join("");

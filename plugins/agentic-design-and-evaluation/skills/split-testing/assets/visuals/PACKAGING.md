@@ -75,7 +75,7 @@ python3 <skills-file-root>/assets/visuals/assemble.py \
   --output report.html
 ```
 
-Here `body.html` is `<main data-av-mount></main>` and `verbatim.js` registers the block from the catalog's example. `report.py --check` knows only the built-in block types and reports a registered type as unknown, so check such a specification with `AgenticVisuals.validateSpec` after the block is registered. Without a mount element, a script can render into any element itself.
+Here `body.html` is `<div data-av-mount></div>` and `verbatim.js` registers the block from the catalog's example. `report.py --check` knows only the built-in block types and reports a registered type as unknown, so check such a specification with `AgenticVisuals.validateSpec` after the block is registered. Without a mount element, a script can render into any element itself.
 
 | `AgenticVisuals` member | Purpose |
 | --- | --- |

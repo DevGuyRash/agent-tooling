@@ -8,7 +8,7 @@ import type { RenderContext } from "../model";
 import { failureCause } from "../failure";
 import { casesWords, countPooling } from "../stats";
 import { armCases, armTally, CasePair, caseChecks, checkTable, costMeasures, displayPath, invalidReason, judgePassWhen, judgeQuestion, outcomeOf, pairedOrder, scenarioOf, tally, TrialReport, TrialRun, trialAxes, wellFormedPairs } from "../trial-model";
-import { empty, frame, FrameInput, pos, runCard } from "./frame";
+import { empty, frame, FrameInput, innerHeading, pos, runCard } from "./frame";
 
 const caseLabel = (ctx: RenderContext, id: string) => ctx.caseLabels[id] || id;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -99,7 +99,7 @@ export function alertHtml(alert: unknown): string {
   return `<p class="av-verdict-alert" role="note">${outcomeMark("invalid")}<span>${inline(text)}${anchor ? ` <a href="${esc(anchor)}">${esc(link || "See why")}</a>` : ""}</span></p>`;
 }
 
-function mentionsHtml(ids: string[], pairs: CasePair[], ctx: RenderContext): string {
+function mentionsHtml(ids: string[], pairs: CasePair[], ctx: RenderContext, hx: string): string {
   const data = ctx.trial;
   if (!data || !ids.length) return "";
   const axes = trialAxes(data), arms = axes.arms.slice().sort(byIdentity(ctx));
@@ -132,15 +132,16 @@ function mentionsHtml(ids: string[], pairs: CasePair[], ctx: RenderContext): str
     ? `<li class="av-mention av-mention--rest"><span class="av-mention-name"${attrs({ title: rest.join(", ") })}>${rest.length === 1 ? `The one case the rule does not name, <code>${esc(rest[0])}</code>` : `The other ${casesWords(rest.length, false)} together`}</span>${counts(rest)}${restVariants.length ? `<span class="av-mention-variant"><span class="av-mention-vlabel">↳ their variants</span>${counts(restVariants)}</span>` : ""}</li>`
     : "";
   const key = arms.length > 1 && arms.length <= 8 ? `<p class="av-mention-key">${arms.map(a => ctx.arms.tag(a, { id: false })).join("")}</p>` : "";
-  return `<div class="av-mentions"><h4 class="av-eyebrow">Named in the rule (passed/valid runs)</h4>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
+  return `<div class="av-mentions"><${hx} class="av-eyebrow">Named in the rule (passed/valid runs)</${hx}>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
 }
 
 export function verdict(input: VerdictInput, ctx?: RenderContext): string {
   const kind = verdictKind(input.verdict);
   const stamp = stampHtml(kind, input.label);
+  const hx = innerHeading(input), hxGroup = innerHeading(input, 1);
   const lists = ([["conditions", "The decision holds when"], ["limits", "What this evidence does not show"], ["changes", "What would change the decision"]] as const)
     .filter(([key]) => (texts(input[key]) || []).length)
-    .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(texts(input[key]) || []).map(x => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("");
+    .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><${hx}>${title}</${hx}><ul>${(texts(input[key]) || []).map(x => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("");
   const checkItems = Array.isArray(input.checks) ? input.checks.filter(c => c && typeof c === "object") : [];
   const checkItem = (c: typeof checkItems[number]) => {
     const state = c.met === true ? "met" : c.met === false ? "unmet" : "open";
@@ -152,19 +153,19 @@ export function verdict(input: VerdictInput, ctx?: RenderContext): string {
   const groupNames = [...new Set(checkItems.map(groupOf).filter(Boolean))];
   const ungrouped = checkItems.filter(c => !groupOf(c));
   const checks = checkItems.length
-    ? `${ungrouped.length ? `<ol class="av-rule-checks">${ungrouped.map(checkItem).join("")}</ol>` : ""}${groupNames.map(g => `<h5 class="av-rule-group">${esc(g)}</h5><ol class="av-rule-checks av-rule-checks--group">${checkItems.filter(c => groupOf(c) === g).map(checkItem).join("")}</ol>`).join("")}` : "";
+    ? `${ungrouped.length ? `<ol class="av-rule-checks">${ungrouped.map(checkItem).join("")}</ol>` : ""}${groupNames.map(g => `<${hxGroup} class="av-rule-group">${esc(g)}</${hxGroup}><ol class="av-rule-checks av-rule-checks--group">${checkItems.filter(c => groupOf(c) === g).map(checkItem).join("")}</ol>`).join("")}` : "";
   const ruleText = typeof input.rule === "string" ? input.rule : "";
   const quote = ruleText ? `<blockquote class="av-rule-text${ruleText.length > 400 ? " av-rule-text--long" : ""}">${prose(ruleText, "av-rule-prose")}</blockquote>` : "";
   const alert = alertHtml(input.alert);
   const headline = textOf(input.headline);
   if (kind === "none") {
     // No decision: the rule is the main text, and the counts it names follow it.
-    const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
-    const mentions = ctx ? mentionsHtml(strings(input.mentions) || [], pairsOf(input.pairs), ctx) : "";
+    const rule = quote || checks ? `<div class="av-rule av-rule--main"><${hx} class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</${hx}>${quote}${checks}</div>` : "";
+    const mentions = ctx ? mentionsHtml(strings(input.mentions) || [], pairsOf(input.pairs), ctx, hx) : "";
     const body = `<div class="av-verdict-grid av-verdict-grid--solo av-verdict-grid--none"><div class="av-verdict-main">${stamp}${headline ? `<p class="av-verdict-headline av-verdict-headline--quiet">${inline(headline)}</p>` : ""}${prose(input.detail, "av-verdict-detail")}${alert}${rule}${mentions}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div></div>`;
     return frame("verdict", input, body, { "data-verdict": kind });
   }
-  const rule = quote || checks ? `<aside class="av-rule"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</aside>` : "";
+  const rule = quote || checks ? `<div class="av-rule"><${hx} class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</${hx}>${quote}${checks}</div>` : "";
   const body = `<div class="av-verdict-grid${rule ? "" : " av-verdict-grid--solo"}"><div class="av-verdict-main">${stamp}<p class="av-verdict-headline">${inline(headline)}</p>${prose(input.detail, "av-verdict-detail")}${alert}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div>${rule}</div>`;
   return frame("verdict", input, body, { "data-verdict": kind });
 }
@@ -425,6 +426,7 @@ function measuresTable(ctx: RenderContext, t: ReturnType<typeof caseChecks>, arm
 }
 
 function measuresByCase(input: ChecksInput, ctx: RenderContext, data: TrialReport, arms: string[], cases: string[], only?: string[]): string {
+  const hx = innerHeading(input);
   const variantOf = new Map(pairsOf(input.pairs).map(p => [p.variant, p]));
   const armHead = arms.map(a => `<th scope="col">${ctx.arms.tag(a, { id: false })}</th>`).join("");
   const panels = cases.map(cs => {
@@ -434,7 +436,7 @@ function measuresByCase(input: ChecksInput, ctx: RenderContext, data: TrialRepor
     const v = variantOf.get(cs), label = caseLabel(ctx, cs);
     const bools = t.measures.filter(m => m.kind === "boolean").length, nums = t.measures.length - bools;
     const what = [bools ? plural(bools, "true or false measure") : "", nums ? plural(nums, "number") : ""].filter(Boolean).join(" and ");
-    return `<section class="av-ck-case${v ? " av-ck-case--variant" : ""}"${attrs({ "data-case": cs })}><header class="av-ck-head"><h4 class="av-ck-title">${v ? `<span class="av-ck-variant"${attrs({ title: v.note })}>↳ ${esc(v.label)}</span>` : ""}<span class="av-case-name">${esc(label)}</span>${label !== cs ? ` <code>${esc(cs)}</code>` : ""}</h4></header><details class="av-ck-measures"${t.measures.length <= 4 ? " open" : ""}><summary>${esc(what)} <span class="av-muted">· recorded, not required for a pass</span></summary>${measuresTable(ctx, t, arms, armHead)}</details></section>`;
+    return `<section class="av-ck-case${v ? " av-ck-case--variant" : ""}"${attrs({ "data-case": cs })}><header class="av-ck-head"><${hx} class="av-ck-title">${v ? `<span class="av-ck-variant"${attrs({ title: v.note })}>↳ ${esc(v.label)}</span>` : ""}<span class="av-case-name">${esc(label)}</span>${label !== cs ? ` <code>${esc(cs)}</code>` : ""}</${hx}></header><details class="av-ck-measures"${t.measures.length <= 4 ? " open" : ""}><summary>${esc(what)} <span class="av-muted">· recorded, not required for a pass</span></summary>${measuresTable(ctx, t, arms, armHead)}</details></section>`;
   }).join("");
   if (!panels) return frame("checks", input, empty("No measures were recorded beyond the required checks."));
   const legend = `<p class="av-legend"><span>True or false: runs where it was true / valid runs, shaded by share, not by merit.</span><span>Numbers: the median, with the range beneath.</span></p>`;
@@ -505,6 +507,7 @@ function checksByCheck(input: ChecksInput, ctx: RenderContext, data: TrialReport
 }
 
 function checksByCase(input: ChecksInput, ctx: RenderContext, data: TrialReport, arms: string[], cases: string[], only?: string[]): string {
+  const hx = innerHeading(input);
   const pairs = pairsOf(input.pairs), variantOf = new Map(pairs.map(p => [p.variant, p]));
   const span = arms.length + 1;
   const armHead = arms.length > 1 ? arms.map(a => `<th scope="col">${ctx.arms.tag(a, { id: false })}</th>`).join("") : `<th scope="col">${ctx.arms.tag(arms[0], { id: false })}</th>`;
@@ -521,7 +524,7 @@ function checksByCase(input: ChecksInput, ctx: RenderContext, data: TrialReport,
       return `<span class="av-ck-arm"${attrs({ title: `${ctx.arms.label(a)}: ${o.k} of ${o.n} valid runs passed${o.invalid ? `; ${o.invalid} invalid` : ""}` })}>${arms.length > 1 ? ctx.arms.glyph(a) : ""}<span class="av-frac"><b>${o.k}</b>/${o.n}</span>${o.invalid ? `<span class="av-tap-inv">${outcomeMark("invalid")}${o.invalid}</span>` : ""}</span>`;
     }).join("");
     const v = variantOf.get(cs), label = caseLabel(ctx, cs);
-    const title = `<h4 class="av-ck-title">${v ? `<span class="av-ck-variant"${attrs({ title: v.note })}>↳ ${esc(v.label)}</span>` : ""}<span class="av-case-name">${esc(label)}</span>${label !== cs ? ` <code>${esc(cs)}</code>` : ""}</h4>`;
+    const title = `<${hx} class="av-ck-title">${v ? `<span class="av-ck-variant"${attrs({ title: v.note })}>↳ ${esc(v.label)}</span>` : ""}<span class="av-case-name">${esc(label)}</span>${label !== cs ? ` <code>${esc(cs)}</code>` : ""}</${hx}>`;
     const head = `<header class="av-ck-head">${title}<div class="av-ck-outcome"><span class="av-ck-outcome-label">passed</span>${outcome}</div></header>`;
     const row = (name: string, cells: Record<string, { k: number; n: number }>, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><th scope="row">${name}</th>${arms.map(a => heat(cells[a]?.k ?? 0, cells[a]?.n ?? 0)).join("")}</tr>`;
     const judgeRow = t.judge ? row(`<span class="av-ck-judge">Judge says pass</span>${judgePassWhen(plan) ? `<span class="av-ck-when"${attrs({ title: judgePassWhen(plan) })}>${esc(clip(judgePassWhen(plan)!, 140))}</span>` : ""}`, t.judge, "av-ck-judgerow") : "";
@@ -593,6 +596,7 @@ export function pairwise(input: PairwiseInput, ctx: RenderContext): string {
 export interface CostInput extends FrameInput { measures?: string[]; arms?: string[] }
 export function cost(input: CostInput, ctx: RenderContext): string {
   const data = trialOf(ctx, "cost");
+  const hx = innerHeading(input);
   const arms = (strings(input.arms) || trialAxes(data).arms).slice().sort(byIdentity(ctx));
   const only = strings(input.measures);
   const measures = costMeasures(data).filter(m => !only || only.includes(m.id));
@@ -644,7 +648,7 @@ export function cost(input: CostInput, ctx: RenderContext): string {
     }).join("");
     // A label aligns to its tick, and only one at the plot's edge is pulled inside it.
     const axis = `<div class="av-strip-axis" aria-hidden="true"><span class="av-axis-title">${esc(m.label)}${log ? ", log scale" : ""}</span>${ticksHtml(tickList)}<span></span></div>`;
-    return `<div class="av-strip-panel"><h4 class="av-strip-title">${esc(m.label)}${m.note ? ` <span class="av-muted">· ${esc(m.note)}</span>` : ""}${log ? ' <span class="av-muted">· log scale</span>' : d0 > 0 ? ' <span class="av-muted">· axis starts at ' + esc(fmt(d0, true)) + "</span>" : ""}</h4>${rowsHtml}${axis}</div>`;
+    return `<div class="av-strip-panel"><${hx} class="av-strip-title">${esc(m.label)}${m.note ? ` <span class="av-muted">· ${esc(m.note)}</span>` : ""}${log ? ' <span class="av-muted">· log scale</span>' : d0 > 0 ? ' <span class="av-muted">· axis starts at ' + esc(fmt(d0, true)) + "</span>" : ""}</${hx}>${rowsHtml}${axis}</div>`;
   }).filter(Boolean).join("");
   if (!panels) return nothing();
   // The dots take their arm's color, so the key shows fill in a neutral ink rather than the pass and fail colors.
@@ -729,6 +733,7 @@ export function ledger(input: LedgerInput, ctx: RenderContext): string {
  * The setup view is the reader-facing account; this stays for callers that want the raw plan. */
 export function plan(input: FrameInput, ctx: RenderContext): string {
   const data = trialOf(ctx, "plan");
+  const hx = innerHeading(input);
   const armIds = trialAxes(data).arms.slice().sort(byIdentity(ctx)), settings = data.plan?.arms || {};
   const skip = new Set(["instructions_text", "instructions_truncated", "artifact_text", "artifact_truncated"]);
   const present = [...new Set(armIds.flatMap(a => keysIn(settings[a] || {})))].filter(k => !skip.has(k) && armIds.some(a => settings[a]?.[k] !== undefined && settings[a]?.[k] !== null));
@@ -737,7 +742,7 @@ export function plan(input: FrameInput, ctx: RenderContext): string {
   const ran = new Set(data.runs.map(r => r.scenario));
   const cases = (data.plan?.scenarios || []).filter(s => s && ran.has(s.name)).map(s => {
     const q = judgeQuestion(s), when = judgePassWhen(s), req = strings(s.required) || [], fu = strings(s.followups) || [];
-    return `<details class="av-case"><summary><span class="av-case-name">${esc(caseLabel(ctx, s.name))}</span>${caseLabel(ctx, s.name) !== s.name ? `<code>${esc(s.name)}</code>` : ""}<span class="av-case-tags">${req.length ? `<span class="av-chip av-chip--req">${plural(req.length, "required check")}</span>` : ""}${q ? '<span class="av-chip">judged</span>' : ""}${fu.length ? `<span class="av-chip">${plural(fu.length, "follow-up")}</span>` : ""}</span></summary><div class="av-case-body">${typeof s.description === "string" && s.description ? `<h5>What it is</h5><p class="av-case-desc">${esc(s.description)}${s.description_truncated ? " …" : ""}</p>` : ""}${s.prompt ? `<h5>Prompt</h5><pre class="av-pre">${esc(s.prompt)}</pre>` : ""}${fu.map((f, i) => `<h5>Follow-up ${i + 1}</h5><pre class="av-pre">${esc(f)}</pre>`).join("")}${q ? `<h5>Judge question</h5><pre class="av-pre">${esc(q)}</pre>` : ""}${when ? `<h5>The judge passes it when</h5><pre class="av-pre">${esc(when)}</pre>` : ""}${req.length ? `<h5>Required checks</h5><p>${req.map(c => `<code>${esc(c)}</code>`).join(" ")}</p>` : ""}</div></details>`;
+    return `<details class="av-case"><summary><span class="av-case-name">${esc(caseLabel(ctx, s.name))}</span>${caseLabel(ctx, s.name) !== s.name ? `<code>${esc(s.name)}</code>` : ""}<span class="av-case-tags">${req.length ? `<span class="av-chip av-chip--req">${plural(req.length, "required check")}</span>` : ""}${q ? '<span class="av-chip">judged</span>' : ""}${fu.length ? `<span class="av-chip">${plural(fu.length, "follow-up")}</span>` : ""}</span></summary><div class="av-case-body">${typeof s.description === "string" && s.description ? `<${hx}>What it is</${hx}><p class="av-case-desc">${esc(s.description)}${s.description_truncated ? " …" : ""}</p>` : ""}${s.prompt ? `<${hx}>Prompt</${hx}><pre class="av-pre">${esc(s.prompt)}</pre>` : ""}${fu.map((f, i) => `<${hx}>Follow-up ${i + 1}</${hx}><pre class="av-pre">${esc(f)}</pre>`).join("")}${q ? `<${hx}>Judge question</${hx}><pre class="av-pre">${esc(q)}</pre>` : ""}${when ? `<${hx}>The judge passes it when</${hx}><pre class="av-pre">${esc(when)}</pre>` : ""}${req.length ? `<${hx}>Required checks</${hx}><p>${req.map(c => `<code>${esc(c)}</code>`).join(" ")}</p>` : ""}</div></details>`;
   }).join("");
   // An arm with a judge of its own has it in its row above; the plan's judge scores the rest.
   const own = armIds.filter(a => settings[a]?.judge).length;

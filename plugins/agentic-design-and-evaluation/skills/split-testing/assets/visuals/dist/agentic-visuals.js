@@ -2769,6 +2769,7 @@ define("blocks/frame", ["require", "exports", "core", "trial-model", "reading", 
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.pos = void 0;
     exports.frame = frame;
+    exports.innerHeading = innerHeading;
     exports.empty = empty;
     exports.runCard = runCard;
     /** `readAs` names the view whose explanation the frame carries when its look borrows another kind's class. */
@@ -2779,6 +2780,11 @@ define("blocks/frame", ["require", "exports", "core", "trial-model", "reading", 
         const note = input.note ? `<p class="av-block-note">${(0, core_6.esc)(input.note)}</p>` : "";
         // Every view says what it shows and how to read it; the author adds what this data says.
         return `<section${(0, core_6.attrs)({ class: `av-block av-block--${kind}`, id: input.id, ...extra })}>${head}${(0, reading_1.readHtml)(readAs, input.read)}${body}${note}</section>`;
+    }
+    /** The tag of a heading inside a block: under the block's title when it has one, else directly under its section's,
+     * so a reader moving by heading level finds none skipped; `depth` nests it that many levels further. */
+    function innerHeading(input, depth = 0) {
+        return `h${(input.title ? 4 : 3) + depth}`;
     }
     /** A block that has nothing to show says so, rather than disappearing. */
     function empty(message) {
@@ -2881,7 +2887,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const anchor = typeof href === "string" && /^#[A-Za-z][\w:.-]*$/.test(href) ? href : null;
         return `<p class="av-verdict-alert" role="note">${(0, core_8.outcomeMark)("invalid")}<span>${(0, core_8.inline)(text)}${anchor ? ` <a href="${(0, core_8.esc)(anchor)}">${(0, core_8.esc)(link || "See why")}</a>` : ""}</span></p>`;
     }
-    function mentionsHtml(ids, pairs, ctx) {
+    function mentionsHtml(ids, pairs, ctx, hx) {
         const data = ctx.trial;
         if (!data || !ids.length)
             return "";
@@ -2918,14 +2924,15 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
             ? `<li class="av-mention av-mention--rest"><span class="av-mention-name"${(0, core_8.attrs)({ title: rest.join(", ") })}>${rest.length === 1 ? `The one case the rule does not name, <code>${(0, core_8.esc)(rest[0])}</code>` : `The other ${(0, stats_2.casesWords)(rest.length, false)} together`}</span>${counts(rest)}${restVariants.length ? `<span class="av-mention-variant"><span class="av-mention-vlabel">↳ their variants</span>${counts(restVariants)}</span>` : ""}</li>`
             : "";
         const key = arms.length > 1 && arms.length <= 8 ? `<p class="av-mention-key">${arms.map(a => ctx.arms.tag(a, { id: false })).join("")}</p>` : "";
-        return `<div class="av-mentions"><h4 class="av-eyebrow">Named in the rule (passed/valid runs)</h4>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
+        return `<div class="av-mentions"><${hx} class="av-eyebrow">Named in the rule (passed/valid runs)</${hx}>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
     }
     function verdict(input, ctx) {
         const kind = verdictKind(input.verdict);
         const stamp = stampHtml(kind, input.label);
+        const hx = (0, frame_1.innerHeading)(input), hxGroup = (0, frame_1.innerHeading)(input, 1);
         const lists = [["conditions", "The decision holds when"], ["limits", "What this evidence does not show"], ["changes", "What would change the decision"]]
             .filter(([key]) => (texts(input[key]) || []).length)
-            .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(texts(input[key]) || []).map(x => `<li>${(0, core_8.inline)(x)}</li>`).join("")}</ul></div>`).join("");
+            .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><${hx}>${title}</${hx}><ul>${(texts(input[key]) || []).map(x => `<li>${(0, core_8.inline)(x)}</li>`).join("")}</ul></div>`).join("");
         const checkItems = Array.isArray(input.checks) ? input.checks.filter(c => c && typeof c === "object") : [];
         const checkItem = (c) => {
             const state = c.met === true ? "met" : c.met === false ? "unmet" : "open";
@@ -2937,19 +2944,19 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const groupNames = [...new Set(checkItems.map(groupOf).filter(Boolean))];
         const ungrouped = checkItems.filter(c => !groupOf(c));
         const checks = checkItems.length
-            ? `${ungrouped.length ? `<ol class="av-rule-checks">${ungrouped.map(checkItem).join("")}</ol>` : ""}${groupNames.map(g => `<h5 class="av-rule-group">${(0, core_8.esc)(g)}</h5><ol class="av-rule-checks av-rule-checks--group">${checkItems.filter(c => groupOf(c) === g).map(checkItem).join("")}</ol>`).join("")}` : "";
+            ? `${ungrouped.length ? `<ol class="av-rule-checks">${ungrouped.map(checkItem).join("")}</ol>` : ""}${groupNames.map(g => `<${hxGroup} class="av-rule-group">${(0, core_8.esc)(g)}</${hxGroup}><ol class="av-rule-checks av-rule-checks--group">${checkItems.filter(c => groupOf(c) === g).map(checkItem).join("")}</ol>`).join("")}` : "";
         const ruleText = typeof input.rule === "string" ? input.rule : "";
         const quote = ruleText ? `<blockquote class="av-rule-text${ruleText.length > 400 ? " av-rule-text--long" : ""}">${(0, core_8.prose)(ruleText, "av-rule-prose")}</blockquote>` : "";
         const alert = alertHtml(input.alert);
         const headline = (0, core_8.textOf)(input.headline);
         if (kind === "none") {
             // No decision: the rule is the main text, and the counts it names follow it.
-            const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
-            const mentions = ctx ? mentionsHtml(strings(input.mentions) || [], pairsOf(input.pairs), ctx) : "";
+            const rule = quote || checks ? `<div class="av-rule av-rule--main"><${hx} class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</${hx}>${quote}${checks}</div>` : "";
+            const mentions = ctx ? mentionsHtml(strings(input.mentions) || [], pairsOf(input.pairs), ctx, hx) : "";
             const body = `<div class="av-verdict-grid av-verdict-grid--solo av-verdict-grid--none"><div class="av-verdict-main">${stamp}${headline ? `<p class="av-verdict-headline av-verdict-headline--quiet">${(0, core_8.inline)(headline)}</p>` : ""}${(0, core_8.prose)(input.detail, "av-verdict-detail")}${alert}${rule}${mentions}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div></div>`;
             return (0, frame_1.frame)("verdict", input, body, { "data-verdict": kind });
         }
-        const rule = quote || checks ? `<aside class="av-rule"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</aside>` : "";
+        const rule = quote || checks ? `<div class="av-rule"><${hx} class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</${hx}>${quote}${checks}</div>` : "";
         const body = `<div class="av-verdict-grid${rule ? "" : " av-verdict-grid--solo"}"><div class="av-verdict-main">${stamp}<p class="av-verdict-headline">${(0, core_8.inline)(headline)}</p>${(0, core_8.prose)(input.detail, "av-verdict-detail")}${alert}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div>${rule}</div>`;
         return (0, frame_1.frame)("verdict", input, body, { "data-verdict": kind });
     }
@@ -3161,6 +3168,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         }).join("")}</tr>`).join("")}</tbody>`);
     }
     function measuresByCase(input, ctx, data, arms, cases, only) {
+        const hx = (0, frame_1.innerHeading)(input);
         const variantOf = new Map(pairsOf(input.pairs).map(p => [p.variant, p]));
         const armHead = arms.map(a => `<th scope="col">${ctx.arms.tag(a, { id: false })}</th>`).join("");
         const panels = cases.map(cs => {
@@ -3172,7 +3180,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
             const v = variantOf.get(cs), label = caseLabel(ctx, cs);
             const bools = t.measures.filter(m => m.kind === "boolean").length, nums = t.measures.length - bools;
             const what = [bools ? plural(bools, "true or false measure") : "", nums ? plural(nums, "number") : ""].filter(Boolean).join(" and ");
-            return `<section class="av-ck-case${v ? " av-ck-case--variant" : ""}"${(0, core_8.attrs)({ "data-case": cs })}><header class="av-ck-head"><h4 class="av-ck-title">${v ? `<span class="av-ck-variant"${(0, core_8.attrs)({ title: v.note })}>↳ ${(0, core_8.esc)(v.label)}</span>` : ""}<span class="av-case-name">${(0, core_8.esc)(label)}</span>${label !== cs ? ` <code>${(0, core_8.esc)(cs)}</code>` : ""}</h4></header><details class="av-ck-measures"${t.measures.length <= 4 ? " open" : ""}><summary>${(0, core_8.esc)(what)} <span class="av-muted">· recorded, not required for a pass</span></summary>${measuresTable(ctx, t, arms, armHead)}</details></section>`;
+            return `<section class="av-ck-case${v ? " av-ck-case--variant" : ""}"${(0, core_8.attrs)({ "data-case": cs })}><header class="av-ck-head"><${hx} class="av-ck-title">${v ? `<span class="av-ck-variant"${(0, core_8.attrs)({ title: v.note })}>↳ ${(0, core_8.esc)(v.label)}</span>` : ""}<span class="av-case-name">${(0, core_8.esc)(label)}</span>${label !== cs ? ` <code>${(0, core_8.esc)(cs)}</code>` : ""}</${hx}></header><details class="av-ck-measures"${t.measures.length <= 4 ? " open" : ""}><summary>${(0, core_8.esc)(what)} <span class="av-muted">· recorded, not required for a pass</span></summary>${measuresTable(ctx, t, arms, armHead)}</details></section>`;
         }).join("");
         if (!panels)
             return (0, frame_1.frame)("checks", input, (0, frame_1.empty)("No measures were recorded beyond the required checks."));
@@ -3247,6 +3255,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         return (0, frame_1.frame)("checks", input, heatTable(ctx, "av-heatmap", arms, "Check", heads, `${head}<tbody>${body}</tbody>`), { "data-by": "check" });
     }
     function checksByCase(input, ctx, data, arms, cases, only) {
+        const hx = (0, frame_1.innerHeading)(input);
         const pairs = pairsOf(input.pairs), variantOf = new Map(pairs.map(p => [p.variant, p]));
         const span = arms.length + 1;
         const armHead = arms.length > 1 ? arms.map(a => `<th scope="col">${ctx.arms.tag(a, { id: false })}</th>`).join("") : `<th scope="col">${ctx.arms.tag(arms[0], { id: false })}</th>`;
@@ -3263,7 +3272,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
                 return `<span class="av-ck-arm"${(0, core_8.attrs)({ title: `${ctx.arms.label(a)}: ${o.k} of ${o.n} valid runs passed${o.invalid ? `; ${o.invalid} invalid` : ""}` })}>${arms.length > 1 ? ctx.arms.glyph(a) : ""}<span class="av-frac"><b>${o.k}</b>/${o.n}</span>${o.invalid ? `<span class="av-tap-inv">${(0, core_8.outcomeMark)("invalid")}${o.invalid}</span>` : ""}</span>`;
             }).join("");
             const v = variantOf.get(cs), label = caseLabel(ctx, cs);
-            const title = `<h4 class="av-ck-title">${v ? `<span class="av-ck-variant"${(0, core_8.attrs)({ title: v.note })}>↳ ${(0, core_8.esc)(v.label)}</span>` : ""}<span class="av-case-name">${(0, core_8.esc)(label)}</span>${label !== cs ? ` <code>${(0, core_8.esc)(cs)}</code>` : ""}</h4>`;
+            const title = `<${hx} class="av-ck-title">${v ? `<span class="av-ck-variant"${(0, core_8.attrs)({ title: v.note })}>↳ ${(0, core_8.esc)(v.label)}</span>` : ""}<span class="av-case-name">${(0, core_8.esc)(label)}</span>${label !== cs ? ` <code>${(0, core_8.esc)(cs)}</code>` : ""}</${hx}>`;
             const head = `<header class="av-ck-head">${title}<div class="av-ck-outcome"><span class="av-ck-outcome-label">passed</span>${outcome}</div></header>`;
             const row = (name, cells, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><th scope="row">${name}</th>${arms.map(a => heat(cells[a]?.k ?? 0, cells[a]?.n ?? 0)).join("")}</tr>`;
             const judgeRow = t.judge ? row(`<span class="av-ck-judge">Judge says pass</span>${(0, trial_model_4.judgePassWhen)(plan) ? `<span class="av-ck-when"${(0, core_8.attrs)({ title: (0, trial_model_4.judgePassWhen)(plan) })}>${(0, core_8.esc)(clip((0, trial_model_4.judgePassWhen)(plan), 140))}</span>` : ""}`, t.judge, "av-ck-judgerow") : "";
@@ -3336,6 +3345,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
     }
     function cost(input, ctx) {
         const data = trialOf(ctx, "cost");
+        const hx = (0, frame_1.innerHeading)(input);
         const arms = (strings(input.arms) || (0, trial_model_4.trialAxes)(data).arms).slice().sort(byIdentity(ctx));
         const only = strings(input.measures);
         const measures = (0, trial_model_4.costMeasures)(data).filter(m => !only || only.includes(m.id));
@@ -3393,7 +3403,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
             }).join("");
             // A label aligns to its tick, and only one at the plot's edge is pulled inside it.
             const axis = `<div class="av-strip-axis" aria-hidden="true"><span class="av-axis-title">${(0, core_8.esc)(m.label)}${log ? ", log scale" : ""}</span>${(0, core_8.ticksHtml)(tickList)}<span></span></div>`;
-            return `<div class="av-strip-panel"><h4 class="av-strip-title">${(0, core_8.esc)(m.label)}${m.note ? ` <span class="av-muted">· ${(0, core_8.esc)(m.note)}</span>` : ""}${log ? ' <span class="av-muted">· log scale</span>' : d0 > 0 ? ' <span class="av-muted">· axis starts at ' + (0, core_8.esc)(fmt(d0, true)) + "</span>" : ""}</h4>${rowsHtml}${axis}</div>`;
+            return `<div class="av-strip-panel"><${hx} class="av-strip-title">${(0, core_8.esc)(m.label)}${m.note ? ` <span class="av-muted">· ${(0, core_8.esc)(m.note)}</span>` : ""}${log ? ' <span class="av-muted">· log scale</span>' : d0 > 0 ? ' <span class="av-muted">· axis starts at ' + (0, core_8.esc)(fmt(d0, true)) + "</span>" : ""}</${hx}>${rowsHtml}${axis}</div>`;
         }).filter(Boolean).join("");
         if (!panels)
             return nothing();
@@ -3485,6 +3495,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
      * The setup view is the reader-facing account; this stays for callers that want the raw plan. */
     function plan(input, ctx) {
         const data = trialOf(ctx, "plan");
+        const hx = (0, frame_1.innerHeading)(input);
         const armIds = (0, trial_model_4.trialAxes)(data).arms.slice().sort(byIdentity(ctx)), settings = data.plan?.arms || {};
         const skip = new Set(["instructions_text", "instructions_truncated", "artifact_text", "artifact_truncated"]);
         const present = [...new Set(armIds.flatMap(a => (0, core_8.keysIn)(settings[a] || {})))].filter(k => !skip.has(k) && armIds.some(a => settings[a]?.[k] !== undefined && settings[a]?.[k] !== null));
@@ -3493,7 +3504,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const ran = new Set(data.runs.map(r => r.scenario));
         const cases = (data.plan?.scenarios || []).filter(s => s && ran.has(s.name)).map(s => {
             const q = (0, trial_model_4.judgeQuestion)(s), when = (0, trial_model_4.judgePassWhen)(s), req = strings(s.required) || [], fu = strings(s.followups) || [];
-            return `<details class="av-case"><summary><span class="av-case-name">${(0, core_8.esc)(caseLabel(ctx, s.name))}</span>${caseLabel(ctx, s.name) !== s.name ? `<code>${(0, core_8.esc)(s.name)}</code>` : ""}<span class="av-case-tags">${req.length ? `<span class="av-chip av-chip--req">${plural(req.length, "required check")}</span>` : ""}${q ? '<span class="av-chip">judged</span>' : ""}${fu.length ? `<span class="av-chip">${plural(fu.length, "follow-up")}</span>` : ""}</span></summary><div class="av-case-body">${typeof s.description === "string" && s.description ? `<h5>What it is</h5><p class="av-case-desc">${(0, core_8.esc)(s.description)}${s.description_truncated ? " …" : ""}</p>` : ""}${s.prompt ? `<h5>Prompt</h5><pre class="av-pre">${(0, core_8.esc)(s.prompt)}</pre>` : ""}${fu.map((f, i) => `<h5>Follow-up ${i + 1}</h5><pre class="av-pre">${(0, core_8.esc)(f)}</pre>`).join("")}${q ? `<h5>Judge question</h5><pre class="av-pre">${(0, core_8.esc)(q)}</pre>` : ""}${when ? `<h5>The judge passes it when</h5><pre class="av-pre">${(0, core_8.esc)(when)}</pre>` : ""}${req.length ? `<h5>Required checks</h5><p>${req.map(c => `<code>${(0, core_8.esc)(c)}</code>`).join(" ")}</p>` : ""}</div></details>`;
+            return `<details class="av-case"><summary><span class="av-case-name">${(0, core_8.esc)(caseLabel(ctx, s.name))}</span>${caseLabel(ctx, s.name) !== s.name ? `<code>${(0, core_8.esc)(s.name)}</code>` : ""}<span class="av-case-tags">${req.length ? `<span class="av-chip av-chip--req">${plural(req.length, "required check")}</span>` : ""}${q ? '<span class="av-chip">judged</span>' : ""}${fu.length ? `<span class="av-chip">${plural(fu.length, "follow-up")}</span>` : ""}</span></summary><div class="av-case-body">${typeof s.description === "string" && s.description ? `<${hx}>What it is</${hx}><p class="av-case-desc">${(0, core_8.esc)(s.description)}${s.description_truncated ? " …" : ""}</p>` : ""}${s.prompt ? `<${hx}>Prompt</${hx}><pre class="av-pre">${(0, core_8.esc)(s.prompt)}</pre>` : ""}${fu.map((f, i) => `<${hx}>Follow-up ${i + 1}</${hx}><pre class="av-pre">${(0, core_8.esc)(f)}</pre>`).join("")}${q ? `<${hx}>Judge question</${hx}><pre class="av-pre">${(0, core_8.esc)(q)}</pre>` : ""}${when ? `<${hx}>The judge passes it when</${hx}><pre class="av-pre">${(0, core_8.esc)(when)}</pre>` : ""}${req.length ? `<${hx}>Required checks</${hx}><p>${req.map(c => `<code>${(0, core_8.esc)(c)}</code>`).join(" ")}</p>` : ""}</div></details>`;
         }).join("");
         // An arm with a judge of its own has it in its row above; the plan's judge scores the rest.
         const own = armIds.filter(a => settings[a]?.judge).length;
@@ -3787,7 +3798,7 @@ define("blocks/general", ["require", "exports", "core", "diff", "blocks/diff-vie
     }
     function matrix(input, ctx) {
         const find = (r, c) => (input.cells || []).find(x => x.row === r && x.column === c);
-        const head = `<thead><tr><th scope="col" class="av-heat-corner"></th>${input.columns.map(c => `<th scope="col">${c.arm ? ctx.arms.tag(c.id, { id: false }) : (0, core_11.esc)(c.label)}</th>`).join("")}</tr></thead>`;
+        const head = `<thead><tr><td class="av-heat-corner"></td>${input.columns.map(c => `<th scope="col">${c.arm ? ctx.arms.tag(c.id, { id: false }) : (0, core_11.esc)(c.label)}</th>`).join("")}</tr></thead>`;
         const body = input.rows.map(r => `<tr><th scope="row">${(0, core_11.esc)(r.label)}${r.detail ? `<span class="av-cell-note">${(0, core_11.esc)(r.detail)}</span>` : ""}</th>${input.columns.map(c => {
             const x = find(r.id, c.id);
             if (!x || x.status === "missing")
@@ -4110,7 +4121,7 @@ define("blocks/setup", ["require", "exports", "core", "stats", "diff", "blocks/d
             html: `<div class="av-setup-diffhead"><span class="av-eyebrow">${(0, core_12.esc)(title)}</span><span class="av-setup-legend">${stats.added || !stats.removed ? `<span class="av-setup-legend-add">${(0, core_12.esc)(`+ ${plural(stats.added, "line")} added`)}</span>` : ""}${stats.removed || !stats.added ? `<span class="av-setup-legend-del">${(0, core_12.esc)(`− ${plural(stats.removed, "line")} removed`)}</span>` : ""}</span></div>${notes.map(t => `<p class="av-setup-textnote">${(0, core_12.esc)(t)}</p>`).join("")}${stats.added || stats.removed ? `<div class="av-diff" role="group" aria-label="${(0, core_12.esc)(`${title} to ${m.kind.noun} ${m.letter}`)}">${body}</div>` : ""}`,
         };
     }
-    function materialSection(kind, list, baseline, runDir, ctx, armCount) {
+    function materialSection(kind, list, baseline, runDir, ctx, armCount, hx) {
         if (!list.length)
             return "";
         const noun = kind.noun === "Text" ? "text" : "artifact", nouns = `${noun}s`;
@@ -4146,7 +4157,7 @@ define("blocks/setup", ["require", "exports", "core", "stats", "diff", "blocks/d
             ? (armCount === 1 ? `one ${noun}` : without ? `one ${noun}` : `one ${noun}, given to every arm`)
             : `${list.length} distinct ${nouns}${ref ? `; each other ${noun} shows its changes from ${refName}` : ""}`;
         const none = without > 0 ? `; ${plural(without, "arm")} received none` : "";
-        return `<div class="av-setup-materials"><h4 class="av-setup-subhead"><span class="av-eyebrow">${(0, core_12.esc)(kind.heading)}</span><span class="av-setup-subnote">${(0, core_12.esc)(count + none)}</span></h4><div class="av-setup-texts">${items}</div></div>`;
+        return `<div class="av-setup-materials"><${hx} class="av-setup-subhead"><span class="av-eyebrow">${(0, core_12.esc)(kind.heading)}</span><span class="av-setup-subnote">${(0, core_12.esc)(count + none)}</span></${hx}><div class="av-setup-texts">${items}</div></div>`;
     }
     /** Variant cases: the same case with turns added. Pairs whose variant differs from its
      * base in more than added turns are named, not described. */
@@ -4180,7 +4191,7 @@ define("blocks/setup", ["require", "exports", "core", "stats", "diff", "blocks/d
         }
         return { added, other, count: pairs.length };
     }
-    function variantSection(v, ctx) {
+    function variantSection(v, ctx, hx) {
         if (!v.count)
             return "";
         const caseName = (id) => { const l = ctx.caseLabels[id]; return l && l !== id ? `${(0, core_12.esc)(l)} <code>${(0, core_12.esc)(id)}</code>` : `<code>${(0, core_12.esc)(id)}</code>`; };
@@ -4195,7 +4206,7 @@ define("blocks/setup", ["require", "exports", "core", "stats", "diff", "blocks/d
         const other = v.other.length ? `<p class="av-setup-textnote">${(0, core_12.esc)(`${v.other.length === 1 ? "This pair was named as a variant but differs" : "These pairs were named as variants but differ"} from the base case in more than added turns:`)}</p>${pairList(v.other)}` : "";
         const n = v.added.reduce((k, g) => k + g.pairs.length, 0);
         const note = n ? `${(0, stats_4.casesWords)(n, false)} also ran as a variant with ${v.added.every(g => g.turns.length === 1) ? "one follow-up turn" : "follow-up turns"} added${many || n === 1 ? "" : `, the same ${v.added[0].turns.length === 1 ? "turn" : "turns"} in every variant`}` : `${plural(v.other.length, "named variant")}`;
-        return `<div class="av-setup-materials av-setup-variants"><h4 class="av-setup-subhead"><span class="av-eyebrow">Case variants</span><span class="av-setup-subnote">${(0, core_12.esc)(note)}</span></h4><div class="av-setup-texts">${items}</div>${other}</div>`;
+        return `<div class="av-setup-materials av-setup-variants"><${hx} class="av-setup-subhead"><span class="av-eyebrow">Case variants</span><span class="av-setup-subnote">${(0, core_12.esc)(note)}</span></${hx}><div class="av-setup-texts">${items}</div>${other}</div>`;
     }
     // ------------------------------------------------------------------ the view
     function setup(input, ctx) {
@@ -4332,8 +4343,9 @@ define("blocks/setup", ["require", "exports", "core", "stats", "diff", "blocks/d
             if (jkeys.length && scored.length)
                 judge = `<div class="av-setup-shared av-setup-judge"><span class="av-eyebrow">${scored.length === arms.length ? "Judge" : "Judge for the arms with none of their own"}</span>${pairs(jkeys, { arm: null, settings: judgeSettings, materials: new Map() })}${selfNote}</div>`;
         }
-        const texts = KINDS.map(kind => materialSection(kind, lists.get(kind.digest), baseline, data?.run_directory, ctx, n)).join("");
-        const variantHtml = variantSection(variants, ctx);
+        const hx = (0, frame_3.innerHeading)(input);
+        const texts = KINDS.map(kind => materialSection(kind, lists.get(kind.digest), baseline, data?.run_directory, ctx, n, hx)).join("");
+        const variantHtml = variantSection(variants, ctx, hx);
         const variantsFirst = n === 1 || !!varied;
         return (0, frame_3.frame)("setup", input, `<p class="av-setup-lede">${variantLede}${lede}</p>${scope}${variantsFirst ? variantHtml : ""}${singleHead}${sharedHtml}${table}${judge}${texts}${variantsFirst ? "" : variantHtml}${foot}`);
     }
@@ -4859,6 +4871,7 @@ define("blocks/cases", ["require", "exports", "core", "failure", "stats", "trial
         }
         const planJudge = !!data.plan?.judge || arms.some(a => (0, trial_model_7.judgeFor)(data, a)); // a judge named for the plan, or for an arm of its own
         const single = arms.length === 1;
+        const hx = (0, frame_4.innerHeading)(input);
         const dossier = (e, n) => {
             const ms = e.kind === "case" ? [e.m] : e.ms, head = ms[0];
             const number = String(n).padStart(2, "0");
@@ -4874,7 +4887,7 @@ define("blocks/cases", ["require", "exports", "core", "failure", "stats", "trial
                 : single
                     ? `<div class="av-cs-result"><span class="av-cs-big"><b>${(0, core_13.count)(head.pooled.pass)}</b>/${(0, core_13.count)(head.pooled.valid)}</span><span class="av-cs-result-sub">${head.pooled.valid ? `${(0, core_13.fmtPct)(head.pooled.rate)} passed` : "no valid runs"}${head.pooled.interval ? ` · ${(0, core_13.fmtPct)(head.pooled.interval[0])}–${(0, core_13.fmtPct)(head.pooled.interval[1])}` : ""}</span>${invalidChip(head.pooled.invalid)}</div>`
                     : `<ul class="av-cs-result av-cs-result--arms" aria-label="Passed of valid runs, by arm">${head.cells.filter(c => c.runs.length).map(c => `<li title="${(0, core_13.esc)(`${ctx.arms.label(c.arm)}: ${sayRate(c.t)}`)}" data-arm="${(0, core_13.esc)(c.arm)}">${ctx.arms.glyph(c.arm)}<span class="av-cs-sr">${(0, core_13.esc)(ctx.arms.label(c.arm))}</span><span class="av-frac"><b>${(0, core_13.count)(c.t.pass)}</b>/${(0, core_13.count)(c.t.valid)}</span>${c.t.invalid ? `<span class="av-cs-mres-inv" aria-label="${(0, core_13.esc)(`${c.t.invalid} invalid`)}">${(0, core_13.outcomeMark)("invalid")}${(0, core_13.fmtInt)(c.t.invalid)}</span>` : ""}</li>`).join("")}</ul>`;
-            const header = `<header class="av-cs-head"><span class="av-cs-n" aria-hidden="true">${number}</span><div class="av-cs-titles"><h4 class="av-cs-title" id="${(0, core_13.esc)(head.anchor)}-h">${(0, core_13.esc)(label)}</h4><p class="av-cs-sub">${e.kind === "set" ? e.ms.map(m => `<code>${(0, core_13.esc)(m.name)}</code>`).join('<span class="av-muted"> and </span>') : label !== head.name ? `<code>${(0, core_13.esc)(head.name)}</code>` : ""}${chips}</p></div>${result}</header>`;
+            const header = `<header class="av-cs-head"><span class="av-cs-n" aria-hidden="true">${number}</span><div class="av-cs-titles"><${hx} class="av-cs-title" id="${(0, core_13.esc)(head.anchor)}-h">${(0, core_13.esc)(label)}</${hx}><p class="av-cs-sub">${e.kind === "set" ? e.ms.map(m => `<code>${(0, core_13.esc)(m.name)}</code>`).join('<span class="av-muted"> and </span>') : label !== head.name ? `<code>${(0, core_13.esc)(head.name)}</code>` : ""}${chips}</p></div>${result}</header>`;
             if (e.kind === "case") {
                 const m = e.m;
                 return `<article class="av-cs" id="${(0, core_13.esc)(m.anchor)}" data-case="${(0, core_13.esc)(m.name)}" aria-labelledby="${(0, core_13.esc)(m.anchor)}-h" data-av-roving>${header}<div class="av-cs-body"><div class="av-cs-task"><p class="av-cs-eyebrow">The task</p>${taskHtml(m)}</div><div class="av-cs-pass"><p class="av-cs-eyebrow">What counted as a pass</p><p class="av-cs-lead">${(0, core_13.esc)(criteriaLead(m, planJudge))}</p>${criteriaTable([m])}${judgeTexts(m.judge)}</div></div><div class="av-cs-went"><p class="av-cs-eyebrow">How it went</p>${armRows(ctx, m)}${reasons(ctx, m)}${invalidLine(m)}</div></article>`;
@@ -4953,7 +4966,7 @@ define("blocks/cases", ["require", "exports", "core", "failure", "stats", "trial
         const body = blocks.map(b => {
             const head = b.group ? (() => {
                 const cs = b.items.flatMap(([e]) => e.kind === "case" ? [e.m] : e.ms), t = (0, trial_model_7.tally)(cs.flatMap(m => m.runs));
-                return `<div class="av-cs-group"><h4 class="av-cs-group-label">${(0, core_13.esc)(b.group.label)}</h4><span class="av-muted">${(0, stats_5.casesWords)(cs.length, false)} · ${(0, core_13.count)(t.pass)}/${(0, core_13.count)(t.valid)} passed${t.invalid ? ` · ${(0, core_13.fmtInt)(t.invalid)} invalid` : ""}${b.group.note ? ` · ${(0, core_13.esc)(b.group.note)}` : ""}</span></div>`;
+                return `<div class="av-cs-group"><${hx} class="av-cs-group-label">${(0, core_13.esc)(b.group.label)}</${hx}><span class="av-muted">${(0, stats_5.casesWords)(cs.length, false)} · ${(0, core_13.count)(t.pass)}/${(0, core_13.count)(t.valid)} passed${t.invalid ? ` · ${(0, core_13.fmtInt)(t.invalid)} invalid` : ""}${b.group.note ? ` · ${(0, core_13.esc)(b.group.note)}` : ""}</span></div>`;
             })() : "";
             return head + b.items.map(([e, k]) => dossier(e, k)).join("");
         }).join("");
@@ -5023,7 +5036,7 @@ define("blocks/failures", ["require", "exports", "core", "stats", "trial-model",
         const ids = new Map(ranked.map(m => [m.key, ctx.uid(`fx ${m.key}`)]));
         // ------------------------------------------------------------ pieces
         // Group titles sit one level under the section, or under the block's own title.
-        const hx = input.title ? "h4" : "h3";
+        const hx = (0, frame_5.innerHeading)(input);
         const who = (f) => `${caseLabel(f.run.scenario)} · ${ctx.arms.label(f.run.arm)} · repeat ${(0, core_14.num)(f.run.repeat) ?? "?"}`;
         const mark = (f) => {
             const label = `${who(f)}: Failed. ${f.cause.text}`;
@@ -7382,7 +7395,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
     }
     const caseLabel = (data, ctx, id) => str(list(data.cases).find(c => c?.id === id)?.label) || ctx.caseLabels[id] || id;
     const metricLabel = (data, id) => str((0, comparison_stats_2.metricOf)(data, id)?.label) || id;
-    const subhead = (title, note = "") => `<h4 class="av-jv-subhead"><span class="av-eyebrow">${(0, core_18.esc)(title)}</span>${note ? `<span class="av-jv-subnote">${(0, core_18.esc)(note)}</span>` : ""}</h4>`;
+    const subhead = (hx, title, note = "") => `<${hx} class="av-jv-subhead"><span class="av-eyebrow">${(0, core_18.esc)(title)}</span>${note ? `<span class="av-jv-subnote">${(0, core_18.esc)(note)}</span>` : ""}</${hx}>`;
     const canon = (v) => v === undefined ? "∅ unrecorded" : (JSON.stringify(v) ?? "∅");
     const LONG = 320;
     /** A long or multi-line value folds to its first lines with a control that shows all of it. */
@@ -7419,6 +7432,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
     function depthOf(node) { return node.kids.size ? 1 + Math.max(...[...node.kids.values()].map(depthOf)) : 0; }
     function alternatives(input, ctx) {
         const data = comparisonOf(input, ctx, "alternatives");
+        const hx = (0, frame_8.innerHeading)(input);
         const alts = altsOf(data, ctx, input.alternatives);
         if (!alts.length)
             return (0, frame_8.frame)("alternatives", input, (0, frame_8.empty)("No alternatives to show."));
@@ -7532,7 +7546,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
             }).join("");
             const none = alts.filter(a => !matOf.get(a.id));
             const count = mats.length === 1 ? (none.length ? "one text" : n > 1 ? "one text, given to every alternative" : "one text") : `${mats.length} distinct texts; each other text shows its changes from ${refName}`;
-            texts = `<div class="av-alt-texts-wrap"><h4 class="av-alt-subhead"><span class="av-eyebrow">Texts</span><span class="av-alt-subnote">${(0, core_18.esc)(count + (none.length ? `; ${plural(none.length, "alternative")} recorded none` : ""))}</span></h4><div class="av-alt-texts">${items}</div></div>`;
+            texts = `<div class="av-alt-texts-wrap"><${hx} class="av-alt-subhead"><span class="av-eyebrow">Texts</span><span class="av-alt-subnote">${(0, core_18.esc)(count + (none.length ? `; ${plural(none.length, "alternative")} recorded none` : ""))}</span></${hx}><div class="av-alt-texts">${items}</div></div>`;
         }
         const hidden = hide.size ? `<p class="av-alt-foot">${(0, core_18.esc)(`Left out of this view: ${[...hide].join(", ")}.`)}</p>` : "";
         return (0, frame_8.frame)("alternatives", input, `<p class="av-alt-lede">${lede}</p>${tree}${sharedHtml}${table}${texts}${hidden}`);
@@ -7544,6 +7558,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
     }
     function preferences(input, ctx) {
         const data = comparisonOf(input, ctx, "preferences");
+        const hx = (0, frame_8.innerHeading)(input);
         const alts = altsOf(data, ctx, input.alternatives, input.groups), known = new Set(list(data.alternatives).filter(a => isObject(a) && typeof a.id === "string").map(a => a.id));
         const cases = Array.isArray(input.cases) ? input.cases.filter((c) => typeof c === "string") : undefined;
         const allPrefs = list(data.preferences).filter(isObject), allRanks = list(data.rankings).filter(isObject);
@@ -7646,14 +7661,14 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
                 return `<td class="av-jv-cell${win > loss ? " av-jv-cell--lead" : ""}" data-label="${(0, core_18.esc)(label)}" style="--share:${(0, frame_8.pos)(share)}"><span class="av-jv-score"><b>${(0, core_18.esc)((0, core_18.fmtInt)(win))}</b>–<b>${(0, core_18.esc)((0, core_18.fmtInt)(loss))}</b></span>${tie ? `<span class="av-jv-tie">+${(0, core_18.esc)((0, core_18.fmtInt)(tie))} ${tie === 1 ? "tie" : "ties"}</span>` : ""}${sr(` ${ctx.arms.label(a)} beat ${label} ${plural(win, "time")}, lost ${plural(loss, "time")}${tie ? ` and tied ${plural(tie, "time")}` : ""}`)}</td>`;
             }).join("")}</tr>`;
             const implied = ranks.reduce((sum, r) => { const k = Array.isArray(r.order) ? r.order.filter(x => typeof x === "string" && known.has(x) && (!subset || subset.has(x))).length : 0; return sum + k * (k - 1) / 2; }, 0);
-            matrix = `${subhead("Head to head", `each cell reads the row alternative’s wins–losses against the column alternative, ties beside it, shaded across by the row’s share of the decisive judgments${implied ? `; each ranking also counts as a win for the higher-placed alternative in every pair it lists (${(0, core_18.fmtInt)(implied)} pairs from ${plural(ranks.length, "ranking")})` : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-matrix"><thead><tr><th scope="col"><span class="av-sr">Row alternative against column alternative</span></th>${judged.map(b => `<th scope="col">${ctx.arms.tag(b, { id: false })}</th>`).join("")}</tr></thead><tbody>${judged.map(row).join("")}</tbody></table></div>`;
+            matrix = `${subhead(hx, "Head to head", `each cell reads the row alternative’s wins–losses against the column alternative, ties beside it, shaded across by the row’s share of the decisive judgments${implied ? `; each ranking also counts as a win for the higher-placed alternative in every pair it lists (${(0, core_18.fmtInt)(implied)} pairs from ${plural(ranks.length, "ranking")})` : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-matrix"><thead><tr><th scope="col"><span class="av-sr">Row alternative against column alternative</span></th>${judged.map(b => `<th scope="col">${ctx.arms.tag(b, { id: false })}</th>`).join("")}</tr></thead><tbody>${judged.map(row).join("")}</tbody></table></div>`;
         }
         const absent = alts.map(a => a.id).filter(id => !judged.includes(id));
         // Overall win rates, over decisive judgments only.
         let rates = "";
         if (judged.length) {
             const order = judged.slice().sort((x, y) => (rate(counts(y)) ?? -1) - (rate(counts(x)) ?? -1) || ctx.arms.index(x) - ctx.arms.index(y));
-            rates = `${subhead("Win rate", "wins ÷ (wins + losses), ties left out; the bar shows a 95% Wilson interval, except where judgments pooled over several cases repeat them; 50% is an even record")}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col" class="av-num">Wins</th><th scope="col" class="av-num">Losses</th><th scope="col" class="av-num">Ties</th><th scope="col">Win rate</th></tr></thead><tbody>${order.map(id => {
+            rates = `${subhead(hx, "Win rate", "wins ÷ (wins + losses), ties left out; the bar shows a 95% Wilson interval, except where judgments pooled over several cases repeat them; 50% is an even record")}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col" class="av-num">Wins</th><th scope="col" class="av-num">Losses</th><th scope="col" class="av-num">Ties</th><th scope="col">Win rate</th></tr></thead><tbody>${order.map(id => {
                 const c = counts(id), n = c.wins + c.losses, p = rate(c), across = spread(id), ci = p === null || across ? null : (0, core_18.wilson)(c.wins, n);
                 return `<tr data-arm="${(0, core_18.esc)(id)}"><th scope="row">${ctx.arms.tag(id, { id: false })}</th><td class="av-num" data-label="Wins">${(0, core_18.esc)((0, core_18.fmtInt)(c.wins))}</td><td class="av-num" data-label="Losses">${(0, core_18.esc)((0, core_18.fmtInt)(c.losses))}</td><td class="av-num" data-label="Ties">${(0, core_18.esc)((0, core_18.fmtInt)(c.ties))}</td><td data-label="Win rate">${p === null ? missing("no decisive judgments", "Every judgment of this alternative was a tie.") : `<div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, id, p, ci)}</span><span class="av-rate">${(0, core_18.esc)((0, core_18.fmtPct)(p))}</span><span class="av-ci-text">${ci ? `${(0, core_18.esc)((0, core_18.fmtPct)(ci[0]))}–${(0, core_18.esc)((0, core_18.fmtPct)(ci[1]))} · ` : ""}${(0, core_18.esc)((0, core_18.fmtInt)(n))} decisive${across ? ` across ${(0, core_18.esc)(pooledOver(id))}, no interval` : ""}</span></div>`}</td></tr>`;
             }).join("")}</tbody></table></div>`;
@@ -7685,7 +7700,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
             const rows = alts.map(a => stat(a.id)).filter(s => s.n > 0).sort((x, y) => (x.mean ?? 99) - (y.mean ?? 99) || ctx.arms.index(x.id) - ctx.arms.index(y.id));
             const top = Math.max(1, ...spans);
             if (rows.length)
-                rankings = `${subhead("Rankings", `${plural(valid.length, "full ordering")}; mean rank counts 1 as first place${partial ? "; some rankings list only some alternatives, so each alternative is averaged over the rankings that include it" : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col">First places</th><th scope="col" class="av-num">Mean rank</th><th scope="col">Positions</th></tr></thead><tbody>${rows.map(s => {
+                rankings = `${subhead(hx, "Rankings", `${plural(valid.length, "full ordering")}; mean rank counts 1 as first place${partial ? "; some rankings list only some alternatives, so each alternative is averaged over the rankings that include it" : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col">First places</th><th scope="col" class="av-num">Mean rank</th><th scope="col">Positions</th></tr></thead><tbody>${rows.map(s => {
                     const dist = Array.from({ length: top }, (_, i) => s.positions.filter(p => p === i + 1).length), peak = Math.max(1, ...dist);
                     return `<tr data-arm="${(0, core_18.esc)(s.id)}"><th scope="row">${ctx.arms.tag(s.id, { id: false })}</th><td data-label="First places"><div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, s.id, s.firsts / s.n, s.ci, "First-place share")}</span><span class="av-rate">${(0, core_18.esc)((0, core_18.fmtInt)(s.firsts))} of ${(0, core_18.esc)((0, core_18.fmtInt)(s.n))}</span><span class="av-ci-text">${(0, core_18.esc)((0, core_18.fmtPct)(s.firsts / s.n))}${s.ci ? ` (${(0, core_18.esc)((0, core_18.fmtPct)(s.ci[0]))}–${(0, core_18.esc)((0, core_18.fmtPct)(s.ci[1]))})` : ""}${s.across ? ` · across ${(0, core_18.esc)(s.over)}, no interval` : ""}</span></div></td><td class="av-num" data-label="Mean rank">${s.mean === null ? "" : (0, core_18.esc)(s.mean.toFixed(2))}</td><td data-label="Positions"><span class="av-jv-dist" role="img" aria-label="${(0, core_18.esc)(`Times placed 1st to ${top}th: ${dist.join(", ")}`)}">${dist.map((c, i) => `<span class="av-jv-dist-cell" style="--h:${(0, frame_8.pos)(c / peak)}" title="${(0, core_18.esc)(`${plural(c, "time")} in position ${i + 1}`)}"><i></i><b>${(0, core_18.esc)((0, core_18.fmtInt)(c))}</b><small>${i + 1}</small></span>`).join("")}</span></td></tr>`;
                 }).join("")}</tbody></table></div>${bad ? `<p class="av-jv-note">${(0, core_18.esc)(`${plural(bad, "ranking")} could not be read (fewer than two alternatives, a repeat, or an alternative that is not in this comparison) and ${bad === 1 ? "is" : "are"} left out.`)}</p>` : ""}`;
@@ -7700,7 +7715,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
                 const best = Math.max(-1, ...cells.map(c => c.p ?? -1)), contested = cells.filter(c => c.p !== null).length > 1;
                 return `<tr><th scope="row"><span class="av-jv-rowname">${(0, core_18.esc)(r.label)}</span>${r.code && r.code !== r.label ? `<code>${(0, core_18.esc)(r.code)}</code>` : ""}<span class="av-jv-rowmeta">${(0, core_18.esc)(plural(r.n, "judgment"))}</span></th>${cells.map(c => `<td class="av-num${contested && c.p === best ? " av-jv-best" : ""}" data-label="${(0, core_18.esc)(ctx.arms.label(c.id))}">${c.p === null ? missing("none", "No decisive judgment for this alternative here.") : `<span class="av-rate">${(0, core_18.esc)((0, core_18.fmtPct)(c.p))}</span><span class="av-jv-frac">${(0, core_18.esc)((0, core_18.fmtInt)(c.win))}–${(0, core_18.esc)((0, core_18.fmtInt)(c.loss))}</span>${contested && c.p === best ? sr(" (highest in this row)") : ""}`}</td>`).join("")}</tr>`;
             }).join("");
-            return `${subhead(title, note)}<div class="av-scroll-x av-jv-scroll av-jv-scroll--tall"><table class="av-jv-table av-jv-table--by"><thead><tr><th scope="col">${(0, core_18.esc)(title.replace(/^By /, "").replace(/^./, c => c.toUpperCase()))}</th>${cols.map(id => `<th scope="col">${ctx.arms.tag(id, { id: false })}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+            return `${subhead(hx, title, note)}<div class="av-scroll-x av-jv-scroll av-jv-scroll--tall"><table class="av-jv-table av-jv-table--by"><thead><tr><th scope="col">${(0, core_18.esc)(title.replace(/^By /, "").replace(/^./, c => c.toUpperCase()))}</th>${cols.map(id => `<th scope="col">${ctx.arms.tag(id, { id: false })}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
         };
         let byCase = "";
         const caseIds = [];
@@ -7722,12 +7737,13 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
         }
         // Judges, and the alternatives no judgment mentions.
         const judgeList = judges.size || unnamed
-            ? `${subhead("Judges")}<ul class="av-jv-judges">${[...judges].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([name, n]) => `<li><span class="av-jv-judge">${(0, core_18.esc)(name)}</span><span class="av-jv-judge-n">${(0, core_18.esc)(plural(n, "judgment"))}</span></li>`).join("")}${unnamed ? `<li><span class="av-jv-judge av-muted">not named</span><span class="av-jv-judge-n">${(0, core_18.esc)(plural(unnamed, "judgment"))}</span></li>` : ""}</ul>${named === 1 && !unnamed ? `<p class="av-jv-note">One judge made every judgment, so these results show that judge’s preferences, not agreement between judges.</p>` : ""}` : "";
+            ? `${subhead(hx, "Judges")}<ul class="av-jv-judges">${[...judges].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([name, n]) => `<li><span class="av-jv-judge">${(0, core_18.esc)(name)}</span><span class="av-jv-judge-n">${(0, core_18.esc)(plural(n, "judgment"))}</span></li>`).join("")}${unnamed ? `<li><span class="av-jv-judge av-muted">not named</span><span class="av-jv-judge-n">${(0, core_18.esc)(plural(unnamed, "judgment"))}</span></li>` : ""}</ul>${named === 1 && !unnamed ? `<p class="av-jv-note">One judge made every judgment, so these results show that judge’s preferences, not agreement between judges.</p>` : ""}` : "";
         const foot = absent.length ? `<p class="av-jv-note">${(0, core_18.esc)(`No judgment mentions ${joinWords(absent.map(a => ctx.arms.label(a)))}.`)}</p>` : "";
         const selectNote = metric !== undefined && !str(input.metric) && !hasOverall && criteria.length > 1 ? `<p class="av-jv-note">${(0, core_18.esc)(`Only criteria were judged; this view shows “${what}”. Set metric to show another.`)}</p>` : "";
         return (0, frame_8.frame)("preferences", input, `${lede}${censusNote}${selectNote}${matrix}${rates}${rankings}${byCase}${byCriterion}${judgeList}${foot}`);
     }
     function decisionMatrix(input, ctx) {
+        const hx = (0, frame_8.innerHeading)(input);
         const criteria = list(input.criteria).filter(c => isObject(c) && typeof c.id === "string" && c.id !== "").filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
         const cellsIn = list(input.cells).filter(isObject);
         const source = input.data ?? ctx.comparison;
@@ -7897,7 +7913,7 @@ define("blocks/judgments", ["require", "exports", "core", "diff", "blocks/diff-v
         // The arithmetic behind each total.
         let arithmetic = "";
         if (totalsOn) {
-            arithmetic = `${subhead("How the totals are computed", `total = sum of weight × rating over the weighted criteria${reverses.length ? "; a lower-is-better rating is first reversed as min + max − rating" : ""}; a criterion with no number for an alternative is skipped, never guessed`)}<ul class="av-jv-sums">${alts.map(a => {
+            arithmetic = `${subhead(hx, "How the totals are computed", `total = sum of weight × rating over the weighted criteria${reverses.length ? "; a lower-is-better rating is first reversed as min + max − rating" : ""}; a criterion with no number for an alternative is skipped, never guessed`)}<ul class="av-jv-sums">${alts.map(a => {
                 const x = totals.get(a);
                 return `<li data-arm="${(0, core_18.esc)(a)}"><span class="av-jv-sum-arm">${ctx.arms.tag(a, { id: false })}</span><code class="av-jv-sum">${x.terms.length ? `${(0, core_18.esc)(x.terms.map(t => t.text).join(" + "))} = ${(0, core_18.esc)(shown(x.total))}` : "no weighted criterion has a number for this alternative"}</code>${x.skipped.length ? `<span class="av-jv-skipped">${(0, core_18.esc)(`not in the total: ${joinWords(x.skipped.map(c => `${str(c.label) || c.id} (weight ${shown(weightOf(c))})`))}`)}</span>` : ""}</li>`;
             }).join("")}</ul>`;
@@ -9959,11 +9975,13 @@ define("report", ["require", "exports", "core", "model", "blocks/trial", "blocks
         // A section's head is a spread: its numeral in the margin, its title and lead, and beside them the author's reading of
         // what its views show, so the claim and the evidence under it are read together.
         const body = sections.map(s => `<section class="av-section" id="${(0, core_24.esc)(s.id)}" aria-labelledby="${(0, core_24.esc)(s.id)}-h"><header class="av-section-head"><span class="av-section-n" aria-hidden="true">${s.n}</span><div class="av-section-heading"><h2 id="${(0, core_24.esc)(s.id)}-h" class="av-section-title">${(0, core_24.esc)(s.title)}</h2>${(0, core_24.prose)(s.lead, "av-section-lead")}</div>${s.reading ? `<div class="av-section-reading"><span class="av-read-tag">What this shows</span>${(0, core_24.prose)(s.reading, "av-read-prose")}</div>` : ""}</header>${s.story ? (0, reading_2.storyHtml)(spec.story, ctx) : ""}${s.problem ? `<div class="av-block av-block-error" role="note"><strong>${(0, core_24.esc)(s.problem)}</strong> Each section needs a title and a blocks list.</div>` : ""}${s.blocks.map(b => renderBlock(b, ctx)).join("")}</section>`).join("");
+        // The top bar is the page's one banner; the title block opens the main content, where a reader moving by landmark
+        // expects the report itself to begin.
         return `<div class="av-report" data-av-report>
 <a class="av-skip" href="#${(0, core_24.esc)(sections[0]?.id || "top")}">Skip to the first section</a>
 <header class="av-topbar"><div class="av-topbar-inner"><a class="av-brand" href="#av-top"><span class="av-brand-mark" aria-hidden="true"></span><span class="av-brand-text">${(0, core_24.esc)(spec.kicker || "Report")}</span></a><nav class="av-toc" aria-label="Sections"><ol>${toc}</ol></nav><button type="button" class="av-theme-toggle" data-av-theme-toggle hidden><span class="av-theme-icon" aria-hidden="true"></span><span class="av-theme-word">Auto</span></button></div></header>
-<header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${(0, core_24.esc)(spec.kicker)}</p>` : ""}<h1 class="av-title">${(0, core_24.esc)(spec.title)}</h1>${(0, core_24.prose)(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
-<main class="av-sections">${(0, validate_4.renderProblems)([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...(0, validate_4.validateSpec)(spec)])}${body}</main>
+<main><header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${(0, core_24.esc)(spec.kicker)}</p>` : ""}<h1 class="av-title">${(0, core_24.esc)(spec.title)}</h1>${(0, core_24.prose)(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
+<div class="av-sections">${(0, validate_4.renderProblems)([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...(0, validate_4.validateSpec)(spec)])}${body}</div></main>
 <footer class="av-footer"><p>${(0, core_24.esc)(spec.footer || "A self-contained report: every view is drawn from the data embedded in this file, and each run names its native record.")}</p></footer>
 <dialog class="av-drawer" data-av-drawer aria-labelledby="av-drawer-title"><div class="av-drawer-inner" data-av-drawer-body></div></dialog>
 </div>`;
