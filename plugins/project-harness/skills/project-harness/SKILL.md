@@ -1,21 +1,13 @@
 ---
 name: project-harness
 description: >-
-  Detects repo languages, frameworks, task runners, distribution shape, and CI
-  surface, then scaffolds or updates a repo-level harness: justfile, GitHub
-  Actions CI/dist workflows, .gitignore/.gitattributes support files, and
-  local state under .local/harness/. Use when the task involves:
-  (1) Bootstrapping a new or existing repo with a standardized command surface,
-  (2) Creating or updating a justfile with build, test, lint, fmt, ci, dev,
-  or dist recipes, (3) Scaffolding GitHub Actions CI or distribution workflows,
-  (4) Configuring .gitignore, .gitattributes, or Git LFS for a project,
-  (5) Standardizing or updating a project command surface without rewriting
-  build system internals, or (6) Any task requiring repo-level harness
-  scaffolding or project command surface management.
+  Create or update a repository’s justfile, shared build and test commands,
+  GitHub Actions workflows, distribution, Git LFS and ignore rules. Use for
+  project setup and monorepo coordination. Keep build internals with the project.
 license: MIT
 metadata:
   author: DevGuyRash
-  version: "2.6.2"
+  version: "2.7.0"
   category: development
 compatibility: >-
   Requires Python 3.11+ to run the bundled CLI. Optional: just, git, git-lfs,
@@ -27,14 +19,7 @@ compatibility: >-
 
 Create or update a repo-wide command harness, leaving the repo's package manifests, lockfiles, and build internals as they are.
 
-Answer questions like:
-
-- how should this repo expose bootstrap, build, test, lint, fmt, ci, dev, and dist?
-- should `dist/` stay local, be committed, be tracked with Git LFS, or come only from CI?
-- should CI call `just ci`, mirror commands directly, or stay off until the repo is better defined?
-- how should a monorepo expose both per-component and aggregate recipes?
-- when should a contributor-heavy repo split CI into stable `lint`, `test`, and `build` jobs?
-- how should a repo with no existing examples still get a usable starting harness?
+Start with the commands contributors and automation actually use. Preserve the repository’s tools and CI provider unless a migration is requested. The workflow generator targets GitHub Actions. When no GitHub workflows are wanted, pass `--ci-mode none --no-release-overlay` to both `render` and `update`. Existing workflows can still run independently.
 
 ## What this skill owns
 
@@ -90,10 +75,12 @@ Weak examples:
 
 ## Default workflow
 
+Replace `<skills-file-root>` with the directory containing this entry. Use the target repository’s path for `/path/to/repo`.
+
 1. Detect the repo shape.
 
 ```bash
-python <skills-file-root>/scripts/project_harness.py detect /path/to/repo --pretty
+python "<skills-file-root>/scripts/project_harness.py" detect /path/to/repo --pretty
 ```
 
 2. Choose the command and CI axes:
@@ -108,24 +95,26 @@ python <skills-file-root>/scripts/project_harness.py detect /path/to/repo --pret
 3. Preview candidate files without touching managed targets.
 
 ```bash
-python <skills-file-root>/scripts/project_harness.py render /path/to/repo --pretty
+python "<skills-file-root>/scripts/project_harness.py" render /path/to/repo --pretty
 ```
 
 4. Apply the managed update.
 
 ```bash
-python <skills-file-root>/scripts/project_harness.py update /path/to/repo --pretty
+python "<skills-file-root>/scripts/project_harness.py" update /path/to/repo --pretty
 ```
 
-`update` writes managed files by default. Use `render` when you want a dry preview.
+Pass the same selections to both commands. `update` writes managed files by default. `render` previews the candidate.
 
 5. Bootstrap or run through the harness.
 
 ```bash
-python <skills-file-root>/scripts/project_harness.py bootstrap /path/to/repo
-python <skills-file-root>/scripts/project_harness.py run /path/to/repo test
-python <skills-file-root>/scripts/project_harness.py doctor /path/to/repo --pretty
+python "<skills-file-root>/scripts/project_harness.py" bootstrap /path/to/repo
+python "<skills-file-root>/scripts/project_harness.py" run /path/to/repo test
+python "<skills-file-root>/scripts/project_harness.py" doctor /path/to/repo --pretty
 ```
+
+Verify the entry point a contributor or CI job will use. Check which components and suites actually ran and which artifacts they produced. A placeholder can print setup advice and exit successfully. A preserved file can still invoke the old commands while the candidate waits under `.local/harness/render/`. Report missing coverage and pending integration explicitly.
 
 ## Default decision rules
 
@@ -154,7 +143,7 @@ Default behavior for no-example repos:
 - store decisions and warnings in `.local/harness/state.json`
 - include recipe descriptions plus a short header block that shows how the placeholder harness is meant to be used
 
-Load `<skills-file-root>/references/generic-harnesses.md` for the full no-example policy. Load `<skills-file-root>/references/extrapolation-protocol.md` when you need the full detect -> infer -> render protocol for partially explicit repos.
+See [generic harnesses](references/generic-harnesses.md) for repositories without examples and [extrapolation](references/extrapolation-protocol.md) for partial signals.
 
 ## Distribution choices
 
@@ -178,33 +167,19 @@ Use three separate questions.
 
 The generated cross-OS workflow is an artifact-oriented overlay. For true GitHub Release assets, start from `<skills-file-root>/assets/workflow-release-assets-cross-os.yml.tpl`.
 
-### Local native ZIP (opt-in)
+### Optional ZIP packaging
 
-Use `render <repo> --native-package` to preview, or `update <repo> --native-package` to add `just package target=native`. This selection persists until `--no-native-package`; disabling it leaves existing archives untouched. Package-related updates and later refreshes preserve edited or unverified existing Justfiles. Review the candidate at `.local/harness/render/justfile` and merge recipe changes manually when the generator reports a candidate-only update. For a purely local first setup you can also choose `--architecture general --ci-mode none --no-release-overlay`.
-
-When Project Harness has a built-in native plan, the recipe builds the detected Go and Rust executables into private temporary paths and writes them under `bin/` inside `dist/packages/native-<os>-<arch>.zip`. It needs Bash, Python 3.6+, and the planned build tools on `PATH`. It does not run `just dist` or read prior staged outputs. Failed builds leave the previous archive intact. The recipe only replaces an existing ZIP marked as Project Harness-managed in its ZIP comment. The default payload is executable-only. Use a repo-owned recipe for generated assets, custom build steps, or ambiguous output names. Existing dist and workflow policies continue to apply independently.
-
-Both native and declared-target archives use Deflate when Python's optional `zlib` is available. Otherwise they store the same entries uncompressed. Neither mode requires a separate archive tool.
-
-When there is no automatic native executable plan, `target=native` can instead use the staging recipe declared for the current machine's exact `<os>-<arch>` in `project-harness.package.json`. It writes the same `native-<os>-<arch>.zip` name. An absent host declaration, a blocked automatic plan, or a failed automatic build stops packaging; it never selects a different target or tries a different recipe.
-
-To include individual distributable runtime files, use `update <repo> --native-package --package-file "share/app/banner note.txt"`. Repeat `--package-file` to set the complete list. Later refreshes retain it; `--clear-package-files` resets it. The recipe copies each file to the same relative archive path with mode 0644. It reads only declared regular files, before building, and refuses glob patterns, hidden/local or credential-like paths, symlinks, and extract-path collisions. A missing or unsafe file leaves the previous ZIP intact. These path safeguards are not a secret scanner; declare only files intended for distribution.
-
-Flat dist modes (`local-dist`, `committed-dist`) reserve `dist/packages` for archives, so the package recipe refuses a binary named `packages` or a portable case/Unicode alias; ordinary `just dist` is unchanged. `general` and `cross-os-dist` do not have this collision. Existing `just clean-dist` removes the whole `dist/` tree, including archives, in flat modes. In `cross-os-dist` it removes only the current platform's staged directory; `general` does not generate `clean-dist`.
-
-### Explicit cross-target ZIP (same opt-in)
-
-With `--native-package` selected, a tracked `project-harness.package.json` at the repo root can map a target to a repo-owned staging recipe and its exact outputs. A target can package executables, artifacts such as a Python wheel or Node bundle, or both. Run `just package target=windows-x86_64` for a declared target; the harness does not infer a build command, inspect package compatibility, or fall back to native. See [Distribution Strategies](references/distribution-strategies.md#package-one-declared-cross-target) for both setups.
+For `just package`, preview `--native-package` and check the [native build, runtime file and archive replacement rules](references/distribution-strategies.md#local-native-zip-opt-in) before updating. For a [declared cross target](references/distribution-strategies.md#package-one-declared-cross-target), use the repository’s staging recipe and exact outputs. A successful archive build alone cannot establish compatibility on the target.
 
 ## CI choices
 
-- `none`: do not generate CI yet
+- `none`: skip CI generation. The release overlay is independent.
 - `just`: CI installs toolchains plus `just`, runs `just bootstrap`, then `just ci`
 - `direct`: CI installs toolchains, runs bootstrap steps directly, then explicit checks; contributor-heavy repos may opt into stable `lint`, `test`, and `build` jobs
 
 Use `direct` for monorepos, matrices, or polyglot repos. Use `just` for smaller repos where `just ci` should stay the source of truth. Use split direct CI only when the user or stored selection chose it and stable per-job checks outweigh a single `ci` check surface. Keep change detection at `none` unless the repo has an expensive, distinct `build` lane worth gating. The generated `git-diff` overlay targets split direct CI only. Keep path filters manual and explicit; do not infer them unless the repo truly has stable ownership boundaries.
 
-Load `<skills-file-root>/references/ci-workflows.md` for workflow quality rules, runner notes, contributor-scale guidance, governance boundaries, and open-source versus private-repo tradeoffs.
+See [CI workflows](references/ci-workflows.md) for workflow quality rules, runner notes, contributor-scale guidance, governance boundaries, and open-source versus private-repo tradeoffs.
 
 When examples do not match the repo exactly:
 
@@ -222,28 +197,13 @@ When examples do not match the repo exactly:
 
 `.gitattributes` is managed by section instead of by whole file. WHEN you update `.gitattributes` THEN you SHALL preserve human-authored rules outside the project-harness managed section. WHEN `.gitattributes` already exists without a project-harness section THEN you SHALL insert the managed section after leading comments and blank lines so later repo-specific rules can override the baseline. WHEN `.gitattributes` already contains a project-harness section THEN you SHALL replace only that section.
 
-Load `<skills-file-root>/references/existing-files.md` before changing a repo with an existing `justfile`, workflow set, or custom dist layout.
+Read [existing files](references/existing-files.md) before changing a repo with an existing `justfile`, workflow set, or custom dist layout.
 
 ## References to load on demand
 
-Load these only when relevant:
-
-- `<skills-file-root>/references/detection.md`
-- `<skills-file-root>/references/selection.md`
-- `<skills-file-root>/references/distribution-strategies.md`
-- `<skills-file-root>/references/generic-harnesses.md`
-- `<skills-file-root>/references/extrapolation-protocol.md`
-- `<skills-file-root>/references/scenarios.md`
-- `<skills-file-root>/references/ci-workflows.md`
-- `<skills-file-root>/references/existing-files.md`
-- `<skills-file-root>/references/docker-workspaces.md`
-- `<skills-file-root>/references/makefile-migration.md`
-- `<skills-file-root>/references/state-and-recovery.md`
-- `<skills-file-root>/references/language-rust.md`
-- `<skills-file-root>/references/language-python.md`
-- `<skills-file-root>/references/language-javascript.md`
-- `<skills-file-root>/references/language-compiled.md`
-- `<skills-file-root>/references/language-other.md`
+- To interpret an unfamiliar project, start with [detection](references/detection.md), [selection](references/selection.md) or [worked scenarios](references/scenarios.md).
+- For an existing setup, see [Docker workspaces](references/docker-workspaces.md), [Makefile migration](references/makefile-migration.md) or [state and recovery](references/state-and-recovery.md).
+- For toolchain details, see [Rust](references/language-rust.md), [Python](references/language-python.md), [JavaScript](references/language-javascript.md), [other compiled languages](references/language-compiled.md) or [other ecosystems](references/language-other.md).
 
 ## Bundled assets
 
@@ -274,6 +234,6 @@ Generalized examples:
 ## Validation
 
 ```bash
-python <skills-file-root>/scripts/validate_skill.py <skills-file-root> --pretty
-python <skills-file-root>/scripts/validate_skill.py <skills-file-root> --pretty --smoke
+python "<skills-file-root>/scripts/validate_skill.py" "<skills-file-root>" --pretty
+python "<skills-file-root>/scripts/validate_skill.py" "<skills-file-root>" --pretty --smoke
 ```

@@ -65,7 +65,7 @@ For generated `just dist` and the cross-OS release overlay, stage the executable
 To exercise both generated staging routes with the native host tools (no Cargo dependencies are fetched):
 
 ```bash
-python3 <skills-file-root>/scripts/selftest_project_harness.py --skill-root <skills-file-root> --native-rust-dist
+python3 "<skills-file-root>/scripts/selftest_project_harness.py" --skill-root "<skills-file-root>" --native-rust-dist
 ```
 
 ## Cross-compilation
