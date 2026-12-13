@@ -1,7 +1,7 @@
 /** The block registry and the report shell: masthead, section index, numbered
  * sections and the run drawer's container. renderReport() is a pure string
  * function; mount() in enhance.ts adds behavior in a browser. */
-import { esc, prose } from "./core";
+import { esc, inline, prose, said } from "./core";
 import { createContext, RenderContext, ReportSpec, BlockSpec, SectionSpec } from "./model";
 import * as T from "./blocks/trial";
 import * as G from "./blocks/general";
@@ -31,7 +31,7 @@ for (const [type, fn] of Object.entries({
   verdict: T.verdict, figures: T.figures, ladder: T.ladder, tapestry: T.tapestry, checks: T.checks,
   pairwise: T.pairwise, cost: T.cost, invalid: T.invalid, ledger: T.ledger, plan: T.plan,
   text: G.text, callout: G.callout, list: G.list, facts: G.facts, table: G.table, matrix: G.matrix,
-  intervals: G.intervals, bars: G.bars, trend: G.trend, excerpts: G.excerpts, diagram: G.diagram,
+  intervals: G.intervals, bars: G.bars, units: G.units, trend: G.trend, excerpts: G.excerpts, diff: G.diff, diagram: G.diagram,
   setup, cases, failures, contrast,
   scorecard: C.scorecard, metric: C.metric, difference: C.difference, hierarchy: C.hierarchy,
   alternatives: J.alternatives, preferences: J.preferences, "decision-matrix": J.decisionMatrix, observations: J.observations,
@@ -45,6 +45,19 @@ export function renderBlock(block: BlockSpec, ctx: RenderContext): string {
   if (!fn) return `<div class="av-block av-block-error" role="note"><strong>Unknown block type “${esc(block?.type ?? "")}”.</strong> Valid types: ${blockTypes().map(t => `<code>${t}</code>`).join(", ")}.</div>`;
   try { return fn(block, ctx); }
   catch (error) { return `<div class="av-block av-block-error" role="note"><strong>The ${esc(block.type)} block could not render.</strong> ${esc(error instanceof Error ? error.message : String(error))}</div>`; }
+}
+
+/** The answer under the question, when the report records exactly one decision: its stamp and headline as the author
+ * wrote them, with the verdict's warning (that no run was valid, say) and a link to the verdict that holds the rule
+ * and the limits. A page with no decision, or with several (two reports set side by side), has no such line. */
+function decisionLine(sections: Array<{ id: string; blocks: BlockSpec[] }>): string {
+  const found = sections.flatMap(s => s.blocks.filter(b => b && typeof b === "object" && b.type === "verdict").map(b => ({ section: s.id, block: b as unknown as { verdict?: unknown; label?: unknown; headline?: unknown; alert?: unknown } })));
+  if (found.length !== 1) return "";
+  const { section, block } = found[0];
+  const kind = T.verdictKind(block.verdict);
+  if (kind === "none" || typeof block.headline !== "string" || !said(block.headline)) return "";
+  const alert = T.alertHtml(block.alert);
+  return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${inline(block.headline)}</p>${alert}<a class="av-bluf-link" href="#${esc(section)}">How this was decided</a></div>`;
 }
 
 export function renderReport(spec: ReportSpec): string {
@@ -70,11 +83,13 @@ export function renderReport(spec: ReportSpec): string {
   const toc = sections.map(s => `<li><a href="#${esc(s.id)}"><span class="av-toc-n">${s.n}</span><span class="av-toc-label">${esc(s.label || s.title)}</span></a></li>`).join("");
   const metaItems = (Array.isArray(spec.meta) ? spec.meta : []).filter(m => m && typeof m === "object");
   const meta = metaItems.length ? `<dl class="av-meta">${metaItems.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join("")}</dl>` : "";
-  const body = sections.map(s => `<section class="av-section" id="${esc(s.id)}" aria-labelledby="${esc(s.id)}-h"><header class="av-section-head"><span class="av-section-n" aria-hidden="true">${s.n}</span><div><h2 id="${esc(s.id)}-h" class="av-section-title">${esc(s.title)}</h2>${prose(s.lead, "av-section-lead")}</div></header>${s.story ? storyHtml(spec.story!, ctx) : ""}${s.reading ? `<div class="av-section-reading"><span class="av-read-tag">What this shows</span>${prose(s.reading, "av-read-prose")}</div>` : ""}${s.problem ? `<div class="av-block av-block-error" role="note"><strong>${esc(s.problem)}</strong> Each section needs a title and a blocks list.</div>` : ""}${s.blocks.map(b => renderBlock(b, ctx)).join("")}</section>`).join("");
+  // A section's head is a spread: its numeral in the margin, its title and lead, and beside them the author's reading of
+  // what its views show, so the claim and the evidence under it are read together.
+  const body = sections.map(s => `<section class="av-section" id="${esc(s.id)}" aria-labelledby="${esc(s.id)}-h"><header class="av-section-head"><span class="av-section-n" aria-hidden="true">${s.n}</span><div class="av-section-heading"><h2 id="${esc(s.id)}-h" class="av-section-title">${esc(s.title)}</h2>${prose(s.lead, "av-section-lead")}</div>${s.reading ? `<div class="av-section-reading"><span class="av-read-tag">What this shows</span>${prose(s.reading, "av-read-prose")}</div>` : ""}</header>${s.story ? storyHtml(spec.story!, ctx) : ""}${s.problem ? `<div class="av-block av-block-error" role="note"><strong>${esc(s.problem)}</strong> Each section needs a title and a blocks list.</div>` : ""}${s.blocks.map(b => renderBlock(b, ctx)).join("")}</section>`).join("");
   return `<div class="av-report" data-av-report>
 <a class="av-skip" href="#${esc(sections[0]?.id || "top")}">Skip to the first section</a>
 <header class="av-topbar"><div class="av-topbar-inner"><a class="av-brand" href="#av-top"><span class="av-brand-mark" aria-hidden="true"></span><span class="av-brand-text">${esc(spec.kicker || "Report")}</span></a><nav class="av-toc" aria-label="Sections"><ol>${toc}</ol></nav><button type="button" class="av-theme-toggle" data-av-theme-toggle hidden><span class="av-theme-icon" aria-hidden="true"></span><span class="av-theme-word">Auto</span></button></div></header>
-<header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${esc(spec.kicker)}</p>` : ""}<h1 class="av-title">${esc(spec.title)}</h1>${prose(spec.summary, "av-summary")}${meta}</div></header>
+<header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${esc(spec.kicker)}</p>` : ""}<h1 class="av-title">${esc(spec.title)}</h1>${prose(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
 <main class="av-sections">${renderProblems([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...validateSpec(spec)])}${body}</main>
 <footer class="av-footer"><p>${esc(spec.footer || "A self-contained report: every view is drawn from the data embedded in this file, and each run names its native record.")}</p></footer>
 <dialog class="av-drawer" data-av-drawer aria-labelledby="av-drawer-title"><div class="av-drawer-inner" data-av-drawer-body></div></dialog>

@@ -114,6 +114,8 @@ PAIR_LIST = {"list": {"oneOf": [{"list": "case"}, {"fields": {"base": "case", "v
 PAIR_SPECS = {"list": {"oneOf": [{"list": "case"}, {"fields": {"base": "case", "variant": "case", "variants": {"oneOf": [{"list": "case"}, {"record": "text", "keys": "case"}]}, "label": "text", "baseLabel": "text", "suffix": "text"}}]}}
 AUTO_OFF = {"enum": ["auto", "off"], "warn": True}
 CONTRAST_SIDE = {"fields": {"label": "text", "arms": {"list": "arm"}, "arm": "arm", "cases": {"list": "case"}, "case": "case"}}
+# One side of a text diff: the text itself, what to call it, whose it is and where it came from.
+DIFF_SIDE = {"fields": {"text": "string", "label": "text", "arm": "arm-ref", "source": "text"}, "required": ["text"], "empty": {"text": "a diff needs both texts; to say one side had none, write that in a text block instead"}}
 CELL = {"oneOf": ["text", "boolean", "null", {"fields": {"value": CELL_VALUE, "status": {"enum": TONES}, "note": "text", "mono": "boolean"}}]}
 VERDICT = {
     "verdict": {"enum": ["adopt", "reject", "inconclusive", "mixed", "none"], "fold": True},
@@ -139,7 +141,7 @@ SUBSET = {**FRAME, "members": {"list": "member"}, "themes": {"list": "theme"}}
 PAIR = {"fields": {"a": "member", "b": "member", "title": "text", "note": "text"}, "required": ["a", "b"]}
 BLOCKS = {
     "verdict": {"fields": {**FRAME, **VERDICT, "rule": "prose"}, "required": ["headline"]},
-    "figures": {"fields": {**FRAME, "items": {"list": {"fields": {"value": {"oneOf": ["text", "null"]}, "label": "text", "note": "text", "tone": {"enum": ["neutral", "pass", "fail", "warn", "invalid"], "warn": True}}, "required": ["label"]}}}, "required": ["items"]},
+    "figures": {"fields": {**FRAME, "items": {"list": {"fields": {"value": {"oneOf": ["text", "null"]}, "label": "text", "note": "text", "tone": {"enum": ["neutral", "pass", "fail", "warn", "invalid"], "warn": True}}, "required": ["label"]}}, "layout": {"enum": ["row", "lead"], "warn": True}}, "required": ["items"]},
     "ladder": {
         "trial": "without-rows",
         "fields": {
@@ -194,10 +196,15 @@ BLOCKS = {
     "bars": {
         "fields": {
             **FRAME, "segments": {"list": {"fields": {"id": "text", "label": "text", "tone": TONE}, "required": ["id", "label"]}},
-            "rows": {"list": {"fields": {"label": "text", "arm": "arm-ref", "values": {"record": NUMBER_OR_NULL}, "note": "text"}, "required": ["values"]}},
+            "rows": {"list": {"fields": {"label": "text", "arm": "arm-ref", "values": {"record": NUMBER_OR_NULL}, "note": "text"}, "required": ["values"]}}, "scale": {"enum": ["count", "percent"], "warn": True},
         },
         "required": ["segments", "rows"],
     },
+    "units": {
+        "fields": {**FRAME, "rows": {"list": {"fields": {"label": "text", "arm": "arm-ref", "k": "count", "n": "count", "invalid": "count", "note": "text"}, "required": ["k", "n"], "kn": [["k", "n"]]}}, "unit": "text"},
+        "required": ["rows"],
+    },
+    "diff": {"fields": {**FRAME, "a": DIFF_SIDE, "b": DIFF_SIDE}, "required": ["a", "b"]},
     "trend": {
         "fields": {
             **FRAME, "stages": {"list": "text"},
@@ -714,10 +721,10 @@ class Checker:
             return self.add("error", where, f"expected a block object, found {found(v)}", 'a block is an object with a "type", such as {"type": "text", "text": "…"}')
         kind = v.get("type")
         if not isinstance(kind, str) or not kind:
-            return self.add("error", where, 'the block has no "type"', f"block types: {list_of(self.types, 40)}")
+            return self.add("error", where, 'the block has no "type"', f"block types: {list_of(self.types, len(self.types))}")
         if kind not in self.types:
             s = suggest(kind, self.types)
-            return self.add("error", where, f'unknown block type "{clip(kind)}"', f'did you mean "{s}"?' if s else f"block types: {list_of(self.types, 40)}")
+            return self.add("error", where, f'unknown block type "{clip(kind)}"', f'did you mean "{s}"?' if s else f"block types: {list_of(self.types, len(self.types))}")
         schema = BLOCKS.get(kind)
         if not schema:
             return None

@@ -77,6 +77,24 @@ export interface VerdictInput extends FrameInput {
 export const verdictWords = { adopt: "Adopt", reject: "Do not adopt", inconclusive: "Inconclusive", mixed: "Mixed", none: "No decision recorded" };
 export const verdictIcons = { adopt: "✓", reject: "✕", inconclusive: "?", mixed: "±", none: "–" };
 export type VerdictKind = keyof typeof verdictWords;
+/** The decision a verdict's word names, in any case; anything else is none. */
+export function verdictKind(value: unknown): VerdictKind {
+  const asked = String(value ?? "").toLowerCase();
+  return Object.prototype.hasOwnProperty.call(verdictWords, asked) ? asked as VerdictKind : "none";
+}
+/** The decision's stamp: its mark and its word, or the author's label in place of the word. */
+export function stampHtml(kind: VerdictKind, label?: unknown): string {
+  return `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${verdictIcons[kind]}</span><span class="av-stamp-word">${esc(typeof label === "string" && label ? label : verdictWords[kind])}</span></div>`;
+}
+/** A decision's warning, such as that no run was valid, with its link to the section that explains it. It is drawn
+ * under the verdict's headline and under the decision repeated at the top of the page, so neither reads without it. */
+export function alertHtml(alert: unknown): string {
+  if (!alert || typeof alert !== "object") return "";
+  const { text, href, link } = alert as { text?: unknown; href?: unknown; link?: unknown };
+  if (typeof text !== "string" || !text) return "";
+  const anchor = typeof href === "string" && /^#[A-Za-z][\w:.-]*$/.test(href) ? href : null;
+  return `<p class="av-verdict-alert" role="note">${outcomeMark("invalid")}<span>${inline(text)}${anchor ? ` <a href="${esc(anchor)}">${esc(link || "See why")}</a>` : ""}</span></p>`;
+}
 
 function mentionsHtml(ids: string[], pairs: CasePair[], ctx: RenderContext): string {
   const data = ctx.trial;
@@ -111,13 +129,12 @@ function mentionsHtml(ids: string[], pairs: CasePair[], ctx: RenderContext): str
     ? `<li class="av-mention av-mention--rest"><span class="av-mention-name"${attrs({ title: rest.join(", ") })}>${rest.length === 1 ? `The one case the rule does not name, <code>${esc(rest[0])}</code>` : `The other ${casesWords(rest.length, false)} together`}</span>${counts(rest)}${restVariants.length ? `<span class="av-mention-variant"><span class="av-mention-vlabel">↳ their variants</span>${counts(restVariants)}</span>` : ""}</li>`
     : "";
   const key = arms.length > 1 && arms.length <= 8 ? `<p class="av-mention-key">${arms.map(a => ctx.arms.tag(a, { id: false })).join("")}</p>` : "";
-  return `<div class="av-mentions"><h4 class="av-eyebrow">Named in the rule · passed / valid runs</h4>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
+  return `<div class="av-mentions"><h4 class="av-eyebrow">Named in the rule (passed/valid runs)</h4>${key}<ul class="av-mention-list">${items}${restItem}</ul><p class="av-mention-note">Counts only: the report does not apply the rule; reading these counts against it is left to the reader.</p></div>`;
 }
 
 export function verdict(input: VerdictInput, ctx?: RenderContext): string {
-  const asked = String(input.verdict ?? "").toLowerCase();
-  const kind: VerdictKind = asked in verdictWords ? asked as VerdictKind : "none";
-  const stamp = `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${verdictIcons[kind]}</span><span class="av-stamp-word">${esc(input.label || verdictWords[kind])}</span></div>`;
+  const kind = verdictKind(input.verdict);
+  const stamp = stampHtml(kind, input.label);
   const lists = ([["conditions", "The decision holds when"], ["limits", "What this evidence does not show"], ["changes", "What would change the decision"]] as const)
     .filter(([key]) => (strings(input[key]) || []).length)
     .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(strings(input[key]) || []).map(x => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("");
@@ -135,28 +152,31 @@ export function verdict(input: VerdictInput, ctx?: RenderContext): string {
     ? `${ungrouped.length ? `<ol class="av-rule-checks">${ungrouped.map(checkItem).join("")}</ol>` : ""}${groupNames.map(g => `<h5 class="av-rule-group">${esc(g)}</h5><ol class="av-rule-checks av-rule-checks--group">${checkItems.filter(c => groupOf(c) === g).map(checkItem).join("")}</ol>`).join("")}` : "";
   const ruleText = typeof input.rule === "string" ? input.rule : "";
   const quote = ruleText ? `<blockquote class="av-rule-text${ruleText.length > 400 ? " av-rule-text--long" : ""}">${prose(ruleText, "av-rule-prose")}</blockquote>` : "";
-  const href = typeof input.alert?.href === "string" && /^#[A-Za-z][\w:.-]*$/.test(input.alert.href) ? input.alert.href : null;
-  const alert = input.alert && typeof input.alert.text === "string" && input.alert.text
-    ? `<p class="av-verdict-alert" role="note">${outcomeMark("invalid")}<span>${inline(input.alert.text)}${href ? ` <a href="${esc(href)}">${esc(input.alert.link || "See why")}</a>` : ""}</span></p>` : "";
+  const alert = alertHtml(input.alert);
   const headline = typeof input.headline === "string" ? input.headline : "";
   if (kind === "none") {
     // No decision: the rule is the main text, and the counts it names follow it.
-    const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? " · fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
+    const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
     const mentions = ctx ? mentionsHtml(strings(input.mentions) || [], pairsOf(input.pairs), ctx) : "";
     const body = `<div class="av-verdict-grid av-verdict-grid--solo av-verdict-grid--none"><div class="av-verdict-main">${stamp}${headline ? `<p class="av-verdict-headline av-verdict-headline--quiet">${inline(headline)}</p>` : ""}${prose(input.detail, "av-verdict-detail")}${alert}${rule}${mentions}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div></div>`;
     return frame("verdict", input, body, { "data-verdict": kind });
   }
-  const rule = quote || checks ? `<aside class="av-rule"><h4 class="av-eyebrow">Decision rule${quote ? " · fixed before results" : ""}</h4>${quote}${checks}</aside>` : "";
+  const rule = quote || checks ? `<aside class="av-rule"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</aside>` : "";
   const body = `<div class="av-verdict-grid${rule ? "" : " av-verdict-grid--solo"}"><div class="av-verdict-main">${stamp}<p class="av-verdict-headline">${inline(headline)}</p>${prose(input.detail, "av-verdict-detail")}${alert}${lists ? `<div class="av-verdict-lists">${lists}</div>` : ""}</div>${rule}</div>`;
   return frame("verdict", input, body, { "data-verdict": kind });
 }
 
 // ------------------------------------------------------------------ figures
 
-export interface FiguresInput extends FrameInput { items: Array<{ value: string | number | null; label: string; note?: string; tone?: "neutral" | "pass" | "fail" | "warn" | "invalid" }> }
+export interface FiguresInput extends FrameInput {
+  items: Array<{ value: string | number | null; label: string; note?: string; tone?: "neutral" | "pass" | "fail" | "warn" | "invalid" }>;
+  /** "row" (the default) sets the figures side by side as equals; "lead" makes the first one the figure the rest support. */
+  layout?: "row" | "lead";
+}
 export function figures(input: FiguresInput): string {
   const tones = ["neutral", "pass", "fail", "warn", "invalid"];
-  const items = (Array.isArray(input.items) ? input.items : []).filter(i => i && typeof i === "object").map(i => {
+  const list = (Array.isArray(input.items) ? input.items : []).filter(i => i && typeof i === "object");
+  const items = list.map(i => {
     const t = tones.includes(i.tone as string) ? i.tone : "neutral";
     const v = i.value === null || i.value === undefined || (typeof i.value === "number" && !isNum(i.value))
       ? '<span class="av-missing">missing</span>'
@@ -164,7 +184,9 @@ export function figures(input: FiguresInput): string {
     const text = typeof i.value === "string" && !/^[×x]?[\d.,–-]+%?$/.test(i.value);
     return `<div class="av-figure-stat av-tone--${t}${typeof i.note === "string" && i.note.length > 36 ? " av-figure-stat--long" : ""}"><dt>${esc(i.label)}</dt><dd><span class="av-figure-value${text ? " av-figure-value--text" : ""}">${v}</span>${i.note ? `<span class="av-figure-note">${esc(i.note)}</span>` : ""}</dd></div>`;
   }).join("");
-  return frame("figures", input, `<dl class="av-figures-row">${items}</dl>`);
+  // Led by its first figure, the rest stand beside it in up to two columns (under it on a narrow page).
+  const lead = input.layout === "lead" && list.length > 1;
+  return frame("figures", input, `<dl class="av-figures-row${lead ? " av-figures-row--lead" : ""}"${lead ? ` style="--cols:${Math.min(2, list.length - 1)};--rows:${Math.ceil((list.length - 1) / 2)}"` : ""}>${items}</dl>`);
 }
 
 // ------------------------------------------------------------------ ladder
@@ -546,7 +568,7 @@ export function pairwise(input: PairwiseInput, ctx: RenderContext): string {
     const line = (label: string, raw: unknown, strong = false) => {
       const s = clean(raw as never), total = s.total || 1;
       const pooledCases = strong && decisiveCases > 1 ? decisiveCases : 0;
-      const bar = segs.map(k => s[k] ? `<span class="av-duel-seg av-duel-seg--${k}" style="flex:${s[k]}"${tipAttr({ over: `${label} · ${ctx.arms.label(a)} against ${ctx.arms.label(b)}`, title: cap(words[k]), mark: k === "a_wins" ? ctx.arms.mark(a) : k === "b_wins" ? ctx.arms.mark(b) : undefined, rows: [["Pairs", `${s[k]} of ${s.total}`], ["Share of pairs", fmtPct(s[k] / total)]] })}>${s[k] / total > .1 && k !== "inconsistent" ? s[k] : ""}</span>` : "").join("");
+      const bar = segs.map(k => s[k] ? `<span class="av-duel-seg av-duel-seg--${k}${k === "a_wins" || k === "b_wins" ? " av-on-fill" : ""}" style="flex:${s[k]}"${tipAttr({ over: `${label} · ${ctx.arms.label(a)} against ${ctx.arms.label(b)}`, title: cap(words[k]), mark: k === "a_wins" ? ctx.arms.mark(a) : k === "b_wins" ? ctx.arms.mark(b) : undefined, rows: [["Pairs", `${s[k]} of ${s.total}`], ["Share of pairs", fmtPct(s[k] / total)]] })}>${s[k] / total > .1 && k !== "inconsistent" ? s[k] : ""}</span>` : "").join("");
       const decisive = s.a_wins + s.b_wins;
       const rate = !decisive ? '<span class="av-muted">no decisive pairs</span>'
         : pooledCases ? `<span class="av-frac"><b>${s.a_wins}</b>/${decisive}</span> <span class="av-across">decisive pairs won, across ${casesWords(pooledCases, false)}</span>`

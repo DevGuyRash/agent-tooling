@@ -1,5 +1,6 @@
 """Theme tokens in the shipped stylesheet: both themes define the same colors,
-body text meets WCAG contrast in both, and check shading keeps measures neutral."""
+text and a label on any arm's or state's fill meet WCAG contrast in both, and
+check shading keeps measures neutral."""
 from __future__ import annotations
 
 import re
@@ -10,12 +11,16 @@ from visual_harness import VISUALS
 STYLESHEET = VISUALS / "styles" / "agentic-visuals.css"
 COMPONENTS = VISUALS / "styles" / "components.css"
 # Tokens that do not change with the theme; only :root defines them.
-THEME_INDEPENDENT = {"font-display", "font-text", "font-mono", "radius", "radius-sm", "measure", "page", "gutter", "bar-h"}
-# (theme, foreground, background): minimum contrast ratio.
+THEME_INDEPENDENT = {"font-display", "font-text", "font-mono", "radius", "radius-sm", "measure", "page", "gutter", "bar-h", "light-fill"}
+# The tints a row, cell or chip is shaded with to show a state.
+TINTS = ("pass-soft", "fail-soft", "warn-soft", "accent-soft", "invalid-soft")
+# (theme, foreground, background): minimum contrast ratio. A state's color is text on the page and on its own tint (a
+# count in a short cell, a diff's sign); the quietest ink is text on every ground and tint (line numbers, captions).
 REQUIRED_CONTRAST = {
     **{(theme, "ink", ground): 7.0 for theme in ("light", "dark") for ground in ("bg", "surface", "raised")},
-    **{(theme, "ink-3", ground): 4.5 for theme in ("light", "dark") for ground in ("bg", "surface", "raised")},
+    **{(theme, "ink-3", ground): 4.5 for theme in ("light", "dark") for ground in ("bg", "surface", "raised", "sunken", *TINTS)},
     **{(theme, "ink-2", ground): 4.5 for theme in ("light", "dark") for ground in ("bg", "surface", "raised")},
+    **{(theme, state, ground): 4.5 for theme in ("light", "dark") for state in ("pass", "fail", "warn", "accent") for ground in ("bg", "surface", "raised", f"{state}-soft")},
 }
 # Known library defects: pairs below their minimum. Each is skipped while it
 # reproduces and fails once fixed, so it is removed from this set.
@@ -34,15 +39,19 @@ def rule(css: str, selector: str) -> str:
     return match.group(1)
 
 
-def luminance(color: str) -> float:
+def linear(color: str) -> list[float]:
     value = color.strip().lstrip("#")
     if len(value) == 3:
         value = "".join(c * 2 for c in value)
     if not re.fullmatch(r"[0-9a-fA-F]{6}", value):
         raise AssertionError(f"not an opaque hex color: {color}")
     channels = [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
-    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+
+
+def luminance(color: str) -> float:
+    r, g, b = linear(color)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def contrast(a: str, b: str) -> float:
@@ -90,6 +99,24 @@ class ThemeTokensTest(unittest.TestCase):
                 if known:
                     self.fail(f"{theme} --av-{fg} on --av-{ground} now meets {minimum}:1; remove it from KNOWN_CONTRAST_DEFECTS")
                 self.assertGreaterEqual(ratio, minimum, f"{theme} --av-{fg} on --av-{ground} is {ratio:.2f}:1")
+
+    def test_a_label_on_a_fill_meets_wcag_whatever_the_fill(self) -> None:
+        # .av-on-fill gives a label black on a fill whose relative luminance passes this split and white below it,
+        # blending the two over the hundred-thousandth under it. Black and white read alike at the split, so the
+        # better of the two reads at 4.58:1 or better on any fill: checked on every shade of gray and on each arm and
+        # state fill (a bar's segment in any tone, the neutral one in the strong line color).
+        split = float(self.light["light-fill"])
+        self.assertAlmostEqual((split + 0.05) / 0.05, 1.05 / (split + 0.05), delta=0.01, msg="black and white do not read alike at the split")
+        grays = [f"#{v:02x}{v:02x}{v:02x}" for v in range(256)]
+        fills = {f"gray {g}": g for g in grays} | {f"{theme} --av-{token}": palette[token] for theme, palette in (("light", self.light), ("dark", self.dark))
+                                                    for token in [f"arm-{i}" for i in range(8)] + ["pass", "fail", "warn", "invalid", "accent", "line-strong"]}
+        for name, fill in fills.items():
+            with self.subTest(fill=name):
+                level = luminance(fill)
+                label = "#000000" if level > split else "#ffffff"
+                self.assertGreaterEqual(abs(level - split), 1e-4, f"{name} {fill} sits at luminance {level:.5f}, where its label would be gray")
+                ratio = contrast(label, fill)
+                self.assertGreaterEqual(ratio, 4.5, f"{label} on {name} {fill} is {ratio:.2f}:1")
 
 
 class CheckShadingStyleTest(unittest.TestCase):

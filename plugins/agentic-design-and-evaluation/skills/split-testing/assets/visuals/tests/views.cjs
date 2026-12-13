@@ -1,0 +1,143 @@
+// The views and layouts that let an author show small counts, texts and shares faithfully: every run counted as a
+// mark, a diff of two texts, bars as shares of their own row and figures led by one. Each expectation is worked out
+// by hand from its input.
+"use strict";
+const H = require("./harness.cjs");
+const { test } = H;
+
+const V = H.loadVisuals();
+const render = (block, arms = []) => V.renderBlock(block, V.createContext({ arms }));
+const spec = blocks => ({ title: "T", sections: [{ title: "S", blocks }] });
+const problems = blocks => H.withoutStory(V.validateSpec(spec(blocks))).map(p => `${p.level} ${p.where}: ${p.message}`);
+const widths = html => [...html.matchAll(/class="av-bar" style="width:([\d.]+)%"/g)].map(m => Number(m[1]));
+
+// ------------------------------------------------------------------ units
+
+test("units draw a mark per run in tens, passes first, with invalid runs set apart and never counted", () => {
+  const out = render({ type: "units", rows: [{ label: "Careful", k: 13, n: 15, invalid: 2 }] });
+  const marks = H.element(out, 'class="av-units-marks"');
+  H.equal([H.count(marks, "av-mark--pass"), H.count(marks, "av-mark--fail"), H.count(marks, "av-mark--invalid")], [13, 2, 2], "marks for passes, failures and invalid runs");
+  // 15 valid runs make a full ten and a ten of five; the two invalid runs are a ten of their own, apart.
+  H.equal(H.count(marks, 'class="av-units-ten"'), 3, "groups of ten");
+  const first = H.element(marks, 'class="av-units-ten"');
+  H.equal([H.count(first, "av-mark--pass"), H.count(first, "av-mark--fail")], [10, 0], "the first ten is all passes");
+  const apart = H.element(marks, 'class="av-units-apart"');
+  H.equal([H.count(apart, "av-mark--invalid"), H.count(apart, "av-mark--pass"), H.count(apart, "av-mark--fail")], [2, 0, 0], "only the invalid runs are set apart");
+  H.includes(out, 'aria-label="Careful: 13 of 15 passed, 2 failed, 2 invalid with no result"', "the row in words");
+  H.includes(out, "<b>13</b> of 15", "the count of valid runs");
+  H.includes(out, "+2 invalid", "the invalid runs beside it");
+  H.excludes(out, "%", "a rate");
+  H.includes(out, "one mark per run, in tens", "the legend");
+  H.includes(out, "Every run as one mark, counted", "what the view shows");
+});
+
+test("units name a row by its arm, count in the author's unit, and give each row a card", () => {
+  const out = render({ type: "units", unit: "judgment", rows: [{ arm: "careful", k: 1, n: 2 }, { arm: "careful", label: "Careful, second round", k: 2, n: 2 }] }, [{ id: "careful", label: "Careful prompt" }]);
+  H.includes(out, 'aria-label="Careful prompt: 1 of 2 passed, 1 failed"', "the arm's label names the row");
+  H.includes(out, '<span class="av-ladder-note">Careful, second round</span>', "a label other than the arm's is kept beside it");
+  H.includes(out, "one mark per judgment, in tens", "the unit in the legend");
+  const card = H.cards(out).find(c => c.title === "Careful prompt");
+  H.equal(card && card.rows, { Passed: "1 of 2", Failed: "1", Invalid: "none" }, "the hover card");
+});
+
+test("units stop drawing marks past 400 in a row, and never show more passes than runs", () => {
+  const drawn = H.element(render({ type: "units", rows: [{ label: "Edge", k: 399, n: 399, invalid: 1 }] }), 'class="av-units-marks"');
+  H.equal([H.count(drawn, "av-mark--pass"), H.count(drawn, "av-mark--invalid")], [399, 1], "400 marks are drawn");
+  const many = render({ type: "units", rows: [{ label: "Many", k: 300, n: 450 }] });
+  H.equal(H.count(H.element(many, 'class="av-units-marks"'), "av-mark"), 0, "no marks past the limit");
+  H.includes(many, "Too many to draw one mark per run; the counts stand alone.", "why there are none");
+  H.includes(many, "<b>300</b> of 450", "the counts still");
+  const odd = render({ type: "units", rows: [{ label: "Odd", k: 9, n: 4 }, { label: "None", k: 0, n: 0 }] });
+  H.includes(odd, "<b>4</b> of 4", "passes held to the valid runs");
+  H.equal(H.count(odd, "av-mark--pass"), 4 + 1, "four passes drawn, and one in the legend");
+  H.includes(odd, "nothing recorded", "a row with no runs says so");
+});
+
+test("units are validated alike: passes within valid runs, whole counts, rows required", () => {
+  H.equal(problems([{ type: "units", rows: [{ label: "x", k: 5, n: 3 }, { label: "y", n: 2 }, { label: "z", k: 1, n: 2, invalid: -1 }] }, { type: "units" }]), [
+    "error sections[0].blocks[0] (units).rows[0]: k (5) is larger than n (3)",
+    'error sections[0].blocks[0] (units).rows[1]: missing required field "k"',
+    "error sections[0].blocks[0] (units).rows[2].invalid: expected a whole number of 0 or more, found the number -1",
+    'error sections[0].blocks[1] (units): missing required field "rows"',
+  ], "problems");
+});
+
+// ------------------------------------------------------------------ diff
+
+test("a diff marks each line only in A or only in B, the words that changed, and counts both", () => {
+  const out = render({ type: "diff", a: { text: "one\nKeep it under twenty words.\nthree" }, b: { text: "one\nKeep it under fifteen words.\nthree\nfour" } });
+  const rows = H.element(out, 'class="av-diff"');
+  H.equal([H.count(rows, "av-diff-row--same"), H.count(rows, "av-diff-row--del"), H.count(rows, "av-diff-row--add")], [2, 1, 2], "same, removed and added lines");
+  H.equal([H.count(rows, '<span class="av-sr">Removed: </span>'), H.count(rows, '<span class="av-sr">Added: </span>')], [1, 2], "each change in words");
+  H.equal([...rows.matchAll(/<mark class="av-diff-word">([^<]*)<\/mark>/g)].map(m => m[1]), ["twenty", "fifteen"], "the word only in A, then the word only in B");
+  // A line replaced by one it shares nothing with is a change of the whole line, not of its words.
+  H.excludes(render({ type: "diff", a: { text: "two" }, b: { text: "2" } }), "<mark", "a word mark on a wholly new line");
+  H.includes(out, '<span class="av-tdiff-add">+2</span> lines only in B, <span class="av-tdiff-del">−1</span> only in A, 2 the same in both', "the summary");
+  H.equal([H.count(out, '<span class="av-tdiff-name">Text A</span>'), H.count(out, '<span class="av-tdiff-name">Text B</span>')], [1, 1], "unnamed sides");
+  H.includes(out, '<span class="av-tdiff-lines">3 lines</span>', "A's length");
+  H.includes(out, '<span class="av-tdiff-lines">4 lines</span>', "B's length");
+  H.includes(out, "What changed between two texts, line by line.", "what the view shows");
+});
+
+test("a diff of identical texts says so instead of drawing one", () => {
+  const out = render({ type: "diff", a: { text: "same\ntext" }, b: { text: "same\ntext" } });
+  H.includes(out, "The two texts are identical, line for line.", "the notice");
+  H.excludes(out, 'class="av-diff"', "a diff");
+  H.equal(H.count(out, '<span class="av-tdiff-lines">2 lines</span>'), 2, "both lengths");
+  const endings = render({ type: "diff", a: { text: "same\ntext" }, b: { text: "same\r\ntext\n" } });
+  H.includes(endings, "The two texts differ only in line endings or a final line break.", "texts alike line for line but not byte for byte");
+  H.excludes(endings, "identical", "texts that differ called identical");
+  H.excludes(endings, 'class="av-diff"', "a diff of matching lines");
+});
+
+test("a diff names each side by its label or its arm, with where the text came from", () => {
+  const out = render({ type: "diff", a: { text: "x", label: "Old prompt", source: "prompts/old.md" }, b: { text: "y", arm: "new", label: "Version 2" } }, [{ id: "new", label: "New prompt" }]);
+  H.includes(out, '<span class="av-tdiff-name">Old prompt</span><code class="av-tdiff-src">prompts/old.md</code>', "A's label and source");
+  H.includes(out, "New prompt", "B's arm");
+  H.includes(out, '<span class="av-tdiff-note">Version 2</span>', "B's own label beside its arm");
+  H.equal(problems([{ type: "diff", a: { text: "x" } }, { type: "diff", a: { text: "  " }, b: { text: "y" } }]), [
+    'error sections[0].blocks[0] (diff): missing required field "b"',
+    'error sections[0].blocks[1] (diff).a.text: "text" is empty',
+  ], "problems");
+});
+
+// ------------------------------------------------------------------ bars as shares
+
+test("bars as shares run every row with a value the whole track, label parts as shares and end with their total", () => {
+  const segments = [{ id: "p", label: "passed", tone: "pass" }, { id: "f", label: "failed", tone: "fail" }];
+  const rows = [{ label: "Big", values: { p: 18, f: 6 } }, { label: "Small", values: { p: 1, f: 1 } }, { label: "Blank", values: { p: null, f: null } }];
+  const out = render({ type: "bars", scale: "percent", segments, rows });
+  H.equal(widths(out), [100, 100, 0], "bar widths");
+  H.equal([...out.matchAll(/class="av-bar-seg[^"]*"[^>]*>([^<]*)<\/span>/g)].map(m => m[1]), ["75%", "25%", "50%", "50%"], "each part labelled with its share");
+  H.includes(out, '<span class="av-bar-of">of </span>24</span>', "the total Big's shares are of");
+  H.includes(out, '<span class="av-bar-of">of </span>2</span>', "the total Small's shares are of");
+  H.includes(out, 'aria-label="Big: passed 18 (75%), failed 6 (25%)"', "the row in words, with its shares");
+  H.includes(out, "2 missing", "the blank row's missing parts");
+  H.includes(out, '<span class="av-axis-title">share of the row</span>', "the axis title");
+  for (const tick of ["0%", "25%", "50%", "75%", "100%"]) H.includes(out, `>${tick}</span>`, `the tick ${tick}`);
+  H.includes(out, "What share of each item each part makes up.", "what the view shows");
+  // As counts (the default), each bar is as long as its total on one scale: Small's two runs are far shorter.
+  const counted = widths(render({ type: "bars", segments, rows }));
+  H.ok(counted[1] < counted[0] / 5 && counted[0] < 100.001, `count widths follow the totals, got ${counted}`);
+  H.equal(problems([{ type: "bars", scale: "percentage", segments, rows: rows.slice(0, 1) }]), ['warning sections[0].blocks[0] (bars).scale: "percentage" is not one of the allowed values'], "an unknown scale");
+});
+
+// ------------------------------------------------------------------ figures led by one
+
+test("figures led by one set the rest beside it in up to two columns, and a single figure leads nothing", () => {
+  const items = n => Array.from({ length: n }, (_, i) => ({ label: `F${i + 1}`, value: i + 1 }));
+  H.includes(render({ type: "figures", layout: "lead", items: items(5) }), '<dl class="av-figures-row av-figures-row--lead" style="--cols:2;--rows:2">', "four beside the lead, in two columns of two");
+  H.includes(render({ type: "figures", layout: "lead", items: items(4) }), '<dl class="av-figures-row av-figures-row--lead" style="--cols:2;--rows:2">', "three beside it still take two rows");
+  H.includes(render({ type: "figures", layout: "lead", items: items(2) }), '<dl class="av-figures-row av-figures-row--lead" style="--cols:1;--rows:1">', "one beside it, in one column");
+  H.includes(render({ type: "figures", layout: "lead", items: items(1) }), '<dl class="av-figures-row">', "nothing to lead");
+  H.includes(render({ type: "figures", items: items(3) }), '<dl class="av-figures-row">', "the row by default");
+  H.equal(problems([{ type: "figures", layout: "hero", items: items(2) }]), ['warning sections[0].blocks[0] (figures).layout: "hero" is not one of the allowed values'], "an unknown layout");
+});
+
+test("the registry and the validator know the new views", () => {
+  const types = H.plain(V.blockTypes());
+  for (const t of ["units", "diff"]) H.ok(types.includes(t), `${t} is not registered`);
+  H.equal(problems([{ type: "units", rows: [{ label: "x", k: 1, n: 1 }] }, { type: "diff", a: { text: "x" }, b: { text: "y" } }]), [], "valid inputs");
+});
+
+H.report();

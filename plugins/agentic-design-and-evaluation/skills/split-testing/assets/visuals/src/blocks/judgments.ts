@@ -7,7 +7,8 @@
  * direction. Values the author did not supply are shown as missing, never
  * filled in, and totals appear only when the author supplied the weights. */
 import { attrs, count as whole, esc, fmtInt, fmtPct, inline, isNum, num, prose, wilson, entriesOf, keysIn, stripText, ticksHtml, tipAttr } from "../core";
-import { diffRuns, diffStats, DiffLine, lineDiff, splitLines, wordDiff } from "../diff";
+import { diffStats, lineDiff, splitLines } from "../diff";
+import { diffBody } from "./diff-view";
 import { fingerprint } from "../identity";
 import type { Alternative, Comparison, Metric, MetricSummary, Observation } from "../comparison-model";
 import { evidenceAs, groupPath, judgmentMetric, metricOf, observationStatus, ordinalLevels, summarize, winMatrix } from "../comparison-stats";
@@ -93,32 +94,8 @@ function attributeValue(v: unknown, what: string): string {
 
 interface Material { letter: string; key: string; text: string; alts: string[]; anchor: string }
 
-function diffRow(l: DiffLine, pieces?: Array<{ text: string; changed: boolean }>): string {
-  const sign = l.op === "add" ? "+" : l.op === "del" ? "−" : "", word = l.op === "add" ? "Added: " : l.op === "del" ? "Removed: " : "";
-  const body = pieces ? pieces.map(p => p.changed ? `<mark class="av-diff-word">${esc(p.text)}</mark>` : esc(p.text)).join("") : esc(l.text);
-  return `<div class="av-diff-row av-diff-row--${l.op}"><span class="av-diff-n" aria-hidden="true">${l.a ?? ""}</span><span class="av-diff-n" aria-hidden="true">${l.b ?? ""}</span><span class="av-diff-sign" aria-hidden="true">${sign}</span><span class="av-diff-text">${word ? sr(word) : ""}${body}</span></div>`;
-}
-
-/** Rows for a run of diff lines; a removed line directly replaced by an added one marks the words that changed. */
-function diffRows(lines: DiffLine[]): string {
-  let out = "";
-  for (let i = 0; i < lines.length;) {
-    if (lines[i].op !== "del") { out += diffRow(lines[i]); i++; continue; }
-    let d = i; while (d < lines.length && lines[d].op === "del") d++;
-    let e = d; while (e < lines.length && lines[e].op === "add") e++;
-    const dels = lines.slice(i, d), adds = lines.slice(d, e), words = dels.map((l, k) => k < adds.length ? wordDiff(l.text, adds[k].text) : null);
-    out += dels.map((l, k) => diffRow(l, words[k]?.before)).join("") + adds.map((l, k) => diffRow(l, words[k]?.after)).join("");
-    i = e;
-  }
-  return out;
-}
-
 function diffView(ref: Material, m: Material, refName: string): { html: string; added: number; removed: number; rows: number } {
-  const lines = lineDiff(ref.text, m.text), stats = diffStats(lines), runs = diffRuns(lines);
-  const rows = runs.reduce((n, r) => n + (r.fold ? 1 : r.lines.length), 0);
-  const body = runs.map(r => r.fold
-    ? `<details class="av-diff-fold"><summary><span>${esc(plural(r.lines.length, "unchanged line"))}</span></summary>${diffRows(r.lines)}</details>`
-    : diffRows(r.lines)).join("");
+  const lines = lineDiff(ref.text, m.text), stats = diffStats(lines), { html: body, rows } = diffBody(lines);
   const title = `Changes from ${refName}`;
   const note = !stats.added && !stats.removed ? `<p class="av-alt-textnote">The two texts differ only in line endings or a final line break.</p>` : "";
   return {
@@ -227,7 +204,7 @@ export function alternatives(input: AlternativesInput, ctx: RenderContext): stri
       const flag = mats.length > 1 && m === ref ? '<span class="av-chip">reference</span>' : "";
       const open = diff ? diff.rows <= 40 && mats.length <= 6 : lines <= 40 && mats.length <= 6;
       const body = diff ? `${diff.html}<details class="av-alt-fulltext"><summary>${esc(`Full text of ${name}`)}</summary>${full}</details>` : full;
-      return `<details class="av-alt-text"${open ? " open" : ""}><summary><span class="av-alt-letter av-alt-letter--big" aria-hidden="true">${esc(m.letter)}</span><span class="av-alt-text-head"><span class="av-alt-text-name">${esc(name)}</span><span class="av-alt-text-meta">${esc(`${plural(lines, "line")} · ${plural(chars(m.text), "character")}`)}</span></span><span class="av-alt-users"><span class="av-alt-users-label">used by</span>${users}</span><span class="av-alt-text-flags">${delta}${flag}</span></summary><div class="av-alt-text-body" id="${esc(m.anchor)}">${body}</div></details>`;
+      return `<details class="av-alt-text"${open ? " open" : ""}><summary><span class="av-alt-letter av-alt-letter--big" aria-hidden="true">${esc(m.letter)}</span><span class="av-alt-text-head"><span class="av-alt-text-name">${esc(name)}</span><span class="av-alt-text-meta">${esc(`${plural(lines, "line")}, ${plural(chars(m.text), "character")}`)}</span></span><span class="av-alt-users"><span class="av-alt-users-label">used by</span>${users}</span><span class="av-alt-text-flags">${delta}${flag}</span></summary><div class="av-alt-text-body" id="${esc(m.anchor)}">${body}</div></details>`;
     }).join("");
     const none = alts.filter(a => !matOf.get(a.id));
     const count = mats.length === 1 ? (none.length ? "one text" : n > 1 ? "one text, given to every alternative" : "one text") : `${mats.length} distinct texts; each other text shows its changes from ${refName}`;

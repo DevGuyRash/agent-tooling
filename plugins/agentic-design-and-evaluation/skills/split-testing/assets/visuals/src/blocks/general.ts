@@ -1,7 +1,10 @@
 /** General evidence views a report composes alongside, or instead of, trial
  * views: text, callouts, lists, facts, tables, requirement matrices, interval
- * comparisons, composition bars, trends across rounds, excerpts and diagrams. */
-import { attrs, axisTicks, count, esc, fmtInt, fmtNum, fmtPct, inline, isNum, isOutcome, niceTicks, num, Outcome, outcomeBadge, outcomeMark, prose, ticksHtml, tipAttr, wilson } from "../core";
+ * comparisons, composition bars, counted marks, trends across rounds, excerpts,
+ * a diff of two texts and diagrams. */
+import { attrs, axisTicks, count, esc, fmtInt, fmtNum, fmtPct, inline, isNum, isOutcome, niceTicks, num, Outcome, outcomeBadge, outcomeMark, prose, stripText, ticksHtml, tipAttr, wilson } from "../core";
+import { diffStats, lineDiff, splitLines } from "../diff";
+import { diffBody } from "./diff-view";
 import { mermaidDiagram } from "../figures";
 import type { RenderContext } from "../model";
 import { empty, frame, FrameInput, pos } from "./frame";
@@ -136,24 +139,59 @@ export function intervals(input: IntervalsInput, ctx: RenderContext): string {
 
 export interface BarsInput extends FrameInput {
   segments: Array<{ id: string; label: string; tone?: Tone }>;
-  rows: Array<{ label: string; arm?: string; values: Record<string, number | null>; note?: string }>;
+  rows: Array<{ label?: string; arm?: string; values: Record<string, number | null>; note?: string }>;
+  /** "count" (the default) draws each bar as long as its total; "percent" draws every bar full and its parts as shares. */
+  scale?: "count" | "percent";
 }
 export function bars(input: BarsInput, ctx: RenderContext): string {
-  const segs = input.segments || [];
+  const segs = input.segments || [], percent = input.scale === "percent";
   const sum = (r: BarsInput["rows"][number]) => segs.reduce((n, s) => n + (isNum(r.values?.[s.id]) && r.values[s.id]! > 0 ? r.values[s.id]! : 0), 0);
-  // Bars are drawn against the round tick at or past the longest, so the axis under them reads to its end.
-  const scale = axisTicks(0, Math.max(1e-12, ...(input.rows || []).map(sum)), 4), maxTotal = scale[scale.length - 1] || 1;
+  // Bars are drawn against the round tick at or past the longest, so the axis under them reads to its end; as shares,
+  // every bar with a value runs the whole track.
+  const scale = percent ? [0, .25, .5, .75, 1] : axisTicks(0, Math.max(1e-12, ...(input.rows || []).map(sum)), 4), maxTotal = percent ? 1 : scale[scale.length - 1] || 1;
   const rows = (input.rows || []).map(r => {
     r = { ...r, values: r.values || {} };
-    const total = sum(r);
-    const parts = segs.map(s => { const v = r.values[s.id]; return isNum(v) && v > 0 ? `<span class="av-bar-seg av-tone--${tone(s.tone)}" style="flex:${v}"${tipAttr({ over: r.label, title: s.label, mark: r.arm ? ctx.arms.mark(r.arm) : undefined, rows: [["Value", fmtNum(v)], ["Share of the row", fmtPct(v / total)], ["Row total", fmtNum(total)]] })}>${total && v / total > .07 ? fmtNum(v) : ""}</span>` : ""; }).join("");
+    const total = sum(r), name = r.arm ? r.label || ctx.arms.label(r.arm) : String(r.label ?? "");
+    const part = (v: number) => percent ? fmtPct(v / total) : fmtNum(v);
+    // A part grows by its share of the row in hundredths, whatever the size of the values: growth factors summing
+    // under one (0.2 and 0.3) would fill only that share of the bar.
+    const parts = segs.map(s => { const v = r.values[s.id]; return isNum(v) && v > 0 ? `<span class="av-bar-seg av-on-fill av-tone--${tone(s.tone)}" style="flex:${(v / total * 100).toFixed(3)}"${tipAttr({ over: name, title: s.label, mark: r.arm ? ctx.arms.mark(r.arm) : undefined, rows: [["Value", fmtNum(v)], ["Share of the row", fmtPct(v / total)], ["Row total", fmtNum(total)]] })}>${total && v / total > .07 ? part(v) : ""}</span>` : ""; }).join("");
     const absent = segs.filter(s => !isNum(r.values[s.id])).map(s => s.label);
-    return `<div class="av-bar-row"><div class="av-bar-label">${r.arm ? ctx.arms.tag(r.arm, { id: false }) : esc(r.label)}${r.arm && r.label && r.label !== ctx.arms.label(r.arm) ? `<span class="av-ladder-note">${esc(r.label)}</span>` : ""}${r.note ? `<span class="av-ladder-note">${esc(r.note)}</span>` : ""}</div><div class="av-bar-track"><div class="av-bar" style="width:${pos(total / maxTotal)}" role="img" aria-label="${esc(`${r.label}: ${segs.map(s => `${s.label} ${isNum(r.values[s.id]) ? r.values[s.id] : "missing"}`).join(", ")}`)}">${parts || '<span class="av-bar-empty">no values</span>'}</div></div><div class="av-bar-total">${fmtNum(total)}${absent.length ? `<span class="av-missing" title="${esc(absent.join(", "))} not recorded">${absent.length} missing</span>` : ""}</div></div>`;
+    const said = segs.map(s => { const v = r.values[s.id]; return `${s.label} ${isNum(v) ? `${v}${percent && total && v > 0 ? ` (${fmtPct(v / total)})` : ""}` : "missing"}`; }).join(", ");
+    return `<div class="av-bar-row"><div class="av-bar-label">${r.arm ? ctx.arms.tag(r.arm, { id: false }) : esc(r.label)}${r.arm && r.label && r.label !== ctx.arms.label(r.arm) ? `<span class="av-ladder-note">${esc(r.label)}</span>` : ""}${r.note ? `<span class="av-ladder-note">${esc(r.note)}</span>` : ""}</div><div class="av-bar-track"><div class="av-bar" style="width:${pos(percent ? (total ? 1 : 0) : total / maxTotal)}" role="img" aria-label="${esc(`${name}: ${said}`)}">${parts || '<span class="av-bar-empty">no values</span>'}</div></div><div class="av-bar-total">${percent ? `<span><span class="av-bar-of">of </span>${fmtNum(total)}</span>` : fmtNum(total)}${absent.length ? `<span class="av-missing" title="${esc(absent.join(", "))} not recorded">${absent.length} missing</span>` : ""}</div></div>`;
   }).join("");
   const legend = `<p class="av-legend">${segs.map(s => `<span><span class="av-sw av-tone--${tone(s.tone)}"></span>${esc(s.label)}</span>`).join("")}</p>`;
-  // Bar length is the row's total, on one scale for every row: its axis runs under the rows.
-  const axis = scale.length > 1 ? `<div class="av-bar-row av-bar-axis" aria-hidden="true"><span class="av-axis-title">total</span><div class="av-bar-track">${ticksHtml(scale.map(t => ({ x: t / maxTotal, label: fmtNum(t) })))}</div><span></span></div>` : "";
-  return frame("bars", input, legend + `<div class="av-bars">${rows}${axis}</div>`);
+  // Bar length is the row's total (or, as shares, the whole row), on one scale for every row: its axis runs under the rows.
+  const axis = scale.length > 1 ? `<div class="av-bar-row av-bar-axis" aria-hidden="true"><span class="av-axis-title">${percent ? "share of the row" : "total"}</span><div class="av-bar-track">${ticksHtml(scale.map(t => ({ x: t / maxTotal, label: percent ? fmtPct(t) : fmtNum(t) })))}</div><span></span></div>` : "";
+  return frame("bars", input, legend + `<div class="av-bars${percent ? " av-bars--percent" : ""}">${rows}${axis}</div>`, {}, percent ? "bars-percent" : "bars");
+}
+
+// ------------------------------------------------------------------ units
+
+export interface UnitsInput extends FrameInput {
+  /** One row per setup or item: k of n valid runs passed, with the invalid runs counted apart. */
+  rows: Array<{ label?: string; arm?: string; k: number; n: number; invalid?: number; note?: string }>;
+  /** What one mark stands for, in the singular: "run" unless given. */
+  unit?: string;
+}
+/** A row with more marks than this shows its counts alone: marks stop being countable by eye long before. */
+const UNIT_LIMIT = 400;
+export function units(input: UnitsInput, ctx: RenderContext): string {
+  const unit = typeof input.unit === "string" && stripText(input.unit) ? stripText(input.unit) : "run";
+  // Marks come in tens, so a row reads as a tally: passes first, then failures, then the invalid ones set apart.
+  const tens = (marks: Outcome[]) => { let out = ""; for (let i = 0; i < marks.length; i += 10) out += `<span class="av-units-ten">${marks.slice(i, i + 10).map(o => `<span class="av-mark av-mark--${o}"></span>`).join("")}</span>`; return out; };
+  const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => r && typeof r === "object").map(r => {
+    const n = count(r.n), k = Math.min(count(r.k), n), bad = count(r.invalid);
+    const name = r.arm ? r.label || ctx.arms.label(r.arm) : String(r.label ?? "");
+    const words = `${fmtInt(k)} of ${fmtInt(n)} passed, ${fmtInt(n - k)} failed${bad ? `, ${fmtInt(bad)} invalid with no result` : ""}`;
+    const marks = n + bad > UNIT_LIMIT
+      ? `<span class="av-units-many">${esc(`Too many to draw one mark per ${unit}; the counts stand alone.`)}</span>`
+      : n + bad ? `${tens([...Array<Outcome>(k).fill("pass"), ...Array<Outcome>(n - k).fill("fail")])}${bad ? `<span class="av-units-apart">${tens(Array<Outcome>(bad).fill("invalid"))}</span>` : ""}` : '<span class="av-units-many">nothing recorded</span>';
+    const card = tipAttr({ over: input.title || "", title: name, mark: r.arm ? ctx.arms.mark(r.arm) : undefined, rows: [["Passed", `${fmtInt(k)} of ${fmtInt(n)}`], ["Failed", fmtInt(n - k)], ["Invalid", bad ? fmtInt(bad) : "none"]], note: r.note });
+    return `<div class="av-units-row"><div class="av-units-label">${r.arm ? ctx.arms.tag(r.arm, { id: false }) : `<span class="av-arm-label">${esc(r.label)}</span>`}${r.arm && r.label && r.label !== ctx.arms.label(r.arm) ? `<span class="av-ladder-note">${esc(r.label)}</span>` : ""}${r.note ? `<span class="av-ladder-note">${esc(r.note)}</span>` : ""}</div><div class="av-units-marks" role="img" aria-label="${esc(`${name}: ${words}`)}"${card}>${marks}</div><div class="av-units-count"><span><b>${fmtInt(k)}</b> of ${fmtInt(n)}</span>${bad ? `<span class="av-units-inv">${esc(`+${fmtInt(bad)} invalid`)}</span>` : ""}</div></div>`;
+  }).join("");
+  const legend = `<p class="av-legend">${([["pass", "passed"], ["fail", "failed"], ["invalid", "invalid, no result"]] as const).map(([o, word]) => `<span>${outcomeMark(o)}${word}</span>`).join("")}<span class="av-units-key">${esc(`one mark per ${unit}, in tens`)}</span></p>`;
+  return frame("units", input, rows ? legend + `<div class="av-units">${rows}</div>` : empty("No rows to count."));
 }
 
 // ------------------------------------------------------------------ trend
@@ -217,6 +255,27 @@ export interface ExcerptsInput extends FrameInput { items: Array<{ text: string;
 export function excerpts(input: ExcerptsInput, ctx: RenderContext): string {
   const items = (input.items || []).map(i => ({ ...i, outcome: isOutcome(i.outcome) ? i.outcome : undefined })).map(i => `<figure class="av-quote${i.outcome ? ` av-quote--${i.outcome}` : ""}"${i.arm ? ` style="--c:${ctx.arms.color(i.arm)}"` : ""}><blockquote>${esc(i.text)}</blockquote><figcaption>${i.outcome ? outcomeBadge(i.outcome) : ""}${i.arm ? ctx.arms.tag(i.arm, { id: false }) : ""}${i.source ? `<span class="av-quote-src">${esc(i.source)}</span>` : ""}${i.note ? `<span class="av-cell-note">${esc(i.note)}</span>` : ""}</figcaption></figure>`).join("");
   return frame("excerpts", input, `<div class="av-quotes">${items}</div>`);
+}
+
+// ------------------------------------------------------------------ diff
+
+export interface DiffSide { text: string; label?: string; arm?: string; source?: string }
+export interface DiffInput extends FrameInput { a: DiffSide; b: DiffSide }
+export function diff(input: DiffInput, ctx: RenderContext): string {
+  const textOf = (s: DiffSide | undefined) => typeof s?.text === "string" ? s.text : "";
+  const side = (s: DiffSide | undefined, letter: "A" | "B") => {
+    const arm = typeof s?.arm === "string" && s.arm ? s.arm : "", label = typeof s?.label === "string" && stripText(s.label) ? s.label : "";
+    const who = arm ? `${ctx.arms.tag(arm, { id: false })}${label && label !== ctx.arms.label(arm) ? `<span class="av-tdiff-note">${esc(label)}</span>` : ""}` : `<span class="av-tdiff-name">${esc(label || `Text ${letter}`)}</span>`;
+    const lines = splitLines(textOf(s)).length, source = typeof s?.source === "string" && stripText(s.source) ? `<code class="av-tdiff-src">${esc(s.source)}</code>` : "";
+    return `<div class="av-tdiff-side"><span class="av-tdiff-letter" aria-hidden="true">${letter}</span><div class="av-tdiff-who"><span class="av-sr">${letter}: </span>${who}${source}</div><span class="av-tdiff-lines">${esc(`${fmtInt(lines)} ${lines === 1 ? "line" : "lines"}`)}</span></div>`;
+  };
+  const lines = lineDiff(textOf(input.a), textOf(input.b)), stats = diffStats(lines);
+  const same = !stats.added && !stats.removed;
+  const sum = same
+    ? `<p class="av-tdiff-sum">${textOf(input.a) === textOf(input.b) ? "The two texts are identical, line for line." : "The two texts differ only in line endings or a final line break."}</p>`
+    : `<p class="av-tdiff-sum"><span class="av-tdiff-add">${esc(`+${fmtInt(stats.added)}`)}</span>${esc(` ${stats.added === 1 ? "line" : "lines"} only in B, `)}<span class="av-tdiff-del">${esc(`−${fmtInt(stats.removed)}`)}</span>${esc(` only in A${stats.same ? `, ${fmtInt(stats.same)} the same in both` : ""}`)}</p>`;
+  const body = same ? "" : `<div class="av-diff" role="group" aria-label="Changes from A to B">${diffBody(lines).html}</div>`;
+  return frame("diff", input, `<div class="av-tdiff-head">${side(input.a, "A")}${side(input.b, "B")}</div>${sum}${body}`);
 }
 
 // ------------------------------------------------------------------ diagram

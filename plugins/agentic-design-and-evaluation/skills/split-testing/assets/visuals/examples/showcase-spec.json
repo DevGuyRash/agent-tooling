@@ -1,7 +1,7 @@
 {
   "title": "Every general view, with invented data",
-  "kicker": "Visual library · showcase",
-  "summary": "A fictional specification that uses each general block once, so a reader can see what each view does before composing one. None of these numbers describes anything real.",
+  "kicker": "Visual library showcase",
+  "summary": "A fictional specification that uses each general block, and each layout a block offers, so a reader can see what each view does before composing one. None of these numbers describes anything real.",
   "story": {
     "background": "Three invented note-taking tools, **Option A**, **Option B** and **Option C**, are compared on made-up evidence so that every general view of the library appears once with numbers a reader can follow. Option A is the tool in use, B and C the two candidates. None of the numbers describes anything real.",
     "intent": "Show an author what each general view looks like and how it reads, before they compose a report of their own.",
@@ -10,7 +10,7 @@
       "How do the three invented options compare on pass rate, features and head-to-head preference?"
     ],
     "rule": "No real decision rests on this page; if it did, the option with the highest pass rate whose interval clears Option A's would be chosen.",
-    "covers": "Every general block once: text, callouts, lists, facts, a table, a requirement matrix, intervals, bars, a trend, excerpts and a diagram, each with invented values.",
+    "covers": "Every general block: text, callouts, lists, facts, a table, a requirement matrix, headline figures led by one, every run counted as a mark, bars as shares and as counts, intervals, a trend, excerpts, a diff of two texts and a diagram, each with invented values.",
     "notCovered": "Trial and comparison views, which read real trial or comparison data, and any real tool or measurement.",
     "alternatives": {
       "a": "The note-taking tool in use today: the reference the other two are held against.",
@@ -119,7 +119,7 @@
             [
               "Option C",
               {
-                "value": 15,
+                "value": 3,
                 "status": "warn",
                 "note": "two runs timed out"
               },
@@ -218,7 +218,128 @@
       "reading": "Option B passed 20 runs against 14 for Option A; Option C's word count was not recorded, so the table says missing rather than zero. In the matrix only Option A works fully offline, Option B shares directly, and Option C's offline support needs a prepared bundle."
     },
     {
-      "title": "Quantities",
+      "title": "Headline figures and counted runs",
+      "reading": "Every option ran on its own notes: Option A 24 runs, Option B 24 with one that gave no result, and Option C only six, two of which timed out. Option B passed 20 of its 23 valid runs and Option A 14 of 24. Option C's 3 passes of 4 valid runs say little: its marks are a short row, and as shares its bar looks as full as the others, which is why each bar ends with the total its shares are of.",
+      "blocks": [
+        {
+          "type": "figures",
+          "layout": "lead",
+          "title": "Figures led by one",
+          "items": [
+            {
+              "value": "87%",
+              "label": "Option B passed",
+              "note": "20 of 23 valid runs; Option A passed 58%, 14 of 24",
+              "tone": "pass"
+            },
+            {
+              "value": 51,
+              "label": "Valid runs",
+              "note": "of 54 run in all"
+            },
+            {
+              "value": 3,
+              "label": "Invalid runs",
+              "note": "no result; counted apart, never as failures",
+              "tone": "invalid"
+            },
+            {
+              "value": 3,
+              "label": "Options",
+              "note": "one in use, two candidates"
+            },
+            {
+              "value": null,
+              "label": "Cost per run",
+              "note": "not recorded"
+            }
+          ],
+          "read": {
+            "says": "Option B's pass rate leads; the figures beside it say how many runs back it and what was left out."
+          }
+        },
+        {
+          "type": "units",
+          "title": "Every run, counted",
+          "rows": [
+            {
+              "arm": "a",
+              "k": 14,
+              "n": 24
+            },
+            {
+              "arm": "b",
+              "k": 20,
+              "n": 23,
+              "invalid": 1
+            },
+            {
+              "arm": "c",
+              "k": 3,
+              "n": 4,
+              "invalid": 2,
+              "note": "two runs timed out"
+            }
+          ],
+          "read": {
+            "says": "Option B's row is nearly all filled; Option C's is so short that one more failure would take it from 3 of 4 to 3 of 5, from 75% to 60%."
+          }
+        },
+        {
+          "type": "bars",
+          "scale": "percent",
+          "title": "Outcomes as shares of each option's runs",
+          "segments": [
+            {
+              "id": "pass",
+              "label": "passed",
+              "tone": "pass"
+            },
+            {
+              "id": "fail",
+              "label": "failed",
+              "tone": "fail"
+            },
+            {
+              "id": "invalid",
+              "label": "invalid",
+              "tone": "invalid"
+            }
+          ],
+          "rows": [
+            {
+              "arm": "a",
+              "values": {
+                "pass": 14,
+                "fail": 10,
+                "invalid": 0
+              }
+            },
+            {
+              "arm": "b",
+              "values": {
+                "pass": 20,
+                "fail": 3,
+                "invalid": 1
+              }
+            },
+            {
+              "arm": "c",
+              "values": {
+                "pass": 3,
+                "fail": 1,
+                "invalid": 2
+              }
+            }
+          ],
+          "read": {
+            "says": "As shares, Option C's six runs fill a bar as wide as the others' 24: its 50% passed rests on three runs."
+          }
+        }
+      ]
+    },
+    {
+      "title": "Quantities with their uncertainty",
       "label": "Quantities",
       "blocks": [
         {
@@ -251,7 +372,7 @@
             "label": "half"
           },
           "read": {
-            "says": "Option B's band sits above the half line and clear of Option A's; Option C's band is wide because only four runs back it."
+            "says": "Option B's band sits above the half line but overlaps Option A's from about 68% to 76%; Option C's band is wide because only four runs back it."
           }
         },
         {
@@ -367,10 +488,10 @@
           }
         }
       ],
-      "reading": "Every invented run is a different note, so the counts are independent samples and carry intervals. Option B passed 20 of 23 valid runs (87%) against 14 of 24 (58%) for Option A, and its interval clears A's. Option C's 3 of 4 rests on too few runs to say anything. Head to head, B was preferred in 12 of 19 pairings with A, and B's pass rate rose round by round while A's stayed near half."
+      "reading": "Every invented run is a different note, so the counts are independent samples and carry intervals. Option B passed 20 of 23 valid runs (87%) against 14 of 24 (58%) for Option A, but its interval overlaps A's from about 68% to 76%, so under the page's rule neither candidate would be chosen yet, though overlapping intervals alone do not show that two rates are equal. Option C's 3 of 4 rests on too few runs to say anything. Head to head, B was preferred in 12 of 19 pairings with A, and B's pass rate rose round by round while A's stayed near half."
     },
     {
-      "title": "Excerpts and diagrams",
+      "title": "Excerpts, diffs and diagrams",
       "label": "Excerpts",
       "blocks": [
         {
@@ -396,6 +517,23 @@
           }
         },
         {
+          "type": "diff",
+          "title": "What Option B's instructions changed",
+          "a": {
+            "arm": "a",
+            "source": "instructions/option-a.md",
+            "text": "Write a caption for the photo.\nKeep it under twenty words.\nMention the setting and the light.\nEnd without a full stop."
+          },
+          "b": {
+            "arm": "b",
+            "source": "instructions/option-b.md",
+            "text": "Write a caption for the photo.\nKeep it under fifteen words.\nDescribe only what is visible; never invent names.\nMention the setting and the light.\nEnd without a full stop."
+          },
+          "read": {
+            "says": "Option B's instructions add one line, never to invent names, and tighten the word limit from twenty to fifteen; everything else is the same."
+          }
+        },
+        {
           "type": "diagram",
           "title": "How a run is scored",
           "source": "flowchart LR\n  R[Run] --> C{Required checks}\n  C -- all hold --> J{Judge}\n  C -- any fails --> F[Failed]\n  J -- pass --> P[Passed]\n  J -- fail --> F\n  R -. no result .-> I[Invalid: excluded]",
@@ -404,7 +542,7 @@
           }
         }
       ],
-      "reading": "The excerpts show the difference the judge scored: Option B describes what is in the photo, Option A invents a boat name. The diagram shows how any run becomes passed, failed or invalid."
+      "reading": "The excerpts show the difference the judge scored: Option B describes what is in the photo, Option A invents a boat name. The diff shows the one instruction Option B added and the word it changed, and the diagram shows how any run becomes passed, failed or invalid."
     }
   ]
 }

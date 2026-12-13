@@ -668,15 +668,15 @@ export function collectionReport(data: Collection): ReportSpec {
       lead: "What each report decided, grouped by theme. Select a decision to open its report.",
       blocks: [
         { type: "figures", items: [
-          { value: ms.length, label: ms.length === 1 ? "report" : "reports", note: [named(ms.filter(s => s.kind === "trial").length, "trial"), named(ms.filter(s => s.kind === "comparison").length, "comparison"), named(ms.filter(s => s.kind === "spec").length, "specification")].filter(Boolean).join(", ") },
-          ...(runs.length ? [{ value: sum(runs.map(s => s.runs)), label: "trial runs", note: `${sum(runs.map(s => s.valid))} valid, ${sum(runs.map(s => s.invalid))} invalid${extraWords.length ? `; the other reports hold ${extraWords.join(", ")}` : ""}` }]
+          { value: ms.length, label: ms.length === 1 ? "Report" : "Reports", note: [named(ms.filter(s => s.kind === "trial").length, "trial"), named(ms.filter(s => s.kind === "comparison").length, "comparison"), named(ms.filter(s => s.kind === "spec").length, "specification")].filter(Boolean).join(", ") },
+          ...(runs.length ? [{ value: sum(runs.map(s => s.runs)), label: "Trial runs", note: `${sum(runs.map(s => s.valid))} valid, ${sum(runs.map(s => s.invalid))} invalid${extraWords.length ? `; the other reports hold ${extraWords.join(", ")}` : ""}` }]
             : extraWords.length ? [{ value: extraWords[0], label: "evidence", note: extraWords.slice(1).join(", ") || undefined }] : []),
-          { value: count("adopt"), label: "adopted", tone: "pass" as const },
-          { value: count("reject"), label: "not adopted", tone: "fail" as const },
-          ...(count("mixed") + count("inconclusive") + count("none") ? [{ value: count("mixed") + count("inconclusive") + count("none"), label: "mixed or open", tone: "warn" as const }] : []),
-          ...(allModels.length ? [{ value: allModels.length, label: allModels.length === 1 ? "model" : "models", note: allModels.join(", ") }] : []),
-          ...(costs.length ? [{ value: `$${sum(costs).toFixed(2)}`, label: "recorded cost", note: costs.length < ms.length ? `${costs.length} of ${ms.length} reports record cost` : undefined }] : []),
-          ...(times.length ? [{ value: fmtDates(times[0], times[times.length - 1]) || times[0], label: "ran" }] : []),
+          { value: count("adopt"), label: "Adopted", tone: "pass" as const },
+          { value: count("reject"), label: "Not adopted", tone: "fail" as const },
+          ...(count("mixed") + count("inconclusive") + count("none") ? [{ value: count("mixed") + count("inconclusive") + count("none"), label: "Mixed or open", tone: "warn" as const }] : []),
+          ...(allModels.length ? [{ value: allModels.length, label: allModels.length === 1 ? "Model" : "Models", note: allModels.join(", ") }] : []),
+          ...(costs.length ? [{ value: `$${sum(costs).toFixed(2)}`, label: "Recorded cost", note: costs.length < ms.length ? `${costs.length} of ${ms.length} reports record cost` : undefined }] : []),
+          ...(times.length ? [{ value: fmtDates(times[0], times[times.length - 1]) || times[0], label: "Ran" }] : []),
         ] },
         { type: "decisions" },
       ],
@@ -752,7 +752,7 @@ export function compareReport(data: Collection, a: string, b: string): ReportSpe
   const reading = `${decided(sa, "A")} ${decided(sb, "B")} ${same ? `Both measure ${sa!.metric}, so their setups sit on one scale, each change taken over the cases both reports ran${noCase ? `, plus ${NO_CASE_WORDS}` : ""}, ${eachWeighted(noCase)}${except}.` : `${apart ? `${apart.charAt(0).toUpperCase()}${apart.slice(1)}, so each` : "Each"} is shown on its own scale and never subtracted.`}`;
   return {
     title: `${name(sa, a)} and ${name(sb, b)}`,
-    kicker: `${text(data.kicker) || "Collection"} · side by side`,
+    kicker: `${text(data.kicker) || "Collection"}, side by side`,
     sections: [{ id: "compare", title: "Side by side", label: "Compare", reading, blocks: [block] }],
     footer: "Both reports open in full from here; every number is drawn from the data embedded in this file.",
     collection: data,

@@ -411,7 +411,7 @@ function likert(m: Metric, s: MetricSummary | undefined, aria: string, mini: boo
   const segs = c.map((k, i) => {
     const share = k / total, d = L > 1 ? Math.abs(i - mid) / mid : 0;
     const tone = i === mid ? "var(--av-line-strong)" : `color-mix(in srgb, ${i < mid ? lowTone : highTone} ${Math.round(28 + 62 * d)}%, var(--av-surface))`;
-    return share > 0 ? `<span class="av-cmp-lk-seg${d > 0.6 ? " av-cmp-lk-seg--deep" : ""}" style="--w:${pos(share / 2)};--lc:${tone}"${tipAttr({ over: who ? `${who} · ${metricName(m)}` : metricName(m), title: levels[i], rows: [["Observations", `${fmtInt(k)} of ${fmtInt(total)}`], ["Share", fmtShare(share)]] })}>${!mini && share >= 0.16 ? fmtInt(k) : ""}</span>` : "";
+    return share > 0 ? `<span class="av-cmp-lk-seg av-on-fill${d > 0.6 ? " av-cmp-lk-seg--deep" : ""}" style="--w:${pos(share / 2)};--lc:${tone}"${tipAttr({ over: who ? `${who} · ${metricName(m)}` : metricName(m), title: levels[i], rows: [["Observations", `${fmtInt(k)} of ${fmtInt(total)}`], ["Share", fmtShare(share)]] })}>${!mini && share >= 0.16 ? fmtInt(k) : ""}</span>` : "";
   }).join("");
   const label = `${aria}. ${levels.map((l, i) => `${l} ${c[i]}`).join(", ")}`;
   return `<div class="${cls}" role="img" aria-label="${esc(label)}"><span class="av-cmp-lk-mid"></span><span class="av-cmp-lk-bar"><span class="av-cmp-lk-gap" style="--w:${pos(0.5 - left / 2)}"></span>${segs}</span></div>`;

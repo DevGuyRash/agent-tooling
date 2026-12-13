@@ -1,7 +1,7 @@
 """Renderer behavior, checked against the built bundle in node:vm.
 
 Each class runs one Node case script (escaping.cjs, outcomes.cjs,
-composition.cjs, pooled.cjs) and reports each of its cases as a subtest.
+composition.cjs, pooled.cjs, views.cjs) and reports each of its cases as a subtest.
 """
 from __future__ import annotations
 
@@ -53,6 +53,17 @@ class PooledCountsTest(NodeCases):
     minimum = 7
 
     def test_pooled_counts_and_per_case_intervals(self) -> None:
+        self.run_script_cases()
+
+
+
+class ViewsTest(NodeCases):
+    """Counted marks, a diff of two texts, bars as shares and figures led by one."""
+
+    script = "views.cjs"
+    minimum = 10
+
+    def test_counts_texts_shares_and_lead_figures(self) -> None:
         self.run_script_cases()
 
 

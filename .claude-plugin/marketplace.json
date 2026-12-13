@@ -39,7 +39,7 @@
       "name": "agentic-design-and-evaluation",
       "source": "./plugins/agentic-design-and-evaluation",
       "description": "Design instructions, coordinate agents and evaluate results",
-      "version": "5.3.2"
+      "version": "5.4.0"
     },
     {
       "name": "chatgpt-browser",
