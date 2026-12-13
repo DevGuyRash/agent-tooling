@@ -1159,7 +1159,7 @@ Sending a request, observing activity, ending an operation, identifying completi
 
 A report of success can arrive even when the recipient cannot use the result.
 
-Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In a [local handoff comparison](model-observations.md#coordinators-and-workers), every final answer worked. Five of the sixteen worker replies needed extraction before the same consumer could use them. A system that forwards the entire reply would expose that difference. The trial did not test whether the notes helped anyone catch an error.
+Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In a [local handoff comparison](model-study-details.md#coordinators-and-workers), every final answer worked. Five of the sixteen worker replies needed extraction before the same consumer could use them. A system that forwards the entire reply would expose that difference. A [second comparison with three models](model-study-details.md#three-models-in-live-teams) again had every final answer pass while 19 of 36 intermediate replies needed extraction. Neither trial tested whether the notes helped anyone catch an error.
 
 Handoff integrity includes what exists, which revision it represents, what was actually checked, what support is available, and which limitations or action-changing issues remain.
 
@@ -1209,7 +1209,7 @@ Changing who judges, what the judge sees and whose work the judge believes it to
 
 In an early ADE comparison, three readers agreed on every item in two batches of six. One fresh session received a handoff presented as its own earlier work. Two other fresh readers, one from each model family, saw no handoff. Seeing several alternatives together may have made discrepancies easier to spot. Two solutions added a date restriction. The original check lacked a case that could distinguish the two readings. Replaying a handoff tested exposure to a message and left the author's working context untested.
 
-A [follow-up with the original authors](model-observations.md#reviewing-the-same-change) held one independent review fixed and compared the author with a fresh reader from the author's model family on the same work. Of twelve changes with confirmed defects, both pairs flagged ten, only the pair with the author flagged one and both missed one. A reasonable change in how a disputed finding was scored erased the difference. Each kind of reader found something the others missed. This evidence leaves the better arrangement for a new task open.
+A [follow-up with the original authors](model-study-details.md#reviewing-the-same-change) held one independent review fixed and compared the author with a fresh reader from the author's model family on the same work. Of twelve changes with confirmed defects, both pairs flagged ten, only the pair with the author flagged one and both missed one. A reasonable change in how a disputed finding was scored erased the difference. Each kind of reader found something the others missed. This evidence leaves the better arrangement for a new task open. [Additional readers](model-study-details.md#fresh-reviews-and-effort) varied in which faults they recognized across attempts and effort levels. A [separate batch](model-study-details.md#calendar-implementations-and-reviews) with independently planted defects showed no gap. Defects selected after seeing reviews can favor the readers whose observations prompted the checks.
 
 A person can have authority over the goal and be mistaken about how to reach it. In controlled experiments, greater confidence expressed by the speaker elicited more agreement, and recasting statements as questions reduced that effect. The tone of a reply and the decision it commits to were measured separately. These results concern the framing tested. They give no estimate for a standing instruction to be skeptical. ([18][18])
 
@@ -1689,7 +1689,7 @@ Research should survive its starting theory: an effective technique can retain v
 
 ### 17.5. 🧬 Differences Between Executors
 
-The [model observations](model-observations.md) separate host, version, assignment and effort where the records permit. They preserve contrary examples as well as recurring findings.
+The [model observations](model-observations.md) separate host, version, assignment and effort where the records permit. The [study details](model-study-details.md) preserve contrary examples as well as recurring findings.
 
 A difference observed on one recipient is a hypothesis about another. It may reflect what reached the recipient, what they were able to do or how the outcome was measured. Model, effort, host and task can vary together. Where they did, their separate contributions remain uncertain.
 

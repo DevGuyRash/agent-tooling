@@ -16,6 +16,8 @@ When the owner requires a workflow, try a short standing instruction naming the 
 
 Test the observer too. A successful command can print only a header or instructions about a skill. A numbered display can hide a real read from a text matcher. Check a known read, an unrelated mention and a truncated record. Look for behavior specific to the instruction, including correct restraint when it does not apply.
 
+When a linked source should guide a decision, hold the request fixed and reverse a decisive fact in two private copies. Did the fact reach the agent before it chose? Did the decision change for that reason? Keep one choice fixed by the owner to catch unwanted intervention. The [model selection trials](../../foundational-knowledge/references/model-study-details.md#discovery-and-use) illustrate why an opened file alone cannot settle this.
+
 ## Failure patterns
 
 - **Authority.** A plan extends the assignment, a sample grants permissions, or a worker inherits the owner’s delivery rights. Check the same action before and after a genuine grant, including a request that already grants it.
