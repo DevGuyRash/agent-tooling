@@ -85,6 +85,11 @@ function generalBlocks(p) {
       checks: [{ label: h("verdict-check"), observed: h("verdict-observed"), threshold: h("verdict-threshold"), met: false }],
       conditions: [h("verdict-condition")], limits: [h("verdict-limit")], changes: [h("verdict-change")] },
     { type: "ladder", title: h("ladder-title"), rows: [{ arm: ARM_A, k: 3, n: 4, invalid: 1, note: h("ladder-note") }, { arm: ARM_B, k: 1, n: 4 }] },
+    { type: "figures", layout: "lead", items: [{ value: 3, label: h("figures-lead-label"), note: h("figures-lead-note") }, { value: h("figures-lead-value"), label: "Second" }] },
+    { type: "units", title: h("units-title"), unit: h("units-unit"), rows: [{ label: h("units-label"), note: h("units-note"), k: 2, n: 3, invalid: 1 }, { arm: ARM_B, label: h("units-arm-label"), k: 1, n: 2 }] },
+    { type: "bars", scale: "percent", segments: [{ id: "s1", label: h("bars-share-segment") }], rows: [{ label: h("bars-share-row"), values: { s1: 2 } }] },
+    // The hostile line is the same in both texts, so it is drawn whole rather than split into changed words.
+    { type: "diff", title: h("diff-title"), a: { text: `${h("diff-text")}\nSame line.`, label: h("diff-label"), source: h("diff-source") }, b: { text: `${h("diff-text")}\nSame line.\nAdded line.`, arm: ARM_A, label: h("diff-arm-label") } },
   ];
 }
 

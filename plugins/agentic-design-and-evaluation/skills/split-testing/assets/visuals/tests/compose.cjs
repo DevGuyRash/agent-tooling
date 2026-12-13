@@ -103,11 +103,24 @@ test("when no run is valid, the report says so first and drops the views that wo
   H.equal(H.plain(ids(spec)), ["verdict", "setup", "cases", "invalid", "runs"], "section ids");
   const verdict = section(spec, "verdict").blocks[0];
   H.includes(verdict.headline, "No run produced a valid result", "the headline");
-  H.includes(verdict.alert.text, "`judge-missing` ×3", "the breakdown by reason");
+  H.includes(verdict.alert.text, "All 3 runs are invalid (`judge-missing` ×3)", "the count and the breakdown by reason");
+  const one = section(V.trialReport(F.gridTrial({ a: { c1: "-" } }, () => ({ invalid_reason: "timeout" }))), "verdict").blocks[0];
+  H.includes(one.alert.text, "The only run is invalid (`timeout` ×1)", "the alert for a single run");
   H.equal(verdict.alert.href, "#invalid", "the link to the invalid runs");
   const html = V.renderReport(spec);
   H.includes(html, '<a href="#invalid">', "the rendered link");
   H.ok(!V.trialReport(data, { exclude: ["invalid"] }).sections[0].blocks[0].alert.href, "a link to an excluded section");
+});
+
+test("the decision at the top of the page carries its verdict's warning, and only when there is one", () => {
+  const decision = { verdict: "adopt", headline: "Order linen again." };
+  const slip = data => H.element(V.renderReport(V.trialReport(data, { decision })), 'class="av-bluf');
+  const none = slip(F.gridTrial({ a: { c1: "-" } }, () => ({ invalid_reason: "timeout" })));
+  H.includes(none, "Order linen again.", "the decision");
+  H.includes(none, "The only run is invalid", "the warning beside it");
+  H.includes(none, '<a href="#invalid">', "the warning's link to the invalid runs");
+  H.includes(slip(F.gridTrial({ a: { c: "PF--" }, b: { c: "PPPP" } })), "2 of 8 runs produced no valid result", "the warning for a large share");
+  H.excludes(slip(F.gridTrial({ a: { c: "PFPF" }, b: { c: "PPP-" } })), "role=\"note\"", "a warning for one invalid run in eight");
 });
 
 test("a large share of invalid runs is flagged under the verdict", () => {
@@ -540,6 +553,8 @@ test("every new text field renders as escaped text", () => {
     V.renderReport(V.trialReport(example, { baseline: "current", threshold: { value: 0.1, label: h("v-threshold") } })),
     render({ type: "plan" }, data),
     V.renderBlock({ type: "verdict", verdict: "none", headline: h("v-headline"), alert: { text: h("v-alert"), href: h("v-href"), link: h("v-link") } }, V.createContext({ trial: data })),
+    // A decision's warning is drawn twice: under the verdict and under the decision at the top of the page.
+    V.renderReport({ title: "Decided", sections: [{ id: "verdict", title: "Verdict", blocks: [{ type: "verdict", verdict: "adopt", headline: h("v-headline"), alert: { text: h("v-alert"), href: h("v-href"), link: h("v-link") } }] }] }),
   ].join("\n");
   const raw = F.rawHostileFields(html);
   if (raw.length) H.fail(`unescaped markup from: ${raw.join(", ")}`);
@@ -634,7 +649,7 @@ test("grouped verdict checks sit under their own subheading, apart from the term
     { label: "Main term", observed: "87%", met: true },
     { label: "Other arm meets the bar", observed: "68%", met: false, group: "Other candidates" },
   ] }, V.createContext({}));
-  H.ok(html.indexOf("Main term") < html.indexOf('<h5 class="av-rule-group">Other candidates</h5>') && html.indexOf("Other candidates") < html.indexOf("Other arm meets the bar"), "the group after the deciding terms");
+  H.ok(html.indexOf("Main term") < html.indexOf('<h4 class="av-rule-group">Other candidates</h4>') && html.indexOf("Other candidates") < html.indexOf("Other arm meets the bar"), "the group after the deciding terms");
   H.equal(H.withoutStory(V.validateSpec({ title: "T", sections: [{ title: "V", blocks: [{ type: "verdict", headline: "h", checks: [{ label: "l", observed: "o", group: "g" }] }] }] })).filter(p => p.level === "error").length, 0, "group is a known field");
 });
 

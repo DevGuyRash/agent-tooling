@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Write the example reports: the fictional trial with and without its
-narrative, the showcase of general views, and the comparisons of other kinds of
-alternatives. Needs only Python; the reports render in any browser from their
-embedded data.
+narrative, the showcase of general views, the comparisons of other kinds of
+alternatives, and a collection that gathers them in one page. Needs only
+Python; the reports render in any browser from their embedded data.
 
   python3 assemble-previews.py --output DIR [--replace]
 """
@@ -25,6 +25,7 @@ PREVIEWS = {
     "comparison-ad-campaign.html": ["--data", COMPARISONS / "ad-campaign.json", "--narrative", COMPARISONS / "ad-campaign-narrative.json"],
     "comparison-game-design.html": ["--data", COMPARISONS / "game-design.json", "--narrative", COMPARISONS / "game-design-narrative.json"],
     "comparison-commute.html": ["--csv", COMPARISONS / "commute.csv", "--narrative", COMPARISONS / "commute-narrative.json"],
+    "collection.html": ["--collection", HERE / "collection.json"],
 }
 
 

@@ -155,7 +155,9 @@ export function trialReport(data: TrialReport, narrativeIn: Narrative = {}): Rep
   for (const r of data.runs) if (r.passed === null) { const k = String(r.invalid_reason || r.status || "unknown"); reasons.set(k, (reasons.get(k) || 0) + 1); }
   const breakdown = [...reasons.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `\`${k}\` ×${n}`).join(", ");
   const alert = all.runs && !anyValid
-    ? { text: `All ${fmtInt(all.runs)} run${all.runs === 1 ? " is" : "s are"} invalid (${breakdown}), so no pass rate can be given. Invalid runs are not failures.`, href: "#invalid", link: "What happened, and what would fix it" }
+    ? { text: all.runs === 1
+        ? `The only run is invalid (${breakdown}), so no pass rate can be given. An invalid run is not a failure.`
+        : `All ${fmtInt(all.runs)} runs are invalid (${breakdown}), so no pass rate can be given. Invalid runs are not failures.`, href: "#invalid", link: "What happened, and what would fix it" }
     : all.invalid && all.invalid / all.runs >= 0.2
       ? { text: `${fmtInt(all.invalid)} of ${fmtInt(all.runs)} runs produced no valid result (${breakdown}). They are excluded from every rate and never counted as failures.`, href: "#invalid", link: "Invalid runs" }
       : undefined;
@@ -305,7 +307,7 @@ export function trialReport(data: TrialReport, narrativeIn: Narrative = {}): Rep
   const written = fmtDates(data.generated_at);
   return composed({
     title: [narrative.title, narrative.question, name].find((t): t is string => typeof t === "string" && !!stripText(t)) || "Trial results",
-    kicker: typeof narrative.kicker === "string" && narrative.kicker ? narrative.kicker : `Split test${name ? ` · ${name}` : ""}`,
+    kicker: typeof narrative.kicker === "string" && narrative.kicker ? narrative.kicker : `Split test${name ? `: ${name}` : ""}`,
     summary: narrative.summary ?? shape,
     meta: [
       ...(narrative.title && narrative.question ? [{ label: "Question", value: String(narrative.question) }] : []),

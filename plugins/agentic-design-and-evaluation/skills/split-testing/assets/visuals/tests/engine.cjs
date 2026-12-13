@@ -286,7 +286,9 @@ test("the composition counts invalid observations visibly and says when all are 
   const data = { alternatives: [{ id: "a" }], metrics: [{ id: "ok", kind: "binary" }], observations: [{ alternative: "a", metric: "ok", value: null, valid: false, invalid_reason: "crashed" }] };
   const spec = V.comparisonReport(data);
   const verdict = spec.sections[0].blocks[0];
-  H.includes(verdict.alert.text, "All 1 observation are invalid", "the alert");
+  H.includes(verdict.alert.text, "The only observation is invalid", "the alert");
+  const two = V.comparisonReport({ ...data, observations: [...data.observations, ...data.observations] }).sections[0].blocks[0];
+  H.includes(two.alert.text, "All 2 observations are invalid", "the alert for several");
   const figures = spec.sections[0].blocks[1].items.map(i => `${i.label}=${i.value}`);
   H.ok(figures.includes("Invalid=1") && figures.includes("Valid observations=0"), `figures: ${figures}`);
 });

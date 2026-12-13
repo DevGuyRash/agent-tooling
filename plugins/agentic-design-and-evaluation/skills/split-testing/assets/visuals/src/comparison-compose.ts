@@ -116,7 +116,9 @@ export function comparisonReport(dataIn: Comparison, narrativeIn: ComparisonNarr
   const statedRule = isObject(narrative.story) ? (v => typeof v === "string" ? stripText(v) : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!stripText(x)).join(" ") : "")((narrative.story as Record<string, unknown>).rule) : "";
   const rule = recordedRule && filePointer(recordedRule) && statedRule ? statedRule : recordedRule;
   const alert = recorded && !valid
-    ? { text: `All ${plural(recorded, "observation")} are invalid, so no value can be given. Invalid observations are not failures.`, href: "#observations", link: "What was recorded" }
+    ? { text: recorded === 1
+        ? "The only observation is invalid, so no value can be given. An invalid observation is not a failure."
+        : `All ${plural(recorded, "observation")} are invalid, so no value can be given. Invalid observations are not failures.`, href: "#observations", link: "What was recorded" }
     : invalid && invalid / recorded >= 0.2
       ? { text: `${fmtInt(invalid)} of ${plural(recorded, "observation")} produced no valid value. They are counted apart from every summary and never treated as failures.`, href: "#observations", link: "Every observation" }
       : undefined;

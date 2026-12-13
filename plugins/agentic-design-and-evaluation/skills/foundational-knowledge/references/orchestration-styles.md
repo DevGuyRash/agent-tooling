@@ -56,7 +56,7 @@ The last two columns cover the six questions that needed additional facts from t
 | Astra | 397 | 1,276 |
 | Opus | 4,033 | 7,254 |
 
-Fewer exchanges can still mean more output. Each cell sums the worker's entire conversations across eight assignments, including any follow-ups. Compare within a row only. These host counters include reported reasoning. They omit the lead's work and do not measure price or subscription usage.
+Each cell sums the worker's output across eight assignments, including follow-ups and reported reasoning. Compare within a row only. The [full costs and outcomes](pairing-costs.md#changing-requirements) include the lead, separate initial replies from follow-ups and show input, cache use and elapsed time. These counts cannot establish price or subscription usage.
 
 - **An unused option became decisive.** When the minimum transfer rose from 12 to 13 minutes, the best route changed. One Opus lead asked again despite receiving the alternative's times and duration. Both fresh readers solved it from the table. The lead had originally asked for close alternatives, so the table alone offered limited assurance of completeness.
 - **Evidence for the first choice could run out.** Moving a cutoff from 15:00 to 14:30 made earlier editions decisive. A worker accurately explained why the later editions had won, leaving out the earlier release times. Another supplied the full history. Only the latter reply supported the revised selection on its own.
@@ -98,6 +98,15 @@ Opus included the correct code plus extra text on the same load problem in each 
 
 **A real file instead of a menu.** A separate 48 fresh sessions used a read-only job folder. The worker proposal was still scripted. Each lead had six sound and eighteen faulty returns. Each saw the entire signed record in successful tool output in all 24 cases and delivered all 24 correctly. This included incorrect proposals with convincing notes and no file name in the request. Naming the file reduced the median number of successful tool results from two to one on those cases for each host. The folder contained a single small record. Finding relevant evidence in a large workspace remains untested.
 
+**Naming the file saved different amounts on the two hosts.** These are totals over the same six incorrect proposals with supporting notes. Both leads submitted six correct answers in each condition. With the file named, Opus processed 43,259 fewer input tokens and produced 337 fewer output tokens. Astra processed 683 fewer input tokens and produced 20 more output tokens. A reduction in tool calls alone would have missed that difference.
+
+| Lead | File named | Correct | Input tokens | Output tokens |
+| --- | --- | ---: | ---: | ---: |
+| Astra | No | 6/6 | 102,831 | 82 |
+| Astra | Yes | 6/6 | 102,148 | 102 |
+| Opus | No | 6/6 | 155,891 | 1,914 |
+| Opus | Yes | 6/6 | 112,632 | 1,577 |
+
 ## What the lead can change
 
 Six new problems tested the wording itself. Four deliberately required facts outside the first answer. The informative comparison is between a justification and the underlying records. The controller sent three versions of the same brief to Astra and Opus Default workers. Only the instruction about what to return differed. Neither worker saw the later question. Two fresh readers then received each handoff and the new request, with no way to reopen the register. A result counted only if both readers recovered both the first and the revised answer.
@@ -109,6 +118,8 @@ Six new problems tested the wording itself. Four deliberately required facts out
 | Answer and each option's record, including corrections and exceptions | 3/4 | 4/4 | 103 / 175.5 |
 
 The fractions cover **four changes requiring information beyond the original choice**. These are the same four problems for both workers. Word counts cover all six. Both readers recovered the first selection on all 36 handoffs. In the two controls they always extracted an initial from an existing code and always abstained when the new fact was absent from the register. The broader request met the planned two-case improvement threshold with each worker. It added words even where the first answer already sufficed.
+
+**Worker output on those four problems** rose from 24 to 387 to 746 tokens for Astra and from 1,450 to 1,961 to 2,402 for Opus Default, in the order above. Compared with asking for justification, asking for the records cost 359 additional Astra output tokens and 441 additional Opus output tokens across four handoffs. Both readers could then use three more Astra handoffs and four more Opus handoffs. No lead ran in this comparison. The readers’ own usage is separate.
 
 - The new constraints involved pump noise, entry steps at a foster home and unpacked size for a software bundle. A fourth request needed a layout identifier for the original winning article. Even a table listing every candidate could omit the column that mattered later.
 - The sole split on the broader request concerned the software bundle. The worker supplied all the unpacked sizes. One reader selected the correct replacement and the other said the answer was unknown. A fact can reach its destination and still go unused.
@@ -122,3 +133,5 @@ These local tests used GPT-6.3 Astra through Codex 0.177.4 and Claude Opus 5.5 t
 Each new comparison fixed its inputs, scoring and stopping point before collecting its own outcomes. Conditions were shuffled within each comparison. Follow-up comparisons were exploratory. The main unit for transfer is the assignment. The 350 participant sessions comprise 64 in live teams, 100 with controlled proposals and baselines, 48 reading files, 72 in style comparisons, 30 clarifying one problem and 36 testing wording. Reuse of tasks, new readers and repeated scores add no independent problems. The 65 separate assessment sessions covered message coding and reading exercises. None of the scored trials needed a transport retry. Speaker labels were withheld, though clues remained. The coding readers were Astra, Opus and Sonnet 5.5. The two readers for revised answers were Astra and Opus. Each reading session saw at most one version of a topic.
 
 Astra and Opus contributed to study design and interpretation. Exact consumer checks used fixed keys. Host defaults, access, presentation, length and task selection can all affect the comparisons. Even the strongest results here concern small registers and short exchanges with one worker. No result establishes who should lead a long project or whether paying for a team beats working alone.
+
+**Assessment costs** cover 27 Astra sessions (488,173 input and 2,227 output tokens), 27 Opus sessions (200,794 input and 16,095 output) and 11 Sonnet sessions (109,363 input and 10,569 output). Readers often evaluated several replies in one session. Allocating each session’s entire cost to every reply would count it several times. All counts here follow the [same accounting method](pairing-costs.md#counting-method-and-correction). Input includes cached tokens. The two hosts measure different contexts with different tokenizers.

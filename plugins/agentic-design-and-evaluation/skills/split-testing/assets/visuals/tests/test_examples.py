@@ -12,7 +12,7 @@ from visual_harness import EXAMPLES, REPORT, Scratch, run_python
 
 COMPARISONS = EXAMPLES / "comparisons"
 PREVIEWS = sorted([
-    "fictional-trial-bare.html", "fictional-trial.html", "showcase.html",
+    "fictional-trial-bare.html", "fictional-trial.html", "showcase.html", "collection.html",
     "comparison-sandwich.html", "comparison-research-directions.html", "comparison-ad-campaign.html",
     "comparison-game-design.html", "comparison-commute.html",
 ])
@@ -185,6 +185,7 @@ class ExamplesTest(unittest.TestCase):
             self.assertIn('id="av-narrative"', (out / "fictional-trial.html").read_text(encoding="utf-8"))
             self.assertNotIn('id="av-narrative"', (out / "fictional-trial-bare.html").read_text(encoding="utf-8"))
             self.assertIn('id="av-spec"', (out / "showcase.html").read_text(encoding="utf-8"))
+            self.assertIn('id="av-collection"', (out / "collection.html").read_text(encoding="utf-8"))
             again = run_python(EXAMPLES / "assemble-previews.py", "--output", out, timeout=120)
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertEqual(again.stdout.count("unchanged "), len(PREVIEWS), again.stdout)

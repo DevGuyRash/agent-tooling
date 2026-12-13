@@ -1,5 +1,5 @@
 {
-  "kicker": "Split test · game design",
+  "kicker": "Split test: game design",
   "story": {
     "background": [
       "A designer is building a board game called Lantern Walk and has three ways for players to take turns. In **Alternating turns** players go one at a time, clockwise, over eight rounds. In **Simultaneous turns** everyone plans at once and reveals together, over six rounds. In **Bid for turn order** players bid each round for who goes first, over eight rounds, with two extra minutes of setup. The example is fictional, made to show how a design playtest reads as a report.",

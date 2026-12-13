@@ -220,6 +220,57 @@ const tip = () => { const t = document.querySelector(".av-tip"); return { shown:
 const point = (el, type, pointerType = "mouse") => { el.scrollIntoView({ block: "center", behavior: "instant" }); el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType })); };
 """
 
+# Text that reads below WCAG's minimum against what is drawn behind it (4.5:1, or 3:1 for text of 24 px, or 18.66 px
+# bold), in each theme, with folded detail opened. What is behind a text is its own background and its ancestors',
+# each weakened by its opacity, down to the first opaque one; text on a background image, text with a halo, and text
+# drawn over a sibling's fill are not measured. "low" names each failing kind once, with its colors and ratio.
+CONTRAST = """
+const canvas = document.createElement("canvas");
+canvas.width = canvas.height = 1;
+const paint = canvas.getContext("2d", { willReadFrequently: true });
+const rgba = css => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = css; paint.fillRect(0, 0, 1, 1); const d = paint.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+const lum = c => c.slice(0, 3).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+const hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+const still = document.createElement("style");
+still.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; }";
+document.head.append(still);
+for (const d of document.querySelectorAll("details")) d.open = true;
+const shown = e => { const r = e.getBoundingClientRect(); if (r.width <= 1 || r.height <= 1) return false; for (let x = e; x; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === "none" || cs.visibility === "hidden") return false; } return true; };
+const faded = new Map();
+const opacity = e => { if (!e) return 1; if (!faded.has(e)) faded.set(e, parseFloat(getComputedStyle(e).opacity) * opacity(e.parentElement)); return faded.get(e); };
+const ground = e => {
+  const layers = [];
+  for (let x = e; x; x = x.parentElement) {
+    const s = getComputedStyle(x);
+    if (s.backgroundImage !== "none") return null;
+    const c = rgba(s.backgroundColor), a = c[3] * opacity(x);
+    if (a > 0) { layers.push([c, a]); if (a >= 0.999) break; }
+  }
+  return layers.reduceRight((under, [c, a]) => under.map((v, k) => c[k] * a + v * (1 - a)), [255, 255, 255]);
+};
+const out = {};
+for (const theme of ["light", "dark"]) {
+  document.documentElement.dataset.theme = theme;
+  faded.clear();
+  const low = new Map(); let measured = 0;
+  for (const e of document.querySelectorAll("body *")) {
+    if (!(e instanceof HTMLElement) || e.closest("svg, .av-sr, .av-tip, [hidden], dialog:not([open]), :disabled, [aria-disabled='true']")) continue;
+    if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    const s = getComputedStyle(e);
+    if (s.textShadow !== "none" || !shown(e)) continue;
+    const text = rgba(s.color), alpha = text[3] * opacity(e), under = ground(e);
+    if (!alpha || !under) continue;
+    const seen = under.map((v, k) => text[k] * alpha + v * (1 - alpha)), px = parseFloat(s.fontSize);
+    const need = px >= 24 || (parseInt(s.fontWeight, 10) >= 700 && px >= 18.66) ? 3 : 4.5, r = ratio(seen, under);
+    measured++;
+    if (r < need) { const key = `${String(e.className).split(" ")[0] || e.tagName.toLowerCase()} ${hex(seen)} on ${hex(under)} at ${r.toFixed(2)}:1`; if (!low.has(key)) low.set(key, `${key}, "${e.textContent.trim().slice(0, 30)}"`); }
+  }
+  out[theme] = { measured, low: [...low.values()].slice(0, 12) };
+}
+return out;
+"""
+
 def kinds_trial(*, invalid: bool, hostile: bool = False) -> dict:
     """Two arms, two cases, three repeats: a required check that fails with a
     recorded detail, a judge failure, passes and (optionally) one timeout."""
@@ -262,6 +313,19 @@ def kinds_trial(*, invalid: bool, hostile: bool = False) -> dict:
         },
         "runs": runs,
     }
+
+
+def crowded_trial() -> dict:
+    """1,152 runs with a count of three digits or more under every outcome: four arms, twelve cases and 24 repeats,
+    every eighth run timed out and every third of the others failed (672 passed, 336 failed, 144 invalid)."""
+    runs = []
+    for i in range(4 * 12 * 24):
+        arm, case, repeat = "abcd"[i % 4], f"c{i // 4 % 12 + 1:02d}", i // 48 + 1
+        run = {"job": f"{case}__{arm}__r{repeat}", "scenario": case, "arm": arm, "repeat": repeat, "status": "ok", "valid": True, "invalid_reason": None, "passed": i % 3 != 0, "checks": {"reply_written": i % 3 != 0}}
+        if i % 8 == 0:
+            run.update(status="timeout", valid=False, invalid_reason="timeout", passed=None, checks={})
+        runs.append(run)
+    return {"name": "crowded", "runs": runs}
 
 
 @unittest.skipUnless(BROWSER, NO_BROWSER)
@@ -495,7 +559,7 @@ class BrowserRenderTest(unittest.TestCase):
         self.assertEqual(result["during"], {"theme": "light", "closed": 0})
         self.assertEqual(result["after"], {"theme": None, "closed": result["closedBefore"]})
 
-    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900, no_local_storage: bool = False) -> dict:
+    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900, media: str | None = None, no_local_storage: bool = False) -> dict:
         """Run browser-drive.cjs: an exact viewport and real key presses over the DevTools protocol."""
         if not NODE:
             self.skipTest("node is not on PATH")
@@ -504,6 +568,8 @@ class BrowserRenderTest(unittest.TestCase):
         command = [NODE, DRIVER, "--browser", BROWSER, "--profile", self.dir / "drive-profile", "--url", page.as_uri(), "--width", str(width), "--height", str(height), "--script", script_file]
         if tab_to:
             command += ["--tab-to", tab_to]
+        if media:
+            command += ["--media", media]
         if no_local_storage:
             command.append("--no-local-storage")
         with no_fetcher_leftovers(), subprocess.Popen(list(map(str, command)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
@@ -784,7 +850,7 @@ return out;
 
     def test_a_long_name_in_the_top_bar_wraps_and_a_scroll_to_a_section_still_lands_below_the_bar(self) -> None:
         narrative = json.loads((EXAMPLES / "fictional-narrative.json").read_text(encoding="utf-8"))
-        narrative["kicker"] = "Split test · " + " ".join(["fictional-reply-guidance"] * 10)
+        narrative["kicker"] = "Split test: " + " ".join(["fictional-reply-guidance"] * 10)
         path = self.dir / "long-kicker.json"
         path.write_text(json.dumps(narrative), encoding="utf-8")
         page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", path)
@@ -919,6 +985,283 @@ return out;
         values = [float(t.replace("−", "-").replace("+", "").replace("pts", "").strip()) for t in share if t]
         self.assertEqual(max(values), 100, f"a difference of shares, which cannot pass 100 points, is drawn on {share}")
         self.assertEqual(min(values), -100)
+
+    def test_a_number_on_an_arm_color_reads_against_it_in_either_theme(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        script = """
+// The trial's own duels, and a cost-against-gain point and key number as the collection draws them, in each arm color.
+const host = document.createElement("div");
+host.innerHTML = [...Array(8)].map((_, i) => `<div class="av-cg-pt" style="--v:var(--av-arm-${i})"><span class="av-cg-dot av-on-fill">${i + 1}</span></div><ol class="av-cg-key"><li style="--v:var(--av-arm-${i})"><span class="av-cg-n av-on-fill">${i + 1}</span></li></ol>`).join("") + '<span class="av-cg-key-dot av-on-fill">1</span>';
+document.body.append(host);
+const canvas = document.createElement("canvas");
+canvas.width = canvas.height = 1;
+const paint = canvas.getContext("2d", { willReadFrequently: true });
+const rgb = css => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = css; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+const lum = c => c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+const out = [];
+for (const theme of ["light", "dark"]) {
+  document.documentElement.dataset.theme = theme;
+  for (const e of document.querySelectorAll(".av-duel .av-duel-seg--a_wins, .av-duel .av-duel-seg--b_wins, .av-cg-dot, .av-cg-n, .av-cg-key-dot")) {
+    if (!e.textContent.trim()) continue;
+    const s = getComputedStyle(e);
+    out.push({ theme, what: e.className, label: s.color, fill: s.backgroundColor, ratio: ratio(rgb(s.color), rgb(s.backgroundColor)) });
+  }
+}
+return out;
+"""
+        labels = self.drive(page, width=1440, script=script)["result"]
+        self.assertTrue(any("av-duel-seg" in found["what"] for found in labels), "the trial draws no duel with a count on an arm's color")
+        self.assertEqual(sum("av-cg-" in found["what"] for found in labels), 2 * 17, "a point, a key number and the legend's sample in each theme")
+        for found in labels:
+            with self.subTest(theme=found["theme"], label=found["what"], fill=found["fill"]):
+                self.assertGreaterEqual(found["ratio"], 4.5, f"{found['label']} on {found['fill']} is {found['ratio']:.2f}:1")
+
+    def test_text_reads_against_what_is_drawn_behind_it_in_either_theme(self) -> None:
+        # Line numbers in a diff, a share printed on a gray segment, a count in the fail color on its tint, a cost
+        # chart's quadrant captions and a neutral note's label once read at 2.7 to 4.4:1. Every page kind is measured in
+        # both themes, with a callout, a bar segment, a figure and a list entry in every tone besides.
+        tones = ["pass", "fail", "warn", "invalid", "accent", "neutral"]
+        every_tone = self.dir / "tones.json"
+        every_tone.write_text(json.dumps({"title": "Every tone", "sections": [{"title": "Tones", "blocks": [
+            *({"type": "callout", "tone": t, "text": f"A callout in the {t} tone."} for t in [*tones, "note", "limit"]),
+            {"type": "bars", "segments": [{"id": t, "label": t, "tone": t} for t in tones], "rows": [{"label": "Even", "values": dict.fromkeys(tones, 1)}]},
+            {"type": "bars", "scale": "percent", "segments": [{"id": t, "label": t, "tone": t} for t in tones], "rows": [{"label": "Even", "values": dict.fromkeys(tones, 1)}]},
+            {"type": "figures", "items": [{"value": i, "label": t, "tone": t} for i, t in enumerate(tones)]},
+            {"type": "list", "items": [{"text": f"An entry in the {t} tone.", "tone": t} for t in tones]},
+        ]}]}), encoding="utf-8")
+        # A collection whose one trial records a cost difference against its reference draws the cost chart.
+        runs = [{"job": f"{case}__{arm}__r{repeat}", "scenario": case, "arm": arm, "repeat": repeat, "status": "ok", "valid": True, "passed": arm == "y" or repeat != 1,
+                 "checks": {"reply_written": True}, "usage": {"cost_usd": 0.12 if arm == "y" else 0.1}} for case in ("c1", "c2") for arm in ("x", "y") for repeat in (1, 2, 3)]
+        costed = self.dir / "costs.json"
+        costed.write_text(json.dumps({"title": "Costs", "members": [{"id": "costed", "label": "Costed", "narrative": {"baseline": "x", "decision": {"verdict": "adopt", "headline": "Use y."}},
+                                      "trial": {"name": "costed", "runs": runs, "baseline": "x", "pct_vs_baseline": {"y": {"cost_usd": {"median": 0.2, "mean": 0.2, "n_scenarios": 2}}}}}]}), encoding="utf-8")
+        comparisons = EXAMPLES / "comparisons"
+        pages = {
+            "trial": (("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"), (1440, 390)),
+            "showcase": (("--spec", EXAMPLES / "showcase-spec.json"), (1440,)),
+            "collection": (("--collection", EXAMPLES / "collection.json"), (1440,)),
+            "costs": (("--collection", costed), (1440,)),
+            "comparison": (("--data", comparisons / "game-design.json", "--narrative", comparisons / "game-design-narrative.json"), (1440,)),
+            "every tone": (("--spec", every_tone), (1440,)),
+        }
+        for name, (args, widths) in pages.items():
+            page = self.build(*args)
+            if name == "costs":
+                self.assertEqual(self.drive(page, width=1440, script='return document.querySelectorAll(".av-cg-quad").length;')["result"], 4, "the cost chart and its quadrant captions are drawn")
+            for width in widths:
+                out = self.drive(page, width=width, script=CONTRAST)["result"]
+                for theme, seen in out.items():
+                    with self.subTest(page=name, width=width, theme=theme):
+                        self.assertGreater(seen["measured"], 100, "too little text measured to say anything")
+                        self.assertEqual(seen["low"], [], "text below its contrast minimum")
+
+    def test_bars_fill_their_tracks_in_proportion_whatever_the_size_of_their_values(self) -> None:
+        # The same split, 40% and 60%, given as 2 and 3, 0.2 and 0.3, and 0.002 and 0.003, once drew a full bar, half a
+        # bar and a sliver: each part grew by its raw value, so parts summing under one filled only that share of a bar.
+        segments = [{"id": "short", "label": "Under an hour", "tone": "accent"}, {"id": "long", "label": "An hour or more", "tone": "neutral"}]
+        spec = self.dir / "bars.json"
+        spec.write_text(json.dumps({"title": "Bars at every size", "sections": [
+            {"title": "As shares", "blocks": [{"type": "bars", "scale": "percent", "segments": segments, "rows": [{"label": name, "values": {"short": 2 * k, "long": 3 * k}} for name, k in (("units", 1), ("tenths", 0.1), ("thousandths", 0.001))]}]},
+            {"title": "As counts", "blocks": [{"type": "bars", "segments": segments, "rows": [{"label": "whole", "values": {"short": 0.2, "long": 0.3}}, {"label": "half", "values": {"short": 0.1, "long": 0.15}}]}]},
+        ]}), encoding="utf-8")
+        script = """
+return [...document.querySelectorAll(".av-bars")].map(chart => ({
+  end: parseFloat([...chart.querySelectorAll(".av-bar-axis .av-tick")].pop()?.textContent),
+  rows: [...chart.querySelectorAll(".av-bar-row:not(.av-bar-axis)")].map(row => {
+    const bar = row.querySelector(".av-bar"), track = row.querySelector(".av-bar-track").getBoundingClientRect(), segs = [...bar.querySelectorAll(".av-bar-seg")];
+    return { track: track.width, bar: bar.getBoundingClientRect().width, gaps: (parseFloat(getComputedStyle(bar).columnGap) || 0) * Math.max(0, segs.length - 1),
+             parts: segs.map(s => s.getBoundingClientRect().width), labels: segs.map(s => s.textContent.trim()) };
+  }),
+}));
+"""
+        shares, counts = self.drive(self.build("--spec", spec), width=1440, script=script)["result"]
+        for size, row in zip(("units", "tenths", "thousandths"), shares["rows"]):
+            with self.subTest(scale="percent", size=size):
+                self.assertAlmostEqual(row["bar"], row["track"], delta=1, msg="a row of shares does not run its whole track")
+                self.assertAlmostEqual(sum(row["parts"]) + row["gaps"], row["bar"], delta=1, msg="the parts do not fill their bar")
+                self.assertAlmostEqual(row["parts"][0] / sum(row["parts"]), 0.4, delta=0.01, msg="the parts are not drawn 40:60")
+                self.assertEqual(row["labels"], ["40%", "60%"])
+        for (size, total), row in zip((("whole", 0.5), ("half", 0.25)), counts["rows"]):
+            with self.subTest(scale="count", size=size):
+                self.assertAlmostEqual(row["bar"] / row["track"], total / counts["end"], delta=0.01, msg="a bar does not end at its total on the axis under it")
+                self.assertAlmostEqual(sum(row["parts"]) + row["gaps"], row["bar"], delta=1, msg="the parts do not fill their bar")
+                self.assertAlmostEqual(row["parts"][0] / sum(row["parts"]), 0.4, delta=0.01, msg="the parts are not drawn 40:60")
+
+    def test_every_bar_ends_at_its_total_on_its_axis_and_every_strip_spans_its_axis_at_any_width(self) -> None:
+        # On a phone each row's own numbers took their width from its track alone: a bar of 22 pairs was drawn 4 px long
+        # beside one of 6 drawn 34 px, and bars and cost strips stopped up to 63 px short of the axis under them.
+        segments = [{"id": "kept", "label": "Kept", "tone": "pass"}, {"id": "lost", "label": "Lost", "tone": "fail"}]
+        rows = [{"label": "North", "values": {"kept": 18, "lost": 4}}, {"label": "South", "values": {"kept": 9, "lost": None}},
+                {"label": "A harbour with a long name on the east side", "values": {"kept": 120, "lost": 37}}, {"label": "West", "values": {"kept": 40, "lost": 0}}]
+        spec = self.dir / "tracks.json"
+        spec.write_text(json.dumps({"title": "Boats", "sections": [{"title": "Landings", "blocks": [
+            {"type": "bars", "segments": segments, "rows": rows}, {"type": "bars", "scale": "percent", "segments": segments, "rows": rows}]}]}), encoding="utf-8")
+        # A count bar ends at its row's total and a share bar at 100%; a duel's bar at its pairs, all-cases row first.
+        totals = [[22, 9, 157, 40], [100, 100, 100, 100]]
+        trial = json.loads((EXAMPLES / "fictional-trial.json").read_text(encoding="utf-8"))
+        pairs = [[sum(st[k] for k in ("a_wins", "tie", "b_wins", "inconsistent", "invalid")) for st in (p["overall"], *(v for k, v in p["scenarios"].items() if not k.startswith("$")))] for p in trial["pairwise"].values()]
+        script = """
+const num = s => Number(s.replace(/−/g, "-").replace(/[^\\d.-]/g, ""));
+// A tick's line sits at its label's left edge, middle or right edge, as the axis turns its end labels inward.
+const at = t => { const r = t.getBoundingClientRect(); return t.dataset.end === "start" ? r.left : t.dataset.end === "end" ? r.right : r.left + r.width / 2; };
+const scale = axis => { const ticks = [...axis.querySelectorAll(".av-tick")], a = ticks[0], b = ticks[ticks.length - 1]; return { v0: num(a.textContent), x0: at(a), v1: num(b.textContent), x1: at(b) }; };
+const span = el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; };
+return {
+  bars: [...document.querySelectorAll(".av-bars")].map(c => ({ scale: scale(c.querySelector(".av-bar-axis")), marks: [...c.querySelectorAll(".av-bar-row:not(.av-bar-axis) .av-bar")].map(span) })),
+  duels: [...document.querySelectorAll(".av-duel")].map(d => ({ scale: scale(d.querySelector(".av-duel-axis")), marks: [...d.querySelectorAll(".av-duel-row:not(.av-duel-axis) .av-duel-bar")].map(span) })),
+  strips: [...document.querySelectorAll(".av-strip-panel")].map(p => ({ axis: span(p.querySelector(".av-strip-axis .av-ticks")), tracks: [...p.querySelectorAll(".av-strip-row .av-strip-track")].map(span) })),
+};
+"""
+
+        def check(charts: list[dict], expected: list[list[int]], width: int, kind: str) -> None:
+            self.assertEqual(len(charts), len(expected), f"{kind}: not every chart is drawn")
+            for chart, values in zip(charts, expected):
+                s = chart["scale"]
+                self.assertEqual(len(chart["marks"]), len(values), f"{kind}: not every row is drawn")
+                for (left, right), value in zip(chart["marks"], values):
+                    with self.subTest(width=width, kind=kind, value=value):
+                        self.assertAlmostEqual(left, s["x0"], delta=1, msg="a bar starts away from its axis's zero")
+                        self.assertAlmostEqual(right, s["x0"] + (value - s["v0"]) / (s["v1"] - s["v0"]) * (s["x1"] - s["x0"]), delta=1.5, msg="a bar ends away from its value on its axis")
+
+        widths = (320, 390, 560, 1440)
+        page = self.build("--spec", spec)
+        for width in widths:
+            check(self.drive(page, width=width, script=script)["result"]["bars"], totals, width, "bars")
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        for width in widths:
+            out = self.drive(page, width=width, script=script)["result"]
+            check(out["duels"], pairs, width, "duels")
+            self.assertTrue(out["strips"], "the trial draws no cost strips")
+            for panel in out["strips"]:
+                for left, right in panel["tracks"]:
+                    with self.subTest(width=width, kind="strips"):
+                        self.assertAlmostEqual(left, panel["axis"][0], delta=1, msg="a strip starts away from its axis")
+                        self.assertAlmostEqual(right, panel["axis"][1], delta=1, msg="a strip ends away from its axis")
+
+    def test_every_run_record_fits_a_phone_without_scrolling_sideways(self) -> None:
+        # Each text cell of a run's checks kept at least 12rem, so the two columns needed 384 px and every record ran
+        # 31 px (390 px screen) to 101 px (320 px screen) past the drawer's edge, its text cut off there.
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        script = """
+const dialog = document.querySelector("[data-av-drawer]"), runs = document.querySelectorAll("table.av-ledger tbody tr[data-run]").length, out = [];
+for (let i = 1; i <= runs; i++) {
+  location.hash = `#run-${i}`;
+  await new Promise(r => setTimeout(r, 30));
+  const box = dialog.querySelector(".av-drawer-scroll"), edge = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+  const past = [...box.querySelectorAll("*")].filter(e => e.getBoundingClientRect().right > edge + 1).map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(" ")[0]}`);
+  out.push({ open: dialog.open, sideways: box.scrollWidth - box.clientWidth, past: [...new Set(past)].slice(0, 4) });
+}
+return out;
+"""
+        for width in (320, 390):
+            seen = self.drive(page, width=width, script=script)["result"]
+            self.assertEqual(len(seen), 96, "not every run was opened")
+            self.assertTrue(all(run["open"] for run in seen), "a run's link did not open the drawer")
+            wide = [(i, run["sideways"], run["past"]) for i, run in enumerate(seen, start=1) if run["sideways"] > 0 or run["past"]]
+            with self.subTest(width=width):
+                self.assertEqual(wide, [], "records wider than the drawer: (run, pixels to scroll sideways, what runs past its edge)")
+
+    def test_a_region_takes_a_tab_stop_while_it_scrolls_and_none_while_it_fits(self) -> None:
+        # WebKit, unlike Chromium and Firefox, gives a scrolling region no Tab stop of its own: on a phone a reader at the
+        # keyboard reached none of a page's twelve wide tables and could not scroll to their last columns.
+        spec = self.dir / "regions.json"
+        spec.write_text(json.dumps({"title": "Walks", "sections": [{"title": "Legs", "blocks": [
+            {"type": "table", "title": "Every leg of the walks", "columns": ["Walk", "Start", "Finish", "Climb", "Distance", "Stops"], "numeric": [3, 4, 5],
+             "rows": [["Harbour loop", "Quay steps", "Lighthouse", "120 m", "6.2 km", "3"], ["Ridge path", "Car park", "Summit cairn", "480 m", "9.8 km", "5"]]},
+            {"type": "table", "title": "Stops on each walk", "columns": ["Walk", "Stops"], "numeric": [1], "rows": [["Harbour loop", "3"]]},
+        ]}]}), encoding="utf-8")
+        # Whether every region on the page scrolls, holds something else to focus, and takes a stop, and under what name.
+        state = """
+const regions = () => [...document.querySelectorAll(".av-scroll-x, .av-plot-scroll")].filter(r => r.getBoundingClientRect().width).map(r => {
+  const s = getComputedStyle(r), scrolls = (r.scrollWidth > r.clientWidth + 2 && /auto|scroll/.test(s.overflowX)) || (r.scrollHeight > r.clientHeight + 2 && /auto|scroll/.test(s.overflowY));
+  const inner = [...r.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")].some(e => e.tabIndex >= 0 && e.getBoundingClientRect().width);
+  return { where: r.closest(".av-block")?.className || r.className, scrolls, inner, tabindex: r.getAttribute("tabindex"), role: r.getAttribute("role"), name: r.getAttribute("aria-label") };
+});
+"""
+        script = state + """
+const resize = async size => { const done = new Promise(r => addEventListener("resize", r, { once: true })); avDriveResize(size); await done; await new Promise(r => setTimeout(r, 250)); };
+const phone = regions();
+await resize("1440x900");
+const wide = regions();
+await resize("390x900");
+return { phone, wide, back: regions() };
+"""
+        out = self.drive(self.build("--spec", spec), width=390, script=script, tab_to=".av-block--table .av-scroll-x")
+        first, second = out["result"]["phone"]
+        self.assertTrue(first["scrolls"] and not second["scrolls"], "the wide table does not scroll on a phone, or the narrow one does: this checks nothing")
+        # A named group rather than a region: a region is a landmark, and one named for its section, as an untitled block's
+        # stop is, would repeat that section's landmark.
+        self.assertEqual((first["tabindex"], first["role"]), ("0", "group"), "a table that scrolls takes no Tab stop of its own, or takes one as a landmark")
+        self.assertIn("Every leg of the walks", first["name"] or "", "a scrolling region is not named by its block's title")
+        self.assertEqual((second["tabindex"], second["role"], second["name"]), (None, None, None), "a table that fits takes a Tab stop")
+        self.assertFalse(any(r["scrolls"] or r["tabindex"] for r in out["result"]["wide"]), "a table that fits a wide screen keeps its Tab stop")
+        self.assertEqual(out["result"]["back"], out["result"]["phone"], "a table that scrolls again after a resize did not take its Tab stop back")
+        self.assertIsNotNone(out["tabs"], "Tab never reaches the wide table")
+        # Across whole pages, the stop follows the rule: a region takes one exactly while it scrolls with nothing else in it to focus.
+        pages = {
+            "showcase": ("--spec", EXAMPLES / "showcase-spec.json"),
+            "trial": ("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"),
+            "scorecard": ("--data", EXAMPLES / "comparisons/game-design.json", "--narrative", EXAMPLES / "comparisons/game-design-narrative.json"),
+        }
+        for name, args in pages.items():
+            page = self.build(*args)
+            for width in (390, 1440):
+                seen = self.drive(page, width=width, script=state + "return regions();")["result"]
+                self.assertTrue(seen, f"{name} has no region that can scroll")
+                for region in seen:
+                    with self.subTest(page=name, width=width, region=region["where"]):
+                        self.assertEqual(region["tabindex"], "0" if region["scrolls"] and not region["inner"] else None, region)
+                        if region["tabindex"]:
+                            self.assertTrue(region["role"] == "group" and region["name"], f"a stop is a landmark or has no name: {region}")
+
+    def test_a_printed_table_keeps_every_column_and_every_number_whole_on_a4(self) -> None:
+        # Paper does not scroll, yet each text cell kept at least 12rem and no heading wrapped: printed on A4, a wide table
+        # lost its last columns whole and a number was cut at the page's edge, 3,042 printing as "3,0".
+        effort = ["low", "medium", "high"]
+        setups = [f"{bird} {level}" for bird in ("Lark", "Wren", "Finch") for level in effort]
+        spec = self.dir / "print.json"
+        spec.write_text(json.dumps({"title": "What the pairings cost", "sections": [{"title": "Costs", "blocks": [
+            {"type": "table", "title": "Each study, alone", "columns": ["Study", "Solo setup", "Effort", "Delivered", "Median time", "Input", "Cache read", "Cache written", "Output", "Reasoning"], "numeric": list(range(3, 10)),
+             "rows": [[study, f"{bird} → {other}", level, "4/4", "8.4 s", "13,230", "6,880", "6,342", "3,042", "121,904"] for study in ("First", "Replay") for bird, other in (("Lark", "Wren"), ("Finch", "Lark")) for level in effort]},
+            {"type": "table", "title": "Lead by worker", "columns": ["Lead ↓ · Worker →", *setups, "Delivered"], "numeric": list(range(1, 11)),
+             "rows": [[lead, *(f"{(i * 7919 + j * 104729) % 90000 + 10000:,}" for j in range(9)), "36/36"] for i, lead in enumerate(setups)]},
+            {"type": "table", "title": "What happened", "columns": ["Study", "Lead → worker", "What the lead did next", "Read", "Written"], "numeric": [3, 4],
+             "rows": [["First", "Lark → Wren", "Asked the worker to check its sources again, then accepted the second reply after comparing both against the request.", "87,040", "13,056"]]},
+            {"type": "matrix", "title": "Which setups held", "columns": [{"id": s, "label": s} for s in setups], "rows": [{"id": "r", "label": "Kept the request"}],
+             "cells": [{"row": "r", "column": s, "status": "pass", "text": "held"} for s in setups]},
+        ]}]}), encoding="utf-8")
+        # 688 px is A4's printable width under the page's 14 mm margins (182 mm at 96 px to the inch).
+        script = """
+dispatchEvent(new Event("beforeprint"));
+await new Promise(r => setTimeout(r, 150));
+const page = innerWidth, out = { sideways: document.documentElement.scrollWidth - page, past: [], split: [] };
+for (const cell of document.querySelectorAll(".av-report :is(th, td)")) {
+  const r = cell.getBoundingClientRect();
+  if (!r.width) continue;
+  if (r.right > page + 0.5 || r.left < -0.5) out.past.push(cell.textContent.trim().slice(0, 30));
+  if (!cell.matches("tbody .av-num")) continue;
+  // A number is one piece of text: drawn on more than one line, it was broken. (A column's heading may wrap.)
+  const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    if (new Set([...range.getClientRects()].map(x => Math.round(x.top))).size > 1) out.split.push(n.textContent.trim());
+  }
+}
+return out;
+"""
+        pages = {
+            "wide tables": ("--spec", spec),
+            "showcase": ("--spec", EXAMPLES / "showcase-spec.json"),
+            "trial": ("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"),
+        }
+        for name, args in pages.items():
+            out = self.drive(self.build(*args), width=688, media="print", script=script)["result"]
+            with self.subTest(page=name):
+                self.assertEqual(out["past"], [], "cells printed past the paper's edge")
+                self.assertEqual(out["split"], [], "numbers broken across lines")
+                self.assertLessEqual(out["sideways"], 0, "the printed page is wider than the paper")
 
     def test_type_grows_on_large_screens_and_keeps_the_readers_size_on_small_ones(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json")
@@ -1141,17 +1484,63 @@ return { split, flowing, page: Math.round(document.querySelector(".av-sections")
                 self.assertGreater(seen["scrolled"], 0, "the tables scroll sideways at 320 px")
                 self.assertEqual(seen["hidden"], [], f"a value that cannot be shown in full beside the sticky column at 320 px ({seen['cells']} values)")
 
+    def test_a_decision_on_runs_none_of_which_is_valid_says_so_beside_it_at_the_top(self) -> None:
+        # A phone reader once saw "Adopt" at the top of a report whose only run was invalid; the first warning was far
+        # below. The decision at the top carries the same warning as the verdict, on the first screen, with its link.
+        story = {"background": "A library tries one fabric for its reading-room chairs.", "intent": "Decide whether to order the fabric again.",
+                 "questions": ["Did the fabric hold up?"], "rule": "Order it again if its run passes.", "covers": "One invented run.", "notCovered": "Real chairs.",
+                 "alternatives": {"a1": "The linen fabric."}, "cases": {"c1": "A week of daily use."}}
+        narrative = self.dir / "narrative.json"
+        narrative.write_text(json.dumps({"decision": {"verdict": "adopt", "headline": "Order **linen** again."}, "story": story,
+                                         "readings": dict.fromkeys(("setup", "cases", "invalid", "runs"), "The only run timed out, so nothing was measured.")}), encoding="utf-8")
+        run = {"job": "a1--c1--1", "scenario": "c1", "arm": "a1", "repeat": 1, "status": "timeout", "valid": False, "invalid_reason": "timeout", "passed": None, "checks": {}, "seconds": 1.5}
+        trial = self.trial_file({"name": "small", "runs": [run]})
+        checked = run_python(REPORT, "--trial", trial, "--narrative", narrative, "--check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        # Each copy of the warning (at the top and in the verdict) keeps its text inside its box and its box in the window.
+        script = """
+const slip = document.querySelector(".av-bluf"), note = slip?.querySelector("[role=note]"), link = note?.querySelector("a");
+const alerts = [...document.querySelectorAll(".av-verdict-alert")];
+const spill = alerts.map(n => { const box = n.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(n); return Math.max(box.right - innerWidth, ...[...r.getClientRects()].map(q => q.right - box.right)); });
+return { stamp: slip?.querySelector(".av-stamp-word")?.textContent || null, note: note ? note.textContent.replace(/\\s+/g, " ").trim() : null,
+         bottom: note ? Math.round(note.getBoundingClientRect().bottom) : null, screen: innerHeight, leads: link ? !!document.getElementById(link.hash.slice(1)) : null,
+         alerts: alerts.length, spill: alerts.length ? Math.round(Math.max(...spill)) : null };
+"""
+        page = self.build("--trial", trial, "--narrative", narrative)
+        for width in (320, 390):
+            with self.subTest(width=width):
+                top = self.drive(page, width=width, script=script)["result"]
+                self.assertEqual(top["stamp"], "Adopt")
+                self.assertIsNotNone(top["note"], "the decision at the top carries no warning")
+                self.assertIn("The only run is invalid", top["note"])
+                self.assertLessEqual(top["bottom"], top["screen"], "the warning is below the first screen")
+                self.assertTrue(top["leads"], "the warning's link leads to no section")
+                self.assertEqual(top["alerts"], 2, "the warning at the top and in the verdict")
+                self.assertLessEqual(top["spill"], 0, f"a warning's text runs {top['spill']} px past its box, or its box past the window")
+        # A decision on valid runs keeps its line at the top, with no warning.
+        valid = self.build("--trial", self.trial_file(kinds_trial(invalid=False)), "--narrative", narrative)
+        top = self.drive(valid, width=390, script=script)["result"]
+        self.assertEqual(top["stamp"], "Adopt")
+        self.assertIsNone(top["note"])
+
     def test_phone_width_never_scrolls_the_page_sideways(self) -> None:
+        # At 320 px the ledger's outcome filter for a trial of hundreds of runs ("All 864", "Passed 564", "Failed 235",
+        # "Invalid 65") once ran past the window's edge.
+        crowded = self.dir / "crowded.json"
+        crowded.write_text(json.dumps(crowded_trial()), encoding="utf-8")
         reports = {
             "fictional": ("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"),
             "kinds": ("--trial", self.trial_file(kinds_trial(invalid=True))),
+            "crowded": ("--trial", crowded),
             "showcase": ("--spec", EXAMPLES / "showcase-spec.json"),
         }
         for name, args in reports.items():
-            with self.subTest(report=name):
-                result = self.drive(self.build(*args), width=390, script=OVERFLOW)["result"]
-                self.assertEqual(result["offenders"], [], "content wider than a 390 px phone outside any scrolling container")
-                self.assertLessEqual(result["scrollWidth"], result["innerWidth"], "the page scrolls sideways at 390 px")
+            page = self.build(*args)
+            for width in (320, 390):
+                with self.subTest(report=name, width=width):
+                    result = self.drive(page, width=width, script=OVERFLOW)["result"]
+                    self.assertEqual(result["offenders"], [], f"content wider than a {width} px phone outside any scrolling container")
+                    self.assertLessEqual(result["scrollWidth"], result["innerWidth"], f"the page scrolls sideways at {width} px")
 
     def test_phone_ledger_shows_the_first_runs_until_asked_for_all(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")

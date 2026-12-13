@@ -411,7 +411,7 @@ function likert(m: Metric, s: MetricSummary | undefined, aria: string, mini: boo
   const segs = c.map((k, i) => {
     const share = k / total, d = L > 1 ? Math.abs(i - mid) / mid : 0;
     const tone = i === mid ? "var(--av-line-strong)" : `color-mix(in srgb, ${i < mid ? lowTone : highTone} ${Math.round(28 + 62 * d)}%, var(--av-surface))`;
-    return share > 0 ? `<span class="av-cmp-lk-seg${d > 0.6 ? " av-cmp-lk-seg--deep" : ""}" style="--w:${pos(share / 2)};--lc:${tone}"${tipAttr({ over: who ? `${who} · ${metricName(m)}` : metricName(m), title: levels[i], rows: [["Observations", `${fmtInt(k)} of ${fmtInt(total)}`], ["Share", fmtShare(share)]] })}>${!mini && share >= 0.16 ? fmtInt(k) : ""}</span>` : "";
+    return share > 0 ? `<span class="av-cmp-lk-seg av-on-fill${d > 0.6 ? " av-cmp-lk-seg--deep" : ""}" style="--w:${pos(share / 2)};--lc:${tone}"${tipAttr({ over: who ? `${who} · ${metricName(m)}` : metricName(m), title: levels[i], rows: [["Observations", `${fmtInt(k)} of ${fmtInt(total)}`], ["Share", fmtShare(share)]] })}>${!mini && share >= 0.16 ? fmtInt(k) : ""}</span>` : "";
   }).join("");
   const label = `${aria}. ${levels.map((l, i) => `${l} ${c[i]}`).join(", ")}`;
   return `<div class="${cls}" role="img" aria-label="${esc(label)}"><span class="av-cmp-lk-mid"></span><span class="av-cmp-lk-bar"><span class="av-cmp-lk-gap" style="--w:${pos(0.5 - left / 2)}"></span>${segs}</span></div>`;
@@ -681,7 +681,7 @@ export function scorecard(input: ScorecardInput, ctx: RenderContext): string {
     table = `<thead><tr><td class="av-sc-corner"><span class="av-eyebrow">Alternative</span></td>${metrics.map(m => metricHead(m, "col")).join("")}</tr></thead><tbody>${body}</tbody>`;
   }
   const legend = `<p class="av-legend av-cmp-legend"><span><span class="av-sc-key">75%</span>headline value</span><span><span class="av-sc-key av-sc-key--ci">60–85%</span>95% interval</span><span><span class="av-sc-key av-sc-key--n">n</span>observations behind it</span>${src.baseline ? '<span><span class="av-chip av-chip--base">baseline</span>what tints are read against</span>' : ""}${toned ? '<span><span class="av-sc-key av-sc-key--better">▲</span><span class="av-sc-key av-sc-key--worse">▼</span>better or worse than the baseline: the 95% interval for the difference excludes zero, on a metric with a direction</span>' : ""}${metrics.some(m => m.kind === "ordinal") ? '<span><span class="av-sc-key-lk" aria-hidden="true"></span>levels: each level\'s share of observations, lower levels left of the line, higher right (hover a part for its count)</span>' : ""}<span><span class="av-missing">missing</span>no observations</span></p>`;
-  return frame("scorecard", input, `${problemList(src.problems)}${legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}<div class="av-scroll-x av-sc-wrap" tabindex="0" role="region" aria-label="${esc(input.title || "Scorecard")}"><table class="av-sc av-sc--${cols}">${table}</table></div>`, { "data-orient": cols });
+  return frame("scorecard", input, `${problemList(src.problems)}${legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}<div class="av-scroll-x av-sc-wrap"><table class="av-sc av-sc--${cols}">${table}</table></div>`, { "data-orient": cols });
 }
 
 // ------------------------------------------------------------------ difference

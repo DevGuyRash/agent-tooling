@@ -13,11 +13,12 @@
 .av-rule--main .av-rule-text { max-width: min(calc(var(--av-measure) + 8ch), 92ch); }
 .av-verdict-alert { display: flex; align-items: baseline; gap: 10px; margin-top: 16px !important; padding: 10px 14px; border-radius: 8px; background: var(--av-warn-soft); color: var(--av-ink); font-size: .9rem; max-width: min(calc(var(--av-measure) + 8ch), 92ch); }
 .av-verdict-alert .av-mark { position: relative; top: 1px; }
-.av-verdict-alert a { white-space: nowrap; font-weight: 600; }
+/* The link moves to a line of its own rather than break, and wraps only where even that line is too narrow. */
+.av-verdict-alert a { display: inline-block; font-weight: 600; }
 .av-mentions { margin-top: 22px; }
 .av-mention-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px !important; font-size: .8rem; }
 .av-mention-list { list-style: none; padding: 0; margin: 10px 0 0; --av-fill: 15.5rem; gap: 8px; }
-.av-mention { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--av-line); border-radius: 8px; background: var(--av-surface); min-width: 0; }
+.av-mention { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--av-line); border-radius: 8px; background: var(--av-surface); min-width: 0; --ground: var(--av-surface); }
 .av-mention-name { font-weight: 600; font-size: .88rem; overflow-wrap: break-word; }
 .av-mention-name code { font-weight: 500; font-size: .74rem; color: var(--av-ink-3); }
 .av-mention-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .84rem; }
@@ -25,7 +26,7 @@
 .av-mention-all { display: inline-flex; align-items: baseline; gap: 4px; color: var(--av-ink-3); font-size: .78rem; }
 .av-mention-variant { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 6px; border-top: 1px dashed var(--av-line); }
 .av-mention-vlabel { font-size: .76rem; color: var(--av-ink-3); }
-.av-mention-inv { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font: 600 .7rem var(--av-font-mono); color: var(--av-ink-3); }
+.av-mention-inv { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font: 600 .7rem var(--av-font-text); font-variant-numeric: tabular-nums; color: var(--av-ink-3); }
 .av-mention-inv .av-mark { width: 9px; height: 9px; }
 .av-mention-note { margin-top: 8px !important; font-size: .76rem; color: var(--av-ink-3); font-style: italic; }
 
@@ -52,7 +53,7 @@
 .av-tap-row--variant > .av-tap-rowhead { padding-left: 24px; }
 .av-tap-row--base > * { border-bottom-style: dashed; }
 .av-tap-head { justify-content: flex-start; gap: 8px; }
-.av-tap-rate { font: 500 .72rem var(--av-font-mono); color: var(--av-ink-3); }
+.av-tap-rate { font: 500 .72rem var(--av-font-text); font-variant-numeric: tabular-nums; color: var(--av-ink-3); }
 .av-tap-head .av-tap-inv { margin-left: auto; }
 .av-tap-cell--novalid { background: repeating-linear-gradient(135deg, var(--av-sunken) 0 3px, transparent 3px 8px); }
 .av-tap-cell .av-tap-none { margin-top: auto; }
@@ -61,7 +62,7 @@
 .av-tap-ci { position: absolute; top: 50%; left: var(--lo); width: calc(var(--hi) - var(--lo)); height: 2px; margin-top: -1px; background: color-mix(in srgb, var(--av-pass) 45%, transparent); }
 .av-tap-ci::before, .av-tap-ci::after { content: ""; position: absolute; top: -3px; width: 1.5px; height: 8px; background: color-mix(in srgb, var(--av-pass) 65%, transparent); }
 .av-tap-ci::before { left: 0; } .av-tap-ci::after { right: 0; }
-.av-tap-pt { position: absolute; top: 50%; left: var(--p); width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--av-pass); box-shadow: 0 0 0 1.5px var(--av-raised); }
+.av-tap-pt { position: absolute; top: 50%; left: var(--p); width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--av-pass); box-shadow: 0 0 0 1.5px var(--ground); }
 .av-legend-tap { position: relative; display: inline-block; width: 28px; height: 9px; background: linear-gradient(var(--av-line-strong), var(--av-line-strong)) 0 50% / 100% 1px no-repeat; }
 .av-legend-tap i { position: absolute; top: 50%; left: 18%; width: 64%; height: 2px; margin-top: -1px; background: color-mix(in srgb, var(--av-pass) 45%, transparent); }
 .av-legend-tap b { position: absolute; top: 50%; left: 58%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--av-pass); }
@@ -87,9 +88,9 @@
 .av-ck-box { container-type: inline-size; }
 /* An arm's glyph sits above its name, so the name has the column's whole width. */
 .av-heatmap thead th .av-arm { flex-direction: column; align-items: flex-start; gap: 5px; }
-.av-heatmap tbody th, .av-heatmap thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--av-raised); }
+.av-heatmap tbody th, .av-heatmap thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ground); }
 .av-heatmap .av-heat-group th, .av-ck-fold td { position: static; }
-.av-ck-fold td { padding: 8px 10px !important; background: var(--av-surface); }
+.av-ck-fold td { padding: 8px 10px !important; background: var(--av-surface); --ground: var(--av-surface); }
 .av-ck-fold summary, .av-ck-measures > summary, .av-ck-heldlist > summary { cursor: pointer; font-size: .8rem; color: var(--av-ink-2); padding: 4px 0; }
 .av-ck-names { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px !important; font-size: .78rem; }
 .av-ck-cases { display: grid; }
@@ -101,19 +102,20 @@
 .av-ck-title code { font-weight: 500; font-size: .74rem; color: var(--av-ink-3); }
 .av-ck-variant { flex-basis: 100%; font-size: .74rem; font-weight: 500; color: var(--av-ink-3); }
 .av-ck-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .82rem; }
-.av-ck-outcome-label { font: 600 .64rem var(--av-font-text); letter-spacing: .1em; text-transform: uppercase; color: var(--av-ink-3); }
+.av-ck-outcome-label { font: 600 .74rem var(--av-font-text); color: var(--av-ink-3); }
 .av-ck-arm { display: inline-flex; align-items: center; gap: 5px; }
 .av-ck-clean { display: flex; align-items: center; gap: 8px; font-size: .86rem; color: var(--av-ink-2); }
 .av-ck-failing th code { color: var(--st-fail, var(--av-fail)); }
 .av-ck-judge { display: block; font-weight: 600; }
 .av-ck-when { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: .74rem; font-weight: 400; color: var(--av-ink-3); }
 .av-ck-measures, .av-ck-heldlist { margin-top: 8px; }
-.av-ck-numeric { font: .82rem var(--av-font-mono); vertical-align: middle; }
+.av-ck-numeric { font: .82rem var(--av-font-text); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .av-ck-numeric .av-muted { display: block; font-size: .7rem; }
 
 /* ----------------------------------------------------------------- pairwise */
-.av-duel .av-duel-seg--a_wins { background: var(--c-a); }
-.av-duel .av-duel-seg--b_wins { background: var(--c-b); }
+.av-duel .av-duel-seg--a_wins { background: var(--c-a); --fill: var(--c-a); }
+.av-duel .av-duel-seg--b_wins { background: var(--c-b); --fill: var(--c-b); }
+/* A count on an arm's color (.av-on-fill), in white with a halo where relative colors do not work. */
 .av-duel .av-duel-seg--a_wins, .av-duel .av-duel-seg--b_wins { color: var(--av-raised); text-shadow: 0 0 2px color-mix(in srgb, var(--av-ink) 55%, transparent); }
 .av-duel-legend { margin-bottom: 10px !important; }
 .av-duel-legend .av-glyph { margin-left: -2px; }
@@ -121,7 +123,7 @@
    sits just after it, in room the track reserves on its right for the longest bar's label. */
 .av-duel-track { display: flex; align-items: center; gap: 6px; padding-right: 4.4rem; }
 .av-duel-bar, .av-duel-split { flex: none; }
-.av-duel-split { font: 600 .68rem var(--av-font-mono); color: var(--st-warn, var(--av-warn)); white-space: nowrap; }
+.av-duel-split { font: 600 .68rem var(--av-font-text); font-variant-numeric: tabular-nums; color: var(--st-warn, var(--av-warn)); white-space: nowrap; }
 
 /* ----------------------------------------------------------------- invalid */
 .av-inv { --av-fill: 22rem; }
@@ -155,7 +157,6 @@
   /* The name column keeps to 44% of the box and to the 9rem the minimum width budgets for it (its one-line width, if
      less); a word that cannot break still gets its room. */
   .av-heatmap .av-ck-col-name { width: max(var(--ck-hard), min(44cqw, 9rem, var(--ck-full))); }
-  .av-heatmap thead th .av-arm-label { overflow-wrap: break-word; hyphens: auto; }
   .av-mention-list { --av-fill: 100%; }
 }
 @media print {

@@ -7,13 +7,14 @@
  * direction. Values the author did not supply are shown as missing, never
  * filled in, and totals appear only when the author supplied the weights. */
 import { attrs, count as whole, esc, fmtInt, fmtPct, inline, isNum, num, prose, wilson, entriesOf, keysIn, stripText, ticksHtml, tipAttr } from "../core";
-import { diffRuns, diffStats, DiffLine, lineDiff, splitLines, wordDiff } from "../diff";
+import { diffStats, lineDiff, splitLines } from "../diff";
+import { diffBody } from "./diff-view";
 import { fingerprint } from "../identity";
 import type { Alternative, Comparison, Metric, MetricSummary, Observation } from "../comparison-model";
 import { evidenceAs, groupPath, judgmentMetric, metricOf, observationStatus, ordinalLevels, summarize, winMatrix } from "../comparison-stats";
 import { caseKey, caseSplit, casesWords, NO_CASE, pooledCases } from "../stats";
 import type { RenderContext } from "../model";
-import { empty, frame, FrameInput, pos } from "./frame";
+import { empty, frame, FrameInput, innerHeading, pos } from "./frame";
 
 interface DataInput extends FrameInput {
   /** Comparison data in place of the report's (ReportSpec.comparison). */
@@ -57,7 +58,7 @@ function altsOf(data: Comparison, ctx: RenderContext, only?: string[], groups?: 
 }
 const caseLabel = (data: Comparison, ctx: RenderContext, id: string): string => str(list(data.cases).find(c => c?.id === id)?.label) || ctx.caseLabels[id] || id;
 const metricLabel = (data: Comparison, id: string): string => str(metricOf(data, id)?.label) || id;
-const subhead = (title: string, note = "") => `<h4 class="av-jv-subhead"><span class="av-eyebrow">${esc(title)}</span>${note ? `<span class="av-jv-subnote">${esc(note)}</span>` : ""}</h4>`;
+const subhead = (hx: string, title: string, note = "") => `<${hx} class="av-jv-subhead"><span class="av-eyebrow">${esc(title)}</span>${note ? `<span class="av-jv-subnote">${esc(note)}</span>` : ""}</${hx}>`;
 
 // ------------------------------------------------------------------ alternatives
 
@@ -93,32 +94,8 @@ function attributeValue(v: unknown, what: string): string {
 
 interface Material { letter: string; key: string; text: string; alts: string[]; anchor: string }
 
-function diffRow(l: DiffLine, pieces?: Array<{ text: string; changed: boolean }>): string {
-  const sign = l.op === "add" ? "+" : l.op === "del" ? "−" : "", word = l.op === "add" ? "Added: " : l.op === "del" ? "Removed: " : "";
-  const body = pieces ? pieces.map(p => p.changed ? `<mark class="av-diff-word">${esc(p.text)}</mark>` : esc(p.text)).join("") : esc(l.text);
-  return `<div class="av-diff-row av-diff-row--${l.op}"><span class="av-diff-n" aria-hidden="true">${l.a ?? ""}</span><span class="av-diff-n" aria-hidden="true">${l.b ?? ""}</span><span class="av-diff-sign" aria-hidden="true">${sign}</span><span class="av-diff-text">${word ? sr(word) : ""}${body}</span></div>`;
-}
-
-/** Rows for a run of diff lines; a removed line directly replaced by an added one marks the words that changed. */
-function diffRows(lines: DiffLine[]): string {
-  let out = "";
-  for (let i = 0; i < lines.length;) {
-    if (lines[i].op !== "del") { out += diffRow(lines[i]); i++; continue; }
-    let d = i; while (d < lines.length && lines[d].op === "del") d++;
-    let e = d; while (e < lines.length && lines[e].op === "add") e++;
-    const dels = lines.slice(i, d), adds = lines.slice(d, e), words = dels.map((l, k) => k < adds.length ? wordDiff(l.text, adds[k].text) : null);
-    out += dels.map((l, k) => diffRow(l, words[k]?.before)).join("") + adds.map((l, k) => diffRow(l, words[k]?.after)).join("");
-    i = e;
-  }
-  return out;
-}
-
 function diffView(ref: Material, m: Material, refName: string): { html: string; added: number; removed: number; rows: number } {
-  const lines = lineDiff(ref.text, m.text), stats = diffStats(lines), runs = diffRuns(lines);
-  const rows = runs.reduce((n, r) => n + (r.fold ? 1 : r.lines.length), 0);
-  const body = runs.map(r => r.fold
-    ? `<details class="av-diff-fold"><summary><span>${esc(plural(r.lines.length, "unchanged line"))}</span></summary>${diffRows(r.lines)}</details>`
-    : diffRows(r.lines)).join("");
+  const lines = lineDiff(ref.text, m.text), stats = diffStats(lines), { html: body, rows } = diffBody(lines);
   const title = `Changes from ${refName}`;
   const note = !stats.added && !stats.removed ? `<p class="av-alt-textnote">The two texts differ only in line endings or a final line break.</p>` : "";
   return {
@@ -134,6 +111,7 @@ function depthOf(node: GroupNode): number { return node.kids.size ? 1 + Math.max
 
 export function alternatives(input: AlternativesInput, ctx: RenderContext): string {
   const data = comparisonOf(input, ctx, "alternatives");
+  const hx = innerHeading(input);
   const alts = altsOf(data, ctx, input.alternatives);
   if (!alts.length) return frame("alternatives", input, empty("No alternatives to show."));
   const ids = alts.map(a => a.id), n = alts.length;
@@ -227,11 +205,11 @@ export function alternatives(input: AlternativesInput, ctx: RenderContext): stri
       const flag = mats.length > 1 && m === ref ? '<span class="av-chip">reference</span>' : "";
       const open = diff ? diff.rows <= 40 && mats.length <= 6 : lines <= 40 && mats.length <= 6;
       const body = diff ? `${diff.html}<details class="av-alt-fulltext"><summary>${esc(`Full text of ${name}`)}</summary>${full}</details>` : full;
-      return `<details class="av-alt-text"${open ? " open" : ""}><summary><span class="av-alt-letter av-alt-letter--big" aria-hidden="true">${esc(m.letter)}</span><span class="av-alt-text-head"><span class="av-alt-text-name">${esc(name)}</span><span class="av-alt-text-meta">${esc(`${plural(lines, "line")} · ${plural(chars(m.text), "character")}`)}</span></span><span class="av-alt-users"><span class="av-alt-users-label">used by</span>${users}</span><span class="av-alt-text-flags">${delta}${flag}</span></summary><div class="av-alt-text-body" id="${esc(m.anchor)}">${body}</div></details>`;
+      return `<details class="av-alt-text"${open ? " open" : ""}><summary><span class="av-alt-letter av-alt-letter--big" aria-hidden="true">${esc(m.letter)}</span><span class="av-alt-text-head"><span class="av-alt-text-name">${esc(name)}</span><span class="av-alt-text-meta">${esc(`${plural(lines, "line")}, ${plural(chars(m.text), "character")}`)}</span></span><span class="av-alt-users"><span class="av-alt-users-label">used by</span>${users}</span><span class="av-alt-text-flags">${delta}${flag}</span></summary><div class="av-alt-text-body" id="${esc(m.anchor)}">${body}</div></details>`;
     }).join("");
     const none = alts.filter(a => !matOf.get(a.id));
     const count = mats.length === 1 ? (none.length ? "one text" : n > 1 ? "one text, given to every alternative" : "one text") : `${mats.length} distinct texts; each other text shows its changes from ${refName}`;
-    texts = `<div class="av-alt-texts-wrap"><h4 class="av-alt-subhead"><span class="av-eyebrow">Texts</span><span class="av-alt-subnote">${esc(count + (none.length ? `; ${plural(none.length, "alternative")} recorded none` : ""))}</span></h4><div class="av-alt-texts">${items}</div></div>`;
+    texts = `<div class="av-alt-texts-wrap"><${hx} class="av-alt-subhead"><span class="av-eyebrow">Texts</span><span class="av-alt-subnote">${esc(count + (none.length ? `; ${plural(none.length, "alternative")} recorded none` : ""))}</span></${hx}><div class="av-alt-texts">${items}</div></div>`;
   }
 
   const hidden = hide.size ? `<p class="av-alt-foot">${esc(`Left out of this view: ${[...hide].join(", ")}.`)}</p>` : "";
@@ -261,6 +239,7 @@ function prefTrack(ctx: RenderContext, id: string, p: number, ci: [number, numbe
 
 export function preferences(input: PreferencesInput, ctx: RenderContext): string {
   const data = comparisonOf(input, ctx, "preferences");
+  const hx = innerHeading(input);
   const alts = altsOf(data, ctx, input.alternatives, input.groups), known = new Set(list(data.alternatives).filter(a => isObject(a) && typeof a.id === "string").map(a => a.id));
   const cases = Array.isArray(input.cases) ? input.cases.filter((c): c is string => typeof c === "string") : undefined;
   const allPrefs = list(data.preferences).filter(isObject), allRanks = list(data.rankings).filter(isObject);
@@ -348,7 +327,7 @@ export function preferences(input: PreferencesInput, ctx: RenderContext): string
       return `<td class="av-jv-cell${win > loss ? " av-jv-cell--lead" : ""}" data-label="${esc(label)}" style="--share:${pos(share)}"><span class="av-jv-score"><b>${esc(fmtInt(win))}</b>–<b>${esc(fmtInt(loss))}</b></span>${tie ? `<span class="av-jv-tie">+${esc(fmtInt(tie))} ${tie === 1 ? "tie" : "ties"}</span>` : ""}${sr(` ${ctx.arms.label(a)} beat ${label} ${plural(win, "time")}, lost ${plural(loss, "time")}${tie ? ` and tied ${plural(tie, "time")}` : ""}`)}</td>`;
     }).join("")}</tr>`;
     const implied = ranks.reduce((sum, r) => { const k = Array.isArray(r.order) ? r.order.filter(x => typeof x === "string" && known.has(x) && (!subset || subset.has(x))).length : 0; return sum + k * (k - 1) / 2; }, 0);
-    matrix = `${subhead("Head to head", `each cell reads the row alternative’s wins–losses against the column alternative, ties beside it, shaded across by the row’s share of the decisive judgments${implied ? `; each ranking also counts as a win for the higher-placed alternative in every pair it lists (${fmtInt(implied)} pairs from ${plural(ranks.length, "ranking")})` : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-matrix"><thead><tr><th scope="col"><span class="av-sr">Row alternative against column alternative</span></th>${judged.map(b => `<th scope="col">${ctx.arms.tag(b, { id: false })}</th>`).join("")}</tr></thead><tbody>${judged.map(row).join("")}</tbody></table></div>`;
+    matrix = `${subhead(hx, "Head to head", `each cell reads the row alternative’s wins–losses against the column alternative, ties beside it, shaded across by the row’s share of the decisive judgments${implied ? `; each ranking also counts as a win for the higher-placed alternative in every pair it lists (${fmtInt(implied)} pairs from ${plural(ranks.length, "ranking")})` : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-matrix"><thead><tr><th scope="col"><span class="av-sr">Row alternative against column alternative</span></th>${judged.map(b => `<th scope="col">${ctx.arms.tag(b, { id: false })}</th>`).join("")}</tr></thead><tbody>${judged.map(row).join("")}</tbody></table></div>`;
   }
   const absent = alts.map(a => a.id).filter(id => !judged.includes(id));
 
@@ -356,7 +335,7 @@ export function preferences(input: PreferencesInput, ctx: RenderContext): string
   let rates = "";
   if (judged.length) {
     const order = judged.slice().sort((x, y) => (rate(counts(y)) ?? -1) - (rate(counts(x)) ?? -1) || ctx.arms.index(x) - ctx.arms.index(y));
-    rates = `${subhead("Win rate", "wins ÷ (wins + losses), ties left out; the bar shows a 95% Wilson interval, except where judgments pooled over several cases repeat them; 50% is an even record")}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col" class="av-num">Wins</th><th scope="col" class="av-num">Losses</th><th scope="col" class="av-num">Ties</th><th scope="col">Win rate</th></tr></thead><tbody>${order.map(id => {
+    rates = `${subhead(hx, "Win rate", "wins ÷ (wins + losses), ties left out; the bar shows a 95% Wilson interval, except where judgments pooled over several cases repeat them; 50% is an even record")}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col" class="av-num">Wins</th><th scope="col" class="av-num">Losses</th><th scope="col" class="av-num">Ties</th><th scope="col">Win rate</th></tr></thead><tbody>${order.map(id => {
       const c = counts(id), n = c.wins + c.losses, p = rate(c), across = spread(id), ci = p === null || across ? null : wilson(c.wins, n);
       return `<tr data-arm="${esc(id)}"><th scope="row">${ctx.arms.tag(id, { id: false })}</th><td class="av-num" data-label="Wins">${esc(fmtInt(c.wins))}</td><td class="av-num" data-label="Losses">${esc(fmtInt(c.losses))}</td><td class="av-num" data-label="Ties">${esc(fmtInt(c.ties))}</td><td data-label="Win rate">${p === null ? missing("no decisive judgments", "Every judgment of this alternative was a tie.") : `<div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, id, p, ci)}</span><span class="av-rate">${esc(fmtPct(p))}</span><span class="av-ci-text">${ci ? `${esc(fmtPct(ci[0]))}–${esc(fmtPct(ci[1]))} · ` : ""}${esc(fmtInt(n))} decisive${across ? ` across ${esc(pooledOver(id))}, no interval` : ""}</span></div>`}</td></tr>`;
     }).join("")}</tbody></table></div>`;
@@ -381,7 +360,7 @@ export function preferences(input: PreferencesInput, ctx: RenderContext): string
     };
     const rows = alts.map(a => stat(a.id)).filter(s => s.n > 0).sort((x, y) => (x.mean ?? 99) - (y.mean ?? 99) || ctx.arms.index(x.id) - ctx.arms.index(y.id));
     const top = Math.max(1, ...spans);
-    if (rows.length) rankings = `${subhead("Rankings", `${plural(valid.length, "full ordering")}; mean rank counts 1 as first place${partial ? "; some rankings list only some alternatives, so each alternative is averaged over the rankings that include it" : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col">First places</th><th scope="col" class="av-num">Mean rank</th><th scope="col">Positions</th></tr></thead><tbody>${rows.map(s => {
+    if (rows.length) rankings = `${subhead(hx, "Rankings", `${plural(valid.length, "full ordering")}; mean rank counts 1 as first place${partial ? "; some rankings list only some alternatives, so each alternative is averaged over the rankings that include it" : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col">First places</th><th scope="col" class="av-num">Mean rank</th><th scope="col">Positions</th></tr></thead><tbody>${rows.map(s => {
       const dist = Array.from({ length: top }, (_, i) => s.positions.filter(p => p === i + 1).length), peak = Math.max(1, ...dist);
       return `<tr data-arm="${esc(s.id)}"><th scope="row">${ctx.arms.tag(s.id, { id: false })}</th><td data-label="First places"><div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, s.id, s.firsts / s.n, s.ci, "First-place share")}</span><span class="av-rate">${esc(fmtInt(s.firsts))} of ${esc(fmtInt(s.n))}</span><span class="av-ci-text">${esc(fmtPct(s.firsts / s.n))}${s.ci ? ` (${esc(fmtPct(s.ci[0]))}–${esc(fmtPct(s.ci[1]))})` : ""}${s.across ? ` · across ${esc(s.over)}, no interval` : ""}</span></div></td><td class="av-num" data-label="Mean rank">${s.mean === null ? "" : esc(s.mean.toFixed(2))}</td><td data-label="Positions"><span class="av-jv-dist" role="img" aria-label="${esc(`Times placed 1st to ${top}th: ${dist.join(", ")}`)}">${dist.map((c, i) => `<span class="av-jv-dist-cell" style="--h:${pos(c / peak)}" title="${esc(`${plural(c, "time")} in position ${i + 1}`)}"><i></i><b>${esc(fmtInt(c))}</b><small>${i + 1}</small></span>`).join("")}</span></td></tr>`;
     }).join("")}</tbody></table></div>${bad ? `<p class="av-jv-note">${esc(`${plural(bad, "ranking")} could not be read (fewer than two alternatives, a repeat, or an alternative that is not in this comparison) and ${bad === 1 ? "is" : "are"} left out.`)}</p>` : ""}`;
@@ -397,7 +376,7 @@ export function preferences(input: PreferencesInput, ctx: RenderContext): string
       const best = Math.max(-1, ...cells.map(c => c.p ?? -1)), contested = cells.filter(c => c.p !== null).length > 1;
       return `<tr><th scope="row"><span class="av-jv-rowname">${esc(r.label)}</span>${r.code && r.code !== r.label ? `<code>${esc(r.code)}</code>` : ""}<span class="av-jv-rowmeta">${esc(plural(r.n, "judgment"))}</span></th>${cells.map(c => `<td class="av-num${contested && c.p === best ? " av-jv-best" : ""}" data-label="${esc(ctx.arms.label(c.id))}">${c.p === null ? missing("none", "No decisive judgment for this alternative here.") : `<span class="av-rate">${esc(fmtPct(c.p))}</span><span class="av-jv-frac">${esc(fmtInt(c.win))}–${esc(fmtInt(c.loss))}</span>${contested && c.p === best ? sr(" (highest in this row)") : ""}`}</td>`).join("")}</tr>`;
     }).join("");
-    return `${subhead(title, note)}<div class="av-scroll-x av-jv-scroll av-jv-scroll--tall"><table class="av-jv-table av-jv-table--by"><thead><tr><th scope="col">${esc(title.replace(/^By /, "").replace(/^./, c => c.toUpperCase()))}</th>${cols.map(id => `<th scope="col">${ctx.arms.tag(id, { id: false })}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return `${subhead(hx, title, note)}<div class="av-scroll-x av-jv-scroll av-jv-scroll--tall"><table class="av-jv-table av-jv-table--by"><thead><tr><th scope="col">${esc(title.replace(/^By /, "").replace(/^./, c => c.toUpperCase()))}</th>${cols.map(id => `<th scope="col">${ctx.arms.tag(id, { id: false })}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
   };
   let byCase = "";
   const caseIds: string[] = [];
@@ -415,7 +394,7 @@ export function preferences(input: PreferencesInput, ctx: RenderContext): string
 
   // Judges, and the alternatives no judgment mentions.
   const judgeList = judges.size || unnamed
-    ? `${subhead("Judges")}<ul class="av-jv-judges">${[...judges].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([name, n]) => `<li><span class="av-jv-judge">${esc(name)}</span><span class="av-jv-judge-n">${esc(plural(n, "judgment"))}</span></li>`).join("")}${unnamed ? `<li><span class="av-jv-judge av-muted">not named</span><span class="av-jv-judge-n">${esc(plural(unnamed, "judgment"))}</span></li>` : ""}</ul>${named === 1 && !unnamed ? `<p class="av-jv-note">One judge made every judgment, so these results show that judge’s preferences, not agreement between judges.</p>` : ""}` : "";
+    ? `${subhead(hx, "Judges")}<ul class="av-jv-judges">${[...judges].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([name, n]) => `<li><span class="av-jv-judge">${esc(name)}</span><span class="av-jv-judge-n">${esc(plural(n, "judgment"))}</span></li>`).join("")}${unnamed ? `<li><span class="av-jv-judge av-muted">not named</span><span class="av-jv-judge-n">${esc(plural(unnamed, "judgment"))}</span></li>` : ""}</ul>${named === 1 && !unnamed ? `<p class="av-jv-note">One judge made every judgment, so these results show that judge’s preferences, not agreement between judges.</p>` : ""}` : "";
   const foot = absent.length ? `<p class="av-jv-note">${esc(`No judgment mentions ${joinWords(absent.map(a => ctx.arms.label(a)))}.`)}</p>` : "";
   const selectNote = metric !== undefined && !str(input.metric) && !hasOverall && criteria.length > 1 ? `<p class="av-jv-note">${esc(`Only criteria were judged; this view shows “${what}”. Set metric to show another.`)}</p>` : "";
 
@@ -467,6 +446,7 @@ export interface DecisionMatrixInput extends DataInput {
 }
 
 export function decisionMatrix(input: DecisionMatrixInput, ctx: RenderContext): string {
+  const hx = innerHeading(input);
   const criteria = list(input.criteria).filter(c => isObject(c) && typeof c.id === "string" && c.id !== "").filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
   const cellsIn = list(input.cells).filter(isObject);
   const source = input.data ?? ctx.comparison;
@@ -595,7 +575,7 @@ export function decisionMatrix(input: DecisionMatrixInput, ctx: RenderContext): 
   // The arithmetic behind each total.
   let arithmetic = "";
   if (totalsOn) {
-    arithmetic = `${subhead("How the totals are computed", `total = sum of weight × rating over the weighted criteria${reverses.length ? "; a lower-is-better rating is first reversed as min + max − rating" : ""}; a criterion with no number for an alternative is skipped, never guessed`)}<ul class="av-jv-sums">${alts.map(a => {
+    arithmetic = `${subhead(hx, "How the totals are computed", `total = sum of weight × rating over the weighted criteria${reverses.length ? "; a lower-is-better rating is first reversed as min + max − rating" : ""}; a criterion with no number for an alternative is skipped, never guessed`)}<ul class="av-jv-sums">${alts.map(a => {
       const x = totals.get(a)!;
       return `<li data-arm="${esc(a)}"><span class="av-jv-sum-arm">${ctx.arms.tag(a, { id: false })}</span><code class="av-jv-sum">${x.terms.length ? `${esc(x.terms.map(t => t.text).join(" + "))} = ${esc(shown(x.total))}` : "no weighted criterion has a number for this alternative"}</code>${x.skipped.length ? `<span class="av-jv-skipped">${esc(`not in the total: ${joinWords(x.skipped.map(c => `${str(c.label) || c.id} (weight ${shown(weightOf(c)!)})`))}`)}</span>` : ""}</li>`;
     }).join("")}</ul>`;

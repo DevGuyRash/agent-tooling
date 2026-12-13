@@ -26,7 +26,7 @@ The [earlier models](earlier-model-observations.md) have separate histories. Rep
 
 ### Coordinators and workers
 
-The [orchestration comparison](orchestration-styles.md) revisits the original messages, then tests changing requirements, plausible errors, source access and output styles. Its tables separate what a lead requested, what a worker returned and what the team could do next.
+The [orchestration comparison](orchestration-styles.md) revisits the original messages, then tests changing requirements, plausible errors, source access and output styles. Its tables separate what a lead requested, what a worker returned and what the team could do next. The [costs by pairing and solo controls](pairing-costs.md#one-handoff) use the [corrected session totals](pairing-costs.md#counting-method-and-correction).
 
 **13 December, Codex 0.177.3 and Claude Code 2.1.346.** Each of four tasks ran once with each coordinator and worker pairing and once directly on each model. The coordinator received the owner's request and ADE's orchestration, prompt design and authoring guidance. Only the worker saw the source records or technical contract. The host forwarded the entire brief to a fresh worker and returned its entire reply to the same live coordinator. Each coordinator had one chance to deliver. Solo sessions received both the request and source material. The models had no tools. The host ran the checks.
 
@@ -118,7 +118,18 @@ The only patch-level difference concerned an exact quoted ordinal label lost to 
 
 The comparison fell short of the prespecified reason to replace the author routinely, a net gain of at least two affected patches across distinct tasks with support from both author families, no extra false objections and a check on the reserved tasks. It does not establish equivalence, safety for consequential changes or a gain from retaining an author after compaction.
 
-Pair duration estimated from the slower concurrent reader had medians of 22.1 seconds with the author and 30.6 with two fresh readers. The median within-patch difference was 1.2 seconds. Retaining the author reduced uncached review input by 29.6% for Astra and 4.8% for Opus, and output by 25.4% and 23.0% respectively. Including cache hits, Astra processed 2.1% less input and Opus 47.7% more. The three readers ran together. Host counters do not determine invoices or account usage.
+**Review costs by patch author.** Each row covers ten patches at medium. Each pair included one Astra and one Opus. Only the reader from the author’s family changed. Input and output are token totals over all ten reviews on each host. Input includes cache reads and writes. Output includes reported reasoning. The patch count includes only patches with verified defects. Time is the median of the slower reader’s time on each patch. The three readers ran together.
+
+| Author | Review setup | Affected patches flagged | Defects found | Time | Astra in | Astra out | Opus in | Opus out |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Astra | Author and fresh Opus | 5/5 | 10/11 | 30.6 s | 302,287 | 1,236 | 259,614 | 40,055 |
+| Astra | Two fresh readers | 4/5 | 7/11 | 30.6 s | 314,410 | 2,311 | 259,614 | 40,055 |
+| Opus | Author and fresh Astra | 6/7 | 16/22 | 15.2 s | 250,470 | 1,919 | 519,535 | 20,257 |
+| Opus | Two fresh readers | 6/7 | 16/22 | 31.0 s | 250,470 | 1,919 | 268,000 | 38,303 |
+
+On all ten Astra patches the shared Opus reader set the time for both pairs. On all ten Opus patches the pair with the author finished sooner. Across all 20, the median times were 22.1 seconds with the author and 30.6 with two fresh readers. The median saving **on the same patch** was 1.2 seconds.
+
+Across both sets of patches, retaining the author reduced uncached review input by 29.6% for Astra and 4.8% for Opus, and output by 25.4% and 23.0% respectively. Including cache hits, Astra processed 2.1% less input and Opus 47.7% more. The two setups reuse the same opposite-family reviews. Adding both rows would count those sessions twice. Host counters do not determine invoices or account usage.
 
 The fresh-reader gap varied with the review. On sixteen matched parcel reviews both families exercised the caller and separated a mixed-depot bug from a sound build. On fourteen tool-library reviews all caught wrong tie order and totals and retained the required export and retry. Thirteen identified all three unnecessary additions. Green existing tests alone had exposed neither defect. An isolated result on these tasks cannot rank whole review systems.
 
@@ -260,7 +271,7 @@ All twelve answers to a no-tools retry question selected the lower expected cost
 
 **Effort in both roles.** Nine analyst configurations, three models at low, medium and high, proposed optimal workshop schedules for three locations under budget, accessibility and compatibility constraints. All nine supplied the same optimal schedule. A bulletin then changed the best answer at two locations. Each of nine coordinator configurations received each return in a fresh session with the original and corrected facts. That gave 81 sessions with one return apiece. Two exhaustive searches agreed on the optima. All 81 decisions selected the correct sets and preserved the unchanged one. A low-effort Sonnet coordinator returned one set in the wrong order, so 80/81 imported. All nine solo controls imported. The nine identical recommendations make this a repeated coordinator check. They supply no evidence about recovery from a bad worker or which pairing works best.
 
-Median host-reported output tokens per coordinator at low, medium and high were 88, 109 and 218 for Astra, 828, 1,096 and 1,159 for Opus, and 1,192, 1,297 and 1,640 for Sonnet. These single-turn counters include reasoning where reported. Compare within a host. They measure neither account usage nor prices. One schedule with repeated inputs cannot determine an optimal setting.
+Median host-reported output tokens per coordinator at low, medium and high were 88, 109 and 218 for Astra, 828, 1,096 and 1,159 for Opus, and 1,192, 1,297 and 1,640 for Sonnet. The [81 individual pairings](pairing-costs.md#effort-in-both-roles) show the variation at each setting. These single-turn counters include reasoning where reported. Compare within a host. They measure neither account usage nor prices. One schedule with repeated inputs cannot determine an optimal setting.
 
 A direct comparison crossed two requested effort settings with eight evidence judgments and one executable SQLite report, two attempts per task and setting. All sixteen answers passed. Output tokens rose in all eight paired comparisons.
 

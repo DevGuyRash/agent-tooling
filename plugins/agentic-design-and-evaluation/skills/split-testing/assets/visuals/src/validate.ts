@@ -38,6 +38,8 @@ const PAIR_LIST: Field = { list: { oneOf: [{ list: "case" }, { fields: { base: "
 const PAIR_SPECS: Field = { list: { oneOf: [{ list: "case" }, { fields: { base: "case", variant: "case", variants: { oneOf: [{ list: "case" }, { record: "text", keys: "case" }] }, label: "text", baseLabel: "text", suffix: "text" } }] } };
 const AUTO_OFF: Field = { enum: ["auto", "off"], warn: true };
 const CONTRAST_SIDE: Field = { fields: { label: "text", arms: { list: "arm" }, arm: "arm", cases: { list: "case" }, case: "case" } };
+/** One side of a text diff: the text itself, what to call it, whose it is and where it came from. */
+const DIFF_SIDE: Field = { fields: { text: "string", label: "text", arm: "arm-ref", source: "text" }, required: ["text"], empty: { text: "a diff needs both texts; to say one side had none, write that in a text block instead" } };
 const CELL: Field = { oneOf: ["text", "boolean", "null", { fields: { value: CELL_VALUE, status: { enum: TONES }, note: "text", mono: "boolean" } }] };
 const VERDICT: Record<string, Field> = {
   verdict: { enum: ["adopt", "reject", "inconclusive", "mixed", "none"], fold: true },
@@ -64,7 +66,7 @@ const SUBSET: Record<string, Field> = { ...FRAME, members: { list: "member" }, t
 const PAIR: Field = { fields: { a: "member", b: "member", title: "text", note: "text" }, required: ["a", "b"] };
 const BLOCKS: Record<string, BlockSchema> = {
   verdict: { fields: { ...FRAME, ...VERDICT, rule: "prose" }, required: ["headline"] },
-  figures: { fields: { ...FRAME, items: { list: { fields: { value: { oneOf: ["text", "null"] }, label: "text", note: "text", tone: { enum: ["neutral", "pass", "fail", "warn", "invalid"], warn: true } }, required: ["label"] } } }, required: ["items"] },
+  figures: { fields: { ...FRAME, items: { list: { fields: { value: { oneOf: ["text", "null"] }, label: "text", note: "text", tone: { enum: ["neutral", "pass", "fail", "warn", "invalid"], warn: true } }, required: ["label"] } }, layout: { enum: ["row", "lead"], warn: true } }, required: ["items"] },
   ladder: {
     trial: "without-rows",
     fields: {
@@ -119,10 +121,15 @@ const BLOCKS: Record<string, BlockSchema> = {
   bars: {
     fields: {
       ...FRAME, segments: { list: { fields: { id: "text", label: "text", tone: TONE }, required: ["id", "label"] } },
-      rows: { list: { fields: { label: "text", arm: "arm-ref", values: { record: NUMBER_OR_NULL }, note: "text" }, required: ["values"] } },
+      rows: { list: { fields: { label: "text", arm: "arm-ref", values: { record: NUMBER_OR_NULL }, note: "text" }, required: ["values"] } }, scale: { enum: ["count", "percent"], warn: true },
     },
     required: ["segments", "rows"],
   },
+  units: {
+    fields: { ...FRAME, rows: { list: { fields: { label: "text", arm: "arm-ref", k: "count", n: "count", invalid: "count", note: "text" }, required: ["k", "n"], kn: [["k", "n"]] } }, unit: "text" },
+    required: ["rows"],
+  },
+  diff: { fields: { ...FRAME, a: DIFF_SIDE, b: DIFF_SIDE }, required: ["a", "b"] },
   trend: {
     fields: {
       ...FRAME, stages: { list: "text" },
@@ -556,10 +563,10 @@ class Checker {
   block(v: unknown, where: string): void {
     if (!isObj(v)) return this.add("error", where, `expected a block object, found ${found(v)}`, 'a block is an object with a "type", such as {"type": "text", "text": "…"}');
     const type = v.type;
-    if (typeof type !== "string" || !type) return this.add("error", where, 'the block has no "type"', `block types: ${listOf(this.types, 40)}`);
+    if (typeof type !== "string" || !type) return this.add("error", where, 'the block has no "type"', `block types: ${listOf(this.types, this.types.length)}`);
     if (!this.types.includes(type)) {
       const s = suggest(type, this.types);
-      return this.add("error", where, `unknown block type "${clip(type)}"`, s ? `did you mean "${s}"?` : `block types: ${listOf(this.types, 40)}`);
+      return this.add("error", where, `unknown block type "${clip(type)}"`, s ? `did you mean "${s}"?` : `block types: ${listOf(this.types, this.types.length)}`);
     }
     const schema = Object.prototype.hasOwnProperty.call(BLOCKS, type) ? BLOCKS[type] : undefined;
     if (!schema) return;

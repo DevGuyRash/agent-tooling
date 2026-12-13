@@ -53,9 +53,9 @@ test("the collection composition opens with the glance and the index, then the c
   H.equal(H.plain(spec.sections.map(s => s.id)), ["glance", "reports", "shifts", "cost-gain", "timeline", "matchups"], "section ids");
   H.equal(H.plain(V.COLLECTION_SECTION_IDS), ["glance", "reports", "shifts", "cost-gain", "timeline", "matchups"], "every section id");
   const figures = H.plain(spec.sections[0].blocks[0].items);
-  H.equal(figures.find(f => f.label === "reports"), { value: 3, label: "reports", note: "2 trials, 1 comparison" }, "the reports figure");
-  H.equal(figures.find(f => f.label === "trial runs"), { value: 16, label: "trial runs", note: "16 valid, 0 invalid; the other reports hold 16 observations, 4 judgments" }, "trial runs, and the comparison's evidence by kind");
-  H.equal([figures.find(f => f.label === "adopted").value, figures.find(f => f.label === "not adopted").value], [2, 1], "decisions");
+  H.equal(figures.find(f => f.label === "Reports"), { value: 3, label: "Reports", note: "2 trials, 1 comparison" }, "the reports figure");
+  H.equal(figures.find(f => f.label === "Trial runs"), { value: 16, label: "Trial runs", note: "16 valid, 0 invalid; the other reports hold 16 observations, 4 judgments" }, "trial runs, and the comparison's evidence by kind");
+  H.equal([figures.find(f => f.label === "Adopted").value, figures.find(f => f.label === "Not adopted").value], [2, 1], "decisions");
   H.ok(spec.collection === data, "the spec carries the very collection it was composed from");
   H.equal(spec.title, "Collected", "its title");
 });
@@ -929,7 +929,7 @@ test("sweep (a selected matrix): a collection edited in place in each of its par
   // Edits in place, each to the same object composed before: every composition and view reads the collection as it is now.
   const data = collection();
   const glance = spec => H.plain(spec.sections[0].blocks[0].items);
-  H.equal(glance(V.collectionReport(data)).find(f => f.label === "adopted").value, 2, "two adopted before the edits");
+  H.equal(glance(V.collectionReport(data)).find(f => f.label === "Adopted").value, 2, "two adopted before the edits");
   const alphaCard = () => text(H.element(V.renderReport(V.collectionReport(data)), 'data-member="alpha"'));
   H.includes(alphaCard(), "3 of 4 passed (75%)", "alpha's reference before the edits");
   // A trial run added: alpha's reference now passes 3 of 5 (60%).
@@ -940,8 +940,8 @@ test("sweep (a selected matrix): a collection edited in place in each of its par
   data.themes[0].label = "Renamed theme";
   data.pairs.push({ a: "alpha", b: "sandwich", title: "Added pair" });
   const spec = V.collectionReport(data);
-  H.equal([glance(spec).find(f => f.label === "adopted").value, glance(spec).find(f => f.label === "not adopted").value], [1, 2], "the decisions as edited");
-  H.equal(glance(spec).find(f => f.label === "trial runs").value, 17, "the added run counted");
+  H.equal([glance(spec).find(f => f.label === "Adopted").value, glance(spec).find(f => f.label === "Not adopted").value], [1, 2], "the decisions as edited");
+  H.equal(glance(spec).find(f => f.label === "Trial runs").value, 17, "the added run counted");
   const page = text(V.renderReport(spec));
   for (const [needle, what] of [["Renamed theme", "the renamed theme"], ["Added pair", "the added pair"]]) H.includes(page, needle, what);
   H.includes(alphaCard(), "3 of 5 passed (60%)", "alpha's card: the added run in the rate"); H.excludes(alphaCard(), "3 of 4 passed (75%)", "never the rate before the edit");

@@ -1,0 +1,90 @@
+{
+  "title": "A season of decisions",
+  "kicker": "Collection of fictional reports",
+  "summary": "Five fictional reports, for demonstration only: a trial of written guidance and four comparisons of other kinds of alternatives, gathered in one page so a reader can see what was decided across them and open any one in full.",
+  "story": {
+    "background": "Each report here was run and decided on its own: a trial of guidance for writing short replies, a lunch choice among four people, a choice of research directions, an ad campaign and a board game's turn order. They measure different things, so the collection sets them side by side without ranking one against another.",
+    "intent": "A reader new to the work asked for one page that says what each report decided, how strong its evidence was, and which reports are worth reading together.",
+    "questions": [
+      "What did each report decide, in its own words?",
+      "How far did each change move its own report's measure?",
+      "Which reports are worth reading side by side?"
+    ],
+    "covers": "Five fictional reports, each with its full evidence one click away: one trial of 96 runs and four comparisons of people's choices, ratings and outcomes.",
+    "notCovered": "Any real decision. No report's result is set against another's measure, and the collection decides nothing on its own."
+  },
+  "readings": {
+    "glance": "Three reports adopted a change and two came out mixed; none rejected a change outright.",
+    "reports": "Each report keeps its own measure: the trial's pass rate, a share of choices, a rate of recovered causes or of purchases, a rating of enjoyment. Read a card's setups against its own reference, never against another card's.",
+    "shifts": "Every change is drawn on its own report's scale from that report's reference. The checklist's gain in pass rate is the largest move; the ad campaign's headlines barely move its purchase rate, and the turn-order change is said as levels, from Okay to Fun, since levels have no size.",
+    "timeline": "The reports ran over five weeks; none follows up another, so each one's evidence stands on its own.",
+    "matchups": "The two mixed decisions read well together: in both, what works depends on who it is for."
+  },
+  "themes": [
+    {
+      "id": "writing",
+      "label": "Writing guidance",
+      "summary": "Whether a change to standing guidance makes an assistant's short replies more faithful to their source."
+    },
+    {
+      "id": "everyday",
+      "label": "Everyday choices",
+      "summary": "Small decisions made with a handful of people, where each person's choice is the evidence."
+    },
+    {
+      "id": "product",
+      "label": "Product bets",
+      "summary": "Choices between designs, directions and campaigns, each held to a rule set before the results."
+    }
+  ],
+  "members": [
+    {
+      "id": "reply-guidance",
+      "theme": "writing",
+      "label": "Reply guidance",
+      "trial": "fictional-trial.json",
+      "narrative": "fictional-narrative.json",
+      "date": "2026-09-14"
+    },
+    {
+      "id": "sandwich",
+      "theme": "everyday",
+      "label": "Lunch",
+      "comparison": "comparisons/sandwich.json",
+      "narrative": "comparisons/sandwich-narrative.json",
+      "date": "2026-09-21"
+    },
+    {
+      "id": "research-directions",
+      "theme": "product",
+      "label": "Research directions",
+      "comparison": "comparisons/research-directions.json",
+      "narrative": "comparisons/research-directions-narrative.json",
+      "date": "2026-10-02"
+    },
+    {
+      "id": "ad-campaign",
+      "theme": "product",
+      "label": "Ad campaign",
+      "comparison": "comparisons/ad-campaign.json",
+      "narrative": "comparisons/ad-campaign-narrative.json",
+      "date": "2026-10-12"
+    },
+    {
+      "id": "game-design",
+      "theme": "product",
+      "label": "Turn order",
+      "comparison": "comparisons/game-design.json",
+      "narrative": "comparisons/game-design-narrative.json",
+      "date": "2026-10-19"
+    }
+  ],
+  "pairs": [
+    {
+      "a": "ad-campaign",
+      "b": "game-design",
+      "title": "Two mixed decisions",
+      "note": "In both, what works depends on who it is for: new visitors on paid social, and the four-player table, which preferred a different turn order."
+    }
+  ]
+}

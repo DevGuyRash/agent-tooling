@@ -1583,6 +1583,7 @@ class TrialRunnerTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertIn("in use by another trial.py run", r.stderr)
         finally:
+            holder.stdout.close()
             holder.wait(timeout=10)
         # released the instant the holder exited: no age-based waiting, no pid-liveness guessing needed.
         r = self.run_cli("run", str(self.tmp / "plan.json"), "--out", str(out))

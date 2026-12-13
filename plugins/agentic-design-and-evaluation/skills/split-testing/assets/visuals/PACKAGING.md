@@ -10,7 +10,7 @@ A report is one HTML file that carries its styles, scripts and data and renders 
 | `dist/agentic-startup.js` | A prelude that applies a stored theme before first paint. |
 | `styles/agentic-visuals.css` | Theme tokens generated from `src/theme.ts`, followed by `styles/components.css`. |
 | `vendor/mermaid/` | Mermaid 12.0.0 with its license, notices and integrity record. |
-| `examples/` | A fictional trial and its narrative, a showcase specification, five fictional comparisons in `examples/comparisons/`, each with a narrative that tells its whole story, and the script that renders them all (`assemble-previews.py --output DIR`, eight pages). |
+| `examples/` | A fictional trial and its narrative, a showcase specification, five fictional comparisons in `examples/comparisons/`, each with a narrative that tells its whole story, a collection of the trial and four comparisons (`collection.json`), and the script that renders them all (`assemble-previews.py --output DIR`, nine pages). |
 
 ## The common path: report.py
 
@@ -75,7 +75,7 @@ python3 <skills-file-root>/assets/visuals/assemble.py \
   --output report.html
 ```
 
-Here `body.html` is `<main data-av-mount></main>` and `verbatim.js` registers the block from the catalog's example. `report.py --check` knows only the built-in block types and reports a registered type as unknown, so check such a specification with `AgenticVisuals.validateSpec` after the block is registered. Without a mount element, a script can render into any element itself.
+Here `body.html` is `<div data-av-mount></div>` and `verbatim.js` registers the block from the catalog's example. `report.py --check` knows only the built-in block types and reports a registered type as unknown, so check such a specification with `AgenticVisuals.validateSpec` after the block is registered. Without a mount element, a script can render into any element itself.
 
 | `AgenticVisuals` member | Purpose |
 | --- | --- |

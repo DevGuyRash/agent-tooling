@@ -174,7 +174,8 @@ test("scorecard: alternatives across, baseline column marked, missing cells show
   const data = sandwich();
   data.alternatives.push({ id: "toast", label: "Toast" });
   const html = render({ type: "scorecard" }, data);
-  H.includes(html, 'class="av-scroll-x av-sc-wrap" tabindex="0" role="region"', "a keyboard-reachable scroll region");
+  // A scroll region like any other: it takes a Tab stop while it scrolls (enhance.ts), not always.
+  H.includes(html, '<div class="av-scroll-x av-sc-wrap">', "a scroll region with no Tab stop of its own");
   H.equal(H.count(html, "av-sc-alt--base"), 1, "the baseline header");
   H.equal(H.count(html, "av-sc-cell--base"), 5, "a baseline cell per metric");
   H.equal(H.count(html, "av-sc-cell--missing"), 5, "toast has nothing on any metric");

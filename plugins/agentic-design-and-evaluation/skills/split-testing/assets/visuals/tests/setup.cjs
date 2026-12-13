@@ -144,7 +144,7 @@ test("diffs run from the baseline's text when there is one, and from Text A othe
   H.includes(diff, '<div class="av-diff-row av-diff-row--del">', "a removed line");
   H.includes(diff, '<span class="av-diff-sign" aria-hidden="true">+</span>', "an added line's sign");
   H.ok(/<mark class="av-diff-word">\s?very\s?<\/mark>/.test(diff), "the changed words of a replaced line");
-  H.includes(diff, '<span class="av-setup-sr">Added: </span>Check facts.', "an added line in words for screen readers");
+  H.includes(diff, '<span class="av-sr">Added: </span>Check facts.', "an added line in words for screen readers");
   H.includes(based, "+ 2 lines added", "lines added");
   H.includes(based, "− 1 line removed", "lines removed");
 });

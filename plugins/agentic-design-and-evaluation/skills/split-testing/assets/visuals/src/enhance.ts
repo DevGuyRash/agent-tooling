@@ -318,14 +318,29 @@ export function enhance(root: HTMLElement, ctx?: RenderContext, options: { hashB
     el.toggleAttribute("data-more-left", x && el.scrollLeft > 2);
     el.toggleAttribute("data-more-down", y && el.scrollTop < el.scrollHeight - el.clientHeight - 2);
   };
-  for (const el of scrollers) { on(el, "scroll", () => edge(el), { passive: true }); edge(el); }
-  on(win, "resize", () => scrollers.forEach(edge));
+  // While a region scrolls and holds nothing else to focus, it takes a Tab stop of its own, so the arrow keys can scroll
+  // it: Chromium and Firefox give one on their own, WebKit does not. The stop is a group named by its block's title, or
+  // its section's, and not a landmark, which would repeat the section's own. A region with nothing to scroll takes no
+  // stop, and a tabindex the markup set is its own.
+  const stop = (el: HTMLElement) => {
+    const ours = el.hasAttribute("data-av-scroll-stop");
+    if (!ours && el.hasAttribute("tabindex")) return;
+    const style = win.getComputedStyle(el), scrolls = (el.scrollWidth - el.clientWidth > 2 && /auto|scroll/.test(style.overflowX)) || (el.scrollHeight - el.clientHeight > 2 && /auto|scroll/.test(style.overflowY));
+    const want = scrolls && !Array.from(el.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")).some(f => f.tabIndex >= 0 && f.getClientRects().length > 0);
+    if (want === ours) return;
+    if (!want) { for (const name of ["tabindex", "role", "aria-label", "data-av-scroll-stop"]) el.removeAttribute(name); return; }
+    const title = el.closest(".av-block")?.querySelector(".av-block-title") || el.closest(".av-section")?.querySelector(".av-section-title");
+    el.setAttribute("tabindex", "0"); el.setAttribute("role", "group"); el.setAttribute("aria-label", title?.textContent?.trim() || "Scrolling content"); el.setAttribute("data-av-scroll-stop", "");
+  };
+  const fit = (el: HTMLElement) => { edge(el); stop(el); };
+  for (const el of scrollers) { on(el, "scroll", () => edge(el), { passive: true }); fit(el); }
+  on(win, "resize", () => scrollers.forEach(fit));
   // Content that arrives later (a diagram drawn after mount) re-measures its scroller.
   let sizes: ResizeObserver | undefined, children: MutationObserver | undefined;
   if (typeof win.ResizeObserver === "function" && typeof win.MutationObserver === "function") {
     const scrollerOf = (el: Element) => el.matches(".av-scroll-x, .av-plot-scroll") ? el as HTMLElement : el.parentElement?.closest<HTMLElement>(".av-scroll-x, .av-plot-scroll");
-    sizes = new win.ResizeObserver(entries => { for (const e of entries) { const sc = scrollerOf(e.target); if (sc) edge(sc); } });
-    children = new win.MutationObserver(records => { for (const r of records) { const sc = r.target as HTMLElement; for (const n of Array.from(r.addedNodes)) if (n instanceof win.Element) sizes!.observe(n); edge(sc); } });
+    sizes = new win.ResizeObserver(entries => { for (const e of entries) { const sc = scrollerOf(e.target); if (sc) fit(sc); } });
+    children = new win.MutationObserver(records => { for (const r of records) { const sc = r.target as HTMLElement; for (const n of Array.from(r.addedNodes)) if (n instanceof win.Element) sizes!.observe(n); fit(sc); } });
     for (const el of scrollers) { sizes.observe(el); if (el.firstElementChild) sizes.observe(el.firstElementChild); children.observe(el, { childList: true }); }
   }
 
