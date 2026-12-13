@@ -6,9 +6,11 @@ compatibility: Requires the complete Agentic Design & Evaluation plugin. Optiona
 
 # Skill Auditor
 
-Start with what the user needed. Trace an ordinary request that names no skill and a nearby one where intervention would hurt. A listing can influence the choice even if the skill stays unopened. When safe and authorized, replay a miss with the skill supplied directly to see whether discovery explains the failure.
+Start with what the user needed. Trace an ordinary request that names no skill and a nearby one where intervention would hurt. If the need arises later, start before that event. A listing can influence the choice even if the skill stays unopened. Where authorized, replay a miss with the skill supplied directly to test whether discovery explains it.
 
-At each consequential divergence, compare what reached the recipient with what they did. They may have followed part of a rule, or followed it exactly and still failed the user. Check what reached the next person or tool. A file read proves access. A gap in the record leaves behavior unknown. [Auditing](references/auditing.md) covers interactions and failure patterns.
+Compare what reached each recipient with what they did and what the next person or tool received. Check the whole delivery for lost requirements and new assumptions. A file read proves access. A gap in the record leaves behavior unknown.
+
+For a proposed improvement, pair the same requests. Which outcomes improved, which got worse and at what cost? Score selection separately. See [Auditing](references/auditing.md) for missed triggers, partial use and interactions.
 
 Distinguish [portable requirements](references/open-standard.md), [host behavior](references/host-contracts.md) and [repository policy](references/repo-overlay.md). [Structural reporters](references/reporter-tools.md) locate candidates for inspection. A behavior claim needs observed behavior.
 

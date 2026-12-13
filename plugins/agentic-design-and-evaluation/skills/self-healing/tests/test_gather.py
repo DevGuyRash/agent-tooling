@@ -393,7 +393,7 @@ class GatherTest(LogHome):
             f"{self.chats}: 1 record file(s); 1 session(s) in the window"])
 
     def test_masks_token_like_strings_in_every_file_it_writes(self):
-        out = self.gather(*self.places())
+        out = self.gather(*self.places(), extra=("--with-context",))
         files = written(out)
         self.assertGreater(len(files), 4)
         for path, text in files:
@@ -504,7 +504,8 @@ class GatherTest(LogHome):
         empty_path_dir.mkdir()
         # An empty directory as the whole PATH: no git, no crontab or systemctl either. sys.executable is an
         # absolute path, so launching Python itself doesn't depend on PATH resolution.
-        r = run_gather_script([self.transcripts, "--since", "2000-01-01", "--out", out], extra_env={"PATH": str(empty_path_dir)})
+        r = run_gather_script([self.transcripts, "--with-context", "--since", "2000-01-01", "--out", out],
+                              extra_env={"PATH": str(empty_path_dir)})
         self.assertEqual(r.returncode, 0, r.stderr)
         workspace = (out / "workspace.md").read_text(encoding="utf-8")
         self.assertIn("git was not found on PATH", workspace)
@@ -633,24 +634,44 @@ class PlacesTest(LogHome):
             stub = home / tool
             stub.write_text('#!/bin/sh\necho called >> "$HOME/probes"\n')
             stub.chmod(0o700)
-        out = self.gather(named, extra=("--records-only",), extra_env=env)
-        self.assertEqual(self.session_ids(out), {"one"})
-        self.assertNotIn(".agent-b", self.stdout + (out / "index.md").read_text())
-        self.assertFalse((out / "workspace.md").exists())
-        self.assertFalse((home / "probes").exists())
+        for extra in [(), ("--records-only",), ("--force",)]:
+            with self.subTest(extra=extra):
+                out = self.gather(named, extra=extra, extra_env=env)
+                self.assertEqual(self.session_ids(out), {"one"})
+                self.assertNotIn(".agent-b", self.stdout + (out / "index.md").read_text())
+                self.assertFalse((out / "workspace.md").exists())
+                self.assertFalse((home / "probes").exists())
+        broad = self.gather(named, extra=("--with-context",), extra_env=env)
+        self.assertEqual(self.session_ids(broad), {"one"})
+        self.assertIn(".agent-b", self.stdout)
+        self.assertTrue((broad / "workspace.md").exists())
+        self.assertTrue((home / "probes").is_file())
 
     def test_records_only_requires_scope_and_cannot_mix_output(self):
         out = self.root / "out"
         args = ["--records-only", "--out", out]
-        self.assertNotEqual(run_gather_script(args).returncode, 0)
-        self.assertFalse(out.exists())
+        for places in ([], [""], [self.logs, ""]):
+            self.assertNotEqual(run_gather_script([*places, *args]).returncode, 0)
+            self.assertFalse(out.exists())
         out.mkdir()
         previous = out / "workspace.md"
         previous.write_text("previous")
-        for suffix in ([], ["--force"]):
+        for suffix in ([], ["--force"], ["--with-context"]):
             self.assertNotEqual(run_gather_script([self.logs, *args, *suffix]).returncode, 0)
+        self.assertNotEqual(run_gather_script([self.logs, "--force", "--out", out]).returncode, 0)
         self.assertEqual(previous.read_text(), "previous")
         self.assertFalse((out / "index.md").exists())
+
+    def test_force_cannot_combine_transcripts_from_two_named_runs(self):
+        first, second = self.logs / "first.jsonl", self.logs / "second.jsonl"
+        self.conversation(first, "first", hours_ago(2))
+        self.conversation(second, "second", hours_ago(1))
+        out = self.gather(first)
+        before = written(out)
+        result = run_gather_script([second, "--out", out, "--force"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fresh --out", result.stderr)
+        self.assertEqual(written(out), before)
 
     def test_with_places_given_uncovered_stores_are_named_after_sampling(self):
         # A given place covers a store it is or holds; one given inside a store leaves the rest of that store out.
@@ -660,7 +681,7 @@ class PlacesTest(LogHome):
         self.conversation(home / ".agent-b" / "projects" / "p" / "s2.jsonl", "b-1", recent)
         self.conversation(home / ".agent-b" / "projects" / "q" / "s3.jsonl", "b-2", recent)
         self.conversation(home / ".agent-e" / "chats" / "s4.jsonl", "e-1", recent)
-        out = self.gather(home / ".agent-a", home / ".agent-b" / "projects" / "p", since=None,
+        out = self.gather(home / ".agent-a", home / ".agent-b" / "projects" / "p", since=None, extra=("--with-context",),
                           extra_env={"HOME": str(home), "USERPROFILE": str(home)})
         self.assertEqual(self.session_ids(out), {"a-1", "b-1"})
         lines = (out / "index.md").read_text(encoding="utf-8").splitlines()
@@ -673,7 +694,8 @@ class PlacesTest(LogHome):
         run = "-".join(["Ab3dEf5Gh7"] * 4)  # token-shaped though made of short words: masked wherever it is written
         self.conversation(home / ".agent-a" / "sessions" / "s1.jsonl", "a-1", hours_ago(1))
         self.conversation(home / ".agent-k" / run / "s2.jsonl", "k-1", hours_ago(1))
-        out = self.gather(home / ".agent-a", since=None, extra_env={"HOME": str(home), "USERPROFILE": str(home)})
+        out = self.gather(home / ".agent-a", since=None, extra=("--with-context",),
+                          extra_env={"HOME": str(home), "USERPROFILE": str(home)})
         self.assertNotIn(run, self.stdout)
         self.assertNotIn(run, (out / "index.md").read_text(encoding="utf-8"))
         self.assertEqual([line for line in self.stdout.splitlines() if line.startswith("also found")],
@@ -959,7 +981,7 @@ class WorkspaceTest(LogHome):
         worktree = self.root / "repo-wt"
         git(repo, "worktree", "add", "-q", str(worktree), "-b", "topic")
         jl(self.logs / "a.jsonl", stamped([{"type": "user", "sessionId": "ws-a", "cwd": str(repo), "message": {"content": "hello there"}}]))
-        workspace = (self.gather() / "workspace.md").read_text(encoding="utf-8")
+        workspace = (self.gather(extra=("--with-context",)) / "workspace.md").read_text(encoding="utf-8")
         lines = workspace.splitlines()
         # By hand: both branches were made at the default branch's only commit, so both are merged into it; topic is
         # checked out in the worktree, which git marks "+ topic" in its list of merged branches and the fact does not.
@@ -986,7 +1008,7 @@ class WorkspaceTest(LogHome):
             {"type": "user", "sessionId": "named-a", "cwd": str(plain), "message": {"content": "five"}}]))
         write_json(self.logs / "b.json", {"sessionId": "named-b", "cwd": str(b), "messages": [
             {"type": "user", "content": "from b", "timestamp": at(0)}]})
-        out = self.gather(cwd=c)
+        out = self.gather(cwd=c, extra=("--with-context",))
         workspace = (out / "workspace.md").read_text(encoding="utf-8")
         self.assertEqual(self.named_repos(workspace), [f"## {a.resolve()}", f"## {b.resolve()}", f"## {c.resolve()}"])
         self.assertIn("- local branches (1): only-in-b", workspace)
@@ -997,7 +1019,7 @@ class WorkspaceTest(LogHome):
 
     def test_directories_that_are_no_repository_are_said_to_be_none_and_not_an_error(self):
         jl(self.logs / "a.jsonl", stamped([{"type": "user", "sessionId": "x", "cwd": "/srv/no/such/dir", "message": {"content": "hello there"}}]))
-        workspace = (self.gather() / "workspace.md").read_text(encoding="utf-8")
+        workspace = (self.gather(extra=("--with-context",)) / "workspace.md").read_text(encoding="utf-8")
         self.assertIn("No session named a working directory that resolves to a git repository, and this one is not in one.",
                       workspace.splitlines())
         self.assertEqual(self.named_repos(workspace), [])
@@ -1017,7 +1039,7 @@ class WorkspaceTest(LogHome):
             script = bin_dir / name
             script.write_text("#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\"; done < \"$0.out\"\n")
             script.chmod(0o755)
-        out = self.gather(extra_env={"PATH": str(bin_dir)})
+        out = self.gather(extra_env={"PATH": str(bin_dir)}, extra=("--with-context",))
         workspace = (out / "workspace.md").read_text(encoding="utf-8")
         lines = workspace.splitlines()
         self.assertIn("- cron: 0 3 * * * /usr/local/bin/backup [masked]", lines)
@@ -2729,7 +2751,7 @@ class MaskedEverywhereTest(LogHome):
         write_json(self.logs / "chats" / "session-a.json", {
             "sessionId": f"gem-{self.random}", "startTime": at(0), "lastUpdated": at(1),
             "messages": [{"type": "user", "content": "hi", "timestamp": at(0)}]})
-        self.out = self.gather()
+        self.out = self.gather(extra=("--with-context",))
 
     def test_no_file_or_file_name_holds_a_credential(self):
         files = written(self.out)
@@ -3047,7 +3069,7 @@ class NoRecordAbortsTest(LogHome):
             item(at(2), {"type": "UserMessage", "id": uid(2), "content": text_blocks("still here")})])
         write_json(self.logs / "chat-s.json", {"sessionId": "gem-\ud800", "startTime": at(0), "lastUpdated": at(1), "messages": [
             {"type": "future-\ud800", "content": "x", "timestamp": at(0)}, {"type": "user", "content": "gem words", "timestamp": at(1)}]})
-        out = self.gather()
+        out = self.gather(extra=("--with-context",))
         # Written, the surrogate is the six characters of its escape.
         transcript = transcript_of(out, "tr-\\ud800")
         self.assertIn(": hello \\ud800 there  (", transcript)

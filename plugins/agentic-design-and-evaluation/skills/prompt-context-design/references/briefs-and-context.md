@@ -30,6 +30,8 @@ For example, an editor asks “Why did readers abandon the issue?” A colleague
 
 ## Continuing and unattended work
 
+Give the next recipient a way to recover the owner’s last decision. If a question is pending, preserve the question, what must wait and what has already happened. Test the same summary against an unanswered question, an actual reply and an approved change that never took effect. [Agent Orchestration](../../agent-orchestration/SKILL.md) covers the choice of model and effort.
+
 In a prompt for work that continues without the user (a successor brief, a compaction handoff, a recurring or scheduled prompt), name the observable state at which the work is finished and what the agent does when what remains needs something it cannot supply or hasten, such as a credential or another person's review (name it and stop). "Until the remaining work is complete" is not an end: an agent can always find remaining work. The user's own words set the scope; plans and notes written by agents record intentions and progress, and a brief keeps the two apart.
 
 ## What the recipient actually receives

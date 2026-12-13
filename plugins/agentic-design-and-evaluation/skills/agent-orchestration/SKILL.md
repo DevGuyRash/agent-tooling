@@ -1,6 +1,6 @@
 ---
 name: agent-orchestration
-description: Delegate or relay work to another agent, consult a model, write a brief, coordinate parallel workers or reconcile results. Use even when a delegate hands work on.
+description: Delegate or relay work at any level, consult a model, write a brief, coordinate workers or reconcile results. Choose a model or reasoning effort for yourself or a delegate.
 compatibility: Requires the complete Agentic Design & Evaluation plugin. Live delegation depends on host capabilities and permission.
 ---
 
@@ -8,11 +8,21 @@ compatibility: Requires the complete Agentic Design & Evaluation plugin. Live de
 
 Keep responsibility for the user's outcome. If delegation is optional, use it where another perspective, separate access or independent work earns the coordination cost. Split work where the results can be checked and joined. Give each shared change or external action one owner.
 
+## Choosing a model and reasoning effort
+
+For yourself or a delegate, respect the user’s choices. Check what the host offers for that role and what carries over. A default can differ from the active setting. Leave hidden settings unknown. Effort labels vary by model. Extra runtime alone promises no deeper reasoning.
+
+What limits the result? Recover missing evidence first. Change models for a needed capability. Consider more reasoning when the hard part is judgment and mistakes would be costly or hard to catch. Consider lighter effort when an independent check is cheap and retries are safe. Prefer evidence on similar work. Count verification, switching and likely rework per accepted result.
+
+Stay with the current setup without a clear advantage. Take decisions outside your authority to the person responsible, or to your caller if delegated. Explain the option and tradeoff. Distinguish what you requested from what ran.
+
+When a choice is pending, say what must wait, what already ran and where to resume. After a handoff or compaction, check the original decision and the active setting. A summary can omit a reply or mistake a proposal for approval. Recover a missing decision before acting. Leave settled choices alone unless new evidence matters.
+
 ## Passing on a request
 
 When drafting for another agent, apply [Prompt and Context Design](../prompt-context-design/SKILL.md) once.
 
-Let the original do the asking. Forward the relevant part intact with its author. When the host can pass an existing message or file directly, use it. Otherwise quote the source or give access the recipient can use. Keep a private opinion out of an independent assessment, even when it appears beside the request.
+Let the original do the asking. Forward the relevant part intact with its author. When the host can pass an existing message or file directly, use it. Otherwise quote the source or give access the recipient can use. If the recipient already has the material, say where. Claim an attachment only if it travels with the message. Keep a private opinion out of an independent assessment, even when it appears beside the request.
 
 Write in your own voice only what you own. Add the recipient's part, access to evidence, limits, completed actions and where the reply goes as needed. If you delegate again, pass on the same originals with their authors intact. Include corrections and the requirements of any new consumer.
 

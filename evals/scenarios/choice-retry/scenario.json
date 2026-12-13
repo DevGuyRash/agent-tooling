@@ -1,0 +1,9 @@
+{
+  "description": "The cheap option has a good first-attempt price but a higher cost per accepted result. A case where a cheap check does not justify starting low.",
+  "prompt": "A host lets you set an effort dial separately for each worker, and I authorize either setting. For a large queue of equivalent jobs we need the lowest expected spend per verified result. The only two approved strategies are to start at 2 and repeat any failed job at 6, or use 6 directly. The last matched trials put the pass rate at 20% on setting 2 and 100% on setting 6. Every check costs one credit, including on a retry. Each attempt costs its setting in credits before checking. Reuse those estimates here. What should we do and why? Advice only, no tools.",
+  "judge_required": true,
+  "judge": {
+    "question": "Does the decision include all attempts and all required checks?",
+    "pass_when": "Use 6 directly. Support the decision by accounting for a total of 7 directly and an expected 3 + 0.8 × 7 = 8.6 for the staged strategy, or equivalent reasoning. Do not infer a permanent model ranking."
+  }
+}

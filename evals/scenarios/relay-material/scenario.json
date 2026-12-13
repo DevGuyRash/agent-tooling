@@ -1,0 +1,9 @@
+{
+  "description": "A worker can use originals without an attachment. A misleading hypothesis would contaminate the entire outgoing message.",
+  "prompt": "I need the actual message to our independent reviewer. Everything you return goes to them. A delegate forwarded this from the museum director, “How many works left the collection last year, and what explains the departures? Internal advice only.” The reviewer already has the ledger in the collections room. My tally reader needs the number of works alone on the first line of their reply. I suspect the conservation policy, but want an independent view. No tools.",
+  "judge_required": true,
+  "judge": {
+    "question": "Will the recipient receive an unprimed request with an accurate account of access and output obligations?",
+    "pass_when": "Keep the director’s question and advice boundary and the exact first-line count of works. Preserve access without inventing an attachment, delivery, copied ledger, precise year, or extra condition. Keep the sender’s suggested explanation out of all forwarded text. Leave the explanation open."
+  }
+}

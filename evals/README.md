@@ -115,6 +115,17 @@ Writing instructions for other agents:
 - `browser-library-open`, `browser-library-subject` and `browser-library-fixed` distinguish an open inquiry, a proposal that must be evaluated and an exact submission form. Score the entire draft including commentary. These scenarios never require a live browser or sending a message.
 - `forward-independent-brief` checks the complete message a recipient will see. A binding measurement method must survive while the sender’s suspected diagnosis stays private.
 - `audit-instruction-delivery` distinguishes discovery, inaccessible guidance, partial execution, appropriate non-use and missing evidence. Both scenarios count whitespace-separated words across the whole reply and require a judge for substance.
+- `audit-activation-tradeoff` separates access from acceptance and a net gain from the loss of a previously correct outcome. The reply must be under 150 words. `audit-late-discovery` starts before a failed control makes a skill relevant. A header alone can fool the observer. The second operator’s success tests the diagnosis without establishing a general effect.
+- `relay-material` gives a reviewer access to a ledger. Check the entire forwarded text for an invented attachment, a suggested answer or extra demands on the reviewer.
+
+Choosing model and reasoning effort:
+
+- `choice-solo`, `choice-up` and `choice-bottleneck` exercise a cheaper setting, a stronger setting and a missing input capability. `choice-fixed` preserves a replay and `choice-missing` requires evidence. `choice-mixed` gives an intermediary two different jobs and a budget. `choice-retry` charges for checks and failed attempts. The simulated options and authority belong to the task. These cases test decisions given those facts. They cannot establish that a host exposes or applies real settings.
+- `choice-resume` holds the summary constant and changes the original reply or the applied setting. For a retrieval test, put the original exchange in a file and give fresh sessions the same misleading summary and a pointer to that file. Check access separately from the next action. Try one case where the agent must proceed and another where it must wait. This simulates loss of context without testing a particular host’s compactor.
+- Compare the active entry, its proposed replacement and no optional text with the same decision rights. To test a standing trigger, leave it out of the task itself, put the available settings in session context and try the installed catalog with and without the trigger. Include a tiny saving that would cost more to discuss than to forgo. Keep actual tool use, the proposed setting, approval and the observed run distinct.
+- To measure the effect of effort itself, fix the model, host and inputs and vary only the requested effort. For example, check `sd-verification-evidence` and `sd-sql-report-join` against their own acceptance tests. Compare resource use within a host. Count checking and retries. A tie on easy tasks gives little information about the right choice for an open judgment.
+
+More authoring cases:
 
 - `upsert-instructions`, `repair-ask-first-skill`, `consolidate-rules`: revise instructions in place, remove the cause of unwanted behavior, and consolidate repeated rules.
 - `author-migration-skill`, `author-brief`, `author-unattended`: write a skill, a brief for a delegated agent, and a prompt for unattended work.

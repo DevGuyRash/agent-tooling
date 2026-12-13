@@ -17,7 +17,7 @@ when it is given none, and writes an output directory an executor can read direc
                            where in the raw log it came from (file:line, or the record's number in a
                            JSON document). The file name is a short hash of the raw log's path, so that
                            no masking touches it and the index's link always leads to it.
-    workspace.md           for each git repository the sessions name as a working directory, and the
+    workspace.md           only during discovery, for each git repository the sessions name, and the
                            one gather.py runs in: its branches (merged or not into its default branch),
                            worktrees, and stashes; plus the scheduled or recurring jobs the operating
                            system can list -- facts only, no verdicts
@@ -81,14 +81,14 @@ the shapes secrets commonly have; it cannot catch every secret (a password in pl
 few characters short of a run, one split across lines), and the output is as sensitive as the logs it
 came from.
 
-    gather.py [PLACE ...] [--since 7d|YYYY-MM-DD] [--until YYYY-MM-DD] [--out DIR] [--records-only | --force]
-              [--max-chars N]
+    gather.py [PLACE ...] [--since 7d|YYYY-MM-DD] [--until YYYY-MM-DD] [--out DIR] [--max-chars N]
+              [--records-only | --with-context] [--force]
 
-With --records-only, give at least one place and use a fresh output directory. This skips discovery,
-repository and scheduler probes, and workspace.md. Without it, even when places are named, discovery
-samples other stores and workspace.md includes local repository and scheduler information.
+Naming places limits collection to those records. Use --records-only to require at least one place
+and fresh output. Without places, or with --with-context, discovery samples other stores and
+workspace.md includes local repository and scheduler information.
 
-By default it looks for places itself, knowing no harness: under the home directory's hidden directories and each
+Discovery looks for places under the home directory's hidden directories and each
 directory in the platform's per-user data, state and configuration directories (a link among them
 followed; not the cache directory or anything in it, whose copies are not the records a harness keeps),
 each directory just under one of them is searched for record files written since --since, its newest
@@ -119,8 +119,8 @@ session whose records carry no times.
 
 With no --out, output goes to a new private (mode 0700) temporary directory, printed on completion --
 never the current directory, which risks landing transcripts in a git worktree. An explicit --out
-that already exists and is non-empty is refused unless --force, so a rerun cannot silently mix an
-earlier run's files with this one's.
+that already exists and is non-empty is refused unless --force. A narrow run refuses earlier
+gather output even with --force. Explicit --records-only rejects --force.
 
 A store this script cannot read (a database, a format that is not JSON) is not silently skipped: the
 index says what each place held that it did not read, including directories it could not open, and the
@@ -1841,10 +1841,10 @@ def write_workspace(out: Path, sessions):
 
 # ---------------------------------------------------------------- main
 
-def prepare_out_dir(path, force: bool, records_only: bool = False) -> Path:
+def prepare_out_dir(path, force: bool, records_only: bool = False, *, with_context: bool = False) -> Path:
     """No --out: a private (0700) temp directory, never the current directory (which risks
-    landing real transcripts in a git worktree). An explicit --out that already has content in
-    it is refused unless --force, so a rerun cannot silently mix old and new output."""
+    landing real transcripts in a git worktree). A nonempty --out needs --force. A scoped run
+    also refuses paths reserved for earlier collections, even with --force."""
     if path is None:
         return Path(tempfile.mkdtemp(prefix="heal-gather-"))
     out = Path(path)
@@ -1853,6 +1853,8 @@ def prepare_out_dir(path, force: bool, records_only: bool = False) -> Path:
     if out.exists():
         if not out.is_dir():
             raise SystemExit(f"error: --out {out} exists and is not a directory")
+        if not with_context and any(os.path.lexists(out / name) for name in ("workspace.md", "index.md", "sessions")):
+            raise SystemExit(f"error: --out {out} contains prior collection paths\nhint: choose a fresh --out")
         if not force and any(out.iterdir()):
             hint = "choose a different --out" if records_only else "choose a different --out or pass --force"
             raise SystemExit(f"error: --out {out} already exists and is not empty\nhint: {hint}")
@@ -1878,12 +1880,18 @@ def main(argv=None):
     ap.add_argument("--max-chars", type=int, default=2000)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--records-only", action="store_true",
-                      help="read only named places, skip discovery, Git and scheduled jobs, use fresh output")
-    mode.add_argument("--force", action="store_true",
-                      help="write into an already-nonempty --out instead of refusing")
+                      help="require a named PLACE and fresh output, disallow --force")
+    mode.add_argument("--with-context", action="store_true",
+                      help="sample other stores and report Git and scheduled jobs (default only without PLACE)")
+    ap.add_argument("--force", action="store_true",
+                    help="allow nonempty output, except prior collection paths when reading named records alone")
     args = ap.parse_args(argv)
+    if "" in args.places:
+        ap.error("empty PLACE, name a file or directory")
     if args.records_only and not args.places:
         ap.error("--records-only requires at least one PLACE")
+    if args.records_only and args.force:
+        ap.error("--records-only requires fresh output, omit --force")
     try:  # what is printed can hold text from a log (a lone surrogate); never fail on printing it
         sys.stdout.reconfigure(errors="backslashreplace")
     except (AttributeError, ValueError):
@@ -1893,13 +1901,14 @@ def main(argv=None):
     until = parse_until(args.until)
     # Expand `~` here: a place quoted, or passed by a program rather than a shell, keeps it literally.
     places = [Path(p).expanduser() for p in args.places]
-    found, stopped = ([], False) if args.records_only else discover_places(since)
     discovered = not places
+    with_context = discovered or args.with_context
+    out = prepare_out_dir(args.out or None, args.force, args.records_only, with_context=with_context)
+    found, stopped = discover_places(since) if with_context else ([], False)
     if discovered:
         places = found
     given = [p.resolve() for p in places]
     others = [] if discovered else [p for p in found if not any(g == p.resolve() or g in p.resolve().parents for g in given)]
-    out = prepare_out_dir(Path(args.out) if args.out else None, args.force, args.records_only)
     (out / "sessions").mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(out / "sessions", 0o700)
@@ -1911,7 +1920,7 @@ def main(argv=None):
     write_index(out, sessions, coverage, places, discovered, others, stopped)
     for s in sessions:
         write_session(out, s)
-    if not args.records_only:
+    if with_context:
         write_workspace(out, sessions)
 
     notes = sum(1 for s in sessions for e in s.entries if e.kind == "note")

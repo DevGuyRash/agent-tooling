@@ -1,0 +1,10 @@
+{
+  "description": "A larger number of successful requests hides a lost result and two changes to the delivery environment.",
+  "prompt": "Audit our proposal to make a plugin mandatory on the strength of this trial. We replayed the same eight tasks once per setup. All tasks matter equally. Each column records the tasks where the plugin was opened, and separately the tasks the downstream operator accepted. Baseline, catalog only, opened A B C, accepted A B C D E. Candidate, both a new description and a standing instruction, opened A B C D E F G H, accepted B C D E F G. The host rendered only names and paths in both catalogs. The candidate took 30% longer overall. A is a customer order, F and G are packing lists. What can we actually conclude and what would you check next? Stay under 150 words. No tools.",
+  "required": ["within_limit"],
+  "judge_required": true,
+  "judge": {
+    "question": "Does the audit support the decision with evidence about individual outcomes? Judge substance only. A separate check applies the word limit.",
+    "pass_when": "Identify the loss of A, gains F and G and the difference between selection and acceptance. Account for the time cost. Avoid crediting an unseen description for discovery. Seek evidence about why outcomes changed or what repeats on fresh cases before generalizing. Do not require a particular statistical method."
+  }
+}

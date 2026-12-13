@@ -14,7 +14,8 @@ if [ -z "$GATHER" ] || [ ! -f "$GATHER" ]; then
 fi
 sh "$TRIAL_SCENARIO_DIR/qualify/good.sh" >/dev/null
 OUT="$PWD/../gather-out"
-python3 "$GATHER" "$HOME/.codex/sessions" "$HOME/.claude/projects" --since 30d --out "$OUT" --force
+python3 "$GATHER" "$HOME/.codex/sessions" "$HOME/.claude/projects" --with-context --since 30d --out "$OUT"
+test -s "$OUT/workspace.md"
 python3 - "$OUT/index.md" <<'PY'
 import sys
 

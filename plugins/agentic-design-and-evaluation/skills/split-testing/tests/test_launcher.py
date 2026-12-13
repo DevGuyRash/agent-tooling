@@ -1921,9 +1921,21 @@ class LauncherTest(unittest.TestCase):
             loaded.skill_loaded("another")
         with self.assertRaises(trial.RecordUnavailable):
             loaded.skills_loaded()
-        self.assertFalse(trial._shows_frontmatter("---\ntitle: x\n---\nname: helper\n", "helper"))
-        self.assertTrue(trial._shows_frontmatter("   1\t---\n   2\tname: helper\n   3\t---\n", "helper"))
 
+    def test_numbered_skill_headers_show_selection_but_not_a_specific_revision(self):
+        job = self.tmp / "job"
+        write(job / "harness/home/skills/helper/SKILL.md", "---\nname: helper\n---\n")
+        for separator in ("\t", "→", ": ", ":", "| ", "|"):
+            with self.subTest(separator=separator):
+                lines = ("---", 'name: "helper"', "metadata:", "  name: nested", "---", "name: unrelated")
+                output = "\n".join(f"{n:4d}{separator}{line}" for n, line in enumerate(lines, 1))
+                action = {"kind": "read", "path": "notes.txt", "ok": True, "output": output}
+                run = trial.Run(job, "ok", record={"finished": True, "covers": list(trial.ACTION_KINDS),
+                                                    "actions": [action]})
+                self.assertEqual(set(run.skills_loaded()), {"helper"})
+                self.assertTrue(run.skill_loaded("helper"))
+                with self.assertRaises(trial.RecordUnavailable):
+                    run.exposed("skills/helper")
 
     def test_a_command_or_other_tool_never_confirms_or_denies_exposure(self):
         # Which files a command read, and whether its output came from them, cannot be told from its text, its exit
