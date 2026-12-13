@@ -1165,6 +1165,8 @@ Preserving a sound answer and correcting a mistaken one are distinct outcomes. A
 
 Handoff integrity includes what exists, which revision it represents, what was actually checked, what support is available, and which limitations or action-changing issues remain.
 
+A measurement can lose its meaning when it travels separately from its definition. In a [local reading test](model-study-details.md#reading-a-pairing-table), a table counted intermediate replies accepted unchanged. The final delivery results appeared in another paragraph. Readers given the table alone attributed those counts to final delivery. When each row named and reported both outcomes, readers recovered both from the excerpt. The comparison changed which information reached the reader as well as the layout.
+
 A proposal must not become a requirement simply because it was summarized for the next participant. A correct local result also does not establish that the larger intervention was appropriate.
 
 A handoff supplies information and work state rather than transferring the sender's understanding. The recipient must reconstruct the understanding needed for its own consequential judgments from the relevant original assignment, authoritative material or reliable access, native artifacts, and current state. Summaries can orient that access while leaving the sender's diagnosis, decomposition, and preferred solution open to correction unless the delegation actually fixes them.

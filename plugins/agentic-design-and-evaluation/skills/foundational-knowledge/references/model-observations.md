@@ -16,14 +16,14 @@ The four-task live teams ran only at medium. There is no matched basis here for 
 
 ## Coordinators and workers
 
-All nine pairings delivered all four answers in a [live comparison](model-study-details.md#three-models-in-live-teams). Solo runs at medium also passed and finished sooner. Only 17/36 worker replies worked verbatim. Sonnet’s teams passed 8/12 previews, Astra’s 5/12 and Opus’s 4/12. As workers, Astra passed 10/12, Sonnet 4/12 and Opus 3/12. Across the first two studies, five replies passed the preview while omitting requested support.
+All nine pairings delivered all four answers in a [live comparison](model-study-details.md#three-models-in-live-teams). Solo runs at medium also passed and finished sooner. Only 17/36 worker replies worked verbatim. All 36 final deliveries passed. By lead, the preview accepted 8/12 worker replies for Sonnet, 5/12 for Astra and 4/12 for Opus. By worker, the same preview accepted 10/12 Astra, 4/12 Sonnet and 3/12 Opus replies. Across the first two studies, five replies passed the preview while omitting requested support.
 
 In the new live handoffs, Opus likely used Explanatory style. The replay checked both Default and Explanatory directly.
 
 | Role | Observed tendency in the [new handoffs](orchestration-styles.md) | When it mattered |
 | --- | --- | --- |
-| Astra lead | Shorter briefs. Asked for concerns in 2/16. | Made fewer follow-up requests with an Opus worker. |
-| Opus lead | Asked for concerns in 15 briefs. Readers split on the 16th. | Made fewer follow-up requests with an Astra worker. |
+| Astra lead | Requested support on success in 4/16 briefs. Invited concerns in 2/16. | Made fewer follow-up requests with an Opus worker. |
+| Opus lead | Requested support on success in 11/16 briefs. Invited concerns in 15/16, with the remaining brief disputed. | Made fewer follow-up requests with an Astra worker. |
 | Astra worker | Often returned just the requested value. | A strict recipient could use it immediately. A later change sometimes required reopening the source. |
 | Opus worker | Often supplied facts even when the brief only required a result or a warning if something was wrong. | More replies supported a revised decision. In the replay, 0/12 Default replies fit unchanged. |
 
