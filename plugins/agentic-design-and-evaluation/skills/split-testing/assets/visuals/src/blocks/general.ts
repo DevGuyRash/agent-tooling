@@ -146,18 +146,26 @@ export interface BarsInput extends FrameInput {
 export function bars(input: BarsInput, ctx: RenderContext): string {
   const segs = input.segments || [], percent = input.scale === "percent";
   const sum = (r: BarsInput["rows"][number]) => segs.reduce((n, s) => n + (isNum(r.values?.[s.id]) && r.values[s.id]! > 0 ? r.values[s.id]! : 0), 0);
+  // As shares, parts print whole percents unless those would show alike two shares a decimal tells apart (61% for 173
+  // of 284 and 252 of 411), or a part short of the whole (the 1) as 100%; then every share prints one decimal, shown in
+  // its part only past 12% of the bar rather than 7%, as at 320 px 7.1% gets 20 px for a 24 px label.
+  const shares = percent ? [1, ...(input.rows || []).flatMap(r => {
+    const t = sum(r);
+    return segs.flatMap(s => { const v = r.values?.[s.id]; return isNum(v) && v > 0 ? [v / t] : []; });
+  })] : [];
+  const digits = new Set(shares.map(p => fmtPct(p))).size < new Set(shares.map(p => fmtPct(p) + fmtPct(p, 1))).size ? 1 : 0;
   // Bars are drawn against the round tick at or past the longest, so the axis under them reads to its end; as shares,
   // every bar with a value runs the whole track.
   const scale = percent ? [0, .25, .5, .75, 1] : axisTicks(0, Math.max(1e-12, ...(input.rows || []).map(sum)), 4), maxTotal = percent ? 1 : scale[scale.length - 1] || 1;
   const rows = (input.rows || []).map(r => {
     r = { ...r, values: r.values || {} };
     const total = sum(r), name = r.arm ? r.label || ctx.arms.label(r.arm) : String(r.label ?? "");
-    const part = (v: number) => percent ? fmtPct(v / total) : fmtNum(v);
+    const part = (v: number) => percent ? fmtPct(v / total, digits) : fmtNum(v);
     // A part grows by its share of the row in hundredths, whatever the size of the values: growth factors summing
     // under one (0.2 and 0.3) would fill only that share of the bar.
-    const parts = segs.map(s => { const v = r.values[s.id]; return isNum(v) && v > 0 ? `<span class="av-bar-seg av-on-fill av-tone--${tone(s.tone)}" style="flex:${(v / total * 100).toFixed(3)}"${tipAttr({ over: name, title: s.label, mark: r.arm ? ctx.arms.mark(r.arm) : undefined, rows: [["Value", fmtNum(v)], ["Share of the row", fmtPct(v / total)], ["Row total", fmtNum(total)]] })}>${total && v / total > .07 ? part(v) : ""}</span>` : ""; }).join("");
+    const parts = segs.map(s => { const v = r.values[s.id]; return isNum(v) && v > 0 ? `<span class="av-bar-seg av-on-fill av-tone--${tone(s.tone)}" style="flex:${(v / total * 100).toFixed(3)}"${tipAttr({ over: name, title: s.label, mark: r.arm ? ctx.arms.mark(r.arm) : undefined, rows: [["Value", fmtNum(v)], ["Share of the row", fmtPct(v / total, digits)], ["Row total", fmtNum(total)]] })}>${total && v / total > (digits ? .12 : .07) ? part(v) : ""}</span>` : ""; }).join("");
     const absent = segs.filter(s => !isNum(r.values[s.id])).map(s => s.label);
-    const said = segs.map(s => { const v = r.values[s.id]; return `${s.label} ${isNum(v) ? `${v}${percent && total && v > 0 ? ` (${fmtPct(v / total)})` : ""}` : "missing"}`; }).join(", ");
+    const said = segs.map(s => { const v = r.values[s.id]; return `${s.label} ${isNum(v) ? `${v}${percent && total && v > 0 ? ` (${fmtPct(v / total, digits)})` : ""}` : "missing"}`; }).join(", ");
     return `<div class="av-bar-row"><div class="av-bar-label">${r.arm ? ctx.arms.tag(r.arm, { id: false }) : esc(r.label)}${r.arm && r.label && r.label !== ctx.arms.label(r.arm) ? `<span class="av-ladder-note">${esc(r.label)}</span>` : ""}${r.note ? `<span class="av-ladder-note">${esc(r.note)}</span>` : ""}</div><div class="av-bar-track"><div class="av-bar" style="width:${pos(percent ? (total ? 1 : 0) : total / maxTotal)}" role="img" aria-label="${esc(`${name}: ${said}`)}">${parts || '<span class="av-bar-empty">no values</span>'}</div></div><div class="av-bar-total">${percent ? `<span><span class="av-bar-of">of </span>${fmtNum(total)}</span>` : fmtNum(total)}${absent.length ? `<span class="av-missing" title="${esc(absent.join(", "))} not recorded">${absent.length} missing</span>` : ""}</div></div>`;
   }).join("");
   const legend = `<p class="av-legend">${segs.map(s => `<span><span class="av-sw av-tone--${tone(s.tone)}"></span>${esc(s.label)}</span>`).join("")}</p>`;

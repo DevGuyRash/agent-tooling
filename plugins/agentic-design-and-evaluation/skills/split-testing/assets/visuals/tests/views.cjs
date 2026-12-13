@@ -170,6 +170,24 @@ test("bars as shares run every row with a value the whole track, label parts as 
   H.equal(problems([{ type: "bars", scale: "percentage", segments, rows: rows.slice(0, 1) }]), ['warning sections[0].blocks[0] (bars).scale: "percentage" is not one of the allowed values'], "an unknown scale");
 });
 
+test("bars as shares print one decimal when whole percents would show different shares alike, and only in parts with room", () => {
+  const segments = [{ id: "on", label: "On time", tone: "pass" }, { id: "late", label: "Late", tone: "fail" }];
+  const labels = (rows, scale = "percent") => [...render({ type: "bars", scale, segments, rows }).matchAll(/class="av-bar-seg[^"]*"[^>]*>([^<]*)<\/span>/g)].map(m => m[1]);
+  // Park beat Bluff, 252 of 411 against 173 of 284, yet in whole percents both are 61% on time and 39% late.
+  const terminals = [{ label: "Bluff", values: { on: 173, late: 111 } }, { label: "Park", values: { on: 252, late: 159 } }, { label: "Beach", values: { on: 30, late: 20 } }];
+  const tenths = ["60.9%", "39.1%", "61.3%", "38.7%", "60.0%", "40.0%"];
+  H.equal(labels(terminals), tenths, "every share to one decimal");
+  const out = render({ type: "bars", scale: "percent", segments, rows: terminals });
+  H.includes(out, 'aria-label="Park: On time 252 (61.3%), Late 159 (38.7%)"', "the row in words, to the same decimal");
+  H.ok(!out.includes("61%"), "no whole 61% left in a part, tip or words");
+  H.equal(labels(terminals.map(r => ({ ...r, values: { on: r.values.on / 1000, late: r.values.late / 1000 } })).concat({ label: "Pier", values: { on: null, late: null } })), tenths, "fractions with the same shares, beside a row with nothing recorded");
+  H.equal(labels(terminals, "count"), ["173", "111", "252", "159", "30", "20"], "as counts, parts still print their counts");
+  // A decimal needs more room: at 320 px, 7.1% and 7.4% got 20–21 px for labels needing 24. Whole percents keep 7%.
+  H.equal(labels([71, 74, 121].map(on => ({ label: `Row ${on}`, values: { on, late: 1000 - on } }))), ["", "92.9%", "", "92.6%", "12.1%", "87.9%"], "a share with a decimal prints only past 12%");
+  H.equal(labels([{ label: "Row 74", values: { on: 74, late: 926 } }]), ["7%", "93%"], "a lone 7.4% stays whole and prints past 7%");
+  H.equal(labels([{ label: "Nearly", values: { on: 249, late: 1 } }]), ["99.6%", ""], "99.6% is distinguished from the whole");
+});
+
 // ------------------------------------------------------------------ figures led by one
 
 test("figures led by one set the rest beside it in up to two columns, and a single figure leads nothing", () => {
