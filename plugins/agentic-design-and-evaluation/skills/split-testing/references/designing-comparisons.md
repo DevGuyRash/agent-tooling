@@ -24,6 +24,8 @@ Alternatives can be directions that each hold alternatives of their own. Fix bef
 
 For adoption, start at the actual starting point and follow the result to its consumer. A recipe comparison can include shopping, preparation, taste and cleanup. A scheduling tool can produce a perfect calendar file that the receiving calendar rejects. A prompt can pass a writing rubric while the next agent it guides still fails. Measure the outcome after the handoff. A separate component test can explain a failure once there is one to explain.
 
+To test the value of an intermediary, give the same recipient the relevant originals directly, with the same authority, access and return destination. Compare that with the complete message the intermediary produced. Keep the decision maker’s actual use in the test. A relay can preserve every quoted word and still introduce a requirement in the surrounding prose. Try the same message against evidence that supports the sender’s expectation and evidence that overturns it. Count the message once when judging the sender.
+
 A fixed preference can settle which painting to hang. To predict what visitors prefer, sample the relevant visitors and vary left and right placement. If the room's lighting could change the choice, show both works in both lighting conditions. Repeated votes from one person still describe one person. Where the user only wants an arbitrary choice between equivalent options, pick one.
 
 For two changes A and B, a comparison of the original with A alone answers what A does **without B**. When that answer could differ with B, compare the original, A, B and both on the same cases. For a measure where higher is better, these illustrative values show why.

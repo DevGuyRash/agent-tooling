@@ -24,6 +24,10 @@ When the model changes, consider the current instructions, a shorter candidate a
 
 Use [Agent Orchestration](../../agent-orchestration/SKILL.md) to brief a peer and check the return. “Find out why the queue lost our requests” has already decided that the queue lost them. “Customers received receipts, but their orders never appeared. What happened?” gives an investigator the observations and leaves the cause open.
 
+Try removing the intermediary’s interpretation. Can the recipient still recover the assignment? Now suppose the answer changes the question. Can the decision maker see why? On a relay, put the original within reach in both directions. Carry forward only material the next person is authorized to see. If a source can travel by itself, remove the intermediary’s explanation and check that the recipient can still do the work.
+
+For example, an editor asks “Why did readers abandon the issue?” A colleague wants a ranking of three cover designs. The survey importer needs the response count alone on the first line. Give the analyst the editor’s question and the survey records. State the importer’s exact requirement for that line. The analyst can report that the link was broken, even if no cover design was at fault. If the editor commissions the ranking itself, ask for it.
+
 ## Continuing and unattended work
 
 In a prompt for work that continues without the user (a successor brief, a compaction handoff, a recurring or scheduled prompt), name the observable state at which the work is finished and what the agent does when what remains needs something it cannot supply or hasten, such as a credential or another person's review (name it and stop). "Until the remaining work is complete" is not an end: an agent can always find remaining work. The user's own words set the scope; plans and notes written by agents record intentions and progress, and a brief keeps the two apart.

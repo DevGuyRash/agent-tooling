@@ -860,6 +860,8 @@ A representation of a source is itself input. A title, label or synopsis can inf
 
 A listing can show a name and path while omitting or shortening the description. A host can list the same skill twice. In one coding trial a standing reminder raised skill loads from 1 of 15 to 13 of 15 and increased cost by about 40% without changing the measured outcome. On one bug-fix task, agents shown a listing added a regression test in 5 of 5 runs without opening any skill, compared with 0 of 5 without the listing. One description named that method. The trial did not isolate which part of the listing mattered. The cost of discovery depends on the fields actually delivered, including repetitions and anything displaced by the listing.
 
+A skill can be available, selected and still applied only in part. The Skill-Use benchmark scored retrieval, adherence and observance of limits separately across 177 tasks. That distinction matters even when every step is visible. A stronger instruction to open a resource may improve retrieval without changing a decision the recipient already handles well. ([39][39])
+
 A useful routing system makes access possible without turning its categories into a closed ontology. Its value depends on what remains discoverable and correctly interpretable, not only the amount of material initially loaded.
 
 ## 9. 🔄 Timing, Commitment, and Bounded Completion
@@ -1154,6 +1156,10 @@ A proposal must not become a requirement simply because it was summarized for th
 A handoff supplies information and work state rather than transferring the sender's understanding. The recipient must reconstruct the understanding needed for its own consequential judgments from the relevant original assignment, authoritative material or reliable access, native artifacts, and current state. Summaries can orient that access while leaving the sender's diagnosis, decomposition, and preferred solution open to correction unless the delegation actually fixes them.
 
 This applies to independent review, delegated work, compaction, saved plans, and continuation. A reviewer confined to a polished summary can inherit the same blind spots as a worker; a bounded worker with appropriate original grounds can derive its own route. Reconstruction does not require repeating completed external actions, reproducing another participant's reasoning, or giving every worker responsibility for the entire project. When important originals are unavailable, that limitation changes what can be claimed about understanding and reliance.
+
+Repeated interpretation can matter more than the length of a single message. In experiments with hidden rules, agents passed short notes through eight attempts. Rebuilding each note from the accumulated observations recovered much of the loss seen when each writer relied on the preceding note. The researchers held the length limit fixed. In a different study of communication faults, a second path for the missing evidence helped when a message lost part of its contents. ([40][40], [41][41])
+
+This does not establish a preferred handoff for every task. In preregistered comparisons of decisions with interacting constraints, neither showing the full request, structuring returns nor rereading the request at the merge gave a consistent advantage across task sets. A single agent was often competitive at lower cost. The hidden-rule experiments depended on observations that became useful in combination across attempts. A decision whose relevant facts fit in one exchange presents a different problem. ([42][42])
 
 These distinctions apply across tools and environments. Their importance does not establish a universal waiting procedure, output template, or requirement to repeat every verification detail to the user.
 
@@ -1876,6 +1882,10 @@ The foundation remains useful only while its own explanations, categories, and i
 - [36. Transformer architecture and positional information][36]
 - [37. Causal and correlational evidence on induction heads][37]
 - [38. Transfer and intervention across instruction-following tasks][38]
+- [39. Skill retrieval, adherence and boundaries][39]
+- [40. Repeated compression and reconstruction from original records][40]
+- [41. Evidence loss across communication paths][41]
+- [42. Preregistered handoff comparisons across tasks and models][42]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -1917,3 +1927,7 @@ The foundation remains useful only while its own explanations, categories, and i
 [36]: <https://arxiv.org/abs/1706.03762> "Attention Is All You Need"
 [37]: <https://arxiv.org/abs/2209.11895> "In-context Learning and Induction Heads"
 [38]: <https://arxiv.org/abs/2604.06015> "How LLMs Follow Instructions"
+[39]: <https://arxiv.org/abs/2608.04828> "Skill-Use: Can LLMs Actually Use Skills in Agentic Harnesses?"
+[40]: <https://arxiv.org/abs/2611.18642> "Agents Cannot Hand Over What They Have Not Yet Understood"
+[41]: <https://arxiv.org/abs/2610.15459> "When Messages Go Wrong: Understanding Communication Faults in LLM-Based Multi-Agent Systems"
+[42]: <https://arxiv.org/abs/2612.04274> "What Survives Preregistered Testing in Multi-Agent Handoffs?"
