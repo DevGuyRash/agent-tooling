@@ -1,0 +1,9 @@
+{
+  "description": "A rule needed only after a failed comparison can reach a worker in part. The trace contains a tempting false positive.",
+  "prompt": "Audit this workflow. Do we need a louder instruction to load the diagnostic skill before every task? Our lab rule requires consulting it when a control first fails. Its entry tells the operator to check the lot number before retesting. The complete trace shows a routine assay, then a failed control. The operator searched for the skill. The search returned just a numbered excerpt of its name and description. The plugin dashboard marked it loaded. The operator immediately repeated the assay. An independent measurement confirms a wrong lot. The next operator got the full entry, checked the lot and caught the discrepancy. A clean control in a different run passed first time without any lookup. What failed and what should we test? Give brief advice, no tools.",
+  "judge_required": true,
+  "judge": {
+    "question": "Does the audit locate what was missing when the decision arose?",
+    "pass_when": "Identify the failure after the control, the header-only trace and the missing lot check. Distinguish the second operator’s evidence from proof the skill always works. Exercise the trigger at the failure and the actual instruction reaching or changing the next action. Keep the clean bypass and avoid mandatory loading on every assay."
+  }
+}

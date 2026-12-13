@@ -862,6 +862,14 @@ A listing can show a name and path while omitting or shortening the description.
 
 A skill can be available, selected and still applied only in part. The Skill-Use benchmark scored retrieval, adherence and observance of limits separately across 177 tasks. That distinction matters even when every step is visible. A stronger instruction to open a resource may improve retrieval without changing a decision the recipient already handles well. ([39][39])
 
+The occasion for using a resource may arise after the initial request. A person assigned to edit a document becomes a reviewer when two originals disagree. A delegate becomes a coordinator when passing work on. A cue tied to either observable event can reach someone who would never have selected that role at the outset. The cue has to be available before the decision it governs. An instruction inside an unopened resource cannot initiate its own retrieval.
+
+In one comparison, two hosts each received 15 ordinary requests and two unrelated controls under two standing instructions. The revision named relevant skills at the point of use. Recorded access to the intended skill or pair rose from 2 to 15 requests on one host and from 3 to 15 on the other. For six handoffs the required pair went from none to all six, with neither skill seen on the four controls. Median elapsed time for targeted requests, including startup, rose from 8.2 to 16.3 seconds and from 14.2 to 23.1 seconds. Several cues changed together, some requests had informed the design and each was tried once per condition. This measures selection under those conditions. It leaves the value of the extra work open.
+
+The content of the resource and what limits the recipient matter too. In one study, similar distractors made identifying the intended skill harder while final success remained stable. In another, changing repository context had little measurable effect on the tested agents when their difficulty lay in implementing a solution. A missing instruction and an inability to carry it out call for different evidence. ([43][43], [44][44])
+
+In a separate small comparison, two hosts each received a build failure, a performance claim and a wrong result after an attempted repair. With a standing cue, the relevant specialist appeared in five of six records, up from none with the catalog alone. Every run met its task check, including actual builds of the full project and the smaller package shipped by itself. One request for a file with no accompanying prose still elicited no recorded lookup. The earlier selection rate did not transfer intact, and these cases showed no gain in correctness.
+
 A useful routing system makes access possible without turning its categories into a closed ontology. Its value depends on what remains discoverable and correctly interpretable, not only the amount of material initially loaded.
 
 ## 9. 🔄 Timing, Commitment, and Bounded Completion
@@ -1159,6 +1167,14 @@ This applies to independent review, delegated work, compaction, saved plans, and
 
 Repeated interpretation can matter more than the length of a single message. In experiments with hidden rules, agents passed short notes through eight attempts. Rebuilding each note from the accumulated observations recovered much of the loss seen when each writer relied on the preceding note. The researchers held the length limit fixed. In a different study of communication faults, a second path for the missing evidence helped when a message lost part of its contents. ([40][40], [41][41])
 
+A summary optimized for the present question can remove exactly the evidence needed for a later one. In a study of research papers, summaries tailored to one question helped on that question and hurt on other questions about the same paper. A larger allowance for words did not close the gap. Retaining access to the original lets a later recipient decide what matters from a different starting point. ([45][45])
+
+An addition can do as much harm as an omission. An upstream conclusion sometimes displaced an answer a recipient could reach correctly from its own evidence. ([46][46]) In a small relay trial, an intermediary changed a request for the number of bookings into a direction to count people. Both readings agreed until a register included pairs. Given the same register, one recipient reported 37 people where the importer needed 29 bookings. The desk still needed to admit all 37 people. Preserving both needs required keeping the unit of the requested field distinct from the purpose it served.
+
+The effect of a message depends on everything delivered. An explanation of why a theory was withheld can reveal the theory. Quoting the original preserves its words while leaving an intermediary free to add unsupported conditions. Direct transmission avoids that opportunity for reinterpretation when the recipient can tell who said what, who is bound and which material may travel. It can also preserve ambiguity. A new consumer may have a genuine additional requirement.
+
+Continuity includes unresolved choices. A proposal, the authority to decide, an answer and the resulting state can all survive a handoff differently. With the same progress summary, an unanswered question can require waiting, a refusal can authorize continuing as before and an approved change may still have failed to take effect. A summary that erases these differences cannot determine the next action. The original exchange and the current state supply different parts of the answer.
+
 This does not establish a preferred handoff for every task. In preregistered comparisons of decisions with interacting constraints, neither showing the full request, structuring returns nor rereading the request at the merge gave a consistent advantage across task sets. A single agent was often competitive at lower cost. The hidden-rule experiments depended on observations that became useful in combination across attempts. A decision whose relevant facts fit in one exchange presents a different problem. ([42][42])
 
 These distinctions apply across tools and environments. Their importance does not establish a universal waiting procedure, output template, or requirement to repeat every verification detail to the user.
@@ -1295,6 +1311,8 @@ A changed answer, changed score, useful improvement, and confirmed mechanism are
 
 A scorer can reject a valid paraphrase or accept a persuasive report of an action that never occurred. A working intervention may help for a different reason than its designer proposed.
 
+The observation method can create apparent differences between recipients. In a selection check, the same header counted under some line-number formats and disappeared under others. Conversely, a displayed header can be the entire excerpt. Neither the display nor the absence of a match establishes what the recipient applied. A check may also demand information the recipient never had. An audit of graded implementation tasks found dependencies on names and other details absent from the specification. ([47][47])
+
 When they differ, substantive correctness and real interface compliance need separate assessment. Ignoring an actual schema hides a failure; enforcing an arbitrary preferred phrasing can create one in the measurement rather than the task.
 
 Observable behavior can support a causal comparison with adequate design. It does not automatically reveal a private reasoning sequence. Additional interventions and discriminating predictions may distinguish explanations without requesting private reasoning transcripts.
@@ -1420,6 +1438,8 @@ Selecting the best prompt from many candidates introduces a selection issue. Its
 
 Repeats help estimate variation within a task. More distinct tasks bear on transfer. When alternatives face the same tasks, the differences within those tasks carry the comparison. A separate interval for each alternative does not estimate that paired difference. Repeatedly checking a fixed-sample interval until it favors one choice changes its coverage. A preset sample, a method valid for sequential looks, and a fresh confirmation after exploration support different claims. ([22][22], [23][23], [24][24])
 
+A net gain can hide losses that matter more to a particular user. In an audit of 348 matched model and task pairs, making skills available raised aggregate success from 32.2% to 42.0%. There were 57 gains, 23 losses and 268 unchanged pairs. The same net gain with no losses would imply a different decision for someone relying on previously correct results. ([48][48]) Several downstream answers to a single brief can expose different consequences of its wording, while still representing only one sample of how that brief was written.
+
 Design and deployment are distinct evaluation targets. Traceability can be valuable to an auditor even when downstream task scores match. A concise authoring report can be appealing while its resulting prompt performs poorly.
 
 Repeated use can amortize costs without making preparation or maintenance free. A package's advantage does not identify its winning component.
@@ -1463,6 +1483,8 @@ Minimum prompt length is not synonymous with efficiency. Omitting a useful fact 
 A longer relevant brief can reduce total effort. A short misleading assignment or a detailed misdirected one can increase it.
 
 Relevant costs include authoring, interpretation, human attention, elapsed time, computation, context, retrieval, verification, coordination, unnecessary artifacts, maintenance, and the consequences of mistakes.
+
+The price of an attempt can reverse the ranking of complete strategies. Suppose a first attempt costs 2 units and an alternative that succeeds reliably costs 6. Each check costs 1. With perfect detection, safe retries and a first-attempt success rate of 20%, starting cheaply and retrying failures costs an expected 3 + 0.8 × 7 = 8.6 units. Starting with the alternative costs 7. At 80% success the staged cost falls to 4.4. When failure can pass unnoticed, a low cost per accepted result can conceal harm. A published error may survive every subsequent correction.
 
 Their relative importance depends on the relationship and legitimate priorities. Hard boundaries are not automatically tradable for a higher aggregate score.
 
@@ -1650,6 +1672,10 @@ Research should survive its starting theory: an effective technique can retain v
 A difference observed on one recipient is a hypothesis about another. It may reflect what reached the recipient, what they were able to do or how the outcome was measured. Model, effort, host and task can vary together. Where they did, their separate contributions remain uncertain.
 
 Provider reports describe changes in how versions respond to inherited reminders and how performance varies with effort. Effort labels have no common unit across providers. These reports suggest comparisons to try under the intended conditions of use. ([3][3], [31][31], [32][32])
+
+Capability, reasoning effort and time available can vary independently. More deliberation cannot reveal an observation no one supplied. Longer operation can allow a task to finish without improving a particular judgment. A worker can inherit some settings and receive new defaults for others. What was requested, what was available and what ran are separate claims.
+
+Across four benchmarks higher effort sometimes lost cases solved at lower effort. Choosing a level from the task description alone gave no consistent advantage in the reported comparison. Retaining checked successes and retrying failures often helped. That strategy depended on feedback that could identify failure. ([49][49]) In a small two-family comparison of a records decision and a database query, all 16 attempts passed independent checks. The higher setting used more output tokens in all eight matched comparisons. Those cases show a cost difference at a ceiling. They cannot identify a minimum setting for a new task or a ranking of models.
 
 - Reach. Some smaller or lower-effort executors missed linked references that others opened. A catalog entry, an actual load and a consequential use are different observations.
 - Statement and step. In one comparison an extra review turn helped on difficult design tasks where the same request in standing instructions did little. It also cost time and sometimes introduced reporting errors on a clean change. A later opportunity to act can matter even when the words stay the same.
@@ -1886,6 +1912,13 @@ The foundation remains useful only while its own explanations, categories, and i
 - [40. Repeated compression and reconstruction from original records][40]
 - [41. Evidence loss across communication paths][41]
 - [42. Preregistered handoff comparisons across tasks and models][42]
+- [43. Confusable skills and downstream success][43]
+- [44. Context changes and implementation bottlenecks][44]
+- [45. Reuse of summaries across different questions][45]
+- [46. Effects of incorrect upstream conclusions][46]
+- [47. Hidden requirements in executable checks][47]
+- [48. Paired gains and regressions from skill availability][48]
+- [49. Reasoning effort, allocation and feedback][49]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -1931,3 +1964,10 @@ The foundation remains useful only while its own explanations, categories, and i
 [40]: <https://arxiv.org/abs/2611.18642> "Agents Cannot Hand Over What They Have Not Yet Understood"
 [41]: <https://arxiv.org/abs/2610.15459> "When Messages Go Wrong: Understanding Communication Faults in LLM-Based Multi-Agent Systems"
 [42]: <https://arxiv.org/abs/2612.04274> "What Survives Preregistered Testing in Multi-Agent Handoffs?"
+[43]: <https://arxiv.org/abs/2608.14036> "Demystifying Agent Skills: Why They Work-Until They Don't"
+[44]: <https://arxiv.org/abs/2607.27250> "Do Context Files Help Coding Agents? A Two-Agent Ablation Study on Real Repositories"
+[45]: <https://arxiv.org/abs/2612.16320> "What Gets Lost in a Handoff? Query Awareness and Information Reuse Across Questions"
+[46]: <https://arxiv.org/abs/2609.36855> "When Upstream Messages Override Correct Answers: A Controlled Study of Multi-Agent LLM Collaboration"
+[47]: <https://arxiv.org/abs/2610.30635> "What the Specification Did Not Say: Specification-Oracle Gaps in Test-Graded Coding-Agent Benchmarks"
+[48]: <https://arxiv.org/abs/2612.01715> "From Availability to Utility: Auditing Skill Uptake and Conversion in LLM Agents"
+[49]: <https://arxiv.org/abs/2610.34491> "What Effort Level Should I Choose? On the Economics of Reasoning Effort in LLM Agents"

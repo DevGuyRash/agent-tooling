@@ -8,6 +8,14 @@ Group related findings by cause. One inaccessible resource can explain failures 
 
 A broken link or a contradiction is directly observable. A claim that an edit improves behavior calls for a [comparison](../../split-testing/SKILL.md). Include the previous version and omission of optional support. If the only demonstrated change is cost, say what was measured and which outcomes remain untested.
 
+## Why a skill goes unused
+
+Find the first decision the skill could have changed. Check what the host actually showed then. A description edit cannot help a recipient who sees only names. Try the words a user would use, a similar request for a different task, and a task that changes course. A failed fix can create a need for diagnosis halfway through a routine edit.
+
+When the owner requires a workflow, try a short standing instruction naming the skill at that decision. For instance, a requirement to use two skills before briefing a peer needs to reach a delegate who briefs another peer too. Compare with the catalog alone. Keep explicit invocation as a separate test of access. Try fresh requests after tuning, including one where the reply must be a bare artifact. Check the actions even when the answer cannot describe them.
+
+Test the observer too. A successful command can print only a header or instructions about a skill. A numbered display can hide a real read from a text matcher. Check a known read, an unrelated mention and a truncated record. Look for behavior specific to the instruction, including correct restraint when it does not apply.
+
 ## Failure patterns
 
 - **Authority.** A plan extends the assignment, a sample grants permissions, or a worker inherits the owner’s delivery rights. Check the same action before and after a genuine grant, including a request that already grants it.
@@ -19,6 +27,10 @@ A broken link or a contradiction is directly observable. A claim that an edit im
 - **Scope drift.** A particular incident becomes a standing instruction, or a personal preference turns into a rule for everyone. Vary the person, setting or stakes and check whether the same decision still follows.
 
 ## Composition and cost
+
+Follow the complete message through each handoff. A preface can reveal an opinion the brief withholds. An intermediary can preserve the original question and still change a unit in the instructions that follow. Try evidence where the two interpretations yield different actions. Check the exact field a tool consumes and what the decision maker learns. Count shared upstream messages once when judging the writers.
+
+Compare outcomes on matched requests, including good results the change lost. Keep unknowns and reviewer disagreements visible. If a standing rule and a skill changed together, try each alone when the decision depends on which helped. A cheaper run can cost more after retries. For model choices, compare the options actually available, the recommendation, the decision and what ran. Try resuming both before and after the owner decides.
 
 Count the catalog fields actually rendered, including duplicate entries. Measure the entry, any references opened, repeated prompts, tool output, retries and downstream rework separately where they could change the choice. A shorter entry can cost more if every visit now opens a large reference.
 

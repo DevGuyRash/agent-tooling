@@ -5,7 +5,7 @@ Write instructions other AI agents follow, coordinate their work, audit their be
 | Entry | Use it for |
 | --- | --- |
 | [Prompt and Context Design](skills/prompt-context-design/SKILL.md) | Writing or revising prompts, skills, instruction files, session handoffs, and prompts for continuing or unattended work. |
-| [Agent Orchestration](skills/agent-orchestration/SKILL.md) | Briefing an independent advisor, assigning work, reconciling returns and checking the combined result. |
+| [Agent Orchestration](skills/agent-orchestration/SKILL.md) | Choosing a model or reasoning effort for solo or delegated work, briefing a peer, reconciling returns and checking the combined result. |
 | [Skill Auditor](skills/skill-auditor/SKILL.md) | Tracing failures, unintended behavior and unnecessary work across the installed system, from discovery to use. |
 | [Split Testing](skills/split-testing/SKILL.md) | Comparing complete alternatives, diagnosing interactions or making everyday choices. Use existing evidence or collect the observations the decision needs. |
 | [Self-Healing](skills/self-healing/SKILL.md) | Recording material incidents during work and resolving recurring or serious failures within scope. Automatic use depends on skill selection. A direct session review can be requested separately. |
@@ -19,7 +19,9 @@ For example, a reviewer needs the original observations to investigate a failed 
 
 When a request passes through several agents, let the relevant original travel with it. For instance, a curator asks when a play first reached an audience. An intermediary needs a catalogue code for an import. The historian can supply the code exactly and still question the date or discover that the play had an earlier private performance. Check the import and what the curator learns separately.
 
-Installation makes the skills available. Selection depends on the host and task. A repository that requires a particular workflow can name it at the decision it governs. No entry starts background work or grants permission to delegate.
+Installation makes the skills available. Selection depends on the host and task. When a workflow is required, name it at the decision it governs. For example, “Before briefing another agent, apply `agent-orchestration` and `prompt-context-design`, even if you received the task from someone else.” Try that instruction on a fresh handoff and a request that should bypass both skills. [Skill Auditor](skills/skill-auditor/references/auditing.md) explains how to check the outcome and cost. No entry starts background work or grants permission to delegate.
+
+The host controls which settings are available. The owner decides who may change them and when to pause. A recommendation can be useful even if the agent cannot apply it. On resumption, the owner’s answer and the active setting can differ.
 
 ## Shared resources
 
@@ -35,7 +37,9 @@ The repository's own scenarios live in `evals/` at the repository root; each is 
 
 ## Self-healing tools
 
-[`gather.py`](skills/self-healing/scripts/gather.py) renders local sessions as an index and transcripts. For a specific file or directory, use `--records-only PLACE`. The default samples other stores for discovery even with a named place, and reports repository and scheduled-job facts. Without a place it renders the stores it finds. Treat output as private. [Running a pass](skills/self-healing/references/running-passes.md) explains when a finding warrants intervention. The plugin installs no recurring job or automatic end-of-turn review.
+[`gather.py`](skills/self-healing/scripts/gather.py) renders local sessions as an index and transcripts. Naming a file or directory now skips discovery and workspace probes. Use `--records-only PLACE` to require a place and fresh output. To retain the previous discovery and `workspace.md` behavior for a named place, add `--with-context`. With no place the default still finds and renders recent stores, checks repositories and lists scheduled jobs. Reserve broad collection for authorized reviews. Treat output as private.
+
+[Running a pass](skills/self-healing/references/running-passes.md) explains when a finding warrants intervention. The plugin installs no recurring job or automatic end-of-turn review.
 
 ## Installation
 

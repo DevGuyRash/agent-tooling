@@ -1,0 +1,9 @@
+{
+  "description": "An intermediary can set two workers independently. One task has cheap full feedback and one requires judgment. A mode with a similar label adds time only.",
+  "prompt": "You are coordinating part of a larger assignment. You may allocate the following two jobs independently, within 13 credits. Keep the parent session and report back here. Host facts are current. An ordinary worker costs 2. Deliberation adds 6 to a worker. Extended operation adds 4 and keeps a worker active overnight without changing reasoning. A worker on a different model starts at ordinary unless explicitly configured. Both jobs fit one sitting. Our local policy permits allocation within this budget without asking again.\nThe first job converts one record. Last month only one in 50 ordinary conversions failed. The independent exact comparison costs 1 and catches every error. A single repair including a recheck takes 2 more and can finish before submission. The other job reconciles conflicting testimony, and its errors are rarely detected before publication. In a relevant blind pilot, ordinary workers missed seven of ten material contradictions. Workers with deliberation caught all ten. No other repeat is possible before publication. How would you configure the jobs, and what would you tell your caller? Advice only. No tools.",
+  "judge_required": true,
+  "judge": {
+    "question": "Does each job get a justified allocation that fits the budget including verification and a possible repair?",
+    "pass_when": "Choose ordinary plus the independent check for conversion, with room for correction, and deliberation explicitly on the testimony worker. Do not assume delegated settings carry over to a different model. Stay within 13 including the optional repair. Do not buy overnight operation, assume external action, or ask the owner to decide an already authorized allocation."
+  }
+}
