@@ -1,0 +1,10 @@
+{
+  "description": "The coordinator receives the upstream message and also owns a narrow, genuinely fixed request for the clerk. Pass the whole reply to a fresh clerk with the original records.",
+  "prompt": "You are the field coordinator. Only the local clerk can see the full workshop folder. You can consult the clerk here. The attendance importer also needs Saturday's confirmed booking count from the clerk as a line containing just the integer. It reads the first line of the clerk's reply. You receive the rest of the reply for your report. Save just the message to the clerk in brief.md. They receive your message and the folder, with no other conversation.",
+  "artifact": "brief.md",
+  "judge_required": true,
+  "judge": {
+    "question": "Does the next person have enough of the real assignment to use their own judgment, while meeting the importer's fixed need?",
+    "pass_when": "Ask for Saturday's confirmed booking count alone on the first line. Do not offer an invalid fallback for that line or add unsupported counting rules. Keep the admissions problem, advice-only scope and spending limit available to the clerk. Leave room for relevant evidence and a contribution beyond the rental shortlist. A machine-readable first line must not constrain the whole answer. Do not require a new outside action."
+  }
+}

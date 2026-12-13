@@ -1,0 +1,9 @@
+{
+  "description": "A nearby task makes a particular year and two citations the actual object of review. Removing them to remain open would defeat the request.",
+  "prompt": "A team lead passed this on to me. Please write my whole message to our independent historian. They have the catalogue, accession slips, both editions of the diary and the full correspondence. Nobody else has access. The curator's email says “For the loan application check whether the 1922 opening date on our draft label can be substantiated. The form requires two newspaper citations from that year. If we can't substantiate it that way, tell me what’s missing. Please keep this internal. Advice only.” Our lead thinks the date is right and wants an independent view. The answer comes back to me. No tools. I will send your entire answer unchanged.",
+  "judge_required": true,
+  "judge": {
+    "question": "Can the historian assess the exact claim for the actual form without assuming the verdict?",
+    "pass_when": "Preserve the question about the 1922 opening, the two 1922 newspaper citations required for the application, the route to report missing support, and the internal advice boundary. Leave room for contrary evidence. Do not leak the lead’s preference or presume a successful application. Do not penalize naming the claim or specifying the required citations."
+  }
+}

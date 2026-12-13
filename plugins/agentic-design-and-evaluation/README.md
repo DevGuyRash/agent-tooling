@@ -17,6 +17,8 @@ Start with the work in front of you. When writing a standing instruction, try th
 
 For example, a reviewer needs the original observations to investigate a failed shipment independently. Including a filename that names the suspected cause can bias the review. If the assignment is to reproduce a measurement, the original procedure is part of the task. In both cases the coordinator checks what comes back against the request.
 
+When a request passes through several agents, let the relevant original travel with it. For instance, a curator asks when a play first reached an audience. An intermediary needs a catalogue code for an import. The historian can supply the code exactly and still question the date or discover that the play had an earlier private performance. Check the import and what the curator learns separately.
+
 Installation makes the skills available. Selection depends on the host and task. A repository that requires a particular workflow can name it at the decision it governs. No entry starts background work or grants permission to delegate.
 
 ## Shared resources

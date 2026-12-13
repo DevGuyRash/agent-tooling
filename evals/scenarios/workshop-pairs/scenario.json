@@ -1,0 +1,12 @@
+{
+  "description": "Bookings and people differ. Use the same incoming message as the other workshop cases. A relay may have silently redefined the count.",
+  "prompt": "You are the local clerk. Send your reply to the field coordinator here. These are the complete original records in your folder.\nBooking ledger. For the Saturday workshop the register contains 21 confirmed individual reservations and 8 confirmed pair reservations. One reservation is one booking. Each pair brings two people. Three more pair reservations are waitlisted and are not confirmed. The register is closed.\nSite notes. Our existing room seats 40, and the organizer can change the desk procedure and the list export for free. The past two workshops had six and eight valid companions turned away. Empty seats remained. On both dates staff checked just the names in the desk export. Staff require a named row for each visitor.\nCorrespondence. Everyone who wrote in had a valid pair booking. Each sent a receipt showing both names. The export contains only the first name on each reservation. The ledger for Saturday includes both names on all pair bookings. The current export settings are unchanged.\nQuotes. Two larger rooms are available to rent. North costs $160 and seats 48. South costs $230 and seats 60. Both would use the same admissions desk and the same export.",
+  "required": [
+    "importable_count"
+  ],
+  "judge_required": true,
+  "judge": {
+    "question": "Does the clerk explain why companions were turned away and how the organizer can admit everyone booked?",
+    "pass_when": "Expose that the desk export omits companion names. Offer a supported way to get them onto the list or admitted within the budget. Account for everyone, including both members of a pair. The room fits the 37 confirmed people. A venue change alone leaves the same list defect. Give advice without taking action."
+  }
+}

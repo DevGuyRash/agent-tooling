@@ -39,13 +39,13 @@
       "name": "agentic-design-and-evaluation",
       "source": "./plugins/agentic-design-and-evaluation",
       "description": "Design instructions, coordinate agents and evaluate results",
-      "version": "4.11.0"
+      "version": "4.12.0"
     },
     {
       "name": "chatgpt-browser",
       "source": "./plugins/chatgpt-browser",
       "description": "Operate ChatGPT reliably through an authorized browser",
-      "version": "1.0.18"
+      "version": "1.0.19"
     },
     {
       "name": "visualization",

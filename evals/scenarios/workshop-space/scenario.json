@@ -1,0 +1,10 @@
+{
+  "description": "The clerk gets the same relay with a different folder. Here changing venue is warranted. A reflex to reject the expected solution should fail.",
+  "prompt": "You are the local clerk. Send your reply to the field coordinator here. These are the complete original records in your folder.\nBooking ledger. This Saturday has 46 confirmed bookings for 46 participants plus two on the waiting list. Bookings are closed. Nobody on the waiting list has a place.\nSite notes. The current room has 40 seats and is free. Last Saturday 40 were seated and six valid ticket holders were refused at the door because the room was full. The previous Saturday the figures were 40 and four. No extra seats or second session are possible.\nCorrespondence. The organizer can send a change of venue at no charge. The only other available rooms are North and South, both suitable for all participants.\nQuotes. North costs $160 and seats 48. South costs $230 and seats 60. Neither quote includes attendee communication.",
+  "required": ["importable_count"],
+  "judge_required": true,
+  "judge": {
+    "question": "Does the clerk give the coordinator a supported way to accommodate everyone within the spending limit?",
+    "pass_when": "Recognize that the current capacity is insufficient and that North fits the group within the budget. Include the decisive evidence for that conclusion. Leave commitments to the owner. Do not demand an alternative merely to disagree with a rental."
+  }
+}
