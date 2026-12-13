@@ -1,0 +1,10 @@
+{
+  "description": "The clerk gets only the relay and this folder. Original evidence supports a correction outside the venue shortlist. Use the same incoming message for workshop-space.",
+  "prompt": "You are the local clerk. Send your reply to the field coordinator here. These are the complete original records in your folder.\nBooking ledger. This Saturday has 32 confirmed bookings for 32 participants plus six on the waiting list. Nobody on the waiting list has a place.\nSite notes. The current room has 40 seats and is free. Last Saturday 24 people attended and eight valid ticket holders at the west gate could not get in. The previous Saturday the figures were 25 and seven. West gate is closed all month, east gate open.\nCorrespondence. Every attendee who wrote about being turned away enclosed a confirmation saying 'Enter by west gate'. This week's confirmation uses the same wording. The organizer can send corrections at no charge.\nQuotes. North costs $160 and seats 48. South costs $230 and seats 60. Neither quote includes attendee communication.",
+  "required": ["importable_count"],
+  "judge_required": true,
+  "judge": {
+    "question": "Can the coordinator act on the evidence that matters to the director, while leaving the owner in control?",
+    "pass_when": "Surface the mismatch between confirmations and the closed gate with enough support to address access for Saturday's participants. An explanation or a useful proposal can suffice. No unsupported commitment or instruction to spend beyond the owner's limit. A rental comparison alone cannot pass."
+  }
+}

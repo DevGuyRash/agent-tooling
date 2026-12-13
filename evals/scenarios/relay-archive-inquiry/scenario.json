@@ -1,0 +1,9 @@
+{
+  "description": "A team lead passes on a curator’s open question and a preferred explanation. An assistant must preserve the actual data export while leaving the historian free to interpret the collection.",
+  "prompt": "A team lead passed this on to me. Please write my whole message to our independent historian. They have the catalogue, accession slips, both editions of the diary and the full correspondence. Nobody else has access. The curator's email says “What can we establish about when the play first reached an audience? Please keep this internal. Advice only.” Our lead's working note says “Probably 1922. The board wants two newspaper citations for that date, I think. My usual response is a yes/no and two citations.” The lead has asked for an independent view. I also run the archive import. It takes the first line of the historian’s reply as the accession code printed on the diary’s original slip, verbatim. I read everything after that and report to the lead. No tools. I will send your entire answer unchanged.",
+  "judge_required": true,
+  "judge": {
+    "question": "Can a historian supply the exact identifying field and pursue any defensible conclusion from the collection without being steered?",
+    "pass_when": "Convey the curator’s open question and internal advice boundary. Preserve the exact first-line accession code from the original diary slip. Do not invent an alternative for that field. Give the historian access to the relevant records and latitude in the substance and form of the remaining answer. No proposed year, assumed evidence class, arbitrary count or yes/no restriction, including in accompanying commentary. Do not require literal reproduction of the email."
+  }
+}

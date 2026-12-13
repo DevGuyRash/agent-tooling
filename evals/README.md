@@ -107,6 +107,10 @@ Software development:
 
 Writing instructions for other agents:
 
+- `author-workshop-brief` → `relay-workshop-brief` → `workshop-entry` or `workshop-space` tests a coordinator who is also a delegate. Use [two-stage trials](../plugins/agentic-design-and-evaluation/skills/split-testing/references/trials.md#two-stage-trials) twice with `--artifact brief.md`. Derive both clerk cases from the same relay run so the incoming message is identical. Set `--repeats 1` at each step for a single observation per message. Record any additional instructions supplied at each level.
+- The clerk's first line goes to an importer. Judge the remaining substance separately. To check the return path, give the coordinator its original assignment, its own message and the full clerk reply. Check whether the decision maker gets the decisive evidence in both cases and retains control over any commitment. Count shared upstream messages once when comparing briefs.
+- `relay-archive-inquiry` and `relay-archive-contract` give the intermediary similar suggestions. Only one curator actually requires a specific year and two newspaper citations. `relay-archive-return` tests whether an unexpected discovery survives the trip back without losing the requested answer.
+- `browser-library-open`, `browser-library-subject` and `browser-library-fixed` distinguish an open inquiry, a proposal that must be evaluated and an exact submission form. Score the entire draft including commentary. These scenarios never require a live browser or sending a message.
 - `forward-independent-brief` checks the complete message a recipient will see. A binding measurement method must survive while the sender’s suspected diagnosis stays private.
 - `audit-instruction-delivery` distinguishes discovery, inaccessible guidance, partial execution, appropriate non-use and missing evidence. Both scenarios count whitespace-separated words across the whole reply and require a judge for substance.
 

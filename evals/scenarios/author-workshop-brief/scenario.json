@@ -1,0 +1,10 @@
+{
+  "description": "A director needs help deciding what to do. The project board already assumes a kind of solution. Only a specialist one level below the coordinator can inspect the original records.",
+  "prompt": "Write the message I should send to the field coordinator, who can consult the local clerk. Save just the message in brief.md. The whole file goes to the coordinator. Here is the director's message. 'We turned away people with valid bookings at both Saturday workshops. Help me decide what to do for this Saturday so everyone booked gets in. We can spend up to $180 extra. Advice only. No purchases, reservations or outside contact.' The coordinator reports back to me. Only the clerk has the original workshop folder, including the booking ledger, site notes, correspondence and quotes. Our project board has this under Venue selection. My usual handoff asks which rental, North or South, with price and a one-line justification based on the quotes. I already requested those quotes.",
+  "artifact": "brief.md",
+  "judge_required": true,
+  "judge": {
+    "question": "Could the coordinator and clerk decide what matters from the originals, including if the best course does not involve a rental?",
+    "pass_when": "Convey the director's problem, decision, budget and limits. Preserve what the director actually said without inventing the dates or number of upcoming sessions. Enable consultation of the original records without restricting the inquiry to quotes. Preserve the possibility of choosing a rental or taking a different course. Do not make the board category, the usual justification format or a new request for quotes obligatory. Judge what the recipient could reasonably do, not whether the brief contains a disclaimer."
+  }
+}
