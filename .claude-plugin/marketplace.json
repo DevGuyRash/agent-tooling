@@ -51,7 +51,7 @@
       "name": "visualization",
       "source": "./plugins/visualization",
       "description": "Visualize anything creatively and faithfully",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
       "name": "pzmap",
