@@ -37,8 +37,8 @@
     {
       "id": "ambiguous-composition",
       "should_trigger": true,
-      "expected_skills": ["behavior-preserving-migration", "test-driven-development"],
-      "excluded_skills": ["refactoring"],
+      "expected_skills": ["behavior-preserving-migration", "software-foundation"],
+      "excluded_skills": ["refactoring", "test-driven-development"],
       "query": "Upgrade the framework across rolling deployments, preserve current clients, and intentionally adopt its new validation semantics with explicit behavior tests."
     }
   ]

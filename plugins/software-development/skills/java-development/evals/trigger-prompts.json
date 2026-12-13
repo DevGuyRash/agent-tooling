@@ -44,8 +44,8 @@
     {
       "id": "composition-java-framework",
       "should_trigger": true,
-      "expected_skills": ["java-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["java-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "Spring transaction and framework guidance",
       "query": "Change a Spring Java service method's public API and update its transaction boundary."
     },

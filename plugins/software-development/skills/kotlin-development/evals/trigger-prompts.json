@@ -44,8 +44,8 @@
     {
       "id": "composition-android-kotlin",
       "should_trigger": true,
-      "expected_skills": ["kotlin-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["kotlin-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "Android lifecycle guidance",
       "query": "Fix cancellation in a Kotlin Android ViewModel and update its lifecycle-aware collection."
     },
