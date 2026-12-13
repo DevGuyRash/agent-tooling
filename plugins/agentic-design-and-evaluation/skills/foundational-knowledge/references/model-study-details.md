@@ -60,15 +60,34 @@ The six additional rejections also yielded correct answers when the first line, 
 
 The tests read a corrected room register, resolved publication authority across revisions and dependencies, executed a SQLite attendance query on four dates, and called a Rust transfer library in debug and optimized builds. They checked the whole reply, including added text. The Rust caller checked ordering, rollback, self-transfers, invalid indices and arithmetic limits. Both exact-text consumers had fixed expected decisions. Each check rejected a wrong answer and a correct one wrapped in Markdown.
 
-| Coordinator | Astra worker | Opus worker | Sonnet worker | Median elapsed per team |
-|---|---:|---:|---:|---:|
-| Astra | 3/4 | 0/4 | 2/4 | 27.9 s |
-| Opus | 3/4 | 0/4 | 1/4 | 28.7 s |
-| Sonnet | 4/4 | 3/4 | 1/4 | 18.4 s |
+| Coordinator | Worker | Worker replies accepted unchanged | Final team deliveries accepted | Median elapsed per pairing |
+| --- | --- | ---: | ---: | ---: |
+| Astra | Astra | 3/4 | 4/4 | 27.0 s |
+| Astra | Opus | 0/4 | 4/4 | 37.3 s |
+| Astra | Sonnet | 2/4 | 4/4 | 26.3 s |
+| Opus | Astra | 3/4 | 4/4 | 23.2 s |
+| Opus | Opus | 0/4 | 4/4 | 32.5 s |
+| Opus | Sonnet | 1/4 | 4/4 | 27.1 s |
+| Sonnet | Astra | 4/4 | 4/4 | 18.3 s |
+| Sonnet | Opus | 3/4 | 4/4 | 20.3 s |
+| Sonnet | Sonnet | 1/4 | 4/4 | 18.4 s |
 
-Cells count worker replies accepted verbatim. All 36 final submissions passed. The other 19 worker replies contained a working answer when extracted, in one case a library inside a proposed project. Some briefs asked for notes to help the coordinator. Rejection at preview therefore measures the need to separate the deliverable, without establishing a worker mistake or whether the notes helped. Each coordinator wrote a new brief per worker. Assignment, wording and host behavior can all affect the outcome. The earlier brief replay shows why the coordinator alone cannot take credit for a difference.
+All 36 final submissions passed. Across the twelve assignments per coordinator, median elapsed times were 27.9 seconds for Astra, 28.7 for Opus and 18.4 for Sonnet. The 19 worker replies rejected in the preview contained a working answer when extracted, in one case a library inside a proposed project. Some briefs asked for notes to help the coordinator. Rejection at preview therefore measures the need to separate the deliverable, without establishing a worker mistake or whether the notes helped. Each coordinator wrote a new brief per worker. Assignment, wording and host behavior can all affect the outcome. The earlier brief replay shows why the coordinator alone cannot take credit for a difference.
 
 Working alone with both inputs, each model delivered 4/4 at medium and high. At low Astra and Sonnet passed 4/4 and Opus 3/4. The extra explanation before a correct decision string failed import. At medium the median across twelve solo runs was 7.2 seconds versus 25.6 across the 36 teams, including startup under concurrent load. No team had a chance to improve the medium solo score. The comparison leaves open tasks where access or expertise genuinely requires delegation.
+
+#### Reading a pairing table
+
+After installation, one fresh Astra session and one fresh Opus session received an ordinary question about who should lead an Astra worker. Both reached the new research without a skill name in the request. Astra favored Opus for frequent changes. Opus favored Astra to conserve usage. Both cited the worker output totals. Opus also reported the 3/4 preview as the final delivery score, conflated requests for support with invitations to raise concerns and compared median lead output across hosts while acknowledging the counters differ. Finding the research did not ensure correct interpretation.
+
+The earlier table had one number per pairing. A paragraph below explained that it measured unchanged worker replies. In 16 fresh readings, two models each received two questions under four conditions. One question requested final deliveries with a fixed worker. The other also asked whether the worker reply could be used unchanged. A complete answer required the right counts for the named pairing.
+
+| Material supplied | Earlier layout | Separate columns for worker replies and final deliveries |
+| --- | ---: | ---: |
+| Table only | 0/4 | 4/4 |
+| Table and explanation | 3/4 | 4/4 |
+
+All four readers of the earlier table alone treated preview counts as final deliveries. That excerpt lacked the final result, so saying it was unknown would have been justified. With the paragraph, one reader gave the total across all workers instead of the requested pairing. The revised table includes more information and the elapsed time for each pairing. Its accompanying paragraph was subsequently clarified to identify the 19 rejected previews explicitly. This tests what survives an excerpt, without isolating typography or measuring how often a host retrieves that excerpt. These readings are separate from the team trials.
 
 #### Earlier handoffs and nested roles
 

@@ -1,6 +1,6 @@
 {
   "name": "agentic-design-and-evaluation",
-  "version": "5.3.1",
+  "version": "5.3.2",
   "description": "Design instructions, coordinate agents, audit what they actually do, compare alternatives and repair recurring problems using evidence from real tasks.",
   "author": {
     "name": "Agent Tooling Contributors"
