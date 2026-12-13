@@ -26,6 +26,8 @@ The [earlier models](earlier-model-observations.md) have separate histories. Rep
 
 ### Coordinators and workers
 
+The [orchestration comparison](orchestration-styles.md) revisits the original messages, then tests changing requirements, plausible errors, source access and output styles. Its tables separate what a lead requested, what a worker returned and what the team could do next.
+
 **13 December, Codex 0.177.3 and Claude Code 2.1.346.** Each of four tasks ran once with each coordinator and worker pairing and once directly on each model. The coordinator received the owner's request and ADE's orchestration, prompt design and authoring guidance. Only the worker saw the source records or technical contract. The host forwarded the entire brief to a fresh worker and returned its entire reply to the same live coordinator. Each coordinator had one chance to deliver. Solo sessions received both the request and source material. The models had no tools. The host ran the checks.
 
 Two consumers accepted an exact line for workshop admissions or minimum-cost dispatch. A separate Rust caller checked interval coverage in debug and optimized builds, including full-range endpoints. SQLite executed the submitted report against two datasets at three cutoffs each, including equal gifts, tied events and members with no eligible gifts. Checks rejected known wrong answers and extra wrapping. No brief disclosed either restricted preference or guess in the two decision tasks.
@@ -50,7 +52,7 @@ Astra's eight briefs had a median of 126.5 whitespace-delimited words, Opus's 26
 
 The six additional rejections also yielded correct answers when the first line, fenced query or source preceding the notes was extracted and tested separately. This diagnostic was performed after scoring. The replays add no new assignments or final decisions. Under identical Opus briefs, a bare answer sometimes met the preview while omitting requested supporting work. Calling the worker who supplied that work less capable would confuse the two audiences.
 
-**Decision.** Neither coordinator won on final correctness. The four tasks left no room to improve on direct work. The study measured a single handoff and return. It did not test planning a long project, choosing whom to delegate to, resolving conflicting workers or the value of notes when the worker is wrong. A further comparison could give both coordinators the same plausible but wrong return and access to the evidence needed to check it. A pass-through workflow and a coordinator who inspects and edits returns have different failure modes.
+**Decision.** Neither coordinator won on final correctness. The four tasks left no room to improve on direct work. This study measured a single handoff and return. The [later error trials](orchestration-styles.md#when-the-worker-is-wrong) gave both leads the same plausible mistakes and a way to check them. Planning a long project, choosing delegates and resolving disagreements among several live workers remain open.
 
 #### Three models in live teams
 

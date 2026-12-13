@@ -1159,7 +1159,9 @@ Sending a request, observing activity, ending an operation, identifying completi
 
 A report of success can arrive even when the recipient cannot use the result.
 
-Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In a [local handoff comparison](model-study-details.md#coordinators-and-workers), every final answer worked. Five of the sixteen worker replies needed extraction before the same consumer could use them. A system that forwards the entire reply would expose that difference. A [second comparison with three models](model-study-details.md#three-models-in-live-teams) again had every final answer pass while 19 of 36 intermediate replies needed extraction. Neither trial tested whether the notes helped anyone catch an error.
+Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In two local handoff comparisons every final answer worked, while [5 of 16](model-study-details.md#coordinators-and-workers) and [19 of 36](model-study-details.md#three-models-in-live-teams) worker replies needed extraction. When a program consumes the whole reply unchanged, even correct evidence beside the requested value can cause a rejection. A check designed for the final recipient can reward an incomplete handoff. In a [review of the messages](orchestration-styles.md#what-differed-at-a-glance), five replies passed that check while omitting evidence the coordinator had requested.
+
+Preserving a sound answer and correcting a mistaken one are distinct outcomes. A study of communication patterns measured these separately against an upstream majority. ([53][53]) A [local comparison](orchestration-styles.md#when-the-worker-is-wrong) used one proposed answer and two possible versions of an authoritative record. The same answer and supporting notes reached the coordinator in both versions. Agreement between the answer and its explanation could not distinguish the two. Both coordinators retrieved the record even when the notes supported the proposal. This left the contribution of the notes to error detection unresolved.
 
 Handoff integrity includes what exists, which revision it represents, what was actually checked, what support is available, and which limitations or action-changing issues remain.
 
@@ -1171,7 +1173,7 @@ This applies to independent review, delegated work, compaction, saved plans, and
 
 Repeated interpretation can matter more than the length of a single message. In experiments with hidden rules, agents passed short notes through eight attempts. Rebuilding each note from the accumulated observations recovered much of the loss seen when each writer relied on the preceding note. The researchers held the length limit fixed. In a different study of communication faults, a second path for the missing evidence helped when a message lost part of its contents. ([40][40], [41][41])
 
-A summary optimized for the present question can remove exactly the evidence needed for a later one. In a study of research papers, summaries tailored to one question helped on that question and hurt on other questions about the same paper. A larger allowance for words did not close the gap. Retaining access to the original lets a later recipient decide what matters from a different starting point. ([45][45])
+A summary optimized for the present question can remove exactly the evidence needed for a later one. In a study of research papers, summaries tailored to one question helped on that question and hurt on other questions about the same paper. A larger allowance for words did not close the gap. ([45][45]) In a [local comparison of requests](orchestration-styles.md#what-the-lead-can-change), even a table covering every option omitted properties irrelevant to the first choice. A later question depended on one of those properties. Asking for the underlying records helped on small examples designed to expose that loss. Keeping the original accessible lets a later recipient recover what matters without predicting every change or transmitting every field.
 
 An addition can do as much harm as an omission. An upstream conclusion sometimes displaced an answer a recipient could reach correctly from its own evidence. ([46][46]) In a local ADE relay trial, an intermediary changed a request for the number of bookings into a direction to count people. Both readings agreed until a register included pairs. Given the same register, one recipient reported 37 people where the importer needed 29 bookings. The desk still needed to admit all 37 people. Preserving both needs required keeping the unit of the requested field distinct from the purpose it served.
 
@@ -1954,6 +1956,7 @@ Local ADE trials are observations from this project. Their samples, settings and
 - [50. False rejections in requirement reviews][50]
 - [51. Regression detection and discovery of existing faults][51]
 - [52. Allocating reasoning by the consequences of error][52]
+- [53. Preserving correct decisions and correcting mistakes][53]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -2009,3 +2012,4 @@ Local ADE trials are observations from this project. Their samples, settings and
 [50]: <https://link.springer.com/article/10.1007/s10515-026-00638-5> "Are LLMs reliable code reviewers? systematic overcorrection in requirement conformance judgement"
 [51]: <https://arxiv.org/abs/2607.22880> "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)"
 [52]: <https://arxiv.org/abs/2606.04402> "Not All Errors Are Equal: Consequence-Aware Reasoning Compute Allocation"
+[53]: <https://arxiv.org/abs/2612.16188> "Retaining Truth while Correcting Errors: Pareto-Frontier Communication Topologies for LLM-Based Multi-Agent Systems"

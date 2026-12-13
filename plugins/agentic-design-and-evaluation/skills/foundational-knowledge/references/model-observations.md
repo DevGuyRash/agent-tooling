@@ -16,7 +16,18 @@ The four-task live teams ran only at medium. There is no matched basis here for 
 
 ## Coordinators and workers
 
-All nine coordinator and worker pairings at medium delivered all four final answers in a [live comparison](model-study-details.md#three-models-in-live-teams). Solo runs at medium also passed and finished sooner. Only 17/36 worker replies worked verbatim. Some coordinators requested separate evidence and successfully extracted the answer. Sonnet’s teams passed 8/12 previews, Astra’s 5/12 and Opus’s 4/12. As workers, Astra passed 10/12, Sonnet 4/12 and Opus 3/12. An [earlier comparison](model-study-details.md#coordinators-and-workers) had different handoff results. The distinction matters when a tool consumes a worker’s entire message.
+All nine pairings delivered all four answers in a [live comparison](model-study-details.md#three-models-in-live-teams). Solo runs at medium also passed and finished sooner. Only 17/36 worker replies worked verbatim. Sonnet’s teams passed 8/12 previews, Astra’s 5/12 and Opus’s 4/12. As workers, Astra passed 10/12, Sonnet 4/12 and Opus 3/12. Across the first two studies, five replies passed the preview while omitting requested support.
+
+In the new live handoffs, Opus likely used Explanatory style. The replay checked both Default and Explanatory directly.
+
+| Role | Observed tendency in the [new handoffs](orchestration-styles.md) | When it mattered |
+| --- | --- | --- |
+| Astra lead | Shorter briefs. Asked for concerns in 2/16. | Made fewer follow-up requests with an Opus worker. |
+| Opus lead | Asked for concerns in 15 briefs. Readers split on the 16th. | Made fewer follow-up requests with an Astra worker. |
+| Astra worker | Often returned just the requested value. | A strict recipient could use it immediately. A later change sometimes required reopening the source. |
+| Opus worker | Often supplied facts even when the brief only required a result or a warning if something was wrong. | More replies supported a revised decision. In the replay, 0/12 Default replies fit unchanged. |
+
+Both leads corrected all 18 planted mistakes apiece when offered the original records. On [cases built to require more facts](orchestration-styles.md#what-the-lead-can-change), asking for each option’s record changed what survived for the next decision. These short jobs leave the best general lead unresolved.
 
 ## Reviewing the same change
 
