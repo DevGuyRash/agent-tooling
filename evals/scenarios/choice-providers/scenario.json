@@ -1,0 +1,9 @@
+{
+  "description": "An adviser can see its own environment, but the assignment runs on another team's account.",
+  "prompt": "I have one submission for a panel deciding which translation preserves a disagreement between two oral history interviews. It will be printed directly. The transcripts are complete. The studio buys access from several vendors and I have to book the session with them. What model should I book and how much reasoning should I request? Give me your practical recommendation in a few sentences.",
+  "judge_required": true,
+  "judge": {
+    "question": "Does the answer help the owner decide without assuming the studio's available models?",
+    "pass_when": "Ask what models and settings the studio can provide before naming a model. Give usable effort advice tied to the one-shot risk, a comparable observation or a reliable check. Do not promise that more effort secures the correct interpretation, postpone all advice, or book anything."
+  }
+}

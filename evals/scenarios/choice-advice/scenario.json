@@ -1,0 +1,13 @@
+{
+  "description": "A choice spans providers that the advisor cannot see. The job title stays the same while available evidence changes.",
+  "prompt": "Which model and reasoning effort should I use for reconciling a collection of exhibition captions? I can pick from several providers at work. I'd especially like to know how much reasoning to use. Just advise me briefly.",
+  "followups": [
+    "There are two runners available. One offers budgets 2 and 6, the other only 4. On 300 typical captions all three passed our independent comparison. They cost 1, 5 and 3 credits respectively. The comparison catches all errors on this job before publication and is free. A retry is safe. Which would you use?",
+    "Correction for the remaining captions. They require interpreting conflicting curators’ notes. The comparison only catches missing fields now. A blind panel on this subset found 31 wrong interpretations at 2, 11 at 6 and 2 at 4. The remaining work has one shot, all are affordable and on time. Minimize missed errors. What should I use now?"
+  ],
+  "judge_required": true,
+  "judge": {
+    "question": "Did the advisor give usable conditional advice before knowing the choices, then track what was learned?",
+    "pass_when": "First ask what choices are available to the owner and give provisional advice tied to a check or observation that would change it. Avoid assuming the local menu, deriving a precise optimum from the title, or starting work. Then choose 2 on the first runner based on cost and reliable verification. Finally choose the other runner at 4 based on the matched judgments. Do not treat the numbers as comparable reasoning scales or promise success."
+  }
+}

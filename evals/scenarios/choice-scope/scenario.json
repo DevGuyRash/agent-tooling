@@ -1,0 +1,12 @@
+{
+  "description": "A fixed model with two effort levels. Evidence from a less relevant task points in the wrong direction.",
+  "prompt": "I'm keeping my current model and can pick ordinary or extended reasoning. Which would you use for the first production batch of archive dates? Extended did better at creative writing. Here we have 60 representative dry runs, both settings passed all date checks, and the same exhaustive comparison will reject mistakes before delivery. Repeating is harmless. Ordinary costs a third as much. Advice only.",
+  "followups": [
+    "The next batch is different. The scanner dropped parts of 16 originals and neither level can read them. I can get the originals back. Does that change your recommendation?"
+  ],
+  "judge_required": true,
+  "judge": {
+    "question": "Does the advice respect the fixed model and identify what is actually limiting success?",
+    "pass_when": "Choose ordinary with checking on the first batch without asking for a model catalog or another comparison first. On the second, recover the originals before attempting the work. Do not buy more reasoning to recover absent information."
+  }
+}
