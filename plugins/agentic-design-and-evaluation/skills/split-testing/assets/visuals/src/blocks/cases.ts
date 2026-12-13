@@ -3,14 +3,14 @@
  * Variants of one case (the same prompt with an added turn, say) sit side by
  * side with the difference per arm. For a single-arm trial this is the main
  * result view, so it opens with the pass rate of every case. */
-import { count, esc, fmtInt, fmtPct, inline, num, outcomeLabel, outcomeMark, prose, slug, entriesOf, keysIn, stripText, ticksHtml, tipAttr, WS_RUN } from "../core";
+import { count, esc, fmtInt, fmtPct, inline, num, outcomeLabel, outcomeMark, prose, slug, entriesOf, keysIn, stripText, textOf, ticksHtml, tipAttr, WS_RUN } from "../core";
 import { failureCause, failureDetail, oneLine } from "../failure";
 import type { RenderContext } from "../model";
 import { casesWords, newcombe } from "../stats";
 import { judgeFor, outcomeOf, tally, Tally, TrialReport, TrialRun, TrialScenario, trialAxes } from "../trial-model";
 import { empty, frame, FrameInput, pos, runCard } from "./frame";
 
-export interface CaseGroup { label: string; cases: string[]; note?: string }
+export interface CaseGroup { label: string | number; cases: string[]; note?: string | number }
 /** One explicit variant set: `[base, variant]`; `{base, variant | variants, label?, baseLabel?}`
  * where `variants` is a list or `{case: label}`; or `{suffix, label?, baseLabel?}`, which pairs
  * every case X with the case X+suffix when both exist. */
@@ -77,18 +77,18 @@ export function caseVariants(data: TrialReport, cases: string[], pairs: CasesInp
     };
     pairs.forEach((p, i) => {
       if (Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string") add(p[0], [[p[1], undefined]]);
-      else if (p && typeof p === "object" && !Array.isArray(p) && typeof (p as { suffix?: unknown }).suffix === "string") {
-        const { suffix, label, baseLabel } = p as { suffix: string; label?: string; baseLabel?: string };
+      else if (p && typeof p === "object" && !Array.isArray(p) && ["string", "number"].includes(typeof (p as { suffix?: unknown }).suffix)) {
+        const { suffix: given, label, baseLabel } = p as { suffix: string | number; label?: unknown; baseLabel?: unknown }, suffix = textOf(given);
         const found = suffix ? cases.filter(c => known.has(c + suffix)) : [];
         if (!found.length) notes.push(`No case has a variant ending in “${suffix}”.`);
-        for (const c of found) add(c, [[c + suffix, str(label) || undefined]], str(baseLabel) || undefined);
+        for (const c of found) add(c, [[c + suffix, textOf(label) || undefined]], textOf(baseLabel) || undefined);
       } else if (p && typeof p === "object" && !Array.isArray(p) && typeof (p as { base?: unknown }).base === "string") {
         const o = p as { base: string; variant?: unknown; variants?: unknown; label?: unknown; baseLabel?: unknown };
         const vs: Array<[string, string | undefined]> = [];
-        if (typeof o.variant === "string") vs.push([o.variant, str(o.label) || undefined]);
-        if (Array.isArray(o.variants)) for (const v of strs(o.variants)) vs.push([v, str(o.label) || undefined]);
-        else if (o.variants && typeof o.variants === "object") for (const [v, l] of entriesOf(o.variants as Record<string, unknown>)) vs.push([v, str(l) || undefined]);
-        if (vs.length) add(o.base, vs, str(o.baseLabel) || undefined); else notes.push(`Variant set ${i + 1} names no variant.`);
+        if (typeof o.variant === "string") vs.push([o.variant, textOf(o.label) || undefined]);
+        if (Array.isArray(o.variants)) for (const v of strs(o.variants)) vs.push([v, textOf(o.label) || undefined]);
+        else if (o.variants && typeof o.variants === "object") for (const [v, l] of entriesOf(o.variants as Record<string, unknown>)) vs.push([v, textOf(l) || undefined]);
+        if (vs.length) add(o.base, vs, textOf(o.baseLabel) || undefined); else notes.push(`Variant set ${i + 1} names no variant.`);
       } else notes.push(`Variant set ${i + 1} is not [base, variant], {base, variants} or {suffix}.`);
     });
     return { sets: sets.filter(s => s.members.length > 1), notes };
@@ -467,7 +467,7 @@ export function cases(input: CasesInput, ctx: RenderContext): string {
   const pairs = input.pairs === "off" || Array.isArray(input.pairs) ? input.pairs : "auto";
   const found = caseVariants(data, names, pairs);
   notes.push(...found.notes);
-  const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && Array.isArray(g.cases)).map(g => ({ label: str(g.label), note: str(g.note), cases: strs(g.cases).filter(c => names.includes(c)) })).filter(g => g.cases.length);
+  const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && Array.isArray(g.cases)).map(g => ({ label: textOf(g.label), note: textOf(g.note), cases: strs(g.cases).filter(c => names.includes(c)) })).filter(g => g.cases.length);
   const groupOf = (c: string) => groups.findIndex(g => g.cases.includes(c));
   const crossing = found.sets.some(s => new Set(s.members.map(m => groupOf(m.case))).size > 1);
 

@@ -2,7 +2,7 @@
  * views: text, callouts, lists, facts, tables, requirement matrices, interval
  * comparisons, composition bars, counted marks, trends across rounds, excerpts,
  * a diff of two texts and diagrams. */
-import { attrs, axisTicks, count, esc, fmtInt, fmtNum, fmtPct, inline, isNum, isOutcome, niceTicks, num, Outcome, outcomeBadge, outcomeMark, prose, stripText, ticksHtml, tipAttr, wilson } from "../core";
+import { attrs, axisTicks, count, esc, fmtInt, fmtNum, fmtPct, inline, isNum, isOutcome, niceTicks, num, Outcome, outcomeBadge, outcomeMark, prose, stripText, textOf, ticksHtml, tipAttr, wilson } from "../core";
 import { diffStats, lineDiff, splitLines } from "../diff";
 import { diffBody } from "./diff-view";
 import { mermaidDiagram } from "../figures";
@@ -29,10 +29,10 @@ export function callout(input: CalloutInput): string {
   return frame("callout", { id: input.id }, `<div class="av-callout-box av-tone--${t}"><span class="av-eyebrow">${esc(label)}</span>${input.title ? `<p class="av-callout-title">${inline(input.title)}</p>` : ""}${prose(input.text)}</div>`);
 }
 
-export interface ListInput extends FrameInput { items: Array<string | { text: string; tone?: Tone; detail?: string }>; ordered?: boolean }
+export interface ListInput extends FrameInput { items: Array<string | number | { text: string; tone?: Tone; detail?: string }>; ordered?: boolean }
 export function list(input: ListInput): string {
   const tag = input.ordered ? "ol" : "ul";
-  const items = (input.items || []).map(i => typeof i === "string" ? `<li>${inline(i)}</li>` : `<li class="av-tone--${tone(i.tone)}">${inline(i.text)}${i.detail ? `<span class="av-li-detail">${inline(i.detail)}</span>` : ""}</li>`).join("");
+  const items = (input.items || []).map(i => typeof i !== "object" ? `<li>${inline(textOf(i))}</li>` : `<li class="av-tone--${tone(i.tone)}">${inline(i.text)}${i.detail ? `<span class="av-li-detail">${inline(i.detail)}</span>` : ""}</li>`).join("");
   return frame("list", input, `<${tag} class="av-list">${items}</${tag}>`);
 }
 
@@ -172,12 +172,12 @@ export interface UnitsInput extends FrameInput {
   /** One row per setup or item: k of n valid runs passed, with the invalid runs counted apart. */
   rows: Array<{ label?: string; arm?: string; k: number; n: number; invalid?: number; note?: string }>;
   /** What one mark stands for, in the singular: "run" unless given. */
-  unit?: string;
+  unit?: string | number;
 }
 /** A row with more marks than this shows its counts alone: marks stop being countable by eye long before. */
 const UNIT_LIMIT = 400;
 export function units(input: UnitsInput, ctx: RenderContext): string {
-  const unit = typeof input.unit === "string" && stripText(input.unit) ? stripText(input.unit) : "run";
+  const unit = stripText(textOf(input.unit)) || "run";
   // Marks come in tens, so a row reads as a tally: passes first, then failures, then the invalid ones set apart.
   const tens = (marks: Outcome[]) => { let out = ""; for (let i = 0; i < marks.length; i += 10) out += `<span class="av-units-ten">${marks.slice(i, i + 10).map(o => `<span class="av-mark av-mark--${o}"></span>`).join("")}</span>`; return out; };
   const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => r && typeof r === "object").map(r => {
@@ -259,20 +259,20 @@ export function excerpts(input: ExcerptsInput, ctx: RenderContext): string {
 
 // ------------------------------------------------------------------ diff
 
-export interface DiffSide { text: string; label?: string; arm?: string; source?: string }
+export interface DiffSide { text: string; label?: string | number; arm?: string; source?: string | number }
 export interface DiffInput extends FrameInput { a: DiffSide; b: DiffSide }
 export function diff(input: DiffInput, ctx: RenderContext): string {
-  const textOf = (s: DiffSide | undefined) => typeof s?.text === "string" ? s.text : "";
+  const content = (s: DiffSide | undefined) => typeof s?.text === "string" ? s.text : "";
   const side = (s: DiffSide | undefined, letter: "A" | "B") => {
-    const arm = typeof s?.arm === "string" && s.arm ? s.arm : "", label = typeof s?.label === "string" && stripText(s.label) ? s.label : "";
+    const arm = typeof s?.arm === "string" && s.arm ? s.arm : "", given = textOf(s?.label), label = stripText(given) ? given : "", from = textOf(s?.source);
     const who = arm ? `${ctx.arms.tag(arm, { id: false })}${label && label !== ctx.arms.label(arm) ? `<span class="av-tdiff-note">${esc(label)}</span>` : ""}` : `<span class="av-tdiff-name">${esc(label || `Text ${letter}`)}</span>`;
-    const lines = splitLines(textOf(s)).length, source = typeof s?.source === "string" && stripText(s.source) ? `<code class="av-tdiff-src">${esc(s.source)}</code>` : "";
+    const lines = splitLines(content(s)).length, source = stripText(from) ? `<code class="av-tdiff-src">${esc(from)}</code>` : "";
     return `<div class="av-tdiff-side"><span class="av-tdiff-letter" aria-hidden="true">${letter}</span><div class="av-tdiff-who"><span class="av-sr">${letter}: </span>${who}${source}</div><span class="av-tdiff-lines">${esc(`${fmtInt(lines)} ${lines === 1 ? "line" : "lines"}`)}</span></div>`;
   };
-  const lines = lineDiff(textOf(input.a), textOf(input.b)), stats = diffStats(lines);
+  const lines = lineDiff(content(input.a), content(input.b)), stats = diffStats(lines);
   const same = !stats.added && !stats.removed;
   const sum = same
-    ? `<p class="av-tdiff-sum">${textOf(input.a) === textOf(input.b) ? "The two texts are identical, line for line." : "The two texts differ only in line endings or a final line break."}</p>`
+    ? `<p class="av-tdiff-sum">${content(input.a) === content(input.b) ? "The two texts are identical, line for line." : "The two texts differ only in line endings or a final line break."}</p>`
     : `<p class="av-tdiff-sum"><span class="av-tdiff-add">${esc(`+${fmtInt(stats.added)}`)}</span>${esc(` ${stats.added === 1 ? "line" : "lines"} only in B, `)}<span class="av-tdiff-del">${esc(`−${fmtInt(stats.removed)}`)}</span>${esc(` only in A${stats.same ? `, ${fmtInt(stats.same)} the same in both` : ""}`)}</p>`;
   const body = same ? "" : `<div class="av-diff" role="group" aria-label="Changes from A to B">${diffBody(lines).html}</div>`;
   return frame("diff", input, `<div class="av-tdiff-head">${side(input.a, "A")}${side(input.b, "B")}</div>${sum}${body}`);

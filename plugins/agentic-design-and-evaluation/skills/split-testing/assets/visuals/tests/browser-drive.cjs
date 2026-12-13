@@ -6,7 +6,7 @@
 //
 //   node browser-drive.cjs --browser PATH --profile DIR --url URL
 //        [--width 390] [--height 900] [--script FILE] [--tab-to SELECTOR]
-//        [--no-local-storage]
+//        [--media print] [--no-local-storage]
 //
 // When the drive ends the browser is asked to close itself (Browser.close),
 // which removes its singleton folder from the temp directory; a killed browser,
@@ -25,7 +25,9 @@
 // --script FILE holds the body of an async function evaluated in the page once
 // the report is ready; its return value is reported as "result". The script may
 // call avDriveResize("WIDTHxHEIGHT") to have the window resized, as a reader
-// resizing it would, and wait for the page's resize event. --tab-to
+// resizing it would, and wait for the page's resize event. --media print lays
+// the page out with its print styles, at the given width, as for a page of
+// paper whose printable area is that wide. --tab-to
 // presses Tab from the top of the page until SELECTOR has focus and reports
 // how many presses that took as "tabs" (null when it was never reached).
 "use strict";
@@ -96,7 +98,7 @@ async function main() {
   if (!browserPath || !profile || !url) { print({ error: "--browser, --profile and --url are required" }); return; }
   const width = Number(option("--width", "390")), height = Number(option("--height", "900"));
   const script = option("--script") ? fs.readFileSync(option("--script"), "utf8") : "return null;";
-  const tabTo = option("--tab-to");
+  const tabTo = option("--tab-to"), media = option("--media");
   fs.mkdirSync(profile, { recursive: true });
   const portFile = path.join(profile, "DevToolsActivePort");
   fs.rmSync(portFile, { force: true });
@@ -145,6 +147,7 @@ async function main() {
       return r.result.value;
     };
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    if (media) await send("Emulation.setEmulatedMedia", { media });
     await send("Runtime.enable"); await send("Runtime.addBinding", { name: "avDriveResize" });
     resize = payload => { const [w, h] = String(payload).split("x").map(Number); if (w > 0 && h > 0) send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }).catch(() => {}); };
     await send("Page.navigate", { url });

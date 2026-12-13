@@ -72,7 +72,7 @@ var __importStar = (this && this.__importStar) || (function () {
 define("core", ["require", "exports"], function (require, exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.outcomeLabel = exports.isOutcome = exports.tipAttr = exports.gridlines = exports.count = exports.num = exports.isNum = exports.keysIn = exports.isId = exports.numberOf = exports.NUMERIC_TEXT = exports.WS_RUN = exports.said = exports.blank = exports.WHITESPACE = void 0;
+    exports.outcomeLabel = exports.isOutcome = exports.tipAttr = exports.gridlines = exports.count = exports.num = exports.isNum = exports.keysIn = exports.isId = exports.numberOf = exports.NUMERIC_TEXT = exports.WS_RUN = exports.said = exports.textOf = exports.blank = exports.WHITESPACE = void 0;
     exports.escapeText = escapeText;
     exports.esc = esc;
     exports.documentId = documentId;
@@ -163,6 +163,10 @@ define("core", ["require", "exports"], function (require, exports) {
             j--;
         return v.slice(i, j);
     }
+    /** A text field as every view shows it. Both checkers take a number wherever they take text (a year, a version, a
+     * count), so a number shows as written; anything else is no text at all. */
+    const textOf = (v) => typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+    exports.textOf = textOf;
     /** Whether a value says something: text, or a list holding text, that is not blank. */
     const said = (v) => (typeof v === "string" && !(0, exports.blank)(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !(0, exports.blank)(x)));
     exports.said = said;
@@ -230,9 +234,10 @@ define("core", ["require", "exports"], function (require, exports) {
         }
         return out;
     }
-    /** A scrollable plot shell. Mermaid output and wide figures render inside it. */
+    /** A scrollable plot shell. Mermaid output and wide figures render inside it; while it scrolls, it takes a Tab stop like
+     * any other scroll region (enhance.ts). */
     function svg(title, height, content, width = 900, fit = "width") {
-        return `<div class="av-plot-shell" data-av-plot data-av-figure${fit === "natural" ? ' data-av-fit-policy="natural"' : ""} data-av-figure-title="${escapeText(title)}"><div class="av-plot-scroll" tabindex="0" role="region" aria-label="${escapeText(title)}"><svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" data-av-zoom-target aria-label="${escapeText(title)}"><title>${escapeText(title)}</title>${content}</svg></div></div>`;
+        return `<div class="av-plot-shell" data-av-plot data-av-figure${fit === "natural" ? ' data-av-fit-policy="natural"' : ""} data-av-figure-title="${escapeText(title)}"><div class="av-plot-scroll"><svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" data-av-zoom-target aria-label="${escapeText(title)}"><title>${escapeText(title)}</title>${content}</svg></div></div>`;
     }
     // ------------------------------------------------------------- numbers
     const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -2811,6 +2816,8 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         return ctx.trial;
     }
     const strings = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : undefined;
+    /** A list of text fields as shown (textOf): its strings, and its numbers as written. */
+    const texts = (v) => Array.isArray(v) ? v.filter(x => typeof x === "string" || typeof x === "number").map(core_8.textOf) : undefined;
     const plural = (n, one, many = `${one}s`) => `${(0, core_8.fmtInt)(n)} ${n === 1 ? one : many}`;
     const clip = (text, max) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
     const byIdentity = (ctx) => (a, b) => ctx.arms.index(a) - ctx.arms.index(b);
@@ -2819,7 +2826,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         if (!Array.isArray(raw))
             return [];
         return raw.filter(p => p && typeof p === "object" && typeof p.base === "string" && typeof p.variant === "string")
-            .map(p => ({ base: p.base, variant: p.variant, label: typeof p.label === "string" && p.label ? p.label : "variant", note: typeof p.note === "string" ? p.note : undefined }));
+            .map(p => ({ base: p.base, variant: p.variant, label: (0, core_8.textOf)(p.label) || "variant", note: (0, core_8.textOf)(p.note) || undefined }));
     }
     function causeOf(run, data) {
         const o = (0, trial_model_4.outcomeOf)(run);
@@ -2860,15 +2867,16 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
     }
     /** The decision's stamp: its mark and its word, or the author's label in place of the word. */
     function stampHtml(kind, label) {
-        return `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${exports.verdictIcons[kind]}</span><span class="av-stamp-word">${(0, core_8.esc)(typeof label === "string" && label ? label : exports.verdictWords[kind])}</span></div>`;
+        return `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${exports.verdictIcons[kind]}</span><span class="av-stamp-word">${(0, core_8.esc)((0, core_8.textOf)(label) || exports.verdictWords[kind])}</span></div>`;
     }
     /** A decision's warning, such as that no run was valid, with its link to the section that explains it. It is drawn
      * under the verdict's headline and under the decision repeated at the top of the page, so neither reads without it. */
     function alertHtml(alert) {
         if (!alert || typeof alert !== "object")
             return "";
-        const { text, href, link } = alert;
-        if (typeof text !== "string" || !text)
+        const { text: given, href, link } = alert;
+        const text = (0, core_8.textOf)(given);
+        if (!text)
             return "";
         const anchor = typeof href === "string" && /^#[A-Za-z][\w:.-]*$/.test(href) ? href : null;
         return `<p class="av-verdict-alert" role="note">${(0, core_8.outcomeMark)("invalid")}<span>${(0, core_8.inline)(text)}${anchor ? ` <a href="${(0, core_8.esc)(anchor)}">${(0, core_8.esc)(link || "See why")}</a>` : ""}</span></p>`;
@@ -2916,16 +2924,16 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const kind = verdictKind(input.verdict);
         const stamp = stampHtml(kind, input.label);
         const lists = [["conditions", "The decision holds when"], ["limits", "What this evidence does not show"], ["changes", "What would change the decision"]]
-            .filter(([key]) => (strings(input[key]) || []).length)
-            .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(strings(input[key]) || []).map(x => `<li>${(0, core_8.inline)(x)}</li>`).join("")}</ul></div>`).join("");
+            .filter(([key]) => (texts(input[key]) || []).length)
+            .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(texts(input[key]) || []).map(x => `<li>${(0, core_8.inline)(x)}</li>`).join("")}</ul></div>`).join("");
         const checkItems = Array.isArray(input.checks) ? input.checks.filter(c => c && typeof c === "object") : [];
         const checkItem = (c) => {
             const state = c.met === true ? "met" : c.met === false ? "unmet" : "open";
             const word = state === "met" ? "met" : state === "unmet" ? "not met" : "not evaluated";
-            return `<li class="av-rule-check av-rule-check--${state}"><span class="av-rule-label">${(0, core_8.esc)(c.label)}</span><span class="av-rule-obs">${(0, core_8.esc)(c.observed)}</span>${c.threshold ? `<span class="av-rule-thr">${(0, core_8.esc)(c.threshold)}</span>` : "<span></span>"}<span class="av-rule-state"><span class="av-rule-dot" aria-hidden="true"></span>${word}</span></li>`;
+            return `<li class="av-rule-check av-rule-check--${state}"><span class="av-rule-label">${(0, core_8.esc)(c.label)}</span><span class="av-rule-obs">${(0, core_8.esc)(c.observed)}</span>${(0, core_8.textOf)(c.threshold) ? `<span class="av-rule-thr">${(0, core_8.esc)(c.threshold)}</span>` : "<span></span>"}<span class="av-rule-state"><span class="av-rule-dot" aria-hidden="true"></span>${word}</span></li>`;
         };
         // Ungrouped terms decide the verdict and come first; each group follows under its own subheading.
-        const groupOf = (c) => typeof c.group === "string" ? (0, core_8.stripText)(c.group) : "";
+        const groupOf = (c) => (0, core_8.stripText)((0, core_8.textOf)(c.group));
         const groupNames = [...new Set(checkItems.map(groupOf).filter(Boolean))];
         const ungrouped = checkItems.filter(c => !groupOf(c));
         const checks = checkItems.length
@@ -2933,7 +2941,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const ruleText = typeof input.rule === "string" ? input.rule : "";
         const quote = ruleText ? `<blockquote class="av-rule-text${ruleText.length > 400 ? " av-rule-text--long" : ""}">${(0, core_8.prose)(ruleText, "av-rule-prose")}</blockquote>` : "";
         const alert = alertHtml(input.alert);
-        const headline = typeof input.headline === "string" ? input.headline : "";
+        const headline = (0, core_8.textOf)(input.headline);
         if (kind === "none") {
             // No decision: the rule is the main text, and the counts it names follow it.
             const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
@@ -3064,7 +3072,7 @@ define("blocks/trial", ["require", "exports", "core", "failure", "stats", "trial
         const data = trialOf(ctx, "tapestry");
         const axes = (0, trial_model_4.trialAxes)(data);
         const pairs = pairsOf(input.pairs);
-        const groupsIn = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && typeof g === "object").map(g => ({ label: String(g.label ?? ""), note: typeof g.note === "string" ? g.note : undefined, cases: strings(g.cases) || [] }));
+        const groupsIn = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && typeof g === "object").map(g => ({ label: String(g.label ?? ""), note: (0, core_8.textOf)(g.note) || undefined, cases: strings(g.cases) || [] }));
         const arms = (strings(input.arms) || axes.arms).slice().sort(byIdentity(ctx)), cases = (0, trial_model_4.pairedOrder)(strings(input.cases) || axes.cases, pairs);
         if (!arms.length || !cases.length)
             return (0, frame_1.frame)("tapestry", input, (0, frame_1.empty)("No runs to show."));
@@ -3755,7 +3763,7 @@ define("blocks/general", ["require", "exports", "core", "diff", "blocks/diff-vie
     }
     function list(input) {
         const tag = input.ordered ? "ol" : "ul";
-        const items = (input.items || []).map(i => typeof i === "string" ? `<li>${(0, core_11.inline)(i)}</li>` : `<li class="av-tone--${tone(i.tone)}">${(0, core_11.inline)(i.text)}${i.detail ? `<span class="av-li-detail">${(0, core_11.inline)(i.detail)}</span>` : ""}</li>`).join("");
+        const items = (input.items || []).map(i => typeof i !== "object" ? `<li>${(0, core_11.inline)((0, core_11.textOf)(i))}</li>` : `<li class="av-tone--${tone(i.tone)}">${(0, core_11.inline)(i.text)}${i.detail ? `<span class="av-li-detail">${(0, core_11.inline)(i.detail)}</span>` : ""}</li>`).join("");
         return (0, frame_2.frame)("list", input, `<${tag} class="av-list">${items}</${tag}>`);
     }
     function facts(input) {
@@ -3854,7 +3862,7 @@ define("blocks/general", ["require", "exports", "core", "diff", "blocks/diff-vie
     /** A row with more marks than this shows its counts alone: marks stop being countable by eye long before. */
     const UNIT_LIMIT = 400;
     function units(input, ctx) {
-        const unit = typeof input.unit === "string" && (0, core_11.stripText)(input.unit) ? (0, core_11.stripText)(input.unit) : "run";
+        const unit = (0, core_11.stripText)((0, core_11.textOf)(input.unit)) || "run";
         // Marks come in tens, so a row reads as a tally: passes first, then failures, then the invalid ones set apart.
         const tens = (marks) => { let out = ""; for (let i = 0; i < marks.length; i += 10)
             out += `<span class="av-units-ten">${marks.slice(i, i + 10).map(o => `<span class="av-mark av-mark--${o}"></span>`).join("")}</span>`; return out; };
@@ -3923,17 +3931,17 @@ define("blocks/general", ["require", "exports", "core", "diff", "blocks/diff-vie
         return (0, frame_2.frame)("excerpts", input, `<div class="av-quotes">${items}</div>`);
     }
     function diff(input, ctx) {
-        const textOf = (s) => typeof s?.text === "string" ? s.text : "";
+        const content = (s) => typeof s?.text === "string" ? s.text : "";
         const side = (s, letter) => {
-            const arm = typeof s?.arm === "string" && s.arm ? s.arm : "", label = typeof s?.label === "string" && (0, core_11.stripText)(s.label) ? s.label : "";
+            const arm = typeof s?.arm === "string" && s.arm ? s.arm : "", given = (0, core_11.textOf)(s?.label), label = (0, core_11.stripText)(given) ? given : "", from = (0, core_11.textOf)(s?.source);
             const who = arm ? `${ctx.arms.tag(arm, { id: false })}${label && label !== ctx.arms.label(arm) ? `<span class="av-tdiff-note">${(0, core_11.esc)(label)}</span>` : ""}` : `<span class="av-tdiff-name">${(0, core_11.esc)(label || `Text ${letter}`)}</span>`;
-            const lines = (0, diff_2.splitLines)(textOf(s)).length, source = typeof s?.source === "string" && (0, core_11.stripText)(s.source) ? `<code class="av-tdiff-src">${(0, core_11.esc)(s.source)}</code>` : "";
+            const lines = (0, diff_2.splitLines)(content(s)).length, source = (0, core_11.stripText)(from) ? `<code class="av-tdiff-src">${(0, core_11.esc)(from)}</code>` : "";
             return `<div class="av-tdiff-side"><span class="av-tdiff-letter" aria-hidden="true">${letter}</span><div class="av-tdiff-who"><span class="av-sr">${letter}: </span>${who}${source}</div><span class="av-tdiff-lines">${(0, core_11.esc)(`${(0, core_11.fmtInt)(lines)} ${lines === 1 ? "line" : "lines"}`)}</span></div>`;
         };
-        const lines = (0, diff_2.lineDiff)(textOf(input.a), textOf(input.b)), stats = (0, diff_2.diffStats)(lines);
+        const lines = (0, diff_2.lineDiff)(content(input.a), content(input.b)), stats = (0, diff_2.diffStats)(lines);
         const same = !stats.added && !stats.removed;
         const sum = same
-            ? `<p class="av-tdiff-sum">${textOf(input.a) === textOf(input.b) ? "The two texts are identical, line for line." : "The two texts differ only in line endings or a final line break."}</p>`
+            ? `<p class="av-tdiff-sum">${content(input.a) === content(input.b) ? "The two texts are identical, line for line." : "The two texts differ only in line endings or a final line break."}</p>`
             : `<p class="av-tdiff-sum"><span class="av-tdiff-add">${(0, core_11.esc)(`+${(0, core_11.fmtInt)(stats.added)}`)}</span>${(0, core_11.esc)(` ${stats.added === 1 ? "line" : "lines"} only in B, `)}<span class="av-tdiff-del">${(0, core_11.esc)(`−${(0, core_11.fmtInt)(stats.removed)}`)}</span>${(0, core_11.esc)(` only in A${stats.same ? `, ${(0, core_11.fmtInt)(stats.same)} the same in both` : ""}`)}</p>`;
         const body = same ? "" : `<div class="av-diff" role="group" aria-label="Changes from A to B">${(0, diff_view_1.diffBody)(lines).html}</div>`;
         return (0, frame_2.frame)("diff", input, `<div class="av-tdiff-head">${side(input.a, "A")}${side(input.b, "B")}</div>${sum}${body}`);
@@ -4382,27 +4390,27 @@ define("blocks/cases", ["require", "exports", "core", "failure", "stats", "trial
             pairs.forEach((p, i) => {
                 if (Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string")
                     add(p[0], [[p[1], undefined]]);
-                else if (p && typeof p === "object" && !Array.isArray(p) && typeof p.suffix === "string") {
-                    const { suffix, label, baseLabel } = p;
+                else if (p && typeof p === "object" && !Array.isArray(p) && ["string", "number"].includes(typeof p.suffix)) {
+                    const { suffix: given, label, baseLabel } = p, suffix = (0, core_13.textOf)(given);
                     const found = suffix ? cases.filter(c => known.has(c + suffix)) : [];
                     if (!found.length)
                         notes.push(`No case has a variant ending in “${suffix}”.`);
                     for (const c of found)
-                        add(c, [[c + suffix, str(label) || undefined]], str(baseLabel) || undefined);
+                        add(c, [[c + suffix, (0, core_13.textOf)(label) || undefined]], (0, core_13.textOf)(baseLabel) || undefined);
                 }
                 else if (p && typeof p === "object" && !Array.isArray(p) && typeof p.base === "string") {
                     const o = p;
                     const vs = [];
                     if (typeof o.variant === "string")
-                        vs.push([o.variant, str(o.label) || undefined]);
+                        vs.push([o.variant, (0, core_13.textOf)(o.label) || undefined]);
                     if (Array.isArray(o.variants))
                         for (const v of strs(o.variants))
-                            vs.push([v, str(o.label) || undefined]);
+                            vs.push([v, (0, core_13.textOf)(o.label) || undefined]);
                     else if (o.variants && typeof o.variants === "object")
                         for (const [v, l] of (0, core_13.entriesOf)(o.variants))
-                            vs.push([v, str(l) || undefined]);
+                            vs.push([v, (0, core_13.textOf)(l) || undefined]);
                     if (vs.length)
-                        add(o.base, vs, str(o.baseLabel) || undefined);
+                        add(o.base, vs, (0, core_13.textOf)(o.baseLabel) || undefined);
                     else
                         notes.push(`Variant set ${i + 1} names no variant.`);
                 }
@@ -4818,7 +4826,7 @@ define("blocks/cases", ["require", "exports", "core", "failure", "stats", "trial
         const pairs = input.pairs === "off" || Array.isArray(input.pairs) ? input.pairs : "auto";
         const found = caseVariants(data, names, pairs);
         notes.push(...found.notes);
-        const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && Array.isArray(g.cases)).map(g => ({ label: str(g.label), note: str(g.note), cases: strs(g.cases).filter(c => names.includes(c)) })).filter(g => g.cases.length);
+        const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && Array.isArray(g.cases)).map(g => ({ label: (0, core_13.textOf)(g.label), note: (0, core_13.textOf)(g.note), cases: strs(g.cases).filter(c => names.includes(c)) })).filter(g => g.cases.length);
         const groupOf = (c) => groups.findIndex(g => g.cases.includes(c));
         const crossing = found.sets.some(s => new Set(s.members.map(m => groupOf(m.case))).size > 1);
         const inSet = new Map();
@@ -5248,8 +5256,8 @@ define("blocks/contrast", ["require", "exports", "core", "stats", "trial-model",
         let firstName = "the first set", secondName = "the second set", pooledOver = "";
         if (Array.isArray(input.rows)) {
             // ------------------------------------------------ explicit counts
-            const aName = typeof input.a?.label === "string" && input.a.label ? input.a.label : "First set";
-            const bName = typeof input.b?.label === "string" && input.b.label ? input.b.label : "Second set";
+            const aName = (0, core_15.textOf)(input.a?.label) || "First set";
+            const bName = (0, core_15.textOf)(input.b?.label) || "Second set";
             firstName = aName;
             secondName = bName;
             for (const raw of input.rows) {
@@ -5260,10 +5268,10 @@ define("blocks/contrast", ["require", "exports", "core", "stats", "trial-model",
                     : { html: `<span class="av-contrast-side-label">${(0, core_15.esc)(fallback)}</span>`, text: fallback, k: countOf(k), n: countOf(n), invalid: countOf(inv) ?? 0 };
                 const row = {
                     kind: raw.identical === true ? "noise" : "main",
-                    head: typeof raw.label === "string" && raw.label ? `<span class="av-contrast-head-label">${(0, core_15.esc)(raw.label)}</span>` : undefined,
-                    label: typeof raw.label === "string" && raw.label ? raw.label : undefined,
+                    head: (0, core_15.textOf)(raw.label) ? `<span class="av-contrast-head-label">${(0, core_15.esc)((0, core_15.textOf)(raw.label))}</span>` : undefined,
+                    label: (0, core_15.textOf)(raw.label) || undefined,
                     a: side(raw.arm, aName, raw.k1, raw.n1, raw.invalid1), b: side(raw.vs, bName, raw.k2, raw.n2, raw.invalid2),
-                    note: typeof raw.note === "string" && raw.note ? raw.note : undefined,
+                    note: (0, core_15.textOf)(raw.note) || undefined,
                 };
                 // Counts written by hand: how each side was sampled decides the interval, as for every count (countPooling).
                 for (const s of [row.a, row.b]) {
@@ -5329,7 +5337,8 @@ define("blocks/contrast", ["require", "exports", "core", "stats", "trial-model",
             const caseHead = (c) => `<span class="av-contrast-head-label">${(0, core_15.esc)(caseName(c))}</span>${caseName(c) !== c ? `<code class="av-arm-id">${(0, core_15.esc)(c)}</code>` : ""}`;
             if (cases)
                 pooledOver = cases.length === axes.cases.length ? "" : cases.map(caseName).join(", ");
-            const suffix = typeof input.pair === "string" ? input.pair : input.pair && typeof input.pair === "object" && typeof input.pair.suffix === "string" ? input.pair.suffix : null;
+            const pairing = input.pair && typeof input.pair === "object" ? input.pair.suffix : input.pair;
+            const suffix = typeof pairing === "string" || typeof pairing === "number" ? (0, core_15.textOf)(pairing) : null;
             const twoSets = !!(input.a || input.b || suffix !== null);
             const baselines = input.baseline !== undefined ? known(strings(input.baseline), ranArms, "arm", "baseline") || [] : (!twoSets && typeof data.baseline === "string" && ranArms.has(data.baseline) ? [data.baseline] : []);
             if (input.baseline !== undefined && !baselines.length && !twoSets) {
@@ -5386,8 +5395,8 @@ define("blocks/contrast", ["require", "exports", "core", "stats", "trial-model",
                         problems.push("Both sides select the same runs, so their difference is zero by construction. Give a and b different arms or cases.");
                 }
                 const onePair = suffix && pairs.length === 1 ? pairs[0] : null;
-                firstName = typeof input.a?.label === "string" && input.a.label ? input.a.label : onePair ? caseName(onePair[0]) : suffix ? `“${suffix}” variants` : describe(A, ctx, caseName);
-                secondName = typeof input.b?.label === "string" && input.b.label ? input.b.label : onePair ? caseName(onePair[1]) : suffix ? "base cases" : describe(B, ctx, caseName);
+                firstName = (0, core_15.textOf)(input.a?.label) || (onePair ? caseName(onePair[0]) : suffix ? `“${suffix}” variants` : describe(A, ctx, caseName));
+                secondName = (0, core_15.textOf)(input.b?.label) || (onePair ? caseName(onePair[1]) : suffix ? "base cases" : describe(B, ctx, caseName));
                 // A named side also says which runs it holds, so the reader can trace it to cases and arms.
                 const holds = (arms, keep, name) => {
                     const parts = [
@@ -5537,7 +5546,7 @@ define("blocks/contrast", ["require", "exports", "core", "stats", "trial-model",
         if (raw === undefined || raw === null)
             return null;
         const value = (0, core_15.isNum)(raw) ? raw : typeof raw === "object" ? raw.value : undefined;
-        const label = typeof raw === "object" && typeof raw.label === "string" ? raw.label : "";
+        const label = typeof raw === "object" ? (0, core_15.textOf)(raw.label) : "";
         if (!(0, core_15.isNum)(value)) {
             problems.push("The threshold needs a number, such as 0.15 for +15 points; it is not drawn.");
             return null;
@@ -7092,7 +7101,7 @@ define("blocks/compare", ["require", "exports", "core", "comparison-stats", "sta
             table = `<thead><tr><td class="av-sc-corner"><span class="av-eyebrow">Alternative</span></td>${metrics.map(m => metricHead(m, "col")).join("")}</tr></thead><tbody>${body}</tbody>`;
         }
         const legend = `<p class="av-legend av-cmp-legend"><span><span class="av-sc-key">75%</span>headline value</span><span><span class="av-sc-key av-sc-key--ci">60–85%</span>95% interval</span><span><span class="av-sc-key av-sc-key--n">n</span>observations behind it</span>${src.baseline ? '<span><span class="av-chip av-chip--base">baseline</span>what tints are read against</span>' : ""}${toned ? '<span><span class="av-sc-key av-sc-key--better">▲</span><span class="av-sc-key av-sc-key--worse">▼</span>better or worse than the baseline: the 95% interval for the difference excludes zero, on a metric with a direction</span>' : ""}${metrics.some(m => m.kind === "ordinal") ? '<span><span class="av-sc-key-lk" aria-hidden="true"></span>levels: each level\'s share of observations, lower levels left of the line, higher right (hover a part for its count)</span>' : ""}<span><span class="av-missing">missing</span>no observations</span></p>`;
-        return (0, frame_7.frame)("scorecard", input, `${problemList(src.problems)}${legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}<div class="av-scroll-x av-sc-wrap" tabindex="0" role="region" aria-label="${(0, core_17.esc)(input.title || "Scorecard")}"><table class="av-sc av-sc--${cols}">${table}</table></div>`, { "data-orient": cols });
+        return (0, frame_7.frame)("scorecard", input, `${problemList(src.problems)}${legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}<div class="av-scroll-x av-sc-wrap"><table class="av-sc av-sc--${cols}">${table}</table></div>`, { "data-orient": cols });
     }
     function phrase(m, up, center) {
         const name = metricName(m);
@@ -9900,10 +9909,11 @@ define("report", ["require", "exports", "core", "model", "blocks/trial", "blocks
             return "";
         const { section, block } = found[0];
         const kind = T.verdictKind(block.verdict);
-        if (kind === "none" || typeof block.headline !== "string" || !(0, core_24.said)(block.headline))
+        const headline = (0, core_24.textOf)(block.headline);
+        if (kind === "none" || !(0, core_24.said)(headline))
             return "";
         const alert = T.alertHtml(block.alert);
-        return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${(0, core_24.inline)(block.headline)}</p>${alert}<a class="av-bluf-link" href="#${(0, core_24.esc)(section)}">How this was decided</a></div>`;
+        return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${(0, core_24.inline)(headline)}</p>${alert}<a class="av-bluf-link" href="#${(0, core_24.esc)(section)}">How this was decided</a></div>`;
     }
     function renderReport(spec) {
         if (!spec || typeof spec.title !== "string" || !Array.isArray(spec.sections))
@@ -12623,11 +12633,35 @@ define("enhance", ["require", "exports", "core", "failure", "mermaid", "model", 
             el.toggleAttribute("data-more-left", x && el.scrollLeft > 2);
             el.toggleAttribute("data-more-down", y && el.scrollTop < el.scrollHeight - el.clientHeight - 2);
         };
+        // While a region scrolls and holds nothing else to focus, it takes a Tab stop of its own, so the arrow keys can scroll
+        // it: Chromium and Firefox give one on their own, WebKit does not. The stop is a group named by its block's title, or
+        // its section's, and not a landmark, which would repeat the section's own. A region with nothing to scroll takes no
+        // stop, and a tabindex the markup set is its own.
+        const stop = (el) => {
+            const ours = el.hasAttribute("data-av-scroll-stop");
+            if (!ours && el.hasAttribute("tabindex"))
+                return;
+            const style = win.getComputedStyle(el), scrolls = (el.scrollWidth - el.clientWidth > 2 && /auto|scroll/.test(style.overflowX)) || (el.scrollHeight - el.clientHeight > 2 && /auto|scroll/.test(style.overflowY));
+            const want = scrolls && !Array.from(el.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")).some(f => f.tabIndex >= 0 && f.getClientRects().length > 0);
+            if (want === ours)
+                return;
+            if (!want) {
+                for (const name of ["tabindex", "role", "aria-label", "data-av-scroll-stop"])
+                    el.removeAttribute(name);
+                return;
+            }
+            const title = el.closest(".av-block")?.querySelector(".av-block-title") || el.closest(".av-section")?.querySelector(".av-section-title");
+            el.setAttribute("tabindex", "0");
+            el.setAttribute("role", "group");
+            el.setAttribute("aria-label", title?.textContent?.trim() || "Scrolling content");
+            el.setAttribute("data-av-scroll-stop", "");
+        };
+        const fit = (el) => { edge(el); stop(el); };
         for (const el of scrollers) {
             on(el, "scroll", () => edge(el), { passive: true });
-            edge(el);
+            fit(el);
         }
-        on(win, "resize", () => scrollers.forEach(edge));
+        on(win, "resize", () => scrollers.forEach(fit));
         // Content that arrives later (a diagram drawn after mount) re-measures its scroller.
         let sizes, children;
         if (typeof win.ResizeObserver === "function" && typeof win.MutationObserver === "function") {
@@ -12635,14 +12669,14 @@ define("enhance", ["require", "exports", "core", "failure", "mermaid", "model", 
             sizes = new win.ResizeObserver(entries => { for (const e of entries) {
                 const sc = scrollerOf(e.target);
                 if (sc)
-                    edge(sc);
+                    fit(sc);
             } });
             children = new win.MutationObserver(records => { for (const r of records) {
                 const sc = r.target;
                 for (const n of Array.from(r.addedNodes))
                     if (n instanceof win.Element)
                         sizes.observe(n);
-                edge(sc);
+                fit(sc);
             } });
             for (const el of scrollers) {
                 sizes.observe(el);

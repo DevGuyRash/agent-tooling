@@ -48,6 +48,9 @@ export function stripText(v: string): string {
   while (j > i && WHITESPACE.includes(v[j - 1])) j--;
   return v.slice(i, j);
 }
+/** A text field as every view shows it. Both checkers take a number wherever they take text (a year, a version, a
+ * count), so a number shows as written; anything else is no text at all. */
+export const textOf = (v: unknown): string => typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 /** Whether a value says something: text, or a list holding text, that is not blank. */
 export const said = (v: unknown): boolean => (typeof v === "string" && !blank(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !blank(x)));
 const WS_CLASS = [...WHITESPACE].map(ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
@@ -117,9 +120,10 @@ export function attrs(map: Record<string, AttrValue>): string {
   return out;
 }
 
-/** A scrollable plot shell. Mermaid output and wide figures render inside it. */
+/** A scrollable plot shell. Mermaid output and wide figures render inside it; while it scrolls, it takes a Tab stop like
+ * any other scroll region (enhance.ts). */
 export function svg(title: string, height: number, content: string, width = 900, fit: "width" | "natural" = "width"): string {
-  return `<div class="av-plot-shell" data-av-plot data-av-figure${fit === "natural" ? ' data-av-fit-policy="natural"' : ""} data-av-figure-title="${escapeText(title)}"><div class="av-plot-scroll" tabindex="0" role="region" aria-label="${escapeText(title)}"><svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" data-av-zoom-target aria-label="${escapeText(title)}"><title>${escapeText(title)}</title>${content}</svg></div></div>`;
+  return `<div class="av-plot-shell" data-av-plot data-av-figure${fit === "natural" ? ' data-av-fit-policy="natural"' : ""} data-av-figure-title="${escapeText(title)}"><div class="av-plot-scroll"><svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" data-av-zoom-target aria-label="${escapeText(title)}"><title>${escapeText(title)}</title>${content}</svg></div></div>`;
 }
 
 // ------------------------------------------------------------- numbers

@@ -3,20 +3,20 @@
  * Rows come from explicit counts, from a baseline arm, or from two named sets of
  * runs; identical arms add a "chance alone" reference. Invalid runs are left
  * out of both sides and counted beside them, never as failures. */
-import { esc, fmtInt, fmtPct, gridlines, isNum, outcomeMark, stripText, ticksHtml, tipAttr, WS_RUN } from "../core";
+import { esc, fmtInt, fmtPct, gridlines, isNum, outcomeMark, stripText, textOf, ticksHtml, tipAttr, WS_RUN } from "../core";
 import type { RenderContext } from "../model";
 import { casesWords, countPooling, newcombe, placement, Placement } from "../stats";
 import { armCases, tally, TrialReport, TrialRun, trialAxes } from "../trial-model";
 import { empty, frame, FrameInput, pos } from "./frame";
 
 /** A set of runs: arms and cases to keep (all when omitted), and its name. */
-export interface ContrastSide { label?: string; arms?: string[]; arm?: string; cases?: string[]; case?: string }
+export interface ContrastSide { label?: string | number; arms?: string[]; arm?: string; cases?: string[]; case?: string }
 /** Explicit counts: k1 of n1 valid runs passed on the first side, k2 of n2 on the second. */
 export interface ContrastRow {
-  label?: string;
+  label?: string | number;
   /** Arm identity of the first side (color, shape, label) and of the second. */
   arm?: string; vs?: string;
-  note?: string;
+  note?: string | number;
   k1: number; n1: number; k2: number; n2: number;
   /** How many cases each side's counts pool (see countPooling). */
   cases?: number;
@@ -38,13 +38,13 @@ export interface ContrastInput extends FrameInput {
   /** Two named sets of runs: each row is a minus b. */
   a?: ContrastSide; b?: ContrastSide;
   /** Pair each case with its variant named case + suffix: a is the variants, b their base cases. */
-  pair?: { suffix: string } | string;
+  pair?: { suffix: string | number } | string | number;
   /** Extra rows: one per case (under each comparison) or one per arm (two-set form). */
   by?: "arm" | "case" | "none";
   /** Groups of arms given identical material: the gaps between them are drawn as the noise reference. */
   identical?: string[][];
   /** A bar the difference is held to, such as a decision rule's +15 points (0.15). */
-  threshold?: number | { value: number; label?: string };
+  threshold?: number | { value: number; label?: string | number };
   /** Order comparisons by difference instead of by identity order. */
   sort?: "identity" | "difference";
   /** Show the short method note under the rows (default true). */
@@ -114,8 +114,8 @@ export function contrast(input: ContrastInput, ctx: RenderContext): string {
 
   if (Array.isArray(input.rows)) {
     // ------------------------------------------------ explicit counts
-    const aName = typeof input.a?.label === "string" && input.a.label ? input.a.label : "First set";
-    const bName = typeof input.b?.label === "string" && input.b.label ? input.b.label : "Second set";
+    const aName = textOf(input.a?.label) || "First set";
+    const bName = textOf(input.b?.label) || "Second set";
     firstName = aName; secondName = bName;
     for (const raw of input.rows) {
       if (!raw || typeof raw !== "object") continue;
@@ -124,10 +124,10 @@ export function contrast(input: ContrastInput, ctx: RenderContext): string {
         : { html: `<span class="av-contrast-side-label">${esc(fallback)}</span>`, text: fallback, k: countOf(k), n: countOf(n), invalid: countOf(inv) ?? 0 };
       const row: Row = {
         kind: raw.identical === true ? "noise" : "main",
-        head: typeof raw.label === "string" && raw.label ? `<span class="av-contrast-head-label">${esc(raw.label)}</span>` : undefined,
-        label: typeof raw.label === "string" && raw.label ? raw.label : undefined,
+        head: textOf(raw.label) ? `<span class="av-contrast-head-label">${esc(textOf(raw.label))}</span>` : undefined,
+        label: textOf(raw.label) || undefined,
         a: side(raw.arm, aName, raw.k1, raw.n1, raw.invalid1), b: side(raw.vs, bName, raw.k2, raw.n2, raw.invalid2),
-        note: typeof raw.note === "string" && raw.note ? raw.note : undefined,
+        note: textOf(raw.note) || undefined,
       };
       // Counts written by hand: how each side was sampled decides the interval, as for every count (countPooling).
       for (const s of [row.a, row.b]) {
@@ -184,7 +184,8 @@ export function contrast(input: ContrastInput, ctx: RenderContext): string {
     const caseHead = (c: string) => `<span class="av-contrast-head-label">${esc(caseName(c))}</span>${caseName(c) !== c ? `<code class="av-arm-id">${esc(c)}</code>` : ""}`;
     if (cases) pooledOver = cases.length === axes.cases.length ? "" : cases.map(caseName).join(", ");
 
-    const suffix = typeof input.pair === "string" ? input.pair : input.pair && typeof input.pair === "object" && typeof input.pair.suffix === "string" ? input.pair.suffix : null;
+    const pairing = input.pair && typeof input.pair === "object" ? input.pair.suffix : input.pair;
+    const suffix = typeof pairing === "string" || typeof pairing === "number" ? textOf(pairing) : null;
     const twoSets = !!(input.a || input.b || suffix !== null);
     const baselines = input.baseline !== undefined ? known(strings(input.baseline), ranArms, "arm", "baseline") || [] : (!twoSets && typeof data.baseline === "string" && ranArms.has(data.baseline) ? [data.baseline] : []);
 
@@ -225,8 +226,8 @@ export function contrast(input: ContrastInput, ctx: RenderContext): string {
         if (JSON.stringify([A.arms, A.cases]) === JSON.stringify([B.arms, B.cases])) problems.push("Both sides select the same runs, so their difference is zero by construction. Give a and b different arms or cases.");
       }
       const onePair = suffix && pairs.length === 1 ? pairs[0] : null;
-      firstName = typeof input.a?.label === "string" && input.a.label ? input.a.label : onePair ? caseName(onePair[0]) : suffix ? `“${suffix}” variants` : describe(A, ctx, caseName);
-      secondName = typeof input.b?.label === "string" && input.b.label ? input.b.label : onePair ? caseName(onePair[1]) : suffix ? "base cases" : describe(B, ctx, caseName);
+      firstName = textOf(input.a?.label) || (onePair ? caseName(onePair[0]) : suffix ? `“${suffix}” variants` : describe(A, ctx, caseName));
+      secondName = textOf(input.b?.label) || (onePair ? caseName(onePair[1]) : suffix ? "base cases" : describe(B, ctx, caseName));
       // A named side also says which runs it holds, so the reader can trace it to cases and arms.
       const holds = (arms: string[] | null, keep: string[] | null, name: string) => {
         const parts = [
@@ -368,7 +369,7 @@ export function contrast(input: ContrastInput, ctx: RenderContext): string {
 function thresholdOf(raw: ContrastInput["threshold"], problems: string[]): { value: number; label: string } | null {
   if (raw === undefined || raw === null) return null;
   const value = isNum(raw) ? raw : typeof raw === "object" ? (raw as { value?: unknown }).value : undefined;
-  const label = typeof raw === "object" && typeof (raw as { label?: unknown }).label === "string" ? (raw as { label: string }).label : "";
+  const label = typeof raw === "object" ? textOf((raw as { label?: unknown }).label) : "";
   if (!isNum(value)) { problems.push("The threshold needs a number, such as 0.15 for +15 points; it is not drawn."); return null; }
   if (Math.abs(value) > 1) { problems.push(`The threshold ${value} is outside −1 to 1; write +15 points as 0.15. It is not drawn.`); return null; }
   return { value, label };

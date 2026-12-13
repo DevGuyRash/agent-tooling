@@ -1,7 +1,7 @@
 /** The block registry and the report shell: masthead, section index, numbered
  * sections and the run drawer's container. renderReport() is a pure string
  * function; mount() in enhance.ts adds behavior in a browser. */
-import { esc, inline, prose, said } from "./core";
+import { esc, inline, prose, said, textOf } from "./core";
 import { createContext, RenderContext, ReportSpec, BlockSpec, SectionSpec } from "./model";
 import * as T from "./blocks/trial";
 import * as G from "./blocks/general";
@@ -55,9 +55,10 @@ function decisionLine(sections: Array<{ id: string; blocks: BlockSpec[] }>): str
   if (found.length !== 1) return "";
   const { section, block } = found[0];
   const kind = T.verdictKind(block.verdict);
-  if (kind === "none" || typeof block.headline !== "string" || !said(block.headline)) return "";
+  const headline = textOf(block.headline);
+  if (kind === "none" || !said(headline)) return "";
   const alert = T.alertHtml(block.alert);
-  return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${inline(block.headline)}</p>${alert}<a class="av-bluf-link" href="#${esc(section)}">How this was decided</a></div>`;
+  return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${inline(headline)}</p>${alert}<a class="av-bluf-link" href="#${esc(section)}">How this was decided</a></div>`;
 }
 
 export function renderReport(spec: ReportSpec): string {

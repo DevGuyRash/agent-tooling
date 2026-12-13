@@ -559,7 +559,7 @@ class BrowserRenderTest(unittest.TestCase):
         self.assertEqual(result["during"], {"theme": "light", "closed": 0})
         self.assertEqual(result["after"], {"theme": None, "closed": result["closedBefore"]})
 
-    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900, no_local_storage: bool = False) -> dict:
+    def drive(self, page: Path, *, width: int, script: str = "return null;", tab_to: str | None = None, height: int = 900, media: str | None = None, no_local_storage: bool = False) -> dict:
         """Run browser-drive.cjs: an exact viewport and real key presses over the DevTools protocol."""
         if not NODE:
             self.skipTest("node is not on PATH")
@@ -568,6 +568,8 @@ class BrowserRenderTest(unittest.TestCase):
         command = [NODE, DRIVER, "--browser", BROWSER, "--profile", self.dir / "drive-profile", "--url", page.as_uri(), "--width", str(width), "--height", str(height), "--script", script_file]
         if tab_to:
             command += ["--tab-to", tab_to]
+        if media:
+            command += ["--media", media]
         if no_local_storage:
             command.append("--no-local-storage")
         with no_fetcher_leftovers(), subprocess.Popen(list(map(str, command)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
@@ -1085,6 +1087,181 @@ return [...document.querySelectorAll(".av-bars")].map(chart => ({
                 self.assertAlmostEqual(row["bar"] / row["track"], total / counts["end"], delta=0.01, msg="a bar does not end at its total on the axis under it")
                 self.assertAlmostEqual(sum(row["parts"]) + row["gaps"], row["bar"], delta=1, msg="the parts do not fill their bar")
                 self.assertAlmostEqual(row["parts"][0] / sum(row["parts"]), 0.4, delta=0.01, msg="the parts are not drawn 40:60")
+
+    def test_every_bar_ends_at_its_total_on_its_axis_and_every_strip_spans_its_axis_at_any_width(self) -> None:
+        # On a phone each row's own numbers took their width from its track alone: a bar of 22 pairs was drawn 4 px long
+        # beside one of 6 drawn 34 px, and bars and cost strips stopped up to 63 px short of the axis under them.
+        segments = [{"id": "kept", "label": "Kept", "tone": "pass"}, {"id": "lost", "label": "Lost", "tone": "fail"}]
+        rows = [{"label": "North", "values": {"kept": 18, "lost": 4}}, {"label": "South", "values": {"kept": 9, "lost": None}},
+                {"label": "A harbour with a long name on the east side", "values": {"kept": 120, "lost": 37}}, {"label": "West", "values": {"kept": 40, "lost": 0}}]
+        spec = self.dir / "tracks.json"
+        spec.write_text(json.dumps({"title": "Boats", "sections": [{"title": "Landings", "blocks": [
+            {"type": "bars", "segments": segments, "rows": rows}, {"type": "bars", "scale": "percent", "segments": segments, "rows": rows}]}]}), encoding="utf-8")
+        # A count bar ends at its row's total and a share bar at 100%; a duel's bar at its pairs, all-cases row first.
+        totals = [[22, 9, 157, 40], [100, 100, 100, 100]]
+        trial = json.loads((EXAMPLES / "fictional-trial.json").read_text(encoding="utf-8"))
+        pairs = [[sum(st[k] for k in ("a_wins", "tie", "b_wins", "inconsistent", "invalid")) for st in (p["overall"], *(v for k, v in p["scenarios"].items() if not k.startswith("$")))] for p in trial["pairwise"].values()]
+        script = """
+const num = s => Number(s.replace(/−/g, "-").replace(/[^\\d.-]/g, ""));
+// A tick's line sits at its label's left edge, middle or right edge, as the axis turns its end labels inward.
+const at = t => { const r = t.getBoundingClientRect(); return t.dataset.end === "start" ? r.left : t.dataset.end === "end" ? r.right : r.left + r.width / 2; };
+const scale = axis => { const ticks = [...axis.querySelectorAll(".av-tick")], a = ticks[0], b = ticks[ticks.length - 1]; return { v0: num(a.textContent), x0: at(a), v1: num(b.textContent), x1: at(b) }; };
+const span = el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; };
+return {
+  bars: [...document.querySelectorAll(".av-bars")].map(c => ({ scale: scale(c.querySelector(".av-bar-axis")), marks: [...c.querySelectorAll(".av-bar-row:not(.av-bar-axis) .av-bar")].map(span) })),
+  duels: [...document.querySelectorAll(".av-duel")].map(d => ({ scale: scale(d.querySelector(".av-duel-axis")), marks: [...d.querySelectorAll(".av-duel-row:not(.av-duel-axis) .av-duel-bar")].map(span) })),
+  strips: [...document.querySelectorAll(".av-strip-panel")].map(p => ({ axis: span(p.querySelector(".av-strip-axis .av-ticks")), tracks: [...p.querySelectorAll(".av-strip-row .av-strip-track")].map(span) })),
+};
+"""
+
+        def check(charts: list[dict], expected: list[list[int]], width: int, kind: str) -> None:
+            self.assertEqual(len(charts), len(expected), f"{kind}: not every chart is drawn")
+            for chart, values in zip(charts, expected):
+                s = chart["scale"]
+                self.assertEqual(len(chart["marks"]), len(values), f"{kind}: not every row is drawn")
+                for (left, right), value in zip(chart["marks"], values):
+                    with self.subTest(width=width, kind=kind, value=value):
+                        self.assertAlmostEqual(left, s["x0"], delta=1, msg="a bar starts away from its axis's zero")
+                        self.assertAlmostEqual(right, s["x0"] + (value - s["v0"]) / (s["v1"] - s["v0"]) * (s["x1"] - s["x0"]), delta=1.5, msg="a bar ends away from its value on its axis")
+
+        widths = (320, 390, 560, 1440)
+        page = self.build("--spec", spec)
+        for width in widths:
+            check(self.drive(page, width=width, script=script)["result"]["bars"], totals, width, "bars")
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        for width in widths:
+            out = self.drive(page, width=width, script=script)["result"]
+            check(out["duels"], pairs, width, "duels")
+            self.assertTrue(out["strips"], "the trial draws no cost strips")
+            for panel in out["strips"]:
+                for left, right in panel["tracks"]:
+                    with self.subTest(width=width, kind="strips"):
+                        self.assertAlmostEqual(left, panel["axis"][0], delta=1, msg="a strip starts away from its axis")
+                        self.assertAlmostEqual(right, panel["axis"][1], delta=1, msg="a strip ends away from its axis")
+
+    def test_every_run_record_fits_a_phone_without_scrolling_sideways(self) -> None:
+        # Each text cell of a run's checks kept at least 12rem, so the two columns needed 384 px and every record ran
+        # 31 px (390 px screen) to 101 px (320 px screen) past the drawer's edge, its text cut off there.
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        script = """
+const dialog = document.querySelector("[data-av-drawer]"), runs = document.querySelectorAll("table.av-ledger tbody tr[data-run]").length, out = [];
+for (let i = 1; i <= runs; i++) {
+  location.hash = `#run-${i}`;
+  await new Promise(r => setTimeout(r, 30));
+  const box = dialog.querySelector(".av-drawer-scroll"), edge = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+  const past = [...box.querySelectorAll("*")].filter(e => e.getBoundingClientRect().right > edge + 1).map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(" ")[0]}`);
+  out.push({ open: dialog.open, sideways: box.scrollWidth - box.clientWidth, past: [...new Set(past)].slice(0, 4) });
+}
+return out;
+"""
+        for width in (320, 390):
+            seen = self.drive(page, width=width, script=script)["result"]
+            self.assertEqual(len(seen), 96, "not every run was opened")
+            self.assertTrue(all(run["open"] for run in seen), "a run's link did not open the drawer")
+            wide = [(i, run["sideways"], run["past"]) for i, run in enumerate(seen, start=1) if run["sideways"] > 0 or run["past"]]
+            with self.subTest(width=width):
+                self.assertEqual(wide, [], "records wider than the drawer: (run, pixels to scroll sideways, what runs past its edge)")
+
+    def test_a_region_takes_a_tab_stop_while_it_scrolls_and_none_while_it_fits(self) -> None:
+        # WebKit, unlike Chromium and Firefox, gives a scrolling region no Tab stop of its own: on a phone a reader at the
+        # keyboard reached none of a page's twelve wide tables and could not scroll to their last columns.
+        spec = self.dir / "regions.json"
+        spec.write_text(json.dumps({"title": "Walks", "sections": [{"title": "Legs", "blocks": [
+            {"type": "table", "title": "Every leg of the walks", "columns": ["Walk", "Start", "Finish", "Climb", "Distance", "Stops"], "numeric": [3, 4, 5],
+             "rows": [["Harbour loop", "Quay steps", "Lighthouse", "120 m", "6.2 km", "3"], ["Ridge path", "Car park", "Summit cairn", "480 m", "9.8 km", "5"]]},
+            {"type": "table", "title": "Stops on each walk", "columns": ["Walk", "Stops"], "numeric": [1], "rows": [["Harbour loop", "3"]]},
+        ]}]}), encoding="utf-8")
+        # Whether every region on the page scrolls, holds something else to focus, and takes a stop, and under what name.
+        state = """
+const regions = () => [...document.querySelectorAll(".av-scroll-x, .av-plot-scroll")].filter(r => r.getBoundingClientRect().width).map(r => {
+  const s = getComputedStyle(r), scrolls = (r.scrollWidth > r.clientWidth + 2 && /auto|scroll/.test(s.overflowX)) || (r.scrollHeight > r.clientHeight + 2 && /auto|scroll/.test(s.overflowY));
+  const inner = [...r.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")].some(e => e.tabIndex >= 0 && e.getBoundingClientRect().width);
+  return { where: r.closest(".av-block")?.className || r.className, scrolls, inner, tabindex: r.getAttribute("tabindex"), role: r.getAttribute("role"), name: r.getAttribute("aria-label") };
+});
+"""
+        script = state + """
+const resize = async size => { const done = new Promise(r => addEventListener("resize", r, { once: true })); avDriveResize(size); await done; await new Promise(r => setTimeout(r, 250)); };
+const phone = regions();
+await resize("1440x900");
+const wide = regions();
+await resize("390x900");
+return { phone, wide, back: regions() };
+"""
+        out = self.drive(self.build("--spec", spec), width=390, script=script, tab_to=".av-block--table .av-scroll-x")
+        first, second = out["result"]["phone"]
+        self.assertTrue(first["scrolls"] and not second["scrolls"], "the wide table does not scroll on a phone, or the narrow one does: this checks nothing")
+        # A named group rather than a region: a region is a landmark, and one named for its section, as an untitled block's
+        # stop is, would repeat that section's landmark.
+        self.assertEqual((first["tabindex"], first["role"]), ("0", "group"), "a table that scrolls takes no Tab stop of its own, or takes one as a landmark")
+        self.assertIn("Every leg of the walks", first["name"] or "", "a scrolling region is not named by its block's title")
+        self.assertEqual((second["tabindex"], second["role"], second["name"]), (None, None, None), "a table that fits takes a Tab stop")
+        self.assertFalse(any(r["scrolls"] or r["tabindex"] for r in out["result"]["wide"]), "a table that fits a wide screen keeps its Tab stop")
+        self.assertEqual(out["result"]["back"], out["result"]["phone"], "a table that scrolls again after a resize did not take its Tab stop back")
+        self.assertIsNotNone(out["tabs"], "Tab never reaches the wide table")
+        # Across whole pages, the stop follows the rule: a region takes one exactly while it scrolls with nothing else in it to focus.
+        pages = {
+            "showcase": ("--spec", EXAMPLES / "showcase-spec.json"),
+            "trial": ("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"),
+            "scorecard": ("--data", EXAMPLES / "comparisons/game-design.json", "--narrative", EXAMPLES / "comparisons/game-design-narrative.json"),
+        }
+        for name, args in pages.items():
+            page = self.build(*args)
+            for width in (390, 1440):
+                seen = self.drive(page, width=width, script=state + "return regions();")["result"]
+                self.assertTrue(seen, f"{name} has no region that can scroll")
+                for region in seen:
+                    with self.subTest(page=name, width=width, region=region["where"]):
+                        self.assertEqual(region["tabindex"], "0" if region["scrolls"] and not region["inner"] else None, region)
+                        if region["tabindex"]:
+                            self.assertTrue(region["role"] == "group" and region["name"], f"a stop is a landmark or has no name: {region}")
+
+    def test_a_printed_table_keeps_every_column_and_every_number_whole_on_a4(self) -> None:
+        # Paper does not scroll, yet each text cell kept at least 12rem and no heading wrapped: printed on A4, a wide table
+        # lost its last columns whole and a number was cut at the page's edge, 3,042 printing as "3,0".
+        effort = ["low", "medium", "high"]
+        setups = [f"{bird} {level}" for bird in ("Lark", "Wren", "Finch") for level in effort]
+        spec = self.dir / "print.json"
+        spec.write_text(json.dumps({"title": "What the pairings cost", "sections": [{"title": "Costs", "blocks": [
+            {"type": "table", "title": "Each study, alone", "columns": ["Study", "Solo setup", "Effort", "Delivered", "Median time", "Input", "Cache read", "Cache written", "Output", "Reasoning"], "numeric": list(range(3, 10)),
+             "rows": [[study, f"{bird} → {other}", level, "4/4", "8.4 s", "13,230", "6,880", "6,342", "3,042", "121,904"] for study in ("First", "Replay") for bird, other in (("Lark", "Wren"), ("Finch", "Lark")) for level in effort]},
+            {"type": "table", "title": "Lead by worker", "columns": ["Lead ↓ · Worker →", *setups, "Delivered"], "numeric": list(range(1, 11)),
+             "rows": [[lead, *(f"{(i * 7919 + j * 104729) % 90000 + 10000:,}" for j in range(9)), "36/36"] for i, lead in enumerate(setups)]},
+            {"type": "table", "title": "What happened", "columns": ["Study", "Lead → worker", "What the lead did next", "Read", "Written"], "numeric": [3, 4],
+             "rows": [["First", "Lark → Wren", "Asked the worker to check its sources again, then accepted the second reply after comparing both against the request.", "87,040", "13,056"]]},
+            {"type": "matrix", "title": "Which setups held", "columns": [{"id": s, "label": s} for s in setups], "rows": [{"id": "r", "label": "Kept the request"}],
+             "cells": [{"row": "r", "column": s, "status": "pass", "text": "held"} for s in setups]},
+        ]}]}), encoding="utf-8")
+        # 688 px is A4's printable width under the page's 14 mm margins (182 mm at 96 px to the inch).
+        script = """
+dispatchEvent(new Event("beforeprint"));
+await new Promise(r => setTimeout(r, 150));
+const page = innerWidth, out = { sideways: document.documentElement.scrollWidth - page, past: [], split: [] };
+for (const cell of document.querySelectorAll(".av-report :is(th, td)")) {
+  const r = cell.getBoundingClientRect();
+  if (!r.width) continue;
+  if (r.right > page + 0.5 || r.left < -0.5) out.past.push(cell.textContent.trim().slice(0, 30));
+  if (!cell.matches("tbody .av-num")) continue;
+  // A number is one piece of text: drawn on more than one line, it was broken. (A column's heading may wrap.)
+  const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    if (new Set([...range.getClientRects()].map(x => Math.round(x.top))).size > 1) out.split.push(n.textContent.trim());
+  }
+}
+return out;
+"""
+        pages = {
+            "wide tables": ("--spec", spec),
+            "showcase": ("--spec", EXAMPLES / "showcase-spec.json"),
+            "trial": ("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json"),
+        }
+        for name, args in pages.items():
+            out = self.drive(self.build(*args), width=688, media="print", script=script)["result"]
+            with self.subTest(page=name):
+                self.assertEqual(out["past"], [], "cells printed past the paper's edge")
+                self.assertEqual(out["split"], [], "numbers broken across lines")
+                self.assertLessEqual(out["sideways"], 0, "the printed page is wider than the paper")
 
     def test_type_grows_on_large_screens_and_keeps_the_readers_size_on_small_ones(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json")

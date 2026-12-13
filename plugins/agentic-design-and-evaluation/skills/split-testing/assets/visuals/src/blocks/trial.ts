@@ -3,7 +3,7 @@
  * pairwise preferences, cost, invalid runs, the run ledger and the plan. Each
  * reads the trial in the render context and accepts explicit data where a
  * caller has its own. */
-import { attrs, axisTicks, count, esc, gridlines, niceTicks, ticksHtml, tipAttr, fmtDelta, fmtInt, fmtNum, fmtPct, fmtSeconds, fmtUsd, inline, isNum, logTicks, median, num, Outcome, secondsUnit, outcomeBadge, outcomeLabel, outcomeMark, prose, quantile, wilson, entriesOf, keysIn, valuesIn, stripText } from "../core";
+import { attrs, axisTicks, count, esc, gridlines, niceTicks, ticksHtml, tipAttr, fmtDelta, fmtInt, fmtNum, fmtPct, fmtSeconds, fmtUsd, inline, isNum, logTicks, median, num, Outcome, secondsUnit, outcomeBadge, outcomeLabel, outcomeMark, prose, quantile, wilson, entriesOf, keysIn, valuesIn, stripText, textOf } from "../core";
 import type { RenderContext } from "../model";
 import { failureCause } from "../failure";
 import { casesWords, countPooling } from "../stats";
@@ -17,6 +17,8 @@ function trialOf(ctx: RenderContext, block: string): TrialReport {
   return ctx.trial;
 }
 const strings = (v: unknown): string[] | undefined => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
+/** A list of text fields as shown (textOf): its strings, and its numbers as written. */
+const texts = (v: unknown): string[] | undefined => Array.isArray(v) ? v.filter(x => typeof x === "string" || typeof x === "number").map(textOf) : undefined;
 const plural = (n: number, one: string, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 const clip = (text: string, max: number) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 const byIdentity = (ctx: RenderContext) => (a: string, b: string) => ctx.arms.index(a) - ctx.arms.index(b);
@@ -25,7 +27,7 @@ const byIdentity = (ctx: RenderContext) => (a: string, b: string) => ctx.arms.in
 function pairsOf(raw: unknown): CasePair[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(p => p && typeof p === "object" && typeof p.base === "string" && typeof p.variant === "string")
-    .map(p => ({ base: p.base, variant: p.variant, label: typeof p.label === "string" && p.label ? p.label : "variant", note: typeof p.note === "string" ? p.note : undefined }));
+    .map(p => ({ base: p.base, variant: p.variant, label: textOf(p.label) || "variant", note: textOf(p.note) || undefined }));
 }
 
 /** Why a run did not pass, read once through failureCause() so every view says the same thing. */
@@ -56,23 +58,23 @@ function causePhrase(run: TrialRun, data: TrialReport): string {
 export interface VerdictInput extends FrameInput {
   verdict?: "adopt" | "reject" | "inconclusive" | "mixed" | "none";
   /** The word on the stamp; defaults to the verdict's own word. */
-  label?: string;
-  headline: string;
+  label?: string | number;
+  headline: string | number;
   detail?: string | string[];
   /** The decision rule as fixed before results, quoted verbatim. */
   rule?: string;
   /** The rule's terms, each with what was observed. A check with a group (such as "Other candidates against the same bar")
    * is listed under that subheading, apart from the ungrouped terms that decide the verdict. */
-  checks?: Array<{ label: string; observed: string; threshold?: string; met?: boolean | null; group?: string }>;
-  conditions?: string[];
-  limits?: string[];
-  changes?: string[];
+  checks?: Array<{ label: string | number; observed: string | number; threshold?: string | number; met?: boolean | null; group?: string | number }>;
+  conditions?: Array<string | number>;
+  limits?: Array<string | number>;
+  changes?: Array<string | number>;
   /** Case or arm ids the rule names: each is listed with its counts from the trial, and nothing is marked met or unmet. */
   mentions?: string[];
   /** Case variants, so a named case also shows its variant's counts. */
   pairs?: CasePair[];
   /** A notice under the headline, such as that most runs produced no valid result; href is a section anchor such as "#invalid". */
-  alert?: { text: string; href?: string; link?: string };
+  alert?: { text: string | number; href?: string; link?: string | number };
 }
 export const verdictWords = { adopt: "Adopt", reject: "Do not adopt", inconclusive: "Inconclusive", mixed: "Mixed", none: "No decision recorded" };
 export const verdictIcons = { adopt: "✓", reject: "✕", inconclusive: "?", mixed: "±", none: "–" };
@@ -84,14 +86,15 @@ export function verdictKind(value: unknown): VerdictKind {
 }
 /** The decision's stamp: its mark and its word, or the author's label in place of the word. */
 export function stampHtml(kind: VerdictKind, label?: unknown): string {
-  return `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${verdictIcons[kind]}</span><span class="av-stamp-word">${esc(typeof label === "string" && label ? label : verdictWords[kind])}</span></div>`;
+  return `<div class="av-stamp av-stamp--${kind}"><span class="av-stamp-icon" aria-hidden="true">${verdictIcons[kind]}</span><span class="av-stamp-word">${esc(textOf(label) || verdictWords[kind])}</span></div>`;
 }
 /** A decision's warning, such as that no run was valid, with its link to the section that explains it. It is drawn
  * under the verdict's headline and under the decision repeated at the top of the page, so neither reads without it. */
 export function alertHtml(alert: unknown): string {
   if (!alert || typeof alert !== "object") return "";
-  const { text, href, link } = alert as { text?: unknown; href?: unknown; link?: unknown };
-  if (typeof text !== "string" || !text) return "";
+  const { text: given, href, link } = alert as { text?: unknown; href?: unknown; link?: unknown };
+  const text = textOf(given);
+  if (!text) return "";
   const anchor = typeof href === "string" && /^#[A-Za-z][\w:.-]*$/.test(href) ? href : null;
   return `<p class="av-verdict-alert" role="note">${outcomeMark("invalid")}<span>${inline(text)}${anchor ? ` <a href="${esc(anchor)}">${esc(link || "See why")}</a>` : ""}</span></p>`;
 }
@@ -136,16 +139,16 @@ export function verdict(input: VerdictInput, ctx?: RenderContext): string {
   const kind = verdictKind(input.verdict);
   const stamp = stampHtml(kind, input.label);
   const lists = ([["conditions", "The decision holds when"], ["limits", "What this evidence does not show"], ["changes", "What would change the decision"]] as const)
-    .filter(([key]) => (strings(input[key]) || []).length)
-    .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(strings(input[key]) || []).map(x => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("");
+    .filter(([key]) => (texts(input[key]) || []).length)
+    .map(([key, title]) => `<div class="av-verdict-list av-verdict-list--${key}"><h4>${title}</h4><ul>${(texts(input[key]) || []).map(x => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("");
   const checkItems = Array.isArray(input.checks) ? input.checks.filter(c => c && typeof c === "object") : [];
   const checkItem = (c: typeof checkItems[number]) => {
     const state = c.met === true ? "met" : c.met === false ? "unmet" : "open";
     const word = state === "met" ? "met" : state === "unmet" ? "not met" : "not evaluated";
-    return `<li class="av-rule-check av-rule-check--${state}"><span class="av-rule-label">${esc(c.label)}</span><span class="av-rule-obs">${esc(c.observed)}</span>${c.threshold ? `<span class="av-rule-thr">${esc(c.threshold)}</span>` : "<span></span>"}<span class="av-rule-state"><span class="av-rule-dot" aria-hidden="true"></span>${word}</span></li>`;
+    return `<li class="av-rule-check av-rule-check--${state}"><span class="av-rule-label">${esc(c.label)}</span><span class="av-rule-obs">${esc(c.observed)}</span>${textOf(c.threshold) ? `<span class="av-rule-thr">${esc(c.threshold)}</span>` : "<span></span>"}<span class="av-rule-state"><span class="av-rule-dot" aria-hidden="true"></span>${word}</span></li>`;
   };
   // Ungrouped terms decide the verdict and come first; each group follows under its own subheading.
-  const groupOf = (c: typeof checkItems[number]) => typeof c.group === "string" ? stripText(c.group) : "";
+  const groupOf = (c: typeof checkItems[number]) => stripText(textOf(c.group));
   const groupNames = [...new Set(checkItems.map(groupOf).filter(Boolean))];
   const ungrouped = checkItems.filter(c => !groupOf(c));
   const checks = checkItems.length
@@ -153,7 +156,7 @@ export function verdict(input: VerdictInput, ctx?: RenderContext): string {
   const ruleText = typeof input.rule === "string" ? input.rule : "";
   const quote = ruleText ? `<blockquote class="av-rule-text${ruleText.length > 400 ? " av-rule-text--long" : ""}">${prose(ruleText, "av-rule-prose")}</blockquote>` : "";
   const alert = alertHtml(input.alert);
-  const headline = typeof input.headline === "string" ? input.headline : "";
+  const headline = textOf(input.headline);
   if (kind === "none") {
     // No decision: the rule is the main text, and the counts it names follow it.
     const rule = quote || checks ? `<div class="av-rule av-rule--main"><h4 class="av-eyebrow">Decision rule${quote ? ", fixed before results" : ""}</h4>${quote}${checks}</div>` : "";
@@ -319,14 +322,14 @@ export function ladder(input: LadderInput, ctx: RenderContext): string {
 
 // ------------------------------------------------------------------ tapestry
 
-export interface CaseGroup { label: string; cases: string[]; note?: string }
+export interface CaseGroup { label: string | number; cases: string[]; note?: string | number }
 export interface TapestryInput extends FrameInput { arms?: string[]; cases?: string[]; transpose?: boolean; groups?: CaseGroup[]; pairs?: CasePair[] }
 
 export function tapestry(input: TapestryInput, ctx: RenderContext): string {
   const data = trialOf(ctx, "tapestry");
   const axes = trialAxes(data);
   const pairs = pairsOf(input.pairs);
-  const groupsIn = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && typeof g === "object").map(g => ({ label: String(g.label ?? ""), note: typeof g.note === "string" ? g.note : undefined, cases: strings(g.cases) || [] }));
+  const groupsIn = (Array.isArray(input.groups) ? input.groups : []).filter(g => g && typeof g === "object").map(g => ({ label: String(g.label ?? ""), note: textOf(g.note) || undefined, cases: strings(g.cases) || [] }));
   const arms = (strings(input.arms) || axes.arms).slice().sort(byIdentity(ctx)), cases = pairedOrder(strings(input.cases) || axes.cases, pairs);
   if (!arms.length || !cases.length) return frame("tapestry", input, empty("No runs to show."));
   const transpose = groupsIn.length ? false : input.transpose ?? (arms.length > 8 && cases.length < arms.length);

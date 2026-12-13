@@ -101,6 +101,54 @@ test("a diff names each side by its label or its arm, with where the text came f
   ], "problems");
 });
 
+test("every field both checkers take as text shows a number written there", () => {
+  // Both checkers accept a number wherever they ask for text (a year, a version, a count), so a view that drew only
+  // strings dropped what passed: a diff once showed neither of its years nor either source it came from.
+  const trial = require("../examples/fictional-trial.json");
+  const pair = { base: "label-a-photo", variant: "summarize-minutes" };
+  const contrastRows = extra => ({ type: "contrast", rows: [{ label: "Pair", k1: 1, n1: 2, k2: 2, n2: 2, ...extra }] });
+  const verdict = extra => ({ type: "verdict", verdict: "adopt", headline: "Use the second.", ...extra });
+  const cases = {
+    "a diff's labels": [{ type: "diff", a: { text: "x\ny", label: 2025 }, b: { text: "x\nz", label: 2026 } }],
+    "a diff's sources": [{ type: "diff", a: { text: "x\ny", source: 101 }, b: { text: "x\nz", source: 102 } }],
+    "the unit units count in": [{ type: "units", unit: 4017, rows: [{ label: "Morning", k: 1, n: 2 }] }],
+    "a list entry": [{ type: "list", items: [4018, "and words"] }],
+    "a verdict's headline": [verdict({ headline: 4019 })],
+    "a verdict's own label": [verdict({ label: 4020 })],
+    "the group of a verdict's check": [verdict({ checks: [{ label: "Speed", observed: "fast", group: 4021 }, { label: "Cost", observed: "low", group: "Money" }] })],
+    "a verdict's conditions, limits and changes": [verdict({ conditions: [4022], limits: [4023], changes: [4024] })],
+    "a verdict's warning": [verdict({ alert: { text: 4025 } })],
+    "a pair's label and note": [{ type: "ladder", by: "case", pairs: [{ ...pair, label: 4026, note: 4027 }] }],
+    "a group's note in the tapestry": [{ type: "tapestry", groups: [{ label: "Photos", note: 4028, cases: ["label-a-photo"] }] }],
+    "a group's note among the cases": [{ type: "cases", groups: [{ label: "Photos", note: 4029, cases: ["label-a-photo"] }] }],
+    "the name of a contrast's side": [{ type: "contrast", a: { label: 4030, cases: ["label-a-photo"] }, b: { label: "Minutes", cases: ["summarize-minutes"] } }],
+    "a contrast row's label and note": [contrastRows({ label: 4031, note: 4032 })],
+    "the label of a contrast's threshold": [{ ...contrastRows({}), threshold: { value: 0.1, label: 4033 } }],
+    "the suffix that pairs a contrast's cases": [{ type: "contrast", pair: { suffix: 4034 } }],
+  };
+  // Fields that already showed a number, kept beside them: a table sets a number in a cell as a number, and a trend's
+  // hover card carries its stage as given.
+  const before = {
+    "a table cell and column": [{ type: "table", columns: ["Name", 4035], rows: [["Morning", 4036]] }],
+    "an excerpt's source": [{ type: "excerpts", items: [{ text: "Quiet.", source: 4037 }] }],
+    "a stage of a trend": [{ type: "trend", stages: ["May", 4038], series: [{ label: "Walks", points: [{ stage: "May", k: 1, n: 2 }, { stage: 4038, k: 1, n: 2 }] }] }],
+  };
+  // A number is drawn exactly as the same value written as text would be, wherever that is (some views show a note
+  // only on hover), and it is drawn somewhere.
+  const given = n => typeof n === "number" && (n === 101 || n === 102 || (n >= 2025 && n <= 2026) || (n >= 4017 && n <= 4038));
+  const asText = v => Array.isArray(v) ? v.map(asText) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, asText(x)])) : given(v) ? String(v) : v;
+  const refused = [], unlike = [], dropped = [];
+  for (const [what, blocks] of [...Object.entries(cases), ...Object.entries(before)]) {
+    const page = { ...spec(blocks), trial }, html = V.renderReport(page);
+    refused.push(...H.withoutStory(V.validateSpec(page)).map(p => `${what}: ${p.where}: ${p.message}`));
+    if (what in cases && html !== V.renderReport({ ...spec(asText(blocks)), trial })) unlike.push(what);
+    for (const n of new Set(JSON.stringify(blocks).match(/\b(?:4\d{3}|20\d{2}|10[12])\b/g))) if (!new RegExp(`(^|[^\\d.])${n}($|[^\\d.])`).test(html)) dropped.push(`${what}: ${n}`);
+  }
+  H.equal(refused, [], "problems the checkers raise");
+  H.equal(unlike, [], "numbers drawn otherwise than the same text");
+  H.equal(dropped, [], "numbers not drawn");
+});
+
 // ------------------------------------------------------------------ bars as shares
 
 test("bars as shares run every row with a value the whole track, label parts as shares and end with their total", () => {
