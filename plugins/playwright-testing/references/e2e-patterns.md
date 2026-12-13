@@ -35,22 +35,39 @@ A confirmation is intermediate evidence. If the promised result crosses another 
 Playwright's locators and web-first assertions retry observable conditions. When several outcomes matter, inspect the outcomes the application actually presents. Include relevant last observations in the diagnostic; define the outcomes from the page and assignment rather than a universal state roster.
 
 ```js
-await page.getByRole('button', { name: 'Save preferences' }).click();
+const emailSummaries = page.getByLabel('Email summaries', { exact: true });
+await expect(emailSummaries).not.toBeChecked();
+
+await emailSummaries.check();
+await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
 await expect(page.getByRole('status')).toHaveText('Preferences saved');
+
 await page.reload();
-await expect(page.getByLabel('Email summaries')).toBeChecked();
+await expect(emailSummaries).toBeChecked();
 ```
+
+Start with a seeded account whose summaries are disabled. If browser storage could restore the setting despite a failed save, verify the same account in a fresh context or through the application’s own read interface.
 
 Use `expect.poll` for an external observation and a bounded locator assertion for a browser state. Loading indicators, animations, and periodic network activity can persist after the desired condition is ready. A deliberate elapsed-time assertion is appropriate when time itself is the product contract; an arbitrary pause usually hides the condition the test needs.
 
 ## Repeated controls and maintained selectors
 
-Scope a semantic locator by the item identity when several controls share a name:
+Seed accounts 4281 and 42810. A substring search for 4281 can match 42810 even when it is the only row. Check the exact identity and which editor opens.
 
 ```js
-const account = page.getByRole('row').filter({ hasText: 'Account 4281' });
-await expect(account).toHaveCount(1);
-await account.getByRole('button', { name: 'Edit', exact: true }).click();
+const rows = page.getByRole('row');
+await expect(rows.filter({ hasText: 'Account 4281' })).toHaveCount(2);
+
+const accountRow = (label) =>
+  rows.filter({ has: page.getByRole('cell', { name: label, exact: true }) });
+const target = accountRow('Account 4281');
+const similar = accountRow('Account 42810');
+await expect(target).toHaveCount(1);
+await expect(similar).toHaveCount(1);
+
+await target.getByRole('button', { name: 'Edit', exact: true }).click();
+const dialog = page.getByRole('dialog', { name: 'Edit Account 4281', exact: true });
+await expect(dialog).toBeVisible();
 ```
 
 A domain helper can centralize unstable third-party selectors while keeping its target visible in diagnostics. A selector contract test should establish that it found the intended element. A locator resolving somewhere is weaker evidence than identifying the right account and operation.

@@ -21,7 +21,7 @@
       "name": "playwright-testing",
       "source": "./plugins/playwright-testing",
       "description": "Browser tests, application surveys, and reproducible evidence with headless or isolated headed execution",
-      "version": "1.4.1"
+      "version": "1.5.0"
     },
     {
       "name": "project-harness",

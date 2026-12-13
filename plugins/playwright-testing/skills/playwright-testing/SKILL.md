@@ -8,7 +8,7 @@ compatibility: Requires the complete Playwright Testing plugin and Node.js with 
 
 You SHALL deliver browser tests, diagnoses, or reviews that answer the user's actual question, with claims supported by the behavior observed. Your work includes execution and test design. You SHOULD choose the useful scope from the application, requested outcome, existing coverage, configuration, and available environment.
 
-You SHOULD use the least costly test boundary that establishes the property at issue. Rendering, browser storage, focus, navigation, permissions, and browser-mediated integrations can justify real browser tests. A mocked provider or backend changes the claim even when the UI runs in a real browser. When durability or an external effect is part of the promise, you SHALL re-observe the committed result through an independent read, fresh navigation, reload, or another appropriate surface.
+Exercise a changed user journey through the real components under test. Respect the authorized test environment and use a sandbox or substitute for external effects where needed. Rendering, browser storage, focus, navigation, permissions, and browser-mediated integrations can justify real browser tests. A mocked provider or backend changes the claim even when the UI runs in a real browser. When durability or an external effect is part of the promise, you SHALL re-observe the committed result through an independent read, fresh navigation, reload, or another appropriate surface.
 
 ## Execute and diagnose
 
@@ -22,7 +22,7 @@ When an execution fails, you SHOULD inspect its evidence and the application sta
 
 You SHOULD assert the user or product outcome and wait for its observable condition with bounded, retrying assertions. Match locators to what identifies the intended control: accessible role/name, label, an intentional stable test hook, or a scoped domain helper. You SHOULD keep repeated controls and ambiguous matches distinguishable, and centralize selectors when that reduces maintenance on a shared or externally controlled surface.
 
-You SHOULD choose fixtures that make the relevant starting state reproducible. Fresh Playwright Test contexts isolate browser state; reused contexts, profiles, backend accounts, and external systems require their own ownership or coordination. Arrange through an API when it helps isolate the behavior under test, and preserve the real seams needed for the claimed result.
+Choose a reproducible starting state that distinguishes success from a no-op. Could the test pass if the action did nothing or changed a neighboring record? Fresh Playwright Test contexts isolate browser state; reused contexts, profiles, backend accounts, and external systems require their own ownership or coordination. Arrange through an API when it helps isolate the behavior under test, and preserve the real seams needed for the claimed result.
 
 [Examples](../../references/e2e-patterns.md) cover durable outcomes, observable waits, and failure artifacts. A selector contract check can be useful where the selector itself is the maintained interface. Assert layout, wording, timing, and order when they are part of the actual product requirement.
 
