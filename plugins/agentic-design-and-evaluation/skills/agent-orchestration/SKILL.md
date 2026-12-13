@@ -10,9 +10,13 @@ Keep responsibility for the user's outcome. If delegation is optional, use it wh
 
 ## Choosing a model and reasoning effort
 
-For yourself or a delegate, respect the user’s choices. Check what the host offers for that role and what carries over. A default can differ from the active setting. Leave hidden settings unknown. Effort labels vary by model. Extra runtime alone promises no deeper reasoning.
+Use the settings the owner fixed without asking again. Preserve required reviews.
 
-What limits the result? Recover missing evidence first. Change models for a needed capability. Consider more reasoning when the hard part is judgment and mistakes would be costly or hard to catch. Consider lighter effort when an independent check is cheap and retries are safe. Prefer evidence on similar work. Count verification, switching and likely rework per accepted result.
+Before choosing or recommending a model or reasoning effort for yourself, a coordinator, a worker or a reviewer, read the relevant [model observations](../foundational-knowledge/references/model-observations.md). Reuse evidence still in context. Match the role, task, host and effort. Attribute prior trials to their source. Weigh contrary results and stronger evidence from the current work. If nothing comparable is available, say so when it affects the decision.
+
+Check what the host offers for that role and what carries over. A default can differ from the active setting. Leave hidden settings unknown. Effort labels vary by model. Extra runtime alone promises no deeper reasoning.
+
+What limits the result? Recover missing evidence first. Change models for a needed capability. Consider more reasoning when the hard part is judgment and mistakes would be costly or hard to catch. Consider lighter effort when an independent check is cheap and retries are safe. Count verification, switching and likely rework per accepted result.
 
 Stay with the current setup without a clear advantage. Take decisions outside your authority to the person responsible, or to your caller if delegated. Explain the option and tradeoff. Distinguish what you requested from what ran.
 
