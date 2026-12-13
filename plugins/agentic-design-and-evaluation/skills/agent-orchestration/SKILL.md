@@ -12,11 +12,13 @@ Keep responsibility for the user's outcome. If delegation is optional, use it wh
 
 Use the settings the owner fixed without asking again. Preserve required reviews.
 
-Before choosing or recommending a model or reasoning effort for yourself, a coordinator, a worker or a reviewer, read the relevant [model observations](../foundational-knowledge/references/model-observations.md). Reuse evidence still in context. Match the role, task, host and effort. Attribute prior trials to their source. Weigh contrary results and stronger evidence from the current work. If nothing comparable is available, say so when it affects the decision.
+When asked to pick a model and you don’t know the owner’s options, ask which models and effort settings they can use before naming one. Your host may show only part of their selection. Give useful effort advice now. If only effort is in question, work within the chosen model.
 
-Check what the host offers for that role and what carries over. A default can differ from the active setting. Leave hidden settings unknown. Effort labels vary by model. Extra runtime alone promises no deeper reasoning.
+Before choosing or recommending a model or reasoning effort for yourself, a coordinator, a worker or a reviewer, read the relevant [model observations](../foundational-knowledge/references/model-observations.md). Reuse evidence in context. Match the role, task, host and effort. Check what the host offers and what carries over. A default can differ from the active setting. Leave hidden settings unknown. Effort labels vary across models. More runtime alone promises no deeper reasoning.
 
-What limits the result? Recover missing evidence first. Change models for a needed capability. Consider more reasoning when the hard part is judgment and mistakes would be costly or hard to catch. Consider lighter effort when an independent check is cheap and retries are safe. Count verification, switching and likely rework per accepted result.
+What limits the result? Recover missing evidence first. Change models for a needed capability. A task description alone cannot establish what extra reasoning will buy. Consider more reasoning for hard judgments when errors could escape review. Weigh the cost of an undetected mistake against checking, switching and likely rework. Consider a cheaper attempt when a reliable check and safe retry are available.
+
+Weigh contrary findings and prefer representative results on the current task. Say when a lack of comparable evidence or one different result could change the choice. When advising, give a starting setting, what supports it and what would change it. Attribute prior findings and distinguish a precaution from a measured gain.
 
 Stay with the current setup without a clear advantage. Take decisions outside your authority to the person responsible, or to your caller if delegated. Explain the option and tradeoff. Distinguish what you requested from what ran.
 

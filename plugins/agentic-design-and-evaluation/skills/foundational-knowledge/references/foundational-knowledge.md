@@ -1697,7 +1697,15 @@ Provider reports describe changes in how versions respond to inherited reminders
 
 Capability, reasoning effort and time available can vary independently. More deliberation cannot reveal an observation no one supplied. Longer operation can allow a task to finish without improving a particular judgment. A worker can inherit some settings and receive new defaults for others. What was requested, what was available and what ran are separate claims.
 
-Across four benchmarks higher effort sometimes lost cases solved at lower effort. Choosing a level from the task description alone gave no consistent advantage in the reported comparison. Retaining checked successes and retrying failures often helped. That strategy depended on feedback that could identify failure. ([49][49]) In a local ADE comparison using two model families, a records decision and a database query, all 16 attempts passed independent checks. The higher setting used more output tokens in all eight matched comparisons. Those cases show a cost difference at a ceiling. They cannot identify a minimum setting for a new task or a ranking of models.
+Whether a task is difficult and whether more reasoning will help are different questions. Across four benchmarks, greater effort sometimes lost cases solved at lower effort. Choosing effort from the opening description alone gave no consistent cost–accuracy advantage over random allocation or a checked retry. The latter kept successes at the lowest effort and retried verified failures at the highest. It matched or improved success against using the highest throughout, sometimes at higher cost. That comparison relied on an external check and counted both attempts. ([49][49])
+
+The same request can justify different effort when a mistake can be caught before use, when a retry would repeat an external effect or when the deadline allows only one attempt. Feedback matters only to the extent that it detects the error of interest. A passing example can rule out a particular failure while leaving a costly one untested. A representative comparison can estimate the benefit of extra reasoning more directly than a difficulty label.
+
+Under a fixed budget, extra reasoning is most valuable where it is likely to prevent an expensive mistake. The chance of making a mistake and the chance that more effort will prevent it can differ. In one study, allocating effort by estimated consequences reduced weighted loss on a software benchmark, but the gain varied with the task and the assumed cost of failure. Consequences were estimates. The researchers could not reliably predict the benefit of extra reasoning on each case before execution. ([52][52])
+
+In a [local prediction exercise](model-study-details.md#predicting-effort-on-unseen-work), a small pilot missed a recurring formatting failure. Advisers who used that pilot chose settings that cost more on unseen work than a fixed intermediate setting under the stated penalty. A single rejected response could lose four correct results together. The delivery unit mattered as much as the individual answer.
+
+In a local ADE comparison using two model families, a records decision and a database query, all 16 attempts passed independent checks. The higher setting used more output tokens in all eight matched comparisons. Those cases show a cost difference at a ceiling. They cannot identify a minimum setting for a new task or a ranking of models.
 
 - Reach. Some smaller or lower-effort executors missed linked references that others opened. A catalog entry, an actual load and a consequential use are different observations.
 - Statement and step. In a [local comparison of an extra review turn](https://github.com/DevGuyRash/agent-tooling/blob/main/docs/software-development/review-turn.md), the prompt helped on difficult design tasks where the same request in standing instructions did little. It also cost time and sometimes introduced reporting errors on a clean change. A later opportunity to act can matter even when the words stay the same.
@@ -1945,6 +1953,7 @@ Local ADE trials are observations from this project. Their samples, settings and
 - [49. Reasoning effort, allocation and feedback][49]
 - [50. False rejections in requirement reviews][50]
 - [51. Regression detection and discovery of existing faults][51]
+- [52. Allocating reasoning by the consequences of error][52]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -1999,3 +2008,4 @@ Local ADE trials are observations from this project. Their samples, settings and
 [49]: <https://arxiv.org/abs/2610.34491> "What Effort Level Should I Choose? On the Economics of Reasoning Effort in LLM Agents"
 [50]: <https://link.springer.com/article/10.1007/s10515-026-00638-5> "Are LLMs reliable code reviewers? systematic overcorrection in requirement conformance judgement"
 [51]: <https://arxiv.org/abs/2607.22880> "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)"
+[52]: <https://arxiv.org/abs/2606.04402> "Not All Errors Are Equal: Consequence-Aware Reasoning Compute Allocation"

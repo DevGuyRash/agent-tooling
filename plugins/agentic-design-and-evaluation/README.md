@@ -23,6 +23,8 @@ Installation makes the skills available. Selection depends on the host and task.
 
 The host controls which settings are available. The owner decides who may change them and when to pause. A recommendation can be useful even if the agent cannot apply it. On resumption, the owner’s answer and the active setting can differ.
 
+For effort advice, describe what your check could miss, whether a second attempt is safe and what a mistake would cost. Ask “Where would you start, and what would change your recommendation?” For a specific model choice, the options on the intended account matter. A short pilot can miss rare failures, so treat a recommendation as a starting point. See [the comparisons and their limits](skills/foundational-knowledge/references/model-study-details.md#predicting-effort-on-unseen-work).
+
 ## Shared resources
 
 These can be read directly, without invoking an entry: the [foundational knowledge](skills/foundational-knowledge/references/foundational-knowledge.md) (the research behind the package), [model observations](skills/foundational-knowledge/references/model-observations.md) (what happened on particular hosts and tasks), the [authoring guidance](skills/foundational-knowledge/references/governing-architecture.md) (what instructions written for another AI hold), the [portable skill format](skills/skill-auditor/references/open-standard.md), and [host delivery](skills/skill-auditor/references/host-contracts.md) (what each host actually loads).
