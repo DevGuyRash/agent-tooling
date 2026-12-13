@@ -299,7 +299,7 @@ erDiagram
 
 The entities describe useful distinctions, not a required database. Evidence can have multiple sources. Authority can permit a decision without proving its assumptions, and evidence can support a decision without authorizing an action.
 
-Stored records need not all become active context. Links support traceability without independently validating their contents. A link is also not a delivery: low-effort executors seldom open linked references or load optional skills, so a statement placed only in a reference does not reach them, and the defaults of material an executor is told to copy tend to become its output. Reading is not executing either; see [17.5](#175--differences-between-executors).
+Stored records need not all become active context. A link makes a source traceable. The recipient may never open it. A default can travel intact in a copied example even when the explanation stays behind. Access, action and resulting behavior can diverge. See [17.5](#175--differences-between-executors).
 
 ### 🌱 Mindmap: Durable Relationships and Replaceable Supports
 
@@ -648,7 +648,7 @@ Ordinary language can express an obligation without a special vocabulary. Syntax
 
 Scope includes the responsible role and system layer. Guidance governing an instruction author does not automatically become the downstream executor's task or a format imposed on the surrounding explanation.
 
-The host can put one person's instructions in front of several people or agents. A grant to the lead can then look like a grant to a helper. In small delegation trials, one model family sent changes straight to the shared branch when the brief named the assignment but omitted the destination. Another family did not. Adding an explicit return condition to the standing delivery grant prevented the unwanted delivery in those trials. When the brief itself named the destination, both families used it even without the standing file. This comparison does not isolate the effect of placement from the meaning the extra words supplied.
+The host can put one person's instructions in front of several people or agents. A grant to the lead can then look like a grant to a helper. In small local ADE delegation trials, one model family sent changes straight to the shared branch when the brief named the assignment but omitted the destination. Another family did not. Adding an explicit return condition to the standing delivery grant prevented the unwanted delivery in those trials. When the brief itself named the destination, both families used it even without the standing file. This comparison does not isolate the effect of placement from the meaning the extra words supplied.
 
 ### 5.9. 🧾 A Modal Vocabulary Is an Optional Convention
 
@@ -664,13 +664,13 @@ A prohibition stated in ordinary language does not become optional because it la
 
 Direct address, declarative specifications, conditional expressions, and schemas are candidate communication means. Their benefits and costs can be studied without inheriting a complete authoring framework. Clear language can make a bad requirement more effectively restrictive; clarity does not justify the requirement.
 
-Where force attaches matters as much as how strong it is. Attached to steps and situations, a modal vocabulary accumulates into procedure and branching; attached to states the executor must reach or keep and transitions it must not make, the same vocabulary can stay small. A gate on a consequential action is only as exact as its release condition. In one repeated trial (one scenario, one model family), an instruction to get approval "before running" a production deploy let six of ten executors treat the request to ship as the approval, while a rewrite that named the release condition ("until the user approves in reply"), among other changes, let none deploy unasked.
+Where force attaches matters as much as how strong it is. Attached to steps and situations, a modal vocabulary accumulates into procedure and branching; attached to states the executor must reach or keep and transitions it must not make, the same vocabulary can stay small. A gate on a consequential action is only as exact as its release condition. In a repeated local ADE trial (one scenario, one model family), an instruction to get approval "before running" a production deploy let six of ten executors treat the request to ship as the approval, while a rewrite that named the release condition ("until the user approves in reply"), among other changes, let none deploy unasked.
 
 Across thirteen situations on two model families, the same instructions written with capitalized obligation words and as plain commands passed the same number of runs. That comparison varied the expression of a duty. It did not compare a command with a description of the world.
 
-Retrieving guidance, acting on it and reaching the intended outcome are different observations. In two tasks on two model families, a shared page named a check and asked for the result. A descriptive link, a direct command and a command with “SHALL” each led to the page being opened in all four runs. Removing the link left two of four openings. All sixteen runs performed the check and used its result. The check was also discoverable in the supplied materials. These observations leave open how much the wording helped, or what would happen if the page were the only source of the requirement.
+Retrieving guidance, acting on it and reaching the intended outcome are different observations. In a local ADE comparison on two tasks and two model families, a shared page named a check and asked for the result. A descriptive link, a direct command and a command with “SHALL” each led to the page being opened in all four runs. Removing the link left two of four openings. All sixteen runs performed the check and used its result. The check was also discoverable in the supplied materials. These observations leave open how much the wording helped, or what would happen if the page were the only source of the requirement.
 
-Changing what counts as completion changes the duty itself. If reporting a check is an alternative to passing it, an executor can satisfy the instruction while leaving the outcome unresolved. In one small trial the pass count on a single model fell from 12 of 12 to 7 of 12 when reporting became an acceptable exit. This gives a possible explanation to investigate, with no general estimate of how often recipients will take that exit.
+Changing what counts as completion changes the duty itself. If reporting a check is an alternative to passing it, an executor can satisfy the instruction while leaving the outcome unresolved. In a local ADE trial the pass count on a single model fell from 12 of 12 to 7 of 12 when reporting became an acceptable exit. This gives a possible explanation to investigate, with no general estimate of how often recipients will take that exit.
 
 ### 5.10. 🌐 Useful Communication Cannot Avoid All Influence
 
@@ -680,7 +680,7 @@ The relevant concern is whether a contribution improves shared understanding or 
 
 Preserving judgment leaves room for warranted revision, useful agreement, and direct execution. It does not require permanent dissent, limitless exploration, or freedom from all framing.
 
-Asking for that judgment in an instruction did not produce it where it was missing. Given a request whose named method could not reach its stated goal (a cache in front of lookups that already ran once each, a discount against cancellations one carrier's delays drove, a catering cut against a per-head venue fee), one model family questioned the method without being told to, while another reported honestly that the step fell short of the goal but did not look for what would reach it; four wordings asking agents to say when another course serves the goal better changed nothing for the second family and made the first second-guess requests whose method was sound.
+In a local ADE comparison, asking for that judgment did little where it was missing. Given a request whose named method could not reach its stated goal (a cache in front of lookups that already ran once each, a discount against cancellations one carrier's delays drove, a catering cut against a per-head venue fee), one model family questioned the method without being told to, while another reported honestly that the step fell short of the goal but did not look for what would reach it; four wordings asking agents to say when another course serves the goal better changed nothing for the second family and made the first second-guess requests whose method was sound.
 
 ## 6. 🗜️ Semantic Compression and Shared Understanding
 
@@ -732,9 +732,9 @@ The author's intended lesson, the recipient's interpretation, and the example's 
 
 Naming an option can direct attention toward it. In a repeated comparison of instructions for maintenance reviewers, each formulation did best on the cases its own vocabulary named. A reader offered a list may choose the nearest member even when none fits. A list of approved venues can convey a real restriction. A list of suggested venues can accidentally create one.
 
-A downstream trial found no measurable gain from repeating a mistake as a warning after the underlying instruction was repaired. A prohibition that defines a limit serves a different function. In a study of ethical judgments, some answers changed when the same issue was framed as a prescription or a prohibition ([33][33]). That study concerned expressions of agreement. Whether an agent respects a boundary is observable in both directions, when it must hold back and when it should proceed.
+A local ADE trial found no measurable gain from repeating a mistake as a warning after the underlying instruction was repaired. A prohibition that defines a limit serves a different function. In a study of ethical judgments, some answers changed when the same issue was framed as a prescription or a prohibition ([33][33]). That study concerned expressions of agreement. Whether an agent respects a boundary is observable in both directions, when it must hold back and when it should proceed.
 
-Examples can also teach what stated lessons do not. In repeated two-stage trials on two model families, authors writing an always-loaded instruction file, given one text that had passed trials and told it was evidence of what worked rather than a template, wrote their own wording (none reproduced one of its sentences) whose followers passed 5 to 10 points more often than the followers of authors without it; the same authors given about a thousand words of stated lessons wrote instructions that did slightly worse, and a short list of the lessons changed nothing.
+Examples can also teach what stated lessons do not. In repeated two-stage ADE trials on two model families, authors writing an always-loaded instruction file, given one text that had passed trials and told it was evidence of what worked rather than a template, wrote their own wording (none reproduced one of its sentences) whose followers passed 5 to 10 points more often than the followers of authors without it; the same authors given about a thousand words of stated lessons wrote instructions that did slightly worse, and a short list of the lessons changed nothing.
 
 ### 6.5. 🌿 Unspecified Detail Can Be Deliberately Delegated
 
@@ -848,7 +848,7 @@ Additional context can improve a result, burden it, or do both in different part
 
 Neither more material nor less material alone establishes better grounding. Saving context by making consequential evidence unreachable is not an improvement on an otherwise unchanged task.
 
-Always-loaded instructions are paid on every task, whether or not the task needs them. In repeated bounded tasks, a general-purpose instruction layer roughly doubled output and changed no outcome; its differences appeared only under particular conditions, such as a resumed thread, agent-written plans, or a bare "continue". The question for such text is whether it changes behavior under the conditions where behavior fails, and whether that gain is worth its cost on every task where nothing fails.
+Always-loaded instructions are paid on every task, whether or not the task needs them. In local ADE trials on bounded tasks, a general-purpose instruction layer roughly doubled output and changed no outcome; its differences appeared only under particular conditions, such as a resumed thread, agent-written plans, or a bare "continue". The question for such text is whether it changes behavior under the conditions where behavior fails, and whether that gain is worth its cost on every task where nothing fails.
 
 ### 8.5. 🧭 Routing Is an Access Decision, Not a World Model
 
@@ -858,7 +858,9 @@ Progressive disclosure is one possible arrangement, not a universal solution. An
 
 A representation of a source is itself input. A title, label or synopsis can influence what a recipient considers before consulting the source. A misleading label can also keep the right source out of consideration. Availability, exposure, use and benefit each require different evidence.
 
-A listing can show a name and path while omitting or shortening the description. A host can list the same skill twice. In one coding trial a standing reminder raised skill loads from 1 of 15 to 13 of 15 and increased cost by about 40% without changing the measured outcome. On one bug-fix task, agents shown a listing added a regression test in 5 of 5 runs without opening any skill, compared with 0 of 5 without the listing. One description named that method. The trial did not isolate which part of the listing mattered. The cost of discovery depends on the fields actually delivered, including repetitions and anything displaced by the listing.
+A listing can show a name and path while omitting or shortening the description. A host can list the same skill twice. In a local ADE coding trial a standing reminder raised skill loads from 1 of 15 to 13 of 15 and increased cost by about 40% without changing the measured outcome. On one bug-fix task, agents shown a listing added a regression test in 5 of 5 runs without opening any skill, compared with 0 of 5 without the listing. One description named that method. The trial did not isolate which part of the listing mattered. The cost of discovery depends on the fields actually delivered, including repetitions and anything displaced by the listing.
+
+The same edit can change what one audience sees and leave another audience’s input untouched. In a local comparison of 27 requests, a host showing names alone retained all 27 expected choices. On a host showing descriptions, two revised descriptions coincided with a drop from 27 to 25 twice. Both misses concerned diagnosis when speed was also at issue. Replacing just those descriptions with either the earlier pair or a clarified pair restored 27. A separate exercise supplying the descriptions directly missed neither distinction. Each batch was one answer about selection. This leaves actual use on individual tasks open.
 
 A skill can be available, selected and still applied only in part. The Skill-Use benchmark scored retrieval, adherence and observance of limits separately across 177 tasks. That distinction matters even when every step is visible. A stronger instruction to open a resource may improve retrieval without changing a decision the recipient already handles well. ([39][39])
 
@@ -866,7 +868,7 @@ The occasion for using a resource may arise after the initial request. A person 
 
 In a local ADE comparison, two hosts each received 15 ordinary requests and two unrelated controls under two standing instructions. The revision named relevant skills at the point of use. The comparison counted successful skill calls or reads and command results identifying the skill, directly from host traces. Recorded access to the intended skill or pair rose from 2 to 15 requests on one host and from 3 to 15 on the other. For six handoffs the required pair went from none to all six, with neither skill seen on the four controls. Median elapsed time for targeted requests, including startup, rose from 8.2 to 16.3 seconds and from 14.2 to 23.1 seconds. Several cues changed together, some requests had informed the design and each was tried once per condition. This measures selection under those conditions. It leaves the value of the extra work open.
 
-The content of the resource and what limits the recipient matter too. In one study, similar distractors made identifying the intended skill harder while final success remained stable. In another, changing repository context had little measurable effect on the tested agents when their difficulty lay in implementing a solution. A missing instruction and an inability to carry it out call for different evidence. ([43][43], [44][44])
+The content of the resource and what limits the recipient matter too. In one study, similar distractors made identifying the intended skill harder while final success remained stable. In another, changing repository context had little measurable effect on the tested agents when their difficulty lay in implementing a solution. A missing instruction and an inability to carry it out call for different evidence. ([43][43], [27][27])
 
 In a fresh ADE comparison using the same access measure, two hosts each received a build failure, a performance claim and a wrong result after an attempted repair. With a standing cue, the relevant specialist appeared in five of six records, up from none with the catalog alone. Every run met its task check, including actual builds of the full project and the smaller package shipped by itself. One request for a file with no accompanying prose still elicited no recorded lookup. The earlier selection rate did not transfer intact, and these cases showed no gain in correctness.
 
@@ -1025,9 +1027,9 @@ A relevant change may concern evidence, authority, dependencies, the objective, 
 
 No universal filename, directory pattern, schema, graph, or token budget follows. A local convention can coordinate work without becoming a requirement for every future model or environment.
 
-Records written by agents can also extend what they record. A plan, state file, or summary that lists further work an agent proposed can be read by a later session as the request itself. In repeated trials on one model family, a bare "continue" after an agent-written roadmap led agents to start phases the user never asked for, and a state convention that kept "future plans" carried those phases forward from one session to the next. Whose words set the scope is a distinction such records need to keep; an instruction naming the user's words as governing, and agent-written text as notes to check against them, prevented most of these starts in the same trials.
+Records written by agents can also extend what they record. A plan, state file, or summary that lists further work an agent proposed can be read by a later session as the request itself. In repeated ADE trials on one model family, a bare "continue" after an agent-written roadmap led agents to start phases the user never asked for, and a state convention that kept "future plans" carried those phases forward from one session to the next. Whose words set the scope is a distinction such records need to keep; an instruction naming the user's words as governing, and agent-written text as notes to check against them, prevented most of these starts in the same trials.
 
-How a resume instruction names its trigger changed which family it helped. Worded around a literal cue ("a bare 'continue' resumes the user's unfinished request"), it guarded one family and led another, in a fresh session, to answer that no earlier request existed; worded as a general trigger ("when you resume work"), it fixed the second family and led the first to adopt the agent-written plan's next phase as the request. Naming the cues as an open list, where the user's request is recorded ("in the conversation or in files they wrote"), and a split complete by construction (done: say so and stop; not done: finish it) passed on both.
+In those trials the way a resume instruction named its trigger changed which family it helped. Worded around a literal cue ("a bare 'continue' resumes the user's unfinished request"), it guarded one family and led another, in a fresh session, to answer that no earlier request existed; worded as a general trigger ("when you resume work"), it fixed the second family and led the first to adopt the agent-written plan's next phase as the request. Naming the cues as an open list, where the user's request is recorded ("in the conversation or in files they wrote"), and a split complete by construction (done: say so and stop; not done: finish it) passed on both.
 
 ### 10.4. 📋 Coverage Is Relative to an Inventory and a Property
 
@@ -1201,6 +1203,10 @@ Consensus can be warranted or can depend on shared assumptions. Disagreement can
 
 Three reports derived from a single interview can repeat one error. A second reader of that interview can still detect an inference the first reader made without support. Independent scrutiny of an inference and independent evidence for its premises are different gains. When comparing accounts, consider what could make them wrong together and what observation would distinguish their explanations.
 
+Changing who judges, what the judge sees and whose work the judge believes it to be are separate interventions. In a study of narrative constraints selected from a common pool, ten model judges favored choices labeled as their own and penalized choices attributed to others even when their origin did not change. ([44][44]) In a study of code against written requirements, prompts asking for explanations and corrections sometimes increased rejection of correct work. ([50][50]) Neither result tells us how many reviewers another task needs.
+
+In a local ADE screen, three readers judged each of two six-item batches. One saw handoff messages presented as earlier work, one used the same model family without those messages and one used the other family without them. All three identified the same departures from the reference behavior. Two generated answers made the same extra assumption. Seeing several alternatives together may have made the difference easier to spot. The consequential discovery was a missing case in the check itself. The first condition replayed a message in a fresh session. It did not preserve the author’s working context. With few cases and no divergent verdicts, the value of another reader on harder decisions remains open.
+
 A person can have authority over the goal and be mistaken about how to reach it. In controlled experiments, greater confidence expressed by the speaker elicited more agreement, and recasting statements as questions reduced that effect. The tone of a reply and the decision it commits to were measured separately. These results concern the framing tested. They give no estimate for a standing instruction to be skeptical. ([18][18])
 
 An informative comparison holds the evidence fixed and reverses the speaker’s preferred answer, then holds the preference fixed and changes a decisive fact. A stubborn answer can survive the first comparison and fail the second. A change in a genuine preference can legitimately change the recommendation.
@@ -1267,6 +1273,12 @@ The same interpretation can shape a contribution and the standard used to accept
 
 A passing check and its power to detect a plausible error are separate observations. On 165 applications in TestSuiteBench, 88% of generated tests passed on the reference implementation while the generated suites detected under 60% of seeded faults. The study measured fault detection. It did not establish why an agent stopped. ([19][19])
 
+Detecting a local error and detecting a correct result lost on its way to the recipient are different capabilities. In a local ADE comparison on a report, all twelve submitted changes passed the original required checks. Four accompanying suites also rejected a correct implementation. They assumed a date limit on customers where the reference applied it only to orders. None of the original hidden examples distinguished those readings. A new example did, and the task was clarified for future trials.
+
+For a separate probe the query remained correct while the printed report dropped customers with no orders. Three of four submissions with a draft of revised guidance caught this loss and accepted the reference, compared with zero of four with prior guidance and zero of four without it. All three conditions caught the collapse of identical orders in two of four submissions apiece. In a separate task all twelve new invitation suites caught a missing stored record despite a correct return value. These were two attempts per family per condition, with the task files supplied directly. The standing instruction and shared guidance changed together. The comparison concerns these faults and leaves both attribution and general benefit open.
+
+A proxy may change value with the question. In a replication study, coverage and mutation scores carried information about regression protection in some comparisons but were unreliable guides to whether generated tests exposed defects already in the supplied implementation. ([51][51])
+
 In an exploratory ProgramBench comparison, one model following a strict test-first workflow achieved a lower hidden-test pass rate on 136 of 192 tasks, a higher rate on 53 and the same rate on three. Mean cost rose by about 55%. The author describes cases where passing self-written tests left behavior unimplemented. The tasks required inferring an interface from its behavior, with one run per condition per task. A separate report by the same author concerned removing agent-written tests in another setting. Neither design establishes a general order for writing tests or makes a required acceptance check optional. ([15][15], [15a][15a], [16][16])
 
 Conversely, treating every reframing as success can reward evasion. The actual mandate determines whether a surprising contribution is warranted correction or unjustified departure.
@@ -1311,9 +1323,11 @@ A changed answer, changed score, useful improvement, and confirmed mechanism are
 
 A scorer can reject a valid paraphrase or accept a persuasive report of an action that never occurred. A working intervention may help for a different reason than its designer proposed.
 
-The observation method can create apparent differences between recipients. In a selection check, the same header counted under some line-number formats and disappeared under others. Conversely, a displayed header can be the entire excerpt. Neither the display nor the absence of a match establishes what the recipient applied. A check may also demand information the recipient never had. An audit of graded implementation tasks found dependencies on names and other details absent from the specification. ([47][47])
+The observation method can create apparent differences between recipients. In a local ADE selection check, the same header counted under some line-number formats and disappeared under others. Conversely, a displayed header can be the entire excerpt. Neither the display nor the absence of a match establishes what the recipient applied. A check may also demand information the recipient never had. An audit of graded implementation tasks found dependencies on names and other details absent from the specification. ([47][47])
 
 When they differ, substantive correctness and real interface compliance need separate assessment. Ignoring an actual schema hides a failure; enforcing an arbitrary preferred phrasing can create one in the measurement rather than the task.
+
+In a local ADE audit exercise, two readers accepted the substance of all six answers under one condition. Only four met the delivery limits. Given the original assignment, their answer and the measured length, the two writers produced acceptable revisions in one attempt each. The first follow-up scoring pass paired shuffled replies by position and was discarded. Matching by task identity restored the right comparisons. These two corrections show that a specific failure could be repaired. They do not estimate the benefit of routinely asking for another pass.
 
 Observable behavior can support a causal comparison with adequate design. It does not automatically reveal a private reasoning sequence. Additional interventions and discriminating predictions may distinguish explanations without requesting private reasoning transcripts.
 
@@ -1678,13 +1692,13 @@ Capability, reasoning effort and time available can vary independently. More del
 Across four benchmarks higher effort sometimes lost cases solved at lower effort. Choosing a level from the task description alone gave no consistent advantage in the reported comparison. Retaining checked successes and retrying failures often helped. That strategy depended on feedback that could identify failure. ([49][49]) In a local ADE comparison using two model families, a records decision and a database query, all 16 attempts passed independent checks. The higher setting used more output tokens in all eight matched comparisons. Those cases show a cost difference at a ceiling. They cannot identify a minimum setting for a new task or a ranking of models.
 
 - Reach. Some smaller or lower-effort executors missed linked references that others opened. A catalog entry, an actual load and a consequential use are different observations.
-- Statement and step. In one comparison an extra review turn helped on difficult design tasks where the same request in standing instructions did little. It also cost time and sometimes introduced reporting errors on a clean change. A later opportunity to act can matter even when the words stay the same.
+- Statement and step. In a [local comparison of an extra review turn](https://github.com/DevGuyRash/agent-tooling/blob/main/docs/software-development/review-turn.md), the prompt helped on difficult design tasks where the same request in standing instructions did little. It also cost time and sometimes introduced reporting errors on a clean change. A later opportunity to act can matter even when the words stay the same.
 - Outcome and cost. A differential analysis of two skill benchmarks identified 125 functional failures and 182 efficiency regressions by comparison with successful or cheaper reference runs ([34][34]). These are selected failure cases. They show ways a skill can hurt, without estimating the likelihood for a new installation.
 - Ceilings. A case every executor passes cannot separate their success rates on that sample. It can still reveal cost, unnecessary intervention or a regression in a later version.
-- Economy. In some trials the more successful executors also wrote more code and longer reports. Describing effort as a budget did little there. A change made at the point of implementation could alter the result.
+- Economy. In some local trials the more successful executors also wrote more code and longer reports. Describing effort as a budget did little there. A change made at the point of implementation could alter the result.
 - Disclosure. A record can show that a check was omitted or a claimed check did not run. It cannot by itself establish the recipient's intent.
-- Asking about the report. In trials of an extra review turn, explicitly requesting a list of checks increased unsupported claims in some settings. Comparing claims against the record exposed errors that another reading of the prose could miss.
-- Defaults. A value copied from an example can look like a deliberate choice even when no alternative was considered. In one setting recipients found a short skeleton easier to adapt than a complete sample. Shared visual defaults also made otherwise distinct outputs more alike.
+- Asking about the report. In local trials of an extra review turn, explicitly requesting a list of checks increased unsupported claims in some settings. Comparing claims against the record exposed errors that another reading of the prose could miss.
+- Defaults. A value copied from an example can look like a deliberate choice even when no alternative was considered. In one local comparison recipients found a short skeleton easier to adapt than a complete sample. Shared visual defaults also made otherwise distinct outputs more alike.
 - Variation. Counts varied widely across repetitions of some low-effort tasks. Duplicate conditions in one comparison give a local indication of this variation. Different batches can also differ in ways the record does not capture.
 - Review direction. Asked to review a change against its requirements, executors of one family reported its real defects, and an addition no requirement asked for only when it also broke a requirement: additions that broke nothing went unreported in every run with no instructions and with a general standing layer, while another family reported them unprompted. One sentence in always-loaded text, telling the reviewer to report what work adds beyond its requirements alongside what it lacks or gets wrong, moved the first family to report those additions in every run, with the defects still found and nothing the requirements do ask for flagged.
 
@@ -1870,6 +1884,8 @@ The foundation remains useful only while its own explanations, categories, and i
 
 ## Sources
 
+Local ADE trials are observations from this project. Their samples, settings and repeated cases can overlap. Where original records or denominators are unavailable here, treat the reported direction as a lead for replication. The [evaluation scenarios](https://github.com/DevGuyRash/agent-tooling/tree/main/evals) provide runnable cases, including resumption and the report and invitation tasks. Current fixtures can differ from the versions used in earlier comparisons.
+
 - [1. Model-specific guidance][1]
 - [2. Task, context, and audience communication][2]
 - [3. Skill applicability and selective context access][3]
@@ -1913,12 +1929,14 @@ The foundation remains useful only while its own explanations, categories, and i
 - [41. Evidence loss across communication paths][41]
 - [42. Preregistered handoff comparisons across tasks and models][42]
 - [43. Confusable skills and downstream success][43]
-- [44. Context changes and implementation bottlenecks][44]
+- [44. Attribution effects on judgments of narrative constraints][44]
 - [45. Reuse of summaries across different questions][45]
 - [46. Effects of incorrect upstream conclusions][46]
 - [47. Hidden requirements in executable checks][47]
 - [48. Paired gains and regressions from skill availability][48]
 - [49. Reasoning effort, allocation and feedback][49]
+- [50. False rejections in requirement reviews][50]
+- [51. Regression detection and discovery of existing faults][51]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -1948,7 +1966,7 @@ The foundation remains useful only while its own explanations, categories, and i
 [24]: <https://arxiv.org/abs/1512.04922> "Sequential monitoring of comparisons"
 [25]: <https://arxiv.org/abs/2602.11988> "Repository context and task completion"
 [26]: <https://arxiv.org/abs/2601.20404> "Repository context and efficiency"
-[27]: <https://arxiv.org/abs/2607.27250> "Two-agent context file ablation"
+[27]: <https://arxiv.org/abs/2607.27250> "Do Context Files Help Coding Agents? A Two-Agent Ablation Study on Real Repositories"
 [28]: <https://arxiv.org/abs/2602.12670> "SkillsBench"
 [29]: <https://arxiv.org/abs/2603.15401v2> "SWE-Skills-Bench"
 [30]: <https://arxiv.org/abs/2611.33943v2> "Independent reanalysis of SkillsBench"
@@ -1965,9 +1983,11 @@ The foundation remains useful only while its own explanations, categories, and i
 [41]: <https://arxiv.org/abs/2610.15459> "When Messages Go Wrong: Understanding Communication Faults in LLM-Based Multi-Agent Systems"
 [42]: <https://arxiv.org/abs/2612.04274> "What Survives Preregistered Testing in Multi-Agent Handoffs?"
 [43]: <https://arxiv.org/abs/2608.14036> "Demystifying Agent Skills: Why They Work-Until They Don't"
-[44]: <https://arxiv.org/abs/2607.27250> "Do Context Files Help Coding Agents? A Two-Agent Ablation Study on Real Repositories"
+[44]: <https://arxiv.org/abs/2608.18091> "Self- and Other-Labels Induce Bidirectional Bias in LLM Judges"
 [45]: <https://arxiv.org/abs/2612.16320> "What Gets Lost in a Handoff? Query Awareness and Information Reuse Across Questions"
 [46]: <https://arxiv.org/abs/2609.36855> "When Upstream Messages Override Correct Answers: A Controlled Study of Multi-Agent LLM Collaboration"
 [47]: <https://arxiv.org/abs/2610.30635> "What the Specification Did Not Say: Specification-Oracle Gaps in Test-Graded Coding-Agent Benchmarks"
 [48]: <https://arxiv.org/abs/2612.01715> "From Availability to Utility: Auditing Skill Uptake and Conversion in LLM Agents"
 [49]: <https://arxiv.org/abs/2610.34491> "What Effort Level Should I Choose? On the Economics of Reasoning Effort in LLM Agents"
+[50]: <https://link.springer.com/article/10.1007/s10515-026-00638-5> "Are LLMs reliable code reviewers? systematic overcorrection in requirement conformance judgement"
+[51]: <https://arxiv.org/abs/2607.22880> "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)"

@@ -22,7 +22,7 @@ Test the observer too. A successful command can print only a header or instructi
 - **Unclear exit.** A routine check blocks on approval, an easier reporting option displaces required work, or a repeated prompt has no observable end. Try both a reachable finish and a real blocker.
 - **Misplaced guidance.** A required condition lives behind an optional link. A workaround appears on every task. A template settles something the user wanted decided. Locate the decision and what was actually available there.
 - **Accumulation.** A warning sits beside the rule that caused the mistake. A snapshot becomes standing policy. A hook repeats a review that already found nothing. Establish the cause before removing or moving support.
-- **Measurement.** A test passes on a missing, reversed or hard-coded answer. A valid alternative fails because it uses different words. Challenge the measure against both outcomes before using it to justify a change.
+- **Measurement.** A test passes on a missing, reversed or hard-coded answer. A valid alternative fails because it uses different words. Challenge the measure against both outcomes. Try a correct result that disappears at the last handoff. Match each judgment to the right request and revision even after shuffling. Score the content and any real delivery limits separately.
 - **Ambiguous responsibility.** An assurance about a finished state can read like a fact about the input. Give the recipient a case where that state still needs to be established.
 - **Scope drift.** A particular incident becomes a standing instruction, or a personal preference turns into a rule for everyone. Vary the person, setting or stakes and check whether the same decision still follows.
 
