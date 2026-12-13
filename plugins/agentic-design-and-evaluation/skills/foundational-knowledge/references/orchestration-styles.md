@@ -56,7 +56,7 @@ The last two columns cover the six questions that needed additional facts from t
 | Astra | 397 | 1,276 |
 | Opus | 4,033 | 7,254 |
 
-Fewer exchanges can still mean more output. Each cell sums the worker's entire conversations across eight assignments, including any follow-ups. Compare within a row only. These host counters include reported reasoning. They omit the lead's work and do not measure price or subscription usage.
+Each cell sums the worker's output across eight assignments, including follow-ups and reported reasoning. Compare within a row only. The [full costs and outcomes](pairing-costs.md#changing-requirements) include the lead, separate initial replies from follow-ups and show input, cache use and elapsed time. These counts cannot establish price or subscription usage.
 
 - **An unused option became decisive.** When the minimum transfer rose from 12 to 13 minutes, the best route changed. One Opus lead asked again despite receiving the alternative's times and duration. Both fresh readers solved it from the table. The lead had originally asked for close alternatives, so the table alone offered limited assurance of completeness.
 - **Evidence for the first choice could run out.** Moving a cutoff from 15:00 to 14:30 made earlier editions decisive. A worker accurately explained why the later editions had won, leaving out the earlier release times. Another supplied the full history. Only the latter reply supported the revised selection on its own.

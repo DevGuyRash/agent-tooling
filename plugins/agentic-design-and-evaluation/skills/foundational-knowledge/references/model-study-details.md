@@ -26,7 +26,7 @@ The [earlier models](earlier-model-observations.md) have separate histories. Rep
 
 ### Coordinators and workers
 
-The [orchestration comparison](orchestration-styles.md) revisits the original messages, then tests changing requirements, plausible errors, source access and output styles. Its tables separate what a lead requested, what a worker returned and what the team could do next.
+The [orchestration comparison](orchestration-styles.md) revisits the original messages, then tests changing requirements, plausible errors, source access and output styles. Its tables separate what a lead requested, what a worker returned and what the team could do next. The [costs by pairing and solo controls](pairing-costs.md#one-handoff) use the [corrected session totals](pairing-costs.md#counting-method-and-correction).
 
 **13 December, Codex 0.177.3 and Claude Code 2.1.346.** Each of four tasks ran once with each coordinator and worker pairing and once directly on each model. The coordinator received the owner's request and ADE's orchestration, prompt design and authoring guidance. Only the worker saw the source records or technical contract. The host forwarded the entire brief to a fresh worker and returned its entire reply to the same live coordinator. Each coordinator had one chance to deliver. Solo sessions received both the request and source material. The models had no tools. The host ran the checks.
 
@@ -260,7 +260,7 @@ All twelve answers to a no-tools retry question selected the lower expected cost
 
 **Effort in both roles.** Nine analyst configurations, three models at low, medium and high, proposed optimal workshop schedules for three locations under budget, accessibility and compatibility constraints. All nine supplied the same optimal schedule. A bulletin then changed the best answer at two locations. Each of nine coordinator configurations received each return in a fresh session with the original and corrected facts. That gave 81 sessions with one return apiece. Two exhaustive searches agreed on the optima. All 81 decisions selected the correct sets and preserved the unchanged one. A low-effort Sonnet coordinator returned one set in the wrong order, so 80/81 imported. All nine solo controls imported. The nine identical recommendations make this a repeated coordinator check. They supply no evidence about recovery from a bad worker or which pairing works best.
 
-Median host-reported output tokens per coordinator at low, medium and high were 88, 109 and 218 for Astra, 828, 1,096 and 1,159 for Opus, and 1,192, 1,297 and 1,640 for Sonnet. These single-turn counters include reasoning where reported. Compare within a host. They measure neither account usage nor prices. One schedule with repeated inputs cannot determine an optimal setting.
+Median host-reported output tokens per coordinator at low, medium and high were 88, 109 and 218 for Astra, 828, 1,096 and 1,159 for Opus, and 1,192, 1,297 and 1,640 for Sonnet. The [81 individual pairings](pairing-costs.md#effort-in-both-roles) show the variation at each setting. These single-turn counters include reasoning where reported. Compare within a host. They measure neither account usage nor prices. One schedule with repeated inputs cannot determine an optimal setting.
 
 A direct comparison crossed two requested effort settings with eight evidence judgments and one executable SQLite report, two attempts per task and setting. All sixteen answers passed. Output tokens rose in all eight paired comparisons.
 

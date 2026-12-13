@@ -18,6 +18,8 @@ The four-task live teams ran only at medium. There is no matched basis here for 
 
 All nine pairings delivered all four answers in a [live comparison](model-study-details.md#three-models-in-live-teams). Solo runs at medium also passed and finished sooner. Only 17/36 worker replies worked verbatim. All 36 final deliveries passed. By lead, the preview accepted 8/12 worker replies for Sonnet, 5/12 for Astra and 4/12 for Opus. By worker, the same preview accepted 10/12 Astra, 4/12 Sonnet and 3/12 Opus replies. Across the first two studies, five replies passed the preview while omitting requested support.
 
+The [pairing tables](pairing-costs.md) give the input, cache use, output and reported reasoning for each role alongside delivery scores and elapsed time. On the four new tasks, Astra alone used 519 output tokens. An Astra lead and Astra worker used 2,779 together for the same four accepted answers. The hosts count tokens differently, so those records cannot establish a price ratio across models.
+
 In the new live handoffs, Opus likely used Explanatory style. The replay checked both Default and Explanatory directly.
 
 | Role | Observed tendency in the [new handoffs](orchestration-styles.md) | When it mattered |
