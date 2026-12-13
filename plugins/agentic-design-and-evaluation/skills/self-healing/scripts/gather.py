@@ -1843,8 +1843,8 @@ def write_workspace(out: Path, sessions):
 
 def prepare_out_dir(path, force: bool, records_only: bool = False, *, with_context: bool = False) -> Path:
     """No --out: a private (0700) temp directory, never the current directory (which risks
-    landing real transcripts in a git worktree). An explicit --out that already has content in
-    it is refused unless --force, so a rerun cannot silently mix old and new output."""
+    landing real transcripts in a git worktree). A nonempty --out needs --force. A scoped run
+    also refuses paths reserved for earlier collections, even with --force."""
     if path is None:
         return Path(tempfile.mkdtemp(prefix="heal-gather-"))
     out = Path(path)
