@@ -118,7 +118,18 @@ The only patch-level difference concerned an exact quoted ordinal label lost to 
 
 The comparison fell short of the prespecified reason to replace the author routinely, a net gain of at least two affected patches across distinct tasks with support from both author families, no extra false objections and a check on the reserved tasks. It does not establish equivalence, safety for consequential changes or a gain from retaining an author after compaction.
 
-Pair duration estimated from the slower concurrent reader had medians of 22.1 seconds with the author and 30.6 with two fresh readers. The median within-patch difference was 1.2 seconds. Retaining the author reduced uncached review input by 29.6% for Astra and 4.8% for Opus, and output by 25.4% and 23.0% respectively. Including cache hits, Astra processed 2.1% less input and Opus 47.7% more. The three readers ran together. Host counters do not determine invoices or account usage.
+**Review costs by patch author.** Each row covers ten patches at medium. Each pair included one Astra and one Opus. Only the reader from the author’s family changed. Input and output are token totals over all ten reviews on each host. Input includes cache reads and writes. Output includes reported reasoning. The patch count includes only patches with verified defects. Time is the median of the slower reader’s time on each patch. The three readers ran together.
+
+| Author | Review setup | Affected patches flagged | Defects found | Time | Astra in | Astra out | Opus in | Opus out |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Astra | Author and fresh Opus | 5/5 | 10/11 | 30.6 s | 302,287 | 1,236 | 259,614 | 40,055 |
+| Astra | Two fresh readers | 4/5 | 7/11 | 30.6 s | 314,410 | 2,311 | 259,614 | 40,055 |
+| Opus | Author and fresh Astra | 6/7 | 16/22 | 15.2 s | 250,470 | 1,919 | 519,535 | 20,257 |
+| Opus | Two fresh readers | 6/7 | 16/22 | 31.0 s | 250,470 | 1,919 | 268,000 | 38,303 |
+
+On all ten Astra patches the shared Opus reader set the time for both pairs. On all ten Opus patches the pair with the author finished sooner. Across all 20, the median times were 22.1 seconds with the author and 30.6 with two fresh readers. The median saving **on the same patch** was 1.2 seconds.
+
+Across both sets of patches, retaining the author reduced uncached review input by 29.6% for Astra and 4.8% for Opus, and output by 25.4% and 23.0% respectively. Including cache hits, Astra processed 2.1% less input and Opus 47.7% more. The two setups reuse the same opposite-family reviews. Adding both rows would count those sessions twice. Host counters do not determine invoices or account usage.
 
 The fresh-reader gap varied with the review. On sixteen matched parcel reviews both families exercised the caller and separated a mixed-depot bug from a sound build. On fourteen tool-library reviews all caught wrong tie order and totals and retained the required export and retry. Thirteen identified all three unnecessary additions. Green existing tests alone had exposed neither defect. An isolated result on these tasks cannot rank whole review systems.
 

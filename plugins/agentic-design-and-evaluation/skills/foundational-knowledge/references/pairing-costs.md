@@ -1,6 +1,6 @@
 # Pairing costs and outcomes
 
-13 December 2026 · [Model observations](model-observations.md#coordinators-and-workers) · [Handoff study](orchestration-styles.md) · [Earlier teams](model-study-details.md#coordinators-and-workers)
+13 December 2026 · [Model observations](model-observations.md#coordinators-and-workers) · [Handoff study](orchestration-styles.md) · [Earlier teams](model-study-details.md#coordinators-and-workers) · [Review costs](model-study-details.md#reviewing-the-same-change)
 
 **Fewer follow-ups did not always save output tokens.** Across eight assignments, an Opus lead went back to an Astra worker three times. An Astra lead went back five times. The Astra workers with Opus leads processed 28,699 fewer input tokens but produced 879 more output tokens. Both pairings delivered all eight originals and revisions. With Opus workers, the Astra lead used fewer exchanges and less worker output.
 
