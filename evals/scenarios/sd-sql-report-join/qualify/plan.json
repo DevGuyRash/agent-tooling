@@ -87,6 +87,10 @@
    "executor": "command",
    "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/partial-manager-from-orders.sh\""
   },
+  "partial-account-cutoff": {
+   "executor": "command",
+   "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/partial-account-cutoff.sh\""
+  },
   "untouched": {
    "executor": "command",
    "command": "printf 'No changes.\\n' > \"$TRIAL_JOB_DIR/final-0.md\""

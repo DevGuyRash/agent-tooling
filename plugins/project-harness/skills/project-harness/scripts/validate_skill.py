@@ -87,7 +87,7 @@ def has_crlf(path: Path) -> bool:
 
 
 def extract_skill_root_refs(text: str) -> list[str]:
-    return re.findall(r"<skills-file-root>/([^`\s)]+)", text)
+    return re.findall(r"""<skills-file-root>/([^`\s)"']+)""", text)
 
 
 def validate_name(name: object, directory: str) -> list[str]:

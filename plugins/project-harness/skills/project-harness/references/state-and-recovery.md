@@ -79,8 +79,8 @@ If an update result is not what you wanted:
 ## Validation and smoke tests
 
 ```bash
-python <skills-file-root>/scripts/validate_skill.py <skills-file-root> --pretty
-python <skills-file-root>/scripts/validate_skill.py <skills-file-root> --pretty --smoke
+python "<skills-file-root>/scripts/validate_skill.py" "<skills-file-root>" --pretty
+python "<skills-file-root>/scripts/validate_skill.py" "<skills-file-root>" --pretty --smoke
 ```
 
 That checks structure, Python compilation, and a small generator smoke suite.

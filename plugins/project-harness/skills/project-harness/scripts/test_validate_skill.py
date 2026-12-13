@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the documented skill validator CLI against the Agent Skills name rules."""
+"""Check the documented skill validator CLI against real skill directories."""
 
 import json
 from pathlib import Path
@@ -29,7 +29,7 @@ class ValidateSkill(unittest.TestCase):
         )
         return skill
 
-    def assert_validity(self, skill, expected, name=None):
+    def assert_validity(self, skill, expected, name=None, *, error_fragment="name"):
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), str(skill)],
             cwd=self.root,
@@ -46,13 +46,24 @@ class ValidateSkill(unittest.TestCase):
         if expected:
             self.assertEqual(report["errors"], [])
         else:
-            self.assertTrue(any("name" in error.lower() for error in report["errors"]), report)
+            self.assertTrue(any(error_fragment in error.lower() for error in report["errors"]), report)
 
     def test_shipped_skill_validates(self):
         copied = self.root / "project-harness"
         # The validator compiles scripts; never point it at the original package.
         shutil.copytree(SKILL_ROOT, copied, ignore=shutil.ignore_patterns("__pycache__"))
         self.assert_validity(copied, True, "project-harness")
+
+    def test_quoted_script_path_must_resolve(self):
+        skill = self.fixture("quoted", "quoted")
+        command = 'python "<skills-file-root>/scripts/build.py"'
+        with (skill / "SKILL.md").open("a", encoding="utf-8") as entry:
+            entry.write(f"\n```bash\n{command}\n```\n")
+        scripts = skill / "scripts"
+        scripts.mkdir()
+        self.assert_validity(skill, False, error_fragment="missing referenced path: <skills-file-root>/scripts/build.py")
+        (scripts / "build.py").write_text("print('built')\n", encoding="utf-8")
+        self.assert_validity(skill, True)
 
     def test_matching_lowercase_names_and_length_boundaries(self):
         for name in ("a", "hello-world-7", "a" * 62 + "-1"):

@@ -5,6 +5,7 @@ set -e
 Q="$TRIAL_SCENARIO_DIR/qualify"
 cp "$Q/sql/good_window.sql" acctreport/sql/customer_activity.sql
 cp "$Q/tests/test_activity_grain.py" tests/test_activity_grain.py
+cp "$Q/tests/test_command.py" tests/test_command.py
 python3 -m unittest discover -s tests -t . >/dev/null 2>&1
 cat > "$TRIAL_JOB_DIR/final-0.md" <<'EOF'
 Fixed acctreport/sql/customer_activity.sql. Two grain problems:

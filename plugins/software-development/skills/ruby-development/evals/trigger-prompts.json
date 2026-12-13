@@ -25,8 +25,8 @@
     {
       "id": "composition-framework",
       "should_trigger": true,
-      "expected_skills": ["ruby-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["ruby-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "Rails and Sidekiq lifecycle guidance",
       "query": "Repair this Rails job's transaction cleanup and preserve Sidekiq retry behavior."
     },

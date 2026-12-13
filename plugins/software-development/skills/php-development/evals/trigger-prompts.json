@@ -30,8 +30,8 @@
     {
       "id": "composition-framework",
       "should_trigger": true,
-      "expected_skills": ["php-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["php-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "Laravel lifecycle guidance",
       "query": "Repair this Laravel queue job's transaction cleanup and preserve the framework retry lifecycle."
     },

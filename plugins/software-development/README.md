@@ -1,6 +1,6 @@
 # Software Development
 
-`software-development` v2.11.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
+`software-development` v2.12.0 provides 27 skills for writing, changing, reviewing, and revising code in any language. One shared foundation supports focused language and engineering skills. The Rust panic-audit runner provides a bounded static check.
 
 ## How the plugin works
 
@@ -13,7 +13,7 @@ The user, host and repository set delivery authority and required checks. This p
 1. The host may list names alone or include descriptions within its listing budget. A description names the work the skill fits and its nearest exclusion.
 2. Use the languages and specialists whose contracts the change affects. Embedded SQL brings in `sql-development` alongside its host language.
 3. Choose methods by the decision involved. Start an unexplained slowdown with `systematic-debugging`. Use `performance-engineering` to make something faster or evaluate a claim, even when no target was supplied. A request to diagnose a regression and then beat an earlier baseline needs both. Apply `concurrency-engineering` when work overlaps and its lifecycle matters.
-4. Verify the combined behavior at the boundary the caller relies on. A single integration test may expose several failures that isolated tests of each component miss.
+4. Use the foundation to choose coverage for the combined change. Pair `refactoring` with the language skill for structural cleanup after implementation.
 
 Use `test-driven-development` for requested or project-required test-first work, `refactoring` for restructuring that keeps behavior, `behavior-preserving-migration` for moving consumers without breaking them and `trunk-based-development` for slicing work into small merges. Routine Git operations and conceptual questions need none of these skills.
 

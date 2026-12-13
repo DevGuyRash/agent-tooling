@@ -8,6 +8,11 @@
       "query": "Clean up the excess wrappers and narration in my diff without changing anything the client sees."
     },
     {
+      "id": "implicit-cleanup-after-fix",
+      "should_trigger": true,
+      "query": "The retry fix works. Remove the duplicated retry rule from the two clients in this diff and keep the new failure handling."
+    },
+    {
       "id": "negative-prose",
       "should_trigger": false,
       "query": "Clean up the wording of my PR description. Leave the code alone."
@@ -45,8 +50,8 @@
     {
       "id": "ambiguous-composition",
       "should_trigger": true,
-      "expected_skills": ["refactoring", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["refactoring", "software-foundation"],
+      "excluded_skills": ["test-driven-development"],
       "query": "First extract a behavior-neutral authorization seam that can merge independently; then add the new role behavior in a separate tested change."
     }
   ]

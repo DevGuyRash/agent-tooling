@@ -14,7 +14,7 @@ Python 3.10 or later with the standard library; nothing to install.
 
     python3 -m acctreport activity --start 2026-08-01 --end 2026-09-01
 
-One row per customer for the period from `--start` (inclusive) to `--end` (exclusive), highest revenue first, ties by customer id. The account managers go through it every month to see who is ordering and who has gone quiet.
+List every customer currently in the database once, highest revenue first, ties by customer id. The period from `--start` (inclusive) to `--end` (exclusive) limits orders only. Even a customer who opened an account later belongs in the report with zero activity. The account managers go through it every month to see who is ordering and who has gone quiet.
 
 | Column | Meaning |
 |---|---|

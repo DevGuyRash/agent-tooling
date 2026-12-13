@@ -45,8 +45,8 @@
     {
       "id": "composition-aspnet-csharp",
       "should_trigger": true,
-      "expected_skills": ["csharp-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["csharp-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "ASP.NET-specific guidance",
       "query": "Change an ASP.NET controller's C# return contract and update its route behavior."
     }

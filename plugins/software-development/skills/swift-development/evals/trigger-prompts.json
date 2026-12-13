@@ -35,8 +35,8 @@
     {
       "id": "composition-apple-and-language",
       "should_trigger": true,
-      "expected_skills": ["swift-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["swift-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "Apple-platform UI guidance",
       "query": "In a SwiftUI app, fix the actor-isolated Swift model that publishes stale state, then wire the corrected state into the existing view."
     }

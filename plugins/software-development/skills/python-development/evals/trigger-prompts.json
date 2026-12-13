@@ -30,8 +30,8 @@
     {
       "id": "composition-framework",
       "should_trigger": true,
-      "expected_skills": ["python-development", "test-driven-development"],
-      "excluded_skills": [],
+      "expected_skills": ["python-development"],
+      "excluded_skills": ["test-driven-development"],
       "external_companion": "FastAPI lifecycle guidance",
       "query": "Repair the FastAPI endpoint's async database cleanup and add the repository's normal regression test."
     },
