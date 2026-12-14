@@ -38,7 +38,14 @@ const resize = async (w, h) => {
 const visit = async el => {
   el.scrollIntoView({block:"center", behavior:"instant"});
   await frames();
-  await Promise.allSettled(el.getAnimations({subtree:true})
+  // IntersectionObserver can start the chart's entrance after both frames have run.
+  const chart = el.closest("[data-av-motion] [data-av-reveal]");
+  const deadline = performance.now() + 5000;
+  while (chart && !chart.classList.contains("is-in")) {
+    if (performance.now() > deadline) throw Error("Chart did not enter the viewport: " + chart.className);
+    await frames();
+  }
+  await Promise.allSettled((chart || el).getAnimations({subtree:true})
     .filter(a => isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
 };
 // Read the printed scale. The two edge labels turn inwards; other ticks are centred.
@@ -147,7 +154,7 @@ const results = {};
 for (const w of [390,1024,1920]) {
   await resize(w,900);
   // The reader reveals the marks as their charts enter the viewport. Let each chart draw before measuring it.
-  for (const chart of all(".av-bars, .av-chart, .av-pw-rate").filter(visible)) await visit(chart);
+  for (const chart of all(".av-bars, .av-chart, .av-pw-rate, .av-trend").filter(visible)) await visit(chart);
   results[w] = audit();
 }
 return results;
