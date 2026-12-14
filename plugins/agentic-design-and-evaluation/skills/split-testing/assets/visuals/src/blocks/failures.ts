@@ -1,233 +1,174 @@
-/** Why runs failed: every valid failed run grouped by what failed it, across cases
- * and arms. A cause is a required check that did not hold or the judge's verdict,
- * exactly as failureCause() derives it, so this view, the drawer and the ledger
- * can never disagree. Each group counts its runs per arm and per case against the
- * valid runs that could have failed that way, quotes a representative reason (the
- * judge's words, or a recorded detail such as a `problems` check), keeps every
- * other reason one disclosure away, and draws the runs as marks that open the run
- * drawer. Invalid runs are not failures: they are counted in the opening line and
- * never enter a group. When no valid run in scope failed, the block draws nothing. */
-import { attrs, count, esc, fmtPct, inline, num } from "../core";
-import { casesWords } from "../stats";
+/** Why runs failed, one group per pass condition that did not hold: each required check, and the deciding judge. A run
+ * that missed several conditions appears under each, so every group keeps its own denominator (the valid runs that
+ * condition applied to) and says how far it overlaps the others. Invalid runs are not failures: they are counted beside,
+ * by recorded reason. Most frequent condition first; failures no condition explains come last. */
 import type { RenderContext } from "../model";
-import { outcomeOf, trialAxes } from "../trial-model";
-import type { TrialReport, TrialRun, TrialScenario } from "../trial-model";
-import { clip, failureCause, FailureCause, failureDetail, invalidReason, judgeDecides, judgeFailed, oneLine, plainText, unmetChecks } from "../failure";
-import { frame, FrameInput, innerHeading, runCard } from "./frame";
+import type { TrialRun, TrialScenario } from "../trial-model";
+import { invalidReason, scenarioOf, selection, trialAxes } from "../trial-model";
+import { clip, failedConditions, failureCause, failureDetail, judgeDecides, oneLine, plainText } from "../failure";
+import type { CheckState } from "../failure";
+import { esc, fmtInt } from "../core";
+import { frame, empty } from "./frame";
+import type { FrameInput } from "./frame";
+import { icon, listWords, meter, outcomeMark, plural, tipAttr, traceRuns } from "../ui";
+import { caseName, runsOf, trialOf } from "./common";
+import { caseAnchor } from "./cases";
 
-export interface FailuresInput extends FrameInput {
-  /** Cases (scenario names) to include; default every case that ran. */
-  cases?: string[];
-  /** Arms to include; default every arm that ran. */
-  arms?: string[];
-  /** cause (default): one group per failed required check and one for the judge, each
-   * broken down by case. case: one group per case, with its causes under it. */
-  by?: "cause" | "case";
-  /** Reasons quoted per row before the rest fold into a disclosure (default 1, at most 5). */
-  reasons?: number;
+export interface FailuresInput extends FrameInput { cases?: string[]; arms?: string[]; by?: "cause" | "case"; reasons?: number }
+
+/** One pass condition that did not hold: its failed runs, and the valid runs it applied to. */
+interface Condition { key: string; kind: "check" | "judge" | "none"; check?: string; runs: TrialRun[]; eligible: TrialRun[]; states: Map<string, number> }
+
+/** Quotes shown beyond `reasons` on request, at most. */
+const MORE_QUOTES = 60;
+/** Run marks drawn beside one quote; the group's link opens every run. */
+const MARKS_PER_QUOTE = 24;
+const STATE_WORDS: Record<Exclude<CheckState, "held">, string> = { false: "false", missing: "not recorded", other: "another value than true" };
+
+const isValid = (r: TrialRun) => r.passed === true || r.passed === false;
+const repeatOf = (r: TrialRun) => typeof r.repeat === "number" && Number.isFinite(r.repeat) ? String(r.repeat) : "unknown";
+
+/** The pass conditions behind a set of failed runs, each with its eligible valid runs: those of cases that require the
+ * check, or whose judge decides. */
+function conditionsOf(failed: TrialRun[], valid: TrialRun[], scenario: (r: TrialRun) => TrialScenario | undefined): Condition[] {
+  const groups = new Map<string, Condition>();
+  const get = (key: string, kind: Condition["kind"], check: string | undefined, applies: (r: TrialRun) => boolean) => {
+    let g = groups.get(key);
+    if (!g) { g = { key, kind, check, runs: [], eligible: valid.filter(applies), states: new Map() }; groups.set(key, g); }
+    return g;
+  };
+  for (const r of failed) {
+    const sc = scenario(r), cond = failedConditions(r, sc);
+    for (const u of cond.checks) {
+      const g = get("check:" + u.name, "check", u.name, v => (scenario(v)?.required || []).includes(u.name));
+      g.runs.push(r); g.states.set(u.state, (g.states.get(u.state) || 0) + 1);
+    }
+    if (cond.judge) {
+      const g = get("judge", "judge", undefined, v => judgeDecides(v, scenario(v)));
+      g.runs.push(r);
+      const v = oneLine(r.judge?.verdict) || "none";
+      g.states.set(v, (g.states.get(v) || 0) + 1);
+    }
+    if (!cond.checks.length && !cond.judge) get("none", "none", undefined, () => true).runs.push(r);
+  }
+  return [...groups.values()].sort((a, b) => Number(a.kind === "none") - Number(b.kind === "none") || b.runs.length - a.runs.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-interface Failed { run: TrialRun; i: number | undefined; cause: FailureCause; modes: string[]; judge: boolean }
-interface Mode { key: string; kind: "check" | "judge" | "none"; check: string; runs: Failed[]; order: number }
-
-/** A check name as code, with break opportunities after underscores so long names wrap between words. */
-const codeName = (name: string, cls = "") => `<code${cls ? ` class="${cls}"` : ""}>${esc(name).replace(/_/g, "_<wbr>")}</code>`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const list = (items: string[]) => items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-
 export function failures(input: FailuresInput, ctx: RenderContext): string {
-  if (!ctx.trial) throw new TypeError('A failures block needs trial data: supply the report spec\'s "trial" field (trialReport() does).');
-  const data: TrialReport = ctx.trial;
+  input = input || {};
+  const data = trialOf(ctx);
+  if (!data) return frame("failures", input, empty("This view needs the trial's runs."));
   const axes = trialAxes(data);
-  const caseLabel = (id: string) => ctx.caseLabels[id] || id;
-  const wantArms = Array.isArray(input.arms) ? new Set(input.arms.map(String)) : null;
-  const wantCases = Array.isArray(input.cases) ? new Set(input.cases.map(String)) : null;
-  const arms = axes.arms.filter(a => !wantArms || wantArms.has(a)).sort((a, b) => ctx.arms.index(a) - ctx.arms.index(b));
-  // Cases in the caller's order when given (a composition may pair variants), else the plan's.
-  const cases = wantCases ? [...wantCases].filter(c => axes.cases.includes(c)) : axes.cases;
-  const armAt = new Map(arms.map((a, i) => [a, i])), caseAt = new Map(cases.map((c, i) => [c, i]));
-  const scenarios = new Map<string, TrialScenario>();
-  for (const s of data.plan?.scenarios || []) if (s && typeof s.name === "string" && !scenarios.has(s.name)) scenarios.set(s.name, s);
-  const scenarioOf = (r: TrialRun) => scenarios.get(r.scenario);
-
-  const scope = (data.runs || []).filter(r => r && armAt.has(r.arm) && caseAt.has(r.scenario))
-    .sort((a, b) => caseAt.get(a.scenario)! - caseAt.get(b.scenario)! || armAt.get(a.arm)! - armAt.get(b.arm)! || (num(a.repeat) ?? 0) - (num(b.repeat) ?? 0));
-  const valid = scope.filter(r => outcomeOf(r) !== "invalid");
-  const invalid = scope.filter(r => outcomeOf(r) === "invalid");
-  const failed: Failed[] = scope.filter(r => outcomeOf(r) === "fail").map(run => {
-    const sc = scenarioOf(run), cause = failureCause(run, sc), judge = judgeFailed(run, sc);
-    const modes = [...unmetChecks(run, sc).map(u => `check:${u.name}`), ...(judge ? ["judge"] : [])];
-    return { run, i: ctx.runIndex.get(run), cause, judge, modes: modes.length ? modes : ["none"] };
-  });
-
-  // Nothing failed: no panel at all. The composition leaves the section out, and
-  // the invalid view and the figures already say what happened to every run.
-  if (!failed.length) return "";
-
-  // ------------------------------------------------------------ modes
-  const modes = new Map<string, Mode>();
-  for (const f of failed) for (const key of f.modes) {
-    if (!modes.has(key)) modes.set(key, { key, kind: key === "judge" ? "judge" : key === "none" ? "none" : "check", check: key.startsWith("check:") ? key.slice(6) : "", runs: [], order: modes.size });
-    modes.get(key)!.runs.push(f);
-  }
-  const ranked = [...modes.values()].sort((a, b) => Number(a.kind === "none") - Number(b.kind === "none") || b.runs.length - a.runs.length || a.order - b.order);
-  const applies = (m: Mode, r: TrialRun): boolean => {
-    const sc = scenarioOf(r);
-    if (m.kind === "check") return !!sc && Array.isArray(sc.required) && sc.required.includes(m.check);
-    if (m.kind === "judge") return judgeDecides(r, sc);
-    return true;
-  };
-  const among = (m: Mode, pred: (r: TrialRun) => boolean) => valid.filter(r => applies(m, r) && pred(r)).length;
-  const ids = new Map(ranked.map(m => [m.key, ctx.uid(`fx ${m.key}`)]));
-
-  // ------------------------------------------------------------ pieces
-  // Group titles sit one level under the section, or under the block's own title.
-  const hx = innerHeading(input);
-  const who = (f: Failed) => `${caseLabel(f.run.scenario)} · ${ctx.arms.label(f.run.arm)} · repeat ${num(f.run.repeat) ?? "?"}`;
-  const mark = (f: Failed) => {
-    const label = `${who(f)}: Failed. ${f.cause.text}`;
-    return `<button type="button" class="av-run av-run--fail"${attrs({ "data-run": f.i, "aria-label": label })}${runCard(ctx, f.run, [["Why", f.cause.text]])}></button>`;
-  };
+  const armSel = selection(input.arms, axes.arms), caseSel = selection(input.cases, axes.cases);
+  const arms = armSel.ids, cases = caseSel.ids;
+  const unknown = (armSel.unknown.length ? '<p class="av-chart-note">' + icon("alert") + 'Not arms of this trial, so left out: ' + listWords(armSel.unknown.map(a => '<code>' + esc(a) + '</code>')) + '.</p>' : "") +
+    (caseSel.unknown.length ? '<p class="av-chart-note">' + icon("alert") + 'Not cases of this trial, so left out: ' + listWords(caseSel.unknown.map(c => '<code>' + esc(c) + '</code>')) + '.</p>' : "");
+  if (!arms.length || !cases.length) return frame("failures", input, empty("None of the " + (!arms.length ? "arms" : "cases") + " this view names ran in this trial, so it shows no runs.") + unknown);
+  const scenario = (r: TrialRun) => scenarioOf(data, r.scenario);
+  const runs = runsOf(ctx, arms, cases);
+  const validRuns = runs.filter(isValid), failed = runs.filter(r => r.passed === false);
+  const invalid = runs.filter(r => !isValid(r));
+  if (!failed.length) return unknown ? frame("failures", input, empty(validRuns.length ? "No valid run failed." : "No valid run to judge.") + unknown) : "";
+  const reasons = typeof input.reasons === "number" && Number.isFinite(input.reasons) && input.reasons >= 0 ? Math.floor(input.reasons) : 1;
   const multiArm = arms.length > 1;
-  /** The runs as marks, grouped behind each arm's glyph when several arms are shown. */
-  const marks = (runs: Failed[]) => {
-    if (!multiArm) return `<span class="av-fx-marks"><span class="av-fx-armruns">${runs.map(mark).join("")}</span></span>`;
-    return `<span class="av-fx-marks">${arms.filter(a => runs.some(f => f.run.arm === a)).map(a => `<span class="av-fx-armruns">${ctx.arms.tag(a, { id: false })}${runs.filter(f => f.run.arm === a).map(mark).join("")}</span>`).join("")}</span>`;
+  const caseWords = (ids: string[]) => listWords(ids.map(c => esc(caseName(ctx, c))));
+
+  // Invalid runs by recorded reason: beside the failures, never among them.
+  const codes = new Map<string, number>();
+  for (const r of invalid) { const c = oneLine(r.invalid_reason) || (r.status && r.status !== "ok" ? oneLine(r.status) : ""); codes.set(c, (codes.get(c) || 0) + 1); }
+  const invalidNote = invalid.length ? ' <span class="av-fail-invalid">' + plural(invalid.length, "invalid run") + ' had no valid result and ' + (invalid.length === 1 ? "is not counted as a failure" : "are not counted as failures") + ': ' +
+    [...codes].sort((a, b) => b[1] - a[1]).map(([c, n]) => '<span class="av-fail-code"' + (c ? tipAttr(plainText(invalidReason(c).text)) + '><code>' + esc(c) + '</code>' : '>no reason recorded') + ' <b class="av-num">' + fmtInt(n) + '</b></span>').join(", ") + '.</span>' : "";
+
+  /** A failed run's mark: what failed and why, for every reader. */
+  const mark = (r: TrialRun) => {
+    const i = ctx.runIndex.get(r), why = failureCause(r, scenario(r)).text;
+    const who = ctx.arms.label(r.arm) + ", " + caseName(ctx, r.scenario) + ", repeat " + repeatOf(r);
+    return '<button type="button" class="av-rd av-rd--fail"' + (i !== undefined ? ' data-av-run="' + i + '"' : "") + ' aria-label="' + esc("Open run: " + who + ". Failed: " + why) + '"' +
+      tipAttr(ctx.arms.label(r.arm) + " · " + caseName(ctx, r.scenario) + " · #" + (repeatOf(r) === "unknown" ? "?" : repeatOf(r)) + " — Failed: " + why) + '>' + outcomeMark("fail") + '</button>';
   };
-  /** Per-arm counts against the valid runs that could have failed this way; zeros stay, since the contrast between arms is the point. */
-  const armCounts = (m: Mode | null, runs: Failed[], pred: (r: TrialRun) => boolean) => {
-    if (!multiArm) return "";
-    const chips = arms.map(a => {
-      const n = m ? among(m, r => r.arm === a && pred(r)) : valid.filter(r => r.arm === a && pred(r)).length;
-      if (!n) return "";
-      const k = runs.filter(f => f.run.arm === a).length;
-      return `<li class="av-fx-arm${k ? "" : " av-fx-arm--zero"}"${attrs({ "data-arm": a })}>${ctx.arms.tag(a, { id: false })}<span class="av-fx-armfrac"><b>${k}</b> of ${n}</span></li>`;
+  const marks = (rs: TrialRun[], max: number) => rs.slice(0, max).map(mark).join("") + (rs.length > max ? '<span class="av-more av-num">+' + fmtInt(rs.length - max) + '</span>' : "");
+
+  /** The words recorded about a run under one condition, or "" when none were. */
+  const reasonOf = (g: Condition, r: TrialRun): string => {
+    if (g.kind === "judge") return oneLine(r.judge?.reason);
+    if (g.kind === "none") return failureCause(r, scenario(r)).text;
+    const d = failureDetail(r, scenario(r), g.check);
+    return d ? d.name + ": " + d.value : "";
+  };
+  /** Quotes of a condition's runs, the same words once with every run that recorded them: the first `reasons` shown,
+   * up to MORE_QUOTES more on request, and the rest reachable through their marks and the group's link. */
+  const quotes = (g: Condition, rs: TrialRun[]) => {
+    const by = new Map<string, TrialRun[]>();
+    for (const r of rs) { const t = clip(reasonOf(g, r), 240); by.set(t, [...(by.get(t) || []), r]); }
+    const said = [...by].filter(([t]) => t).sort((a, b) => b[1].length - a[1].length);
+    const silent = by.get("") || [];
+    const none = g.kind === "judge" ? "The judge gave no reason." : "Nothing beyond the check was recorded.";
+    const items = [...said.map(([t, xs]) => '<li><q class="av-fail-q">' + esc(t) + '</q><span class="av-fail-ex-runs">' + (xs.length > 1 ? '<span class="av-num av-muted">' + fmtInt(xs.length) + '×</span>' : "") + marks(xs, MARKS_PER_QUOTE) + '</span></li>'),
+      ...(silent.length ? ['<li class="is-silent"><span class="av-muted">' + esc(none) + '</span><span class="av-fail-ex-runs">' + (silent.length > 1 ? '<span class="av-num av-muted">' + fmtInt(silent.length) + '×</span>' : "") + marks(silent, MARKS_PER_QUOTE) + '</span></li>'] : [])];
+    const shown = items.slice(0, reasons), more = items.slice(reasons, reasons + MORE_QUOTES), rest = items.length - shown.length - more.length;
+    const restRuns = [...said.map(x => x[1]), ...(silent.length ? [silent] : [])].slice(reasons + MORE_QUOTES).flat();
+    return (shown.length ? '<ul class="av-fail-ex">' + shown.join("") + '</ul>' : "") +
+      (more.length ? '<details class="av-fail-more"><summary>' + plural(items.length - shown.length, shown.length ? "more reason" : "reason") + '</summary><ul class="av-fail-ex">' + more.join("") + '</ul>' +
+        (rest ? '<p class="av-chart-note">' + plural(rest, "more reason") + ' not quoted here; their runs: <span class="av-fail-ex-runs">' + marks(restRuns, MORE_QUOTES) + '</span></p>' : "") + '</details>' : "");
+  };
+  /** Each arm's failed runs of a condition out of the valid runs it applied to; only beside several arms. */
+  const armSplit = (rs: TrialRun[], eligible: TrialRun[]) => multiArm ? '<ul class="av-fail-arms">' + arms.map(a => {
+    const k = rs.filter(r => r.arm === a).length, n = eligible.filter(r => r.arm === a).length;
+    return '<li class="av-fail-arm" data-arm="' + esc(a) + '" style="--c:' + ctx.arms.color(a) + '">' + ctx.arms.tag(a) + (n ? meter(k, n, "fail") : "") + '<span class="av-num">' + (n ? fmtInt(k) + " of " + fmtInt(n) : "no valid runs") + '</span></li>';
+  }).join("") + '</ul>' : "";
+  const titleOf = (g: Condition, plain = false) => {
+    if (g.kind === "check") return "Required check " + (plain ? g.check! : '<code>' + esc(g.check!) + '</code>') + " did not hold";
+    if (g.kind === "judge") return (plain ? "" : icon("judge")) + ([...g.states.keys()].every(v => v === "fail") ? "The judge said fail" : "The judge did not pass it");
+    return "Failed with no recorded cause";
+  };
+  const conditionWord = (g: Condition) => g.kind === "check" ? '<code>' + esc(g.check!) + '</code>' : g.kind === "judge" ? "the judge" : "no recorded cause";
+  const stateWords = (g: Condition) => {
+    if ([...g.states.keys()].every(s => s === (g.kind === "check" ? "false" : "fail"))) return "";
+    const parts = [...g.states].sort((a, b) => b[1] - a[1]).map(([s, n], i) => (g.kind === "check" ? STATE_WORDS[s as Exclude<CheckState, "held">] || s : s === "none" ? "no verdict" : s === "fail" ? "fail" : "“" + s + "”") + " in " + (i === 0 ? plural(n, "run") : fmtInt(n)));
+    return parts.length ? '<p class="av-fail-states">' + esc((g.kind === "check" ? "It was " : "The verdict was ") + parts.join(", ") + ".") + '</p>' : "";
+  };
+  const conds = conditionsOf(failed, validRuns, scenario);
+  const ids = new Map(conds.map(g => [g.key, ctx.uid((typeof input.id === "string" ? input.id : "failures") + "-" + (g.check || g.kind))]));
+
+  if (input.by === "case") {
+    const order = caseSel.asked ? cases : cases.slice().sort((a, b) => failed.filter(r => r.scenario === b).length - failed.filter(r => r.scenario === a).length || cases.indexOf(a) - cases.indexOf(b));
+    const withFailures = order.filter(c => failed.some(r => r.scenario === c));
+    const clean = order.filter(c => !failed.some(r => r.scenario === c) && validRuns.some(r => r.scenario === c));
+    const noValid = order.filter(c => !validRuns.some(r => r.scenario === c));
+    const items = withFailures.map(c => {
+      const rs = failed.filter(r => r.scenario === c), vs = validRuns.filter(r => r.scenario === c);
+      const sub = conditionsOf(rs, vs, scenario);
+      return '<li class="av-fail">' +
+        '<div class="av-fail-n"><b class="av-num" data-av-count="' + rs.length + '">' + fmtInt(rs.length) + '</b><span>of ' + fmtInt(vs.length) + ' valid</span></div>' +
+        '<div class="av-fail-main"><h4 class="av-fail-title"><a href="#' + esc(caseAnchor(c)) + '" data-av-case-link>' + esc(caseName(ctx, c)) + '</a></h4>' + armSplit(rs, vs) +
+        '<ul class="av-fail-causes">' + sub.map(g => '<li><p class="av-fail-cause"><span class="av-cause-n av-num">' + fmtInt(g.runs.length) + '×</span><span class="av-cause-text">' + titleOf(g) + '</span>' +
+          (g.kind !== "none" ? ' <span class="av-muted av-num">of ' + fmtInt(g.eligible.length) + ' valid</span>' : "") + '</p>' + stateWords(g) + quotes(g, g.runs) + '</li>').join("") + '</ul>' +
+        '<button type="button" class="av-btn av-btn--ghost av-btn--sm"' + traceRuns({ run: rs.map(r => ctx.runIndex.get(r)).filter((i): i is number => i !== undefined) }, "Failed runs: " + caseName(ctx, c)) + '>' + icon("list") + 'Open ' + (rs.length === 1 ? "the failed run" : "all " + fmtInt(rs.length) + " failed runs") + '</button></div></li>';
     }).join("");
-    return chips ? `<ul class="av-fx-arms" aria-label="Failed this way, by arm">${chips}</ul>` : "";
-  };
+    const intro = '<p class="av-fail-intro"><b class="av-num">' + fmtInt(failed.length) + '</b> of ' + fmtInt(validRuns.length) + ' valid runs failed' + (cases.length > 1 ? " in " + fmtInt(withFailures.length) + " of " + plural(cases.length, "case") : "") + '.' + invalidNote + '</p>';
+    const tail = (clean.length ? '<p class="av-chart-note">' + icon("check") + 'No failed run in ' + caseWords(clean) + '.</p>' : "") + (noValid.length ? '<p class="av-chart-note">No valid run in ' + caseWords(noValid) + '.</p>' : "");
+    return frame("failures", input, intro + '<ol class="av-fail-list">' + items + '</ol>' + tail + '<p class="av-chart-note">' + icon("sort") + (caseSel.asked ? "Cases in the order given." : "Cases with the most failed runs first.") + ' A run that missed several conditions is listed under each.</p>' + unknown);
+  }
 
-  /** The words a group of runs offers: the judge's reason for a judge cause,
-   * otherwise a recorded detail; identical words are gathered with their runs,
-   * most frequent first. */
-  const reasonsFor = (m: Mode, runs: Failed[]) => {
-    const groups: Array<{ text: string; label: string; runs: Failed[] }> = [];
-    for (const f of runs) {
-      let text = "", label = "";
-      if (m.kind === "judge") { text = oneLine(f.run.judge?.reason); label = "Judge"; }
-      else if (m.kind === "check") { const d = failureDetail(f.run, scenarioOf(f.run), m.check); if (d) { text = d.value; label = d.name; } }
-      if (!text) continue;
-      const g = groups.find(x => x.text === text && x.label === label);
-      if (g) g.runs.push(f); else groups.push({ text, label, runs: [f] });
-    }
-    // The most common words or value first; ties keep the order the runs came in.
-    return groups.sort((a, b) => b.runs.length - a.runs.length);
-  };
-  const shown = Math.max(1, Math.min(5, count(input.reasons) || 1));
-  const quote = (m: Mode, g: { text: string; label: string; runs: Failed[] }, max: number) => {
-    const body = m.kind === "judge" ? inline(clip(g.text, max)) : `<code class="av-fx-detail-name">${esc(g.label)}</code> <span class="av-fx-detail">${esc(clip(g.text, max))}</span>`;
-    const first = g.runs[0];
-    const cite = g.runs.length === 1
-      ? `<button type="button" class="av-fx-cite"${attrs({ "data-run": first.i, "aria-label": `Open the run record: ${who(first)}` })}>${multiArm ? ctx.arms.glyph(first.run.arm) : ""}<span>${multiArm ? `${esc(ctx.arms.label(first.run.arm))} · ` : ""}repeat ${esc(num(first.run.repeat) ?? "?")}</span></button>`
-      : `<span class="av-fx-cite av-fx-cite--many">${esc(m.kind === "judge" ? `${g.runs.length} runs got this reason` : `${g.runs.length} runs recorded this value`)}</span>`;
-    return `<blockquote class="av-fx-quote av-fx-quote--${m.kind}">${m.kind === "judge" ? "" : '<span class="av-eyebrow">Recorded</span>'}<p>${body}</p><footer>${cite}</footer></blockquote>`;
-  };
-  const reasonBlock = (m: Mode, runs: Failed[]) => {
-    const groups = reasonsFor(m, runs);
-    if (!groups.length) {
-      if (m.kind === "judge") return `<p class="av-fx-quiet">The judge gave no reason for ${runs.length === 1 ? "this run" : "these runs"}.</p>`;
-      return "";
-    }
-    const head = groups.slice(0, shown).map(g => quote(m, g, 240)).join("");
-    const rest = groups.slice(shown), listed = rest.slice(0, 60), unlisted = rest.length - listed.length;
-    const more = rest.length
-      ? `<details class="av-fx-more"><summary>${esc(m.kind === "judge" ? `${plural(rest.length, "more judge reason")}` : `${plural(rest.length, "other recorded value")}`)}</summary>${listed.map(g => quote(m, g, 600)).join("")}${unlisted ? `<p class="av-fx-quiet">${esc(`${unlisted} more: select a run's mark above, or read the run ledger.`)}</p>` : ""}</details>`
-      : "";
-    const unexplained = m.kind === "judge" ? runs.length - groups.reduce((n, g) => n + g.runs.length, 0) : 0;
-    return `${head}${more}${unexplained ? `<p class="av-fx-quiet">${esc(plural(unexplained, "run"))} without a judge reason.</p>` : ""}`;
-  };
-
-  const modeTitle = (m: Mode, scoped: Failed[] = m.runs) => {
-    if (m.kind === "judge") {
-      const verdicts = new Set(scoped.map(f => oneLine(f.run.judge?.verdict)));
-      return verdicts.size === 1 && verdicts.has("fail") ? "The judge said fail" : "The judge did not say pass";
-    }
-    if (m.kind === "none") return "Failed with no recorded cause";
-    const states = new Map<string, number>();
-    for (const f of scoped) for (const u of unmetChecks(f.run, scenarioOf(f.run))) if (u.name === m.check) states.set(u.state, (states.get(u.state) || 0) + 1);
-    const only = states.size === 1 ? [...states.keys()][0] : "";
-    const verb = only === "false" ? "was false" : only === "missing" ? "was not recorded" : "did not hold";
-    return `${codeName(m.check)} ${verb}`;
-  };
-  const stateNote = (m: Mode, scoped: Failed[] = m.runs) => {
-    if (m.kind !== "check") return "";
-    const states = { false: 0, missing: 0, other: 0 } as Record<string, number>;
-    for (const f of scoped) for (const u of unmetChecks(f.run, scenarioOf(f.run))) if (u.name === m.check) states[u.state]++;
-    const parts = [states.false ? `false in ${plural(states.false, "run")}` : "", states.missing ? `not recorded in ${states.missing}` : "", states.other ? `neither true nor false in ${states.other}` : ""].filter(Boolean);
-    return parts.length > 1 ? `<p class="av-fx-states">${esc(parts.join(", "))}</p>` : "";
-  };
-  const alsoNote = (m: Mode, scoped: Failed[] = m.runs) => {
-    const other = new Map<string, number>();
-    for (const f of scoped) for (const k of f.modes) if (k !== m.key) other.set(k, (other.get(k) || 0) + 1);
-    if (!other.size) return "";
-    const one = scoped.length === 1;
-    const items = [...other.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k === "judge" ? "the judge" : codeName(k.slice(6))}${one ? "" : ` <span class="av-muted">${n} of ${scoped.length}</span>`}`);
-    const shownItems = items.slice(0, 6), extra = items.length - shownItems.length;
-    return `<p class="av-fx-also"><span class="av-fx-also-label">${one ? "This run also failed" : "Also failed in these runs"}:</span> ${shownItems.join(", ")}${extra ? `, and ${extra} more` : ""}</p>`;
-  };
-  const eyebrow = (m: Mode) => m.kind === "judge" ? "Judge" : m.kind === "none" ? "No recorded cause" : "Required check";
-  const frac = (k: number, n: number) => `<span class="av-fx-frac"><b>${k}</b><span> of ${n}</span></span>`;
-
-  // ------------------------------------------------------------ lede
-  const failedCases = new Set(failed.map(f => f.run.scenario));
-  const overlap = failed.some(f => f.modes.length > 1);
-  const invalidBy = new Map<string, number>();
-  for (const r of invalid) { const c = oneLine(r.invalid_reason) || (r.status && r.status !== "ok" ? oneLine(r.status) : "") || "unrecorded"; invalidBy.set(c, (invalidBy.get(c) || 0) + 1); }
-  const invalidNote = invalid.length
-    ? `<p class="av-fx-invalid"><span class="av-mark av-mark--invalid" aria-hidden="true"></span><span>Not counted: ${esc(plural(invalid.length, "invalid run"))} (${[...invalidBy.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => `<code${attrs({ title: c === "unrecorded" ? "No reason was recorded." : plainText(invalidReason(c).text) })}>${esc(c)}</code> ${n}`).join(", ")}) had no valid result. ${invalid.length === 1 ? "It is" : "They are"} not failures and ${invalid.length === 1 ? "is" : "are"} left out of every count here.</span></p>`
-    : "";
-  const lede = `<div class="av-fx-lede"><p class="av-fx-headline"><span class="av-fx-big">${failed.length}</span><span>of ${valid.length} valid ${valid.length === 1 ? "run" : "runs"} failed <span class="av-muted">(${esc(fmtPct(failed.length / Math.max(1, valid.length)))})</span>, in ${failedCases.size} of ${cases.length} ${cases.length === 1 ? "case" : "cases"}${input.by === "case" ? "" : `, from ${plural(ranked.length, "cause")}`}.</span></p>${overlap ? `<p class="av-fx-hint">A run that failed more than one way is listed under each cause, so the groups add up to more than ${failed.length}.</p>` : ""}${invalidNote}</div>`;
-  const legend = `<p class="av-legend"><span><span class="av-mark av-mark--fail" aria-hidden="true"></span>one failed run; select it for its record</span><span><span class="av-fx-frac"><b>k</b> of n</span>failed this way, of the valid runs that could have</span></p>`;
-
-  // ------------------------------------------------------------ by cause
-  const byCause = () => {
-    const index = ranked.length >= 3
-      ? `<ol class="av-fx-index" aria-label="Causes, most frequent first">${ranked.map(m => `<li><a href="#${esc(ids.get(m.key)!)}"><span class="av-fx-index-name">${m.kind === "check" ? `${codeName(m.check)}` : esc(m.kind === "judge" ? "judge" : "no recorded cause")}</span><span class="av-fx-index-bar" aria-hidden="true" style="--w:${(m.runs.length / ranked[0].runs.length * 100).toFixed(1)}%"></span><span class="av-fx-index-n">${m.runs.length}</span></a></li>`).join("")}</ol>`
-      : "";
-    const groups = ranked.map(m => {
-      const n = among(m, () => true);
-      const where = cases.filter(c => m.runs.some(f => f.run.scenario === c)).map(c => ({ c, runs: m.runs.filter(f => f.run.scenario === c) }))
-        .sort((a, b) => b.runs.length - a.runs.length || caseAt.get(a.c)! - caseAt.get(b.c)!);
-      // Cases with at least one valid run that could have failed this way.
-      const applicable = cases.filter(c => valid.some(r => r.scenario === c && applies(m, r)));
-      const scopeText = m.kind === "check"
-        ? `valid runs in the ${applicable.length === 1 ? "case that requires" : casesWords(applicable.length, false, "that require")} it`
-        : m.kind === "judge" ? "valid runs the judge decides" : "valid runs";
-      const rows = where.map(({ c, runs }) => {
-        const k = runs.length, cn = among(m, r => r.scenario === c);
-        return `<li class="av-fx-row"><div class="av-fx-row-head"><span class="av-case-name">${esc(caseLabel(c))}</span>${caseLabel(c) !== c ? `<code class="av-fx-id">${esc(c)}</code>` : ""}${frac(k, cn)}</div>${marks(runs)}${reasonBlock(m, runs)}</li>`;
-      }).join("");
-      const quiet = m.kind === "none" ? `<p class="av-fx-quiet">Every required check held and no judge failed these runs, yet trial.py recorded them as failed. Their native records may say why.</p>` : "";
-      const untouched = m.kind === "check" && applicable.length > where.length ? `<p class="av-fx-quiet">No run failed it in ${list(applicable.filter(c => !where.some(w => w.c === c)).slice(0, 4).map(c => esc(caseLabel(c))))}${applicable.length - where.length > 4 ? ` and ${applicable.length - where.length - 4} more` : ""}.</p>` : "";
-      return `<li class="av-fx-mode av-fx-mode--${m.kind}" id="${esc(ids.get(m.key)!)}"><div class="av-fx-head"><span class="av-fx-count"><b>${m.runs.length}</b><span>${m.runs.length === 1 ? "run" : "runs"}</span></span><div class="av-fx-title-wrap"><span class="av-eyebrow">${esc(eyebrow(m))}</span><${hx} class="av-fx-title">${modeTitle(m)}</${hx}><p class="av-fx-scope">${frac(m.runs.length, n)} <span>${esc(scopeText)}</span></p>${stateNote(m)}${armCounts(m, m.runs, () => true)}${alsoNote(m)}</div></div><div class="av-fx-body">${quiet}<ul class="av-fx-rows">${rows}</ul>${untouched}</div></li>`;
-    }).join("");
-    return `${index}<ol class="av-fx-modes">${groups}</ol>`;
-  };
-
-  // ------------------------------------------------------------ by case
-  const byCase = () => {
-    const groups = cases.filter(c => failedCases.has(c)).map(c => {
-      const runs = failed.filter(f => f.run.scenario === c);
-      const n = valid.filter(r => r.scenario === c).length;
-      const local = ranked.filter(m => m.runs.some(f => f.run.scenario === c)).map(m => ({ m, runs: m.runs.filter(f => f.run.scenario === c) }))
-        .sort((a, b) => Number(a.m.kind === "none") - Number(b.m.kind === "none") || b.runs.length - a.runs.length || a.m.order - b.m.order);
-      const rows = local.map(({ m, runs: rs }) => `<li class="av-fx-row"><div class="av-fx-row-head"><span class="av-fx-row-kind">${esc(eyebrow(m))}</span><span class="av-fx-row-title">${modeTitle(m, rs)}</span>${frac(rs.length, among(m, r => r.scenario === c))}</div>${stateNote(m, rs)}${marks(rs)}${reasonBlock(m, rs)}${alsoNote(m, rs)}</li>`).join("");
-      return `<li class="av-fx-mode av-fx-mode--case"><div class="av-fx-head"><span class="av-fx-count"><b>${runs.length}</b><span>of ${n}</span></span><div class="av-fx-title-wrap"><span class="av-eyebrow">Case</span><${hx} class="av-fx-title">${esc(caseLabel(c))}${caseLabel(c) !== c ? ` <code class="av-fx-id">${esc(c)}</code>` : ""}</${hx}><p class="av-fx-scope">${esc(`${runs.length} of ${n} valid ${n === 1 ? "run" : "runs"} failed, from ${plural(local.length, "cause")}`)}</p>${armCounts(null, runs, r => r.scenario === c)}</div></div><div class="av-fx-body"><ul class="av-fx-rows">${rows}</ul></div></li>`;
-    }).join("");
-    const clean = cases.filter(c => !failedCases.has(c) && valid.some(r => r.scenario === c));
-    const cleanNote = clean.length ? `<p class="av-fx-clean"><span class="av-mark av-mark--pass" aria-hidden="true"></span><span>${esc(casesWords(clean.length, false))} had no failed run: ${list(clean.slice(0, 8).map(c => esc(caseLabel(c))))}${clean.length > 8 ? ` and ${clean.length - 8} more` : ""}.</span></p>` : "";
-    return `<ol class="av-fx-modes">${groups}</ol>${cleanNote}`;
-  };
-
-  const by = input.by === "case" ? "case" : "cause";
-  return frame("failures", input, `${lede}${legend}${by === "case" ? byCase() : byCause()}`, { "data-by": by });
+  const counted = conds.reduce((s, g) => s + g.runs.length, 0);
+  const failedCases = cases.filter(c => failed.some(r => r.scenario === c));
+  const intro = '<p class="av-fail-intro"><b class="av-num">' + fmtInt(failed.length) + '</b> of ' + fmtInt(validRuns.length) + ' valid runs failed' + (cases.length > 1 ? " across " + fmtInt(failedCases.length) + " of " + plural(cases.length, "case") : "") +
+    ', for ' + plural(conds.length, "cause") + '.' + (counted > failed.length ? ' A run can fail for more than one cause and is counted under each, so the causes hold ' + fmtInt(counted) + ' runs between them.' : "") + invalidNote + '</p>';
+  const index = conds.length >= 3 ? '<ol class="av-fail-toc" aria-label="Causes">' + conds.map(g => '<li><a href="#' + esc(ids.get(g.key)!) + '">' + esc(titleOf(g, true)) + '</a> <span class="av-num av-muted">' + fmtInt(g.runs.length) + '</span></li>').join("") + '</ol>' : "";
+  const items = conds.map(g => {
+    const eligibleCases = cases.filter(c => g.eligible.some(r => r.scenario === c));
+    const quiet = eligibleCases.filter(c => !g.runs.some(r => r.scenario === c));
+    const where = g.kind === "check" ? (eligibleCases.length === 1 ? "the case that requires it" : "the " + fmtInt(eligibleCases.length) + " cases that require it")
+      : g.kind === "judge" ? (eligibleCases.length === 1 ? "the case its judge decides" : "the " + fmtInt(eligibleCases.length) + " cases their judge decides") : "";
+    const basis = '<p class="av-fail-meta">' + (where ? "Counted over the " + fmtInt(g.eligible.length) + " valid runs in " + where + ": " + caseWords(eligibleCases) + "." : "Counted over every valid run here; " + (g.runs.length === 1 ? "this run's" : "these runs'") + " records name no check or judge that failed.") +
+      (quiet.length && g.kind !== "none" ? " No run failed it in " + caseWords(quiet) + "." : "") + '</p>';
+    const others = conds.filter(o => o !== g).map(o => [o, g.runs.filter(r => o.runs.includes(r)).length] as [Condition, number]).filter(x => x[1] > 0);
+    const overlap = others.length ? '<p class="av-fail-overlap">' + icon("layers") + 'Of these, ' + others.map(([o, n]) => fmtInt(n) + " of " + fmtInt(g.runs.length) + " also failed " + conditionWord(o)).join("; ") + '.</p>' : "";
+    const runIds = g.runs.map(r => ctx.runIndex.get(r)).filter((i): i is number => i !== undefined);
+    return '<li class="av-fail av-fail--' + g.kind + '">' +
+      '<div class="av-fail-n"><b class="av-num" data-av-count="' + g.runs.length + '">' + fmtInt(g.runs.length) + '</b><span>of ' + fmtInt(g.eligible.length) + '</span></div>' +
+      '<div class="av-fail-main"><h4 class="av-fail-title" id="' + esc(ids.get(g.key)!) + '">' + titleOf(g) + '</h4>' + basis + stateWords(g) + overlap + armSplit(g.runs, g.eligible) + quotes(g, g.runs) +
+      '<button type="button" class="av-btn av-btn--ghost av-btn--sm"' + traceRuns({ run: runIds }, "Failed: " + titleOf(g, true)) + '>' + icon("list") + 'Open ' + (g.runs.length === 1 ? "the run" : "all " + fmtInt(g.runs.length) + " runs") + '</button></div></li>';
+  }).join("");
+  return frame("failures", input, intro + index + '<ol class="av-fail-list">' + items + '</ol><p class="av-chart-note">' + icon("sort") + 'Most frequent cause first; each counts its failed runs out of the valid runs it applied to.</p>' + unknown);
 }

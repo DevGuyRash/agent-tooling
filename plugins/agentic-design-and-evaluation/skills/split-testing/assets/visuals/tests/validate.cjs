@@ -25,7 +25,7 @@ if (ids >= 0) {
       // A specification is also drawn: whether its page says it has an error, and what its pairwise view draws.
       if (e.kind === "spec" && e.render) {
         const html = V.renderReport(e.input);
-        return { problems: H.plain(V.validateSpec(e.input)), flagged: html.includes("av-problems--error"), duels: (html.match(/data-pair="/g) || []).length };
+        return { problems: H.plain(V.validateSpec(e.input)), flagged: html.includes("av-problems--error"), duels: (html.match(/class="av-pw-head"/g) || []).length };
       }
       if (e.kind === "spec") return H.plain(V.validateSpec(e.input));
       if (e.kind === "narrative") return H.plain(V.validateNarrative(e.input, e.trial));
@@ -163,7 +163,7 @@ test("a narrative's problems reach the report's panel once", () => {
   H.equal(H.count(box, "narrative.decision.verdict"), 1, "times the problem is listed");
   H.includes(box, "This report's input has 1 error", "the summary line");
   H.includes(box, "<details class=\"av-problems-details\" open>", "an open list for an error");
-  H.equal(H.sectionIds(html), ["story", ...spec.sections.map(s => s.id)], "every section still renders, after the story");
+  H.equal(H.sectionIds(html), ["verdict", "story", ...spec.sections.slice(1).map(s => s.id)], "every section still renders around the story");
 });
 
 test("warnings alone fold the list under a visible summary", () => {
@@ -254,8 +254,8 @@ test("round 18: an empty or blank case filter selects the evidence naming no cas
     const sums = H.plain(V.summarize(data, "ok", { cases: [selector] }).map(s => [s.alternative, s.k, s.n]));
     H.equal(sums, [["a", 1, 1], ["b", 0, 1]], `"${selector}": the summaries`);
     const view = text(V.renderBlock({ type: "metric", metric: "ok", cases: [selector] }, V.createContext({ comparison: data })));
-    H.includes(view, "1/1", `"${selector}": a's one observation`); H.excludes(view, "no observations", `"${selector}": nothing missing`);
-    H.includes(view, "Only evidence naming no case", `"${selector}": the filter in the words the views use`);
+    H.includes(view, "1 of 1", `"${selector}": a's one observation`); H.excludes(view, "no observations", `"${selector}": nothing missing`);
+    H.includes(view, "evidence naming no case", `"${selector}": the filter in the words the views use`);
   }
   const said = H.plain(V.validateSpec({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "metric", metric: "ok", cases: [""] }] }], comparison: data })).filter(p => /cases\[0\]/.test(p.where));
   H.ok(said.length === 1 && /evidence naming no case/.test(said[0].message) && said[0].level === "warning", `the check says what the filter selects: ${JSON.stringify(said)}`);
@@ -287,10 +287,16 @@ test("sweep (a selected matrix): every filter form selects the one group of evid
     const prefs = V.renderBlock({ type: "preferences", metric: "p", cases: [selector] }, ctx());
     H.excludes(prefs, "No judgments were recorded", `"${selector}": the preferences view keeps them`);
     const ledger = V.renderBlock({ type: "observations", cases: [selector] }, ctx());
-    H.equal((ledger.match(/data-av-row=/g) || []).length, 8, `"${selector}": the ledger lists the eight unnamed observations`);
+    H.equal((ledger.match(/<tr\b[^>]*\bdata-alt=/g) || []).length, 8, `"${selector}": the ledger lists the eight unnamed observations`);
     // x passes all four, y none: 4/4 and 0/4, a difference of +100 points.
-    for (const type of ["metric", "scorecard"]) { const html = V.renderBlock({ type, metric: "ok", cases: [selector] }, ctx()); H.includes(html, "4/4", `"${selector}" (${type}): x's four`); H.includes(html, "0/4", `"${selector}" (${type}): y's four`); }
-    H.includes(V.renderBlock({ type: "difference", metric: "ok", cases: [selector] }, ctx()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), "y 0% · 0/4 minus x 100% · 4/4 −100 pts", `"${selector}" (difference): y minus x over them`);
+    for (const type of ["metric", "scorecard"]) {
+      const words = H.text(V.renderBlock({ type, metric: "ok", cases: [selector] }, ctx()));
+      H.includes(words, "4 of 4", `"${selector}" (${type}): x's four`);
+      H.includes(words, "0 of 4", `"${selector}" (${type}): y's four`);
+    }
+    const difference = H.text(V.renderBlock({ type: "difference", metric: "ok", cases: [selector] }, ctx()));
+    H.includes(difference, "y vs x", "y minus x");
+    H.includes(difference, "−100 pts", `"${selector}" (difference): y minus x over the same four`);
   }
 });
 
@@ -380,7 +386,7 @@ test("round 21: a pairwise judgment names two different arms this trial knows, w
   const said = s => H.plain(V.validateSpec(s)).map(p => `${p.level} ${p.where}: ${p.message}`);
   for (const arms of [undefined, null, [], ["a"], ["a", "a", "a"]]) {
     H.equal(said(spec(arms)), ["error trial.pairwise.p.arms: a pairwise judgment must name its two arms"], `arms ${JSON.stringify(arms)}`);
-    H.excludes(V.renderReport(spec(arms)), 'data-pair="', `arms ${JSON.stringify(arms)}: no judgment drawn against invented arms`);
+    H.excludes(V.renderReport(spec(arms)), 'class="av-pw-head"', `arms ${JSON.stringify(arms)}: no judgment drawn against invented arms`);
   }
   H.equal(said(spec(["a", "a"])), ["error trial.pairwise.p.arms: a pairwise judgment must name two different arms"], "the same arm twice");
   H.equal(said(spec(["a", "z"])), ['error trial.pairwise.p.arms[1]: "z" is not an arm of this trial'], "an arm the trial does not know");
@@ -429,9 +435,9 @@ test("round 22: the pairwise view draws exactly the judgments the checks accept"
   const runs = [{ arm: "a", scenario: "c1", passed: true }, { arm: "b", scenario: "c1", passed: false }];
   const page = pairwise => V.renderReport({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "pairwise" }] }], trial: { runs, pairwise } });
   const counts = { overall: { a_wins: 1, b_wins: 0 }, scenarios: { c1: { a_wins: 1, b_wins: 0 } } };
-  H.equal((page({ ok: { arms: ["a", "b"], ...counts } }).match(/data-pair="/g) || []).length, 1, "a well-formed judgment is drawn");
+  H.equal((page({ ok: { arms: ["a", "b"], ...counts } }).match(/class="av-pw-head"/g) || []).length, 1, "a well-formed judgment is drawn");
   for (const [what, p] of [["unknown arms", { arms: ["ghost-a", "ghost-b"], ...counts }], ["a list for its overall counts", { arms: ["a", "b"], ...counts, overall: [] }], ["a list for its counts by case", { arms: ["a", "b"], ...counts, scenarios: [] }]]) {
-    H.excludes(page({ p }), 'data-pair="', `${what}: not drawn`);
+    H.excludes(page({ p }), 'class="av-pw-head"', `${what}: not drawn`);
     H.ok(H.plain(V.validateSpec({ title: "T", sections: [], trial: { runs, pairwise: { p } } })).some(x => x.level === "error" && x.where.startsWith("trial.pairwise.p")), `${what}: refused by the checks`);
   }
 });
@@ -479,7 +485,7 @@ test("round 24: two names for one section's reading are refused, and composition
 test("round 24: a pairwise judgment whose name the checks refuse is not drawn", () => {
   const runs = [{ arm: "a", scenario: "c1", passed: true }, { arm: "b", scenario: "c1", passed: false }];
   const pairwise = { " p": { arms: ["a", "b"], overall: { a_wins: 1, b_wins: 0 }, scenarios: { c1: { a_wins: 1, b_wins: 0 } } } };
-  H.excludes(V.renderReport({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "pairwise" }] }], trial: { runs, pairwise } }), 'data-pair="', "not drawn");
+  H.excludes(V.renderReport({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "pairwise" }] }], trial: { runs, pairwise } }), 'class="av-pw-head"', "not drawn");
 });
 
 test("sweep (a selected matrix): every other name for a section, given beside its own, is refused and composition shows the first", () => {
@@ -516,24 +522,23 @@ const BLANK_FIELDS = (() => {
   const trial = read("fictional-trial.json"), narrative = read("fictional-narrative.json");
   const sandwich = read("comparisons/sandwich.json"), sandwichTold = read("comparisons/sandwich-narrative.json");
   const arm = Object.keys(narrative.story.alternatives)[0];
-  const section = (html, id) => { const at = html.indexOf(`id="${id}"`); return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at)); };
-  const shownReading = (html, id) => { const s = section(html, id), at = s.indexOf('class="av-section-reading"'); if (at < 0) return false; const rest = s.slice(at), end = rest.indexOf('class="av-block'); return /<p>/.test(end < 0 ? rest : rest.slice(0, end)); };
+  const shownReading = (html, id) => H.text(H.element(html, `id="${id}"`)).includes("Visible.");
   const story = (k, v) => ({ ...narrative, story: { ...narrative.story, [k]: v } });
-  const storyPart = label => html => html.includes(`<h3 class="av-story-h">${label}</h3>`);
+  const storyPart = html => shownReading(html, "story");
   const trialField = (name, told, refused, shown) => [name, value => V.validateNarrative(told(value), trial), refused, value => shown(V.renderReport(V.trialReport(trial, told(value))))];
   return [
     trialField("a trial narrative's reading", v => ({ ...narrative, readings: { ...narrative.readings, setup: v } }), p => p.where === "narrative.readings" && /"setup"/.test(p.message), html => shownReading(html, "setup")),
     ["a comparison narrative's reading", v => V.validateComparison(sandwich, { ...sandwichTold, readings: { ...sandwichTold.readings, results: v } }), p => p.where === "narrative.readings" && /"results"/.test(p.message),
       v => shownReading(V.renderReport(V.comparisonReport(sandwich, { ...sandwichTold, readings: { ...sandwichTold.readings, results: v } })), "results")],
-    trialField("the story's background", v => story("background", v), p => p.where === "narrative.story.background" || (p.where === "narrative.story" && /"background"/.test(p.message)), storyPart("Background")),
-    trialField("the story's intent", v => story("intent", v), p => p.where === "narrative.story.intent" || (p.where === "narrative.story" && /"intent"/.test(p.message)), storyPart("What the decider wanted")),
-    trialField("the story's question", v => story("questions", [v]), p => p.where.startsWith("narrative.story.questions"), storyPart("What was tested")),
-    trialField("the story's rule", v => story("rule", v), p => p.where === "narrative.story.rule" || (p.where === "narrative.story" && /"rule"/.test(p.message)), storyPart("How the decision was made")),
-    trialField("what the story covers", v => story("covers", v), p => p.where === "narrative.story.covers" || (p.where === "narrative.story" && /"covers"/.test(p.message)), storyPart("This report covers")),
-    trialField("what the story does not cover", v => story("notCovered", v), p => p.where === "narrative.story.notCovered" || (p.where === "narrative.story" && /"notCovered"/.test(p.message)), storyPart("It does not cover")),
-    trialField("an arm's description", v => story("alternatives", { ...narrative.story.alternatives, [arm]: v }), p => p.where === "narrative.story.alternatives" && p.message.includes(`"${arm}"`), html => { const at = html.indexOf('<h3 class="av-story-h">What was compared</h3>'); return at >= 0 && html.slice(at, html.indexOf("</dl>", at)).includes(`data-arm="${arm}"`); }),
+    trialField("the story's background", v => story("background", v), p => p.where === "narrative.story.background" || (p.where === "narrative.story" && /"background"/.test(p.message)), storyPart),
+    trialField("the story's intent", v => story("intent", v), p => p.where === "narrative.story.intent" || (p.where === "narrative.story" && /"intent"/.test(p.message)), storyPart),
+    trialField("the story's question", v => story("questions", [v]), p => p.where.startsWith("narrative.story.questions"), storyPart),
+    trialField("the story's rule", v => story("rule", v), p => p.where === "narrative.story.rule" || (p.where === "narrative.story" && /"rule"/.test(p.message)), storyPart),
+    trialField("what the story covers", v => story("covers", v), p => p.where === "narrative.story.covers" || (p.where === "narrative.story" && /"covers"/.test(p.message)), storyPart),
+    trialField("what the story does not cover", v => story("notCovered", v), p => p.where === "narrative.story.notCovered" || (p.where === "narrative.story" && /"notCovered"/.test(p.message)), storyPart),
+    trialField("an arm's description", v => story("alternatives", { ...narrative.story.alternatives, [arm]: v }), p => p.where === "narrative.story.alternatives" && p.message.includes(`"${arm}"`), storyPart),
     ["a text view's text", v => V.validateSpec({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "text", text: v }] }] }), p => p.where.startsWith("sections[0].blocks[0]") && p.level === "error",
-      v => /<p>/.test(H.element(V.renderReport({ title: "T", sections: [{ title: "S", reading: "r", blocks: [{ type: "text", text: v }] }] }), 'class="av-block av-block--text"'))],
+      v => H.text(V.renderBlock({ type: "text", text: v }, V.createContext({}))).includes("Visible.")],
   ];
 })();
 

@@ -81,6 +81,12 @@ function belongs(data: Comparison, named: unknown, metric: string | undefined): 
   const kind = kindOf(metricOf(data, metric));
   return (kind === "preference" || kind === "rank") && judgmentMetric(data, kind) === metric;
 }
+/** Whether a judgment or ranking is read on this metric (or, without one, the overall preference) and these cases: the
+ * one test every head-to-head tally and ranking reading applies, for views that list the judgments they count. */
+export function judgmentIn(data: Comparison, metric: string | undefined, filter: ComparisonFilter): (j: { metric?: unknown; case?: unknown }) => boolean {
+  const okCase = caseFilter(data, filter);
+  return j => belongs(data, j.metric, metric) && okCase(j.case);
+}
 
 // ------------------------------------------------------------------ distributions
 
@@ -291,7 +297,7 @@ export function observationStatus(data: Comparison): Array<string | null> {
 
 /** Observations of one metric, read by its kind into numbers per alternative. */
 function readObservations(data: Comparison, metric: Metric, filter: ComparisonFilter): Read {
-  const r = reader(), okAlt = altFilter(data, filter), okCase = caseFilter(data, filter);
+  const r = reader(), okAlt = altFilter(data, filter), okCase = caseFilter(data, filter), judged = judgmentIn(data, metric.id, filter);
   const kind = kindOf(metric);
   const levels = kind === "ordinal" ? ordinalLevels(data, metric) : [];
   const explicit = Array.isArray(metric.levels) && metric.levels.length > 0;
@@ -307,7 +313,7 @@ function readObservations(data: Comparison, metric: Metric, filter: ComparisonFi
   if (kind === "rank") {
     // A ranking places every alternative it lists; in a grouped comparison one group can hold several places.
     items<Ranking>(data?.rankings).forEach((rk, i) => {
-      if (!Array.isArray(rk.order) || !belongs(data, rk.metric, metric.id) || !okCase(rk.case)) return;
+      if (!Array.isArray(rk.order) || !judged(rk)) return;
       rk.order.forEach((id, pos) => { if (okAlt(id)) { good(r, id, pos + 1, `\u0001ranking ${i}`); from(r, id, rk.case); ranOn(r, id, rk.case); } });
     });
   }
@@ -317,15 +323,15 @@ function readObservations(data: Comparison, metric: Metric, filter: ComparisonFi
 interface Duel { a: string; b: string; winner: string | null; case?: string; valid: boolean; reason?: string }
 /** Head-to-head outcomes on one metric (or the overall preference): each judgment, and each pair of places in a ranking. */
 function duels(data: Comparison, metric: string | undefined, filter: ComparisonFilter): Duel[] {
-  const okAlt = altFilter(data, filter), okCase = caseFilter(data, filter), out: Duel[] = [];
+  const okAlt = altFilter(data, filter), judged = judgmentIn(data, metric, filter), out: Duel[] = [];
   for (const p of items<Preference>(data?.preferences)) {
-    if (!belongs(data, p.metric, metric) || !okCase(p.case) || !okAlt(p.a) || !okAlt(p.b) || p.a === p.b) continue;
+    if (!judged(p) || !okAlt(p.a) || !okAlt(p.b) || p.a === p.b) continue;
     const w = p.winner;
     if (w === p.a || w === p.b || w === "tie") out.push({ a: p.a, b: p.b, winner: w, case: p.case, valid: true });
     else out.push({ a: p.a, b: p.b, winner: null, case: p.case, valid: false, reason: w === null || w === undefined ? "no judgment reached" : "the winner names neither alternative" });
   }
   for (const rk of items<Ranking>(data?.rankings)) {
-    if (!Array.isArray(rk.order) || !belongs(data, rk.metric, metric) || !okCase(rk.case)) continue;
+    if (!Array.isArray(rk.order) || !judged(rk)) continue;
     const order = rk.order.filter(okAlt);
     for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++)
       if (order[i] !== order[j]) out.push({ a: order[i], b: order[j], winner: order[i], case: rk.case, valid: true });

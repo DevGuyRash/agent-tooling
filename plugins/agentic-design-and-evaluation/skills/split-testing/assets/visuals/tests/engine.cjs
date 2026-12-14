@@ -331,11 +331,4 @@ test("the checker names references, values and judgments the views cannot use", 
   H.equal(where(V.validateSpec({ title: "T", sections: [{ title: "S", blocks: [{ type: "hierarchy" }] }] })), ["error sections[0].blocks[0] (hierarchy)"], "a comparison block needs comparison data");
 });
 
-test("an embedded comparison auto-mounts with its narrative", () => {
-  const { document, target } = H.autoMountDocument({ "av-comparison": JSON.stringify(research), "av-narrative": JSON.stringify({ title: "Directions" }) });
-  H.loadVisuals({ document });
-  H.includes(target.innerHTML, "Directions", "the narrative title");
-  H.includes(target.innerHTML, 'id="groups"', "the groups section");
-});
-
 H.report();

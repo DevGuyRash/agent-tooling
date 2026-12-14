@@ -1,5 +1,4 @@
-// Browser-behavior pieces that need no browser: CSV export and the run drawer's
-// markup, checked against the built bundle. test_enhance.py runs this script.
+// CSV export through the shipped bundle. test_records.py exercises the run inspector in a browser.
 "use strict";
 const H = require("./harness.cjs");
 const F = require("./fixtures.cjs");
@@ -105,58 +104,6 @@ test("the runs CSV keeps hostile text as text a spreadsheet reads back unchanged
   H.equal(rows[1][head.indexOf("job")], trial.runs[0].job, "a job id with quotes and markup");
   H.ok(head.includes(`check.${trial.plan.scenarios[0].required[0]}`), "a hostile check name as a column");
   H.equal(rows.length, trial.runs.length + 1, "no row was split by the hostile text");
-});
-
-// ------------------------------------------------------------------ drawer
-
-test("the drawer leads a failed run with why it failed, unmet required checks first", () => {
-  const data = kindsTrial();
-  const html = H.drawerOpener(V, V.trialReport(data))(0);
-  H.includes(html, "Why it failed", "the cause label");
-  H.includes(html, "within_budget", "the failed check");
-  H.includes(html, "pricing-down: median 0.650 s, limit 0.400 s", "the recorded detail");
-  H.ok(html.indexOf("Why it failed") < html.indexOf("av-facts"), "the cause comes before the facts");
-  const required = H.element(html, '<section class="av-drawer-sec"><h3>Required checks');
-  H.ok(required.indexOf("within_<wbr>budget") < required.indexOf("results_<wbr>correct"), "the check that did not hold is listed first");
-  H.includes(required, "not recorded", "a required check the run never wrote");
-  H.includes(required, "av-req--unmet", "unmet rows are marked");
-  H.includes(html, "2 of 3 did not hold", "the count of unmet required checks");
-  H.includes(html, "recorded value", "non-boolean values are folded away");
-});
-
-test("the drawer says why an invalid run has no result and what gives it one", () => {
-  const html = H.drawerOpener(V, V.trialReport(kindsTrial()))(3);
-  H.includes(html, "Why there is no result", "the invalid label");
-  H.includes(html, "What gives it a result", "the remedy");
-  H.includes(html, "Invalid because", "the invalid fact");
-  H.excludes(html, "Why it failed", "a failure label on an invalid run");
-});
-
-test("the drawer leaves out timing that was zero or never ran", () => {
-  const open = H.drawerOpener(V, V.trialReport(kindsTrial()));
-  const plain = open(1);
-  H.excludes(plain, "<dt>Setup</dt>", "a zero setup time");
-  H.excludes(plain, "<dt>Judge</dt>", "a judge time for an unjudged run");
-  H.excludes(plain, "Why it failed", "a cause on a passed run");
-  H.includes(open(2), "<dt>Judge</dt>", "the judge time of a judged run");
-});
-
-test("the drawer offers a link to the run and keeps its stable number", () => {
-  const html = H.drawerOpener(V, V.trialReport(kindsTrial()))(2);
-  H.includes(html, "data-av-copy-link", "the copy-link control");
-  H.includes(html, "Run 3 of 4", "the run's number in the whole trial");
-  H.includes(html, 'class="av-drawer-keys"', "the keyboard hint, hidden on touch screens by CSS");
-});
-
-test("the drawer keeps every new field of a hostile trial as text", () => {
-  const trial = F.hostileTrial();
-  const open = H.drawerOpener(V, V.trialReport(trial, F.hostileNarrative()));
-  const html = trial.runs.map((_, i) => open(i)).join("\n");
-  const raw = F.rawHostileFields(html);
-  if (raw.length) H.fail(`unescaped markup from: ${raw.join(", ")}`);
-  H.excludes(html, "<x-hostile", "a raw hostile element");
-  H.includes(html, "Why it failed", "the failed hostile run has a cause");
-  H.includes(html, "Why there is no result", "the invalid hostile run has a reason");
 });
 
 H.report();

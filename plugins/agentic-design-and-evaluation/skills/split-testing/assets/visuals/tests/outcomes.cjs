@@ -23,98 +23,158 @@ const spec = V.trialReport(data);
 const html = V.renderReport(spec);
 // The run grid is drawn only when a narrative's include names it.
 const gridHtml = V.renderReport(V.trialReport(data, { include: ["grid"] }));
-const block = kind => H.element(kind === "tapestry" ? gridHtml : html, `class="av-block av-block--${kind}"`);
-const ladderRow = arm => H.element(block("ladder"), `class="av-ladder-row" role="row" data-arm="${arm}"`);
+const block = kind => H.frame(kind === "tapestry" ? gridHtml : html, kind);
+const ladderRow = arm => H.element(block("ladder"), `data-arm="${arm}"`);
+const runIds = fragment => [...fragment.matchAll(/data-av-run="(\d+)"/g)].map(m => Number(m[1]));
 
-test("the ladder rates an arm over valid runs only", () => {
+test("the ladder counts only valid runs and identifies pooling across cases", () => {
   const row = ladderRow("steady");
-  // Its valid runs come from two cases (2 passes on c1, 1 failure on c2): counted, with no pooled rate or interval.
-  H.includes(row, "2 of 3 valid runs passed across 2 cases", "a count over the three valid runs");
-  H.includes(row, '<span class="av-frac"><b>2</b>/3</span>', "the 2/3 fraction");
-  H.excludes(row, "of 6 valid", "the invalid runs in the denominator");
+  H.includes(row, "2 of 3 valid runs passed across 2 cases");
+  H.includes(H.text(row), "2 of 3");
+  H.includes(row, "no interval");
 });
 
 test("the ladder keeps invalid counts visible beside the rate", () => {
-  H.includes(ladderRow("steady"), "3 invalid", "the invalid chip");
-  H.includes(ladderRow("steady"), "Invalid runs are excluded, never counted as failures", "the chip's explanation");
-  H.excludes(ladderRow("solid"), "invalid</span>", "an invalid chip on an arm without invalid runs");
+  H.includes(H.text(ladderRow("steady")), "3 invalid");
+  H.includes(H.text(block("ladder")), "never as failures");
+  H.excludes(H.text(ladderRow("solid")), "invalid");
 });
 
 test("an arm whose runs were all invalid stays in the ladder with no rate", () => {
-  const row = ladderRow("broken");
-  H.includes(row, "no valid runs", "the no-valid-runs notice");
-  H.includes(row, "1 invalid", "its invalid count");
-  H.excludes(row, "0%", "a zero rate");
+  const row = H.text(ladderRow("broken"));
+  H.includes(row, "no valid runs");
+  H.includes(row, "1 invalid");
+  H.excludes(row, "%", "a rate");
 });
 
-test("the tapestry draws invalid runs as invalid marks and counts them apart", () => {
+const steadyC2 = () => {
   const tap = block("tapestry");
-  const cell = H.element(tap, 'title="0 of 1 valid runs passed (95% interval 0%–79%); 2 invalid"');
-  H.includes(cell, 'data-arm="steady"', "the cell's arm");
-  H.includes(cell, "--lo:0.000%;--hi:79.346%", "the cell's interval on its track");
-  H.includes(cell, '<span class="av-frac"><b>0</b>/1</span>', "0 of 1 valid");
-  H.includes(cell, 'title="2 invalid"', "the invalid count");
-  H.equal(H.count(cell, "av-run--invalid"), 2, "invalid marks in the cell");
-  H.equal(H.count(cell, "av-run--fail"), 1, "failure marks in the cell");
-  H.equal(H.count(tap, "av-run--invalid"), 4, "invalid marks in the tapestry");
-  H.equal(H.count(tap, "av-run--fail"), 3, "failure marks in the tapestry");
+  const start = tap.lastIndexOf('role="gridcell"', tap.indexOf('aria-label="steady on c2'));
+  H.ok(start >= 0, "no grid cell for steady on c2");
+  return H.element(tap.slice(tap.lastIndexOf("<", start)), 'role="gridcell"');
+};
+
+test("wide run grids put arms on rows unless a case grouping or an explicit choice says otherwise", () => {
+  const many = F.gridTrial(Object.fromEntries(Array.from({ length: 9 }, (_, i) => ["arm-" + i, { labels: "P", images: "F" }])));
+  const grid = attrs => V.renderBlock({ type: "tapestry", ...attrs }, V.createContext({ trial: many }));
+  const corner = html => H.text(H.element(html, 'role="columnheader"'));
+  H.equal(corner(grid({})), "Arm", "automatic for nine arms and two cases");
+  H.equal(corner(grid({ transpose: false })), "Case", "explicit placement");
+  H.equal(corner(grid({ arms: ["arm-0", "arm-1"] })), "Case", "count only selected arms");
+  const grouped = grid({ groups: [{ label: "Printed proofs", cases: ["labels"] }], transpose: true });
+  H.equal(corner(grouped), "Case", "a group stays with its cases");
+  H.includes(H.text(grouped), "Printed proofs");
+  H.equal(runIds(grouped).length, 18, "no runs left out or repeated");
+});
+
+test("the tapestry distinguishes invalid marks from failures in repeat order", () => {
+  const tap = block("tapestry"), cell = steadyC2();
+  H.includes(cell, 'data-arm="steady"');
+  H.includes(H.text(cell), "0/1 +2");
+  H.equal(runIds(cell), [3, 4, 5], "the three repeats");
+  const outcomes = h => [...h.matchAll(/aria-label="[^"]+? repeat \d+: (Passed|Failed|Invalid)(?:: [^"]+)?"/g)].map(m => m[1]);
+  H.includes(cell, "repeat 1: Failed: ");
+  H.includes(cell, "reply_written");
+  H.includes(cell, "repeat 2: Invalid: ");
+  H.equal(outcomes(cell), ["Failed", "Invalid", "Invalid"], "mark labels");
+  const all = outcomes(tap);
+  H.equal(["Passed", "Failed", "Invalid"].map(o => all.filter(x => x === o).length), [6, 3, 4], "marks by outcome");
+});
+
+test("a missing arm never widens a view to other arms", () => {
+  for (const type of ["ladder", "tapestry", "checks", "cost"]) {
+    const render = arms => V.renderBlock({ type, arms }, V.createContext({ trial: data }));
+    const none = render(["absent"]);
+    H.includes(H.text(none), "absent", type);
+    H.excludes(none, 'data-arm="steady"', type);
+    H.excludes(none, "data-av-run=", type);
+    const mixed = render(["steady", "absent"]);
+    H.includes(H.text(mixed), "absent", type);
+    H.includes(mixed, 'data-arm="steady"', type);
+    H.excludes(mixed, 'data-arm="solid"', type);
+  }
+});
+
+test("a missing case never widens a filtered comparison to all cases", () => {
+  for (const type of ["ladder", "tapestry", "checks"]) {
+    const render = cases => V.renderBlock({ type, cases }, V.createContext({ trial: data }));
+    const none = render(["absent"]);
+    H.includes(H.text(none), "absent", type);
+    H.excludes(none, 'data-arm="solid"', type);
+    H.excludes(none, "data-av-run=", type);
+    const mixed = render(["c1", "absent"]);
+    H.includes(H.text(mixed), "absent", type);
+    H.includes(mixed, 'data-arm="solid"', type);
+    H.excludes(mixed, "steady on c2", type);
+    H.excludes(mixed, "2 of 3 valid runs passed across 2 cases", type);
+  }
+});
+
+test("a case interval is based on one valid failure, excluding the two invalid runs", () => {
+  H.includes(steadyC2(), "0%–79%", "the Wilson interval for 0 of 1");
 });
 
 test("the invalid view groups every invalid run by reason without calling them failures", () => {
-  const inv = block("invalid");
-  H.includes(inv, "4 of 13 runs (31%) produced no valid result", "the share of invalid runs");
-  H.includes(inv, "never counted as failures", "the statement that invalid is not failure");
-  H.includes(inv, '<code class="av-inv-reason">timeout</code><span class="av-inv-count">3 runs</span>', "the timeout group");
-  H.includes(inv, '<code class="av-inv-reason">executor-crashed</code><span class="av-inv-count">1 run</span>', "the crash group");
-  H.equal(H.count(inv, "av-run av-run--invalid"), 4, "one mark per invalid run");
+  const inv = block("invalid"), words = H.text(inv);
+  H.includes(words, "4 runs of 13 produced no valid result");
+  H.includes(words, "not a failure");
+  H.includes(words, "timeout 3 runs · 23% of all");
+  H.includes(words, "executor-crashed 1 run · 8% of all");
+  H.equal(runIds(inv).sort((a, b) => a - b), [2, 4, 5, 12], "each invalid run once");
 });
 
-test("a trial without invalid runs says so: no invalid section, a zero figure and an all-clear block", () => {
+test("a clean trial has no invalid section, a zero figure and an all-clear block", () => {
   const data = F.gridTrial({ a: { c: "PF" } });
   const spec = V.trialReport(data), clean = V.renderReport(spec);
-  H.ok(!spec.sections.some(s => s.id === "invalid"), "an invalid-runs section for a trial without invalid runs");
-  H.includes(H.element(clean, 'class="av-block av-block--figures"'), '<dt>Invalid</dt><dd><span class="av-figure-value">0</span><span class="av-figure-note">none</span>', "the zero invalid figure");
-  H.includes(V.renderBlock({ type: "invalid" }, V.createContext({ trial: data })), "Every run finished with a valid result.", "the all-clear");
+  H.ok(!spec.sections.some(s => s.id === "invalid"), "an invalid-runs section for a clean trial");
+  H.includes(H.text(H.frame(clean, "figures")), "Invalid 0");
+  H.includes(H.text(V.renderBlock({ type: "invalid" }, V.createContext({ trial: data }))), "Every run produced a valid result");
 });
 
 test("the ledger labels invalid runs as invalid, never as failed", () => {
   const ledger = block("ledger");
-  H.equal(H.count(ledger, 'data-outcome="invalid" tabindex="0"'), 4, "invalid ledger rows");
-  H.equal(H.count(ledger, 'data-outcome="fail" tabindex="0"'), 3, "failed ledger rows");
-  H.includes(ledger, "Failed <span>3</span>", "the failure count");
-  H.includes(ledger, "Invalid <span>4</span>", "the invalid count");
+  H.includes(H.text(ledger), "Failed 3 Invalid 4");
+  const rows = ledger.match(/<tr\b[^>]*data-av-run="\d+"[^>]*>[\s\S]*?<\/tr>/g) || [];
+  for (const [label, ids] of [["Invalid", [2, 4, 5, 12]], ["Failed", [3, 7, 8]]]) {
+    H.equal(rows.filter(row => H.text(row).includes(label)).flatMap(runIds), ids, label + " rows");
+  }
 });
 
 test("the headline figures count valid and invalid runs separately", () => {
-  const figures = block("figures");
-  H.includes(figures, "<dt>Runs</dt><dd><span class=\"av-figure-value\">13</span>", "13 runs");
-  H.includes(figures, "<dt>Valid</dt><dd><span class=\"av-figure-value\">9</span>", "9 valid");
-  H.includes(figures, "<dt>Invalid</dt><dd><span class=\"av-figure-value\">4</span><span class=\"av-figure-note\">excluded, not failures</span>", "4 invalid, not failures");
+  const figures = H.text(block("figures"));
+  H.includes(figures, "Runs 13");
+  H.includes(figures, "Valid 9");
+  H.includes(figures, "Invalid 4 excluded, not failures");
 });
 
 test("checks count only valid runs", () => {
-  const row = H.element(block("checks"), "<tr><th scope=\"row\"><code>reply_<wbr>written</code>");
-  // steady: valid runs c1 r1, c1 r2 (true) and c2 r1 (false): 2 of 3, not 2 of 6.
-  H.includes(row, '<span class="av-frac"><b>2</b>/3</span>', "2 of 3 valid runs for steady");
-  H.includes(row, '<td class="av-heat av-heat--none"><span>—</span></td>', "a dash for the arm with no valid runs");
+  const row = H.text(H.row(block("checks"), "reply_written"));
+  H.includes(row, "2 / 3 100% 6 / 6 —", "steady and solid counts followed by no value for broken");
 });
 
 test("judge pass counts use valid judged runs only", () => {
-  const checks = block("checks");
-  const row = H.element(checks, "<tr><th scope=\"row\">verdict = pass</th>");
-  H.includes(row, '<span class="av-frac"><b>2</b>/3</span>', "2 of 3 judged valid runs for steady");
+  const row = H.text(H.row(block("checks"), "Judge said pass"));
+  H.includes(row, "2 / 3 67% 4 / 6 —");
 });
 
-test("cost medians describe valid runs; invalid runs are counted beside the axis, not placed on it", () => {
+function timeRow() {
   const cost = block("cost");
-  H.includes(cost, "Executor time", "the executor time panel");
-  const strip = H.element(cost.slice(cost.indexOf("Executor time")), 'class="av-strip-row" data-arm="steady"');
-  H.includes(strip, '<span class="av-strong">20 s</span><span class="av-muted">median</span>', "the median of 10, 20 and 30 seconds");
-  H.equal(H.count(strip, "av-dot--invalid"), 0, "invalid runs are not placed on the axis");
-  H.includes(strip, "3 not shown", "the invalid runs are counted beside the row");
+  H.includes(cost, "Executor time");
+  return H.element(cost.slice(cost.indexOf("Executor time")), 'data-arm="steady"');
+}
+
+test("cost medians and plotted times cover exactly the valid runs", () => {
+  const time = timeRow();
+  H.includes(H.text(time), "20 s median", "the median of 10, 20 and 30 seconds");
+  H.equal(runIds(time), [0, 1, 3], "the two valid passes and one failure");
 });
 
-test("tally and the Wilson interval exclude invalid runs", () => {
+test("cost identifies the three invalid runs excluded from the arm's measurements", () => {
+  const words = H.text(timeRow());
+  H.ok(/3 (?:invalid|not shown|excluded)/i.test(words), "missing excluded count on " + words);
+});
+
+test("Wilson bounds for 2 of 3 and no interval without observations", () => {
   const ci = V.wilson(2, 3);
   H.ok(ci && ci[0] > 0.2 && ci[0] < 0.21 && ci[1] > 0.93 && ci[1] < 0.95, `Wilson 2/3 interval ${JSON.stringify(ci)}`);
   H.equal(V.wilson(0, 0), null, "no interval without valid runs");
@@ -124,69 +184,86 @@ test("tally and the Wilson interval exclude invalid runs", () => {
 
 const ctx = V.createContext({});
 const render = b => V.renderBlock(b, ctx);
-const MISSING = '<span class="av-missing" title="No value was recorded">';
 
 test("facts mark a null or absent value as missing", () => {
   const out = render({ type: "facts", items: [{ label: "A", value: null }, { label: "B" }] });
-  H.equal(H.count(out, `${MISSING}missing</span>`), 2, "missing markers");
+  H.includes(H.text(out), "A not recorded B not recorded");
 });
 
 test("tables mark null cells and short rows as missing", () => {
   const out = render({ type: "table", columns: ["Name", "Value", "Extra"], rows: [["a", null], ["b", { value: null, note: "n" }, 1]] });
-  H.equal(H.count(out, `${MISSING}missing</span>`), 3, "missing markers");
+  H.includes(H.text(out), "a — — b — 1");
 });
 
 test("a table without rows says so", () => {
-  H.includes(render({ type: "table", columns: ["A"], rows: [] }), '<p class="av-empty">No rows.</p>', "the empty notice");
+  H.includes(render({ type: "table", columns: ["A"], rows: [] }), 'The table has no rows.', "the empty notice");
 });
 
 test("matrices mark absent and missing cells as not established", () => {
   const out = render({ type: "matrix", columns: [{ id: "c1", label: "C1" }, { id: "c2", label: "C2" }], rows: [{ id: "r", label: "R" }], cells: [{ row: "r", column: "c2", status: "missing" }] });
-  H.equal(H.count(out, `${MISSING}not established</span>`), 2, "not-established markers");
+  H.equal(H.count(H.text(out), "Not assessed"), 2, "unassessed cells");
 });
 
 test("trend values mark an absent point as missing", () => {
   const out = render({ type: "trend", stages: ["one", "two"], series: [{ label: "s", points: [{ stage: "one", value: 0.5 }] }] });
-  H.includes(H.element(out, '<details class="av-data">'), MISSING, "a missing marker in the values table");
-  H.includes(render({ type: "trend", stages: ["one"], series: [{ label: "s", points: [{ stage: "one", value: null }] }] }), "No values to plot.", "the empty notice");
+  H.includes(H.text(H.element(out, "<table")), "s 0.5 —");
+  H.includes(render({ type: "trend", stages: ["one"], series: [{ label: "s", points: [{ stage: "one", value: null }] }] }), "No series has a usable value.", "the empty notice");
 });
 
-test("bars count a missing segment value", () => {
+test("bars identify a missing segment value", () => {
   const out = render({ type: "bars", segments: [{ id: "a", label: "A" }, { id: "b", label: "B" }], rows: [{ label: "r", values: { a: 2, b: null } }] });
-  H.includes(out, 'title="B not recorded">1 missing</span>', "the missing count");
-  H.includes(out, "B missing", "the missing segment in the bar's label");
+  H.includes(H.text(out), "B not recorded");
+  H.includes(H.text(H.element(out, "<table")), "r 2 — 2", "missing segment and known total");
 });
 
 test("intervals show a row without a value as having none", () => {
   const out = render({ type: "intervals", rows: [{ label: "none", value: null }, { label: "zero", k: 0, n: 0 }] });
-  H.equal(H.count(out, '<span class="av-ladder-none">no value</span>'), 2, "no-value markers");
-  H.equal(H.count(out, '<span class="av-rate">—</span>'), 2, "dashes for the rates");
+  H.includes(H.text(out), "none — no value");
+  H.includes(H.text(out), "zero unusable counts —");
 });
 
 test("an unevaluated rule check says so", () => {
   const out = render({ type: "verdict", headline: "h", checks: [{ label: "rule", observed: "x", met: null }] });
-  H.includes(out, "not evaluated", "the not-evaluated state");
+  H.includes(H.text(H.row(out, "rule")), "Not assessed");
 });
 
 test("the tapestry marks a case an arm never ran", () => {
   const sparse = V.renderReport(V.trialReport(F.gridTrial({ a: { c1: "P", c2: "F" }, b: { c1: "P" } }), { include: ["grid"] }));
-  H.includes(H.element(sparse, 'class="av-block av-block--tapestry"'), '<span class="av-tap-none">not run</span>', "the not-run cell");
+  H.includes(H.text(H.frame(sparse, "tapestry")), "c2 0/1 —", "a failure and an unrun cell");
 });
 
-test("the ledger and plan show dashes for unrecorded time, judge and settings", () => {
-  const sparse = F.gridTrial({ a: { c: "P" }, b: { c: "F" } });
-  sparse.plan.arms.a.model = "fictional";
-  const out = V.renderReport(V.trialReport(sparse));
-  const ledger = H.element(out, 'class="av-block av-block--ledger"');
-  H.includes(ledger, 'data-sort="-1">—</td>', "a dash for missing time");
-  H.includes(ledger, '<td><span class="av-muted">—</span></td>', "a dash for a missing judge verdict");
+const sparse = F.gridTrial({ a: { c: "P" }, b: { c: "F" } }, run =>
+  run.arm === "a" ? { seconds: 0, judge: { verdict: "pass", reason: "ok" } } : {});
+sparse.plan.arms.a.model = "fictional";
+const ledger = H.frame(V.renderReport(V.trialReport(sparse)), "ledger");
+
+function ledgerColumn(name) {
+  const columns = [...H.element(ledger, "<thead").matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(m => H.text(m[1]));
+  const index = columns.indexOf(name);
+  H.ok(index >= 0, "missing ledger column " + name);
+  return [0, 1].map(i => {
+    const row = H.element(ledger, `data-av-run="${i}"`);
+    return [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => H.text(m[1]))[index];
+  });
+}
+
+test("the ledger distinguishes zero seconds from missing time", () => {
+  H.equal(ledgerColumn("Time"), ["0 s", "—"], "time cells");
+});
+
+test("the ledger distinguishes a judge verdict from a missing judgment", () => {
+  H.equal(ledgerColumn("Judge").map(v => v.toLowerCase()), ["pass", "—"], "judge cells");
+});
+
+test("the plan marks an unrecorded model", () => {
   const plan = V.renderBlock({ type: "plan" }, V.createContext({ trial: sparse }));
-  H.includes(plan, '<td><span class="av-muted">—</span></td>', "a dash for an unrecorded setting");
+  H.includes(H.text(plan), "a command fictional");
+  H.includes(H.text(plan), "b command —");
 });
 
 test("a figure with a null value shows it as missing", () => {
   const out = render({ type: "figures", items: [{ value: null, label: "Judge" }] });
-  H.ok(!/<span class="av-figure-value[^"]*"><\/span>/.test(out), `the value renders as an empty element: ${out}`);
+  H.includes(H.text(out), "Judge —");
 });
 
 H.report();

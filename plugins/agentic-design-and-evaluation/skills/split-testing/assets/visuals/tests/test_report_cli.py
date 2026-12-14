@@ -14,7 +14,7 @@ import re
 import unittest
 from urllib.parse import unquote_to_bytes
 
-from visual_harness import EXAMPLES, REPORT, VISUALS, Scratch, run_python, told, told_spec, write_hostile_fixtures
+from visual_harness import EXAMPLES, REPORT, VISUALS, Scratch, run_node, run_python, told, told_spec, write_hostile_fixtures
 
 TRIAL = EXAMPLES / "fictional-trial.json"
 NARRATIVE = EXAMPLES / "fictional-narrative.json"
@@ -83,6 +83,27 @@ def data_url_bytes(url: str) -> bytes:
     return base64.b64decode(payload) if header.endswith(";base64") else unquote_to_bytes(payload)
 
 
+class BundleTest(unittest.TestCase):
+    def test_preserves_indentation_and_literal_comments_in_message_templates(self) -> None:
+        with Scratch() as directory:
+            entry = directory / "notes.ts"
+            entry.write_text("""export function quote(name: string) {
+  return `From ${name}
+    a nested quotation
+  // literal note
+    ${name}
+  /* recorded */`;
+}
+""", encoding="utf-8")
+            bundle = directory / "notes.js"
+            build = run_node(VISUALS / "build.mjs", "--root", directory, "--entry", entry,
+                             "--global", "Notes", "--output", bundle)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = run_node("-e", "require(process.argv[1]); process.stdout.write(Notes.quote('A'))", bundle)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "From A\n    a nested quotation\n  // literal note\n    A\n  /* recorded */")
+
+
 class ReportOutputTest(unittest.TestCase):
     """What report.py writes."""
 
@@ -146,12 +167,13 @@ class ReportOutputTest(unittest.TestCase):
             with self.subTest(tag=tag, attribute=name):
                 self.assertTrue(value.startswith(("data:", "#")), f"<{tag} {name}> points outside the file: {value[:80]}")
         self.assertIsNone(re.search(r"https?://", self.trial_html), "a trial report carries a web address")
-        self.assertNotIn("@import", STYLESHEET.read_text(encoding="utf-8"))
-        self.assertIsNone(re.search(r"url\(\s*['\"]?(?!data:|#)", STYLESHEET.read_text(encoding="utf-8")), "the stylesheet references an external url()")
+        css = STYLESHEET.read_text(encoding="utf-8")
+        self.assertNotIn("@import", css.lower())
+        self.assertIsNone(re.search(r"url\((?!\s*['\"]?(?:data:|#))", css, re.I), "the stylesheet references an external url()")
 
     def test_omits_the_mermaid_vendor_without_diagrams(self) -> None:
         self.assertNotIn("av-mermaid-notices", self.trial_page.json)
-        self.assertLess(len(self.trial_html), 2_000_000)
+        self.assertLess(len(self.trial_html.encode("utf-8")), 2_000_000)
         spec = self.dir / "plain-spec.json"
         spec.write_text(json.dumps({"title": "No diagrams", "sections": [{"title": "S", "blocks": [{"type": "text", "text": "diagram is only a word here"}]}]}), encoding="utf-8")
         page = Page(self.build("plain-spec", "--spec", spec))

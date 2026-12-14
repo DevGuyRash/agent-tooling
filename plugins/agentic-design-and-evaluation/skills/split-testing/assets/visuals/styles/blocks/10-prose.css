@@ -1,0 +1,109 @@
+/* Prose: Markdown in recorded messages, the message viewer and the story. */
+.av-md{font-size:var(--av-text-md);line-height:1.6;overflow-wrap:anywhere;}
+/* Text keeps a reading measure; a table or code block may use the message's whole width. */
+.av-md > :not(.av-md-table,.av-md-pre){max-inline-size:var(--av-measure);}
+/* Blocks are spaced by the flow rules here and nothing else. Every paragraph, list and quote starts from zero, at no
+   specificity so a flow rule always wins; then each block is set off from the one before it, inside a quote or a list
+   item as well as at the top. */
+:where(.av-md) :where(p,ul,ol,blockquote){margin:0;}
+.av-md > * + *,.av-md-quote > * + *{margin-top:.75em;}
+.av-md li > :is(p,.av-md-quote,.av-md-pre,.av-md-table) + :is(p,.av-md-list,.av-md-quote,.av-md-pre,.av-md-table){margin-top:.6em;}
+/* A table, a code block or a quote is a change of texture: it takes a little more air on either side than a paragraph. */
+.av-md > * + :is(.av-md-table,.av-md-pre,.av-md-quote),.av-md > :is(.av-md-table,.av-md-pre,.av-md-quote) + *{margin-top:1.1em;}
+.av-md > * + .av-md-h{margin-top:1.3em;}
+.av-md strong{font-weight:650;}
+.av-md em{font-style:italic;}
+.av-md del{text-decoration-color:var(--av-fail-mark);}
+.av-md-h{font-weight:650;color:var(--av-ink);letter-spacing:-0.01em;}
+.av-md-h1{font-size:1.25em;}
+.av-md-h2{font-size:1.14em;}
+.av-md-h3{font-size:1.05em;}
+.av-md-h4,.av-md-h5,.av-md-h6{font-size:1em;color:var(--av-ink-2);}
+.av-md-list{padding-inline-start:1.35em;}
+.av-md-list li::marker{color:var(--av-ink-3);}
+.av-md-list li + li{margin-top:.3em;}
+.av-md-list li > .av-md-list{margin-top:.3em;}
+.av-md-taskitem{list-style:none;margin-inline-start:-1.35em;display:flex;gap:.5em;}
+.av-md-task{flex:none;display:inline-grid;place-items:center;width:1.05em;height:1.05em;margin-top:.25em;border-radius:4px;border:1.5px solid var(--av-line-3);font-size:.75em;font-weight:800;color:var(--av-pass);}
+.av-md-task[data-done="true"]{background:var(--av-pass-soft);border-color:var(--av-pass-mark);}
+.av-md-quote{padding:.1em 0 .1em 1em;border-inline-start:3px solid var(--av-line-2);color:var(--av-ink-2);}
+.av-md-hr{border:0;border-top:1px solid var(--av-line-2);margin-block:1em;}
+.av-md-pre{position:relative;}
+.av-md-pre pre{margin:0;padding:.8em 1em;border-radius:var(--av-r-2);background:var(--av-code-bg);box-shadow:inset 0 0 0 1px var(--av-line);overflow:auto;font-size:.86em;line-height:1.55;white-space:pre;max-height:28rem;scrollbar-width:thin;}
+.av-md-pre pre code{padding:0;background:none;box-shadow:none;font-size:1em;}
+.av-md-lang{position:absolute;top:.4em;right:.6em;font:600 var(--av-text-xs)/1 var(--av-font);color:var(--av-ink-3);text-transform:lowercase;}
+/* A table in a message takes the width its columns need, up to the message's. A value never breaks inside a word or
+   a short value; once the columns cannot narrow further the table scrolls. */
+.av-md-table{inline-size:fit-content;max-inline-size:100%;overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--av-line-2);border-radius:var(--av-r-2);background:var(--av-surface);scrollbar-width:thin;}
+.av-md-table table{font-size:.9375em;line-height:1.45;border-collapse:separate;border-spacing:0;overflow-wrap:break-word;}
+.av-md-table :is(th,td){padding:.5em .85em;text-align:start;vertical-align:top;border-bottom:1px solid var(--av-line);}
+.av-md-table thead th{font-size:.93em;font-weight:620;color:var(--av-ink-2);vertical-align:bottom;text-wrap:balance;border-bottom-color:var(--av-line-2);}
+.av-md-table tbody tr:last-child > *{border-bottom:0;}
+.av-md-table .is-num{font-variant-numeric:tabular-nums;}
+.av-md-image,.av-md-url{color:var(--av-ink-3);font-size:.92em;}
+.av-md-code{font-size:.88em;}
+
+/* message viewer */
+.av-msg{--av-msg-bg:var(--av-surface-2);position:relative;min-width:0;border-radius:var(--av-r-3);background:var(--av-msg-bg);box-shadow:inset 0 0 0 1px var(--av-line);}
+.av-msg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2);min-height:40px;padding:4px 6px 4px var(--av-s-3);border-bottom:1px solid var(--av-line);}
+.av-msg-label{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:var(--av-text-sm);font-weight:620;color:var(--av-ink-2);overflow-wrap:anywhere;}
+.av-msg-head{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;}
+.av-msg-tools{display:flex;align-items:center;gap:4px;margin-inline-start:auto;}
+.av-msg .av-seg{padding:2px;}
+.av-msg .av-seg-btn{height:24px;padding:0 9px;font-size:var(--av-text-xs);}
+.av-msg-clip{position:relative;padding:var(--av-s-3) var(--av-s-4);}
+.av-msg.is-long .av-msg-clip{max-height:calc(var(--clamp,14) * 1.6em + 1.5rem);overflow:hidden;}
+/* Where a long message is cut, the way to read all of it. */
+.av-msg-more{position:absolute;inset:auto 0 0;display:flex;justify-content:center;padding:3.25rem var(--av-s-3) var(--av-s-3);background:linear-gradient(to bottom,transparent,var(--av-msg-bg) 62%);pointer-events:none;}
+.av-msg-more-btn{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 var(--av-s-4) 0 var(--av-s-3);border:1px solid var(--av-line-2);border-radius:var(--av-r-pill);background:var(--av-surface);color:var(--av-ink);font-size:var(--av-text-sm);font-weight:580;box-shadow:var(--av-shadow-2);transition:border-color var(--av-t-1),transform var(--av-t-2) var(--av-ease-out);}
+.av-msg-more-btn:hover{border-color:var(--av-line-3);transform:translateY(-1px);}
+.av-msg-more-btn .av-icon{width:15px;height:15px;color:var(--av-accent-ink);}
+/* The rendered view sets the message's size and the source lies over it, scrolling in place when it is longer: the
+   message never carries blank room for the hidden view, and switching never moves anything. The one shown fades in. */
+.av-msg-stack{position:relative;}
+.av-msg-stack > *{transition:opacity var(--av-t-2) var(--av-ease-out);}
+.av-msg-stack[data-view="rendered"] > .av-msg-source,.av-msg-stack[data-view="source"] > .av-msg-rendered{visibility:hidden;opacity:0;pointer-events:none;}
+.av-msg-source{position:absolute;inset:0;overflow:auto;scrollbar-width:thin;margin:0;font-size:var(--av-text-sm);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--av-mono);color:var(--av-ink);}
+.av-msg-source code{font-size:1em;}
+.av-msg-plain{max-inline-size:var(--av-measure);white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--av-text-md);line-height:1.6;}
+.av-msg--pass{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--av-pass-mark) 30%,transparent);}
+.av-msg--fail{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--av-fail-mark) 30%,transparent);}
+.av-msg--empty .av-msg-clip > p{margin:0;}
+
+/* story */
+.av-story{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(var(--av-s-4),2vw,var(--av-s-5));align-items:start;}
+.av-story-part{grid-column:1/-1;min-width:0;padding:var(--av-frame-pad);border-radius:var(--av-r-4);background:var(--av-surface);box-shadow:var(--av-shadow-1);}
+@media (min-width:900px){.av-story{grid-template-columns:repeat(12,minmax(0,1fr));}.av-story-bg{grid-column:1/8;}.av-story-intent{grid-column:8/-1;}.av-story-questions{grid-column:1/8;}.av-story-rule{grid-column:8/-1;}}
+.av-story-bg .av-prose{max-width:none;}
+.av-story-intent{position:relative;margin:0;background:linear-gradient(160deg,var(--av-accent-soft),var(--av-surface) 70%);}
+.av-story-intent blockquote{margin:0;font-size:var(--av-text-lg);line-height:1.5;font-weight:480;color:var(--av-ink);}
+.av-story-intent blockquote .av-prose{max-width:none;}
+.av-story-intent figcaption{margin-top:var(--av-s-3);font-size:var(--av-text-sm);color:var(--av-ink-3);}
+.av-story-quote{display:block;color:var(--av-accent);opacity:.5;margin-bottom:var(--av-s-2);}
+.av-story-quote .av-icon{width:28px;height:28px;fill:currentColor;stroke:none;}
+.av-qlist{list-style:none;margin:0;padding:0;display:grid;gap:var(--av-s-3);}
+.av-qlist li{display:flex;gap:var(--av-s-3);align-items:flex-start;}
+.av-qnum{flex:none;display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;background:var(--av-ink);color:var(--av-ink-inverse);font-size:var(--av-text-sm);font-weight:700;}
+.av-story-rule{background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--av-line) 60%,transparent) 10px 11px),var(--av-surface);}
+.av-story-scope{display:grid;gap:var(--av-s-5);padding:0;background:none;box-shadow:none;}
+@media (min-width:760px){.av-story-scope{grid-template-columns:1fr 1fr;}}
+.av-scope{padding:var(--av-frame-pad);border-radius:var(--av-r-4);background:var(--av-surface);box-shadow:var(--av-shadow-1);}
+.av-scope--in .av-eyebrow{color:var(--av-pass);}
+.av-scope--out .av-eyebrow{color:var(--av-ink-3);}
+.av-scope-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--av-s-2);}
+.av-scope-list li{display:flex;gap:var(--av-s-2);align-items:flex-start;}
+.av-li-mark{flex:none;display:grid;place-items:center;width:1.25rem;height:1.25rem;margin-top:.15em;border-radius:50%;}
+.av-li-mark .av-icon{width:.8rem;height:.8rem;stroke-width:2.6;}
+.av-li-mark--check{background:var(--av-pass-soft);color:var(--av-pass);}
+.av-li-mark--x{background:var(--av-surface-3);color:var(--av-ink-3);}
+.av-deflist{display:grid;gap:var(--av-s-3);margin:0;}
+@media (min-width:760px){.av-deflist{grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));}}
+.av-def{padding:var(--av-s-3) var(--av-s-4);border-radius:var(--av-r-3);background:var(--av-surface-2);min-width:0;}
+.av-def dt{margin-bottom:4px;}
+.av-def dd{margin:0;color:var(--av-ink-2);font-size:var(--av-text-md);}
+/* The glossary follows its own box, not the window, so it reads the same nested in a pair or a dock: as many columns
+   as hold 26rem each, and in each entry the term sits beside its meaning while the meaning keeps 15rem, else above it. */
+.av-gloss{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr));gap:var(--av-s-2) var(--av-s-5);margin:0;}
+.av-gloss > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--av-s-1) var(--av-s-4);padding-block:var(--av-s-2);border-bottom:1px solid var(--av-line);}
+.av-gloss dt{flex:1 1 11rem;min-inline-size:0;font-weight:650;text-wrap:balance;}
+.av-gloss dd{flex:999 1 15rem;min-inline-size:min(100%,15rem);margin:0;color:var(--av-ink-2);font-size:var(--av-text-md);text-wrap:pretty;}

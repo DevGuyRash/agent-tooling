@@ -1,4 +1,5 @@
 /** Generate CSS from the trusted pure theme module. This helper never writes files. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -37,16 +38,35 @@ export function generateThemeStyles(ts, visualsDirectory) {
   if (typeof css !== "string" || !css.trim()) throw new Error("themeCss() must return nonempty CSS");
   const components = fs.readFileSync(path.join(visualsDirectory, "styles/components.css"), "utf8");
   validateCssBlocks(css, "Generated theme"); validateCssBlocks(components, "Component styles");
+  const typeface = fontFace(visualsDirectory);
   // Optional per-view partials, appended in name order after the shared styles.
   const partialsDirectory = path.join(visualsDirectory, "styles/blocks");
   const partials = fs.existsSync(partialsDirectory) ? fs.readdirSync(partialsDirectory).filter(name => name.endsWith(".css")).sort() : [];
-  let out = css + "\n/* Maintained component styles from styles/components.css. */\n" + components;
+  let out = typeface + css + "\n/* Maintained component styles from styles/components.css. */\n" + components;
   for (const name of partials) {
     const text = fs.readFileSync(path.join(partialsDirectory, name), "utf8");
     validateCssBlocks(text, `styles/blocks/${name}`);
     out += `\n/* styles/blocks/${name} */\n` + text;
   }
   return out;
+}
+
+/** The standalone stylesheet must carry the font's complete license with the font. */
+export function fontFace(visualsDirectory) {
+  const directory = path.join(visualsDirectory, "vendor/fonts");
+  const bytes = fs.readFileSync(path.join(directory, "av-sans.woff2"));
+  const record = JSON.parse(fs.readFileSync(path.join(directory, "integrity.json"), "utf8"));
+  const license = fs.readFileSync(path.join(directory, "LICENSE"), "utf8").trim();
+  const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+  if (record.sha256 !== digest) throw new Error(`vendor/fonts/av-sans.woff2 does not match integrity.json (${digest})`);
+  if (!license || license.includes("*/")) throw new Error("vendor/fonts/LICENSE must be a nonempty CSS comment body");
+  return `/* AV Sans, a subset of Adwaita Sans 4.001, derived from Inter.
+https://gitlab.gnome.org/GNOME/adwaita-fonts
+
+${license}
+*/
+@font-face{font-family:"AV Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url("data:font/woff2;base64,${bytes.toString("base64")}") format("woff2");}
+`;
 }
 
 /** Compile the maintained pure prelude factory without executing browser APIs. */

@@ -9,6 +9,7 @@ import vm from "node:vm";
 import { generateThemeStyles, generateStartupScript } from "./build-theme.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const readerEntry = path.join(here, "src/index.ts");
 const usage = `Usage: node build.mjs [--entry FILE] [--root DIR] [--output FILE]
                       [--global NAME] [--compiler-version VERSION] [--replace | --check]
 
@@ -100,6 +101,18 @@ function checkSource(ts, program) {
   }
 }
 
+// Only remove indentation where a statement starts. Leading spaces elsewhere can be part of a message template.
+function compactStatements(ts, code) {
+  const source = ts.createSourceFile("bundle.js", code, ts.ScriptTarget.ES2020, false, ts.ScriptKind.JS);
+  const starts = new Set();
+  function visit(node) {
+    if (ts.isStatement(node)) starts.add(node.getStart(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return code.replace(/^ +/gm, (spaces, at) => starts.has(at + spaces.length) ? "" : spaces);
+}
+
 function bundle(ts, entry, root, globalName, compilerVersion) {
   const pinnedVersion = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8")).devDependencies.typescript;
   const requiredVersion = compilerVersion || pinnedVersion;
@@ -116,6 +129,7 @@ function bundle(ts, entry, root, globalName, compilerVersion) {
     outFile: path.join(os.tmpdir(), "agentic-visuals-virtual-output.js"),
     strict: true,
     noEmitOnError: true,
+    removeComments: entry === readerEntry,
     esModuleInterop: true,
     types: [],
     lib: ["lib.es2020.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
@@ -144,6 +158,7 @@ function bundle(ts, entry, root, globalName, compilerVersion) {
   });
   if (result.emitSkipped || emitted === undefined) fail("compiler emitted no JavaScript", "check the entry and its local imports");
 
+  emitted = compactStatements(ts, emitted);
   const modules = Object.create(null);
   // AMD factories are collected, never executed, during dependency validation.
   vm.runInNewContext(emitted, {
@@ -197,7 +212,7 @@ try {
   const args = options(process.argv.slice(2));
   if (args.help) process.stdout.write(usage);
   else {
-    const entry = path.resolve(args.entry || path.join(here, "src/index.ts"));
+    const entry = path.resolve(args.entry || readerEntry);
     const root = path.resolve(args.root || path.dirname(entry));
     const output = path.resolve(args.output || path.join(here, "dist/agentic-visuals.js"));
     const globalName = args.global || "AgenticVisuals";
@@ -210,7 +225,7 @@ try {
     if (relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) fail("entry is outside --root", "choose a root containing the entry and every local import");
     const ts = compiler();
     const javascript = bundle(ts, entry, root, globalName, args["compiler-version"]);
-    const stylesheet = entry === path.join(here, "src/index.ts") && output === path.join(here, "dist/agentic-visuals.js") ? generateThemeStyles(ts, here) : null;
+    const stylesheet = entry === readerEntry && output === path.join(here, "dist/agentic-visuals.js") ? generateThemeStyles(ts, here) : null;
     const startup = stylesheet === null ? null : generateStartupScript(ts, here);
     const startupPath = path.join(here, "dist/agentic-startup.js");
     // Validate all source outputs and destinations before writing any of them.

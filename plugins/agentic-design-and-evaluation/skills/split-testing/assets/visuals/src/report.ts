@@ -1,100 +1,199 @@
-/** The block registry and the report shell: masthead, section index, numbered
- * sections and the run drawer's container. renderReport() is a pure string
- * function; mount() in enhance.ts adds behavior in a browser. */
-import { esc, inline, prose, said, textOf } from "./core";
-import { createContext, RenderContext, ReportSpec, BlockSpec, SectionSpec } from "./model";
-import * as T from "./blocks/trial";
-import * as G from "./blocks/general";
-import { setup } from "./blocks/setup";
-import { cases } from "./blocks/cases";
-import { failures } from "./blocks/failures";
-import { contrast } from "./blocks/contrast";
-import * as C from "./blocks/compare";
-import * as J from "./blocks/judgments";
-import * as K from "./blocks/collection";
+/** The block registry and the report shell. renderReport turns a specification into one HTML string with no DOM
+ * access, so it runs under Node too; enhance.ts adds behavior in a browser. The shell answers first: the report's
+ * question and decision open it, the story for a newcomer follows, then the numbered sections, each a list of views. */
+import { createContext } from "./model";
+import type { BlockSpec, RenderContext, ReportSpec, SectionSpec } from "./model";
+import { esc, slug, stripText } from "./core";
 import { renderProblems, validateSpec } from "./validate";
+import type { Problem } from "./validate";
 import { storyHtml } from "./reading";
+import { icon, inline, prose } from "./ui";
+import * as builtins from "./blocks/index";
+import { verdictKind } from "./blocks/trial";
 
 export type BlockRenderer = (input: any, ctx: RenderContext) => string;
-const registry = new Map<string, BlockRenderer>();
 
-/** Add or replace a block type; returns a function that restores the previous one. */
+const BUILT_IN: Array<[string, BlockRenderer]> = [
+  ["verdict", builtins.verdict], ["figures", builtins.figures], ["ladder", builtins.ladder], ["tapestry", builtins.tapestry],
+  ["checks", builtins.checks], ["pairwise", builtins.pairwise], ["cost", builtins.cost], ["invalid", builtins.invalid],
+  ["ledger", builtins.ledger], ["plan", builtins.plan], ["setup", builtins.setup], ["cases", builtins.cases],
+  ["failures", builtins.failures], ["contrast", builtins.contrast],
+  ["text", builtins.text], ["callout", builtins.callout], ["list", builtins.list], ["facts", builtins.facts],
+  ["table", builtins.table], ["matrix", builtins.matrix], ["intervals", builtins.intervals], ["bars", builtins.bars],
+  ["units", builtins.units], ["diff", builtins.diff], ["trend", builtins.trend], ["excerpts", builtins.excerpts], ["diagram", builtins.diagram],
+  ["scorecard", builtins.scorecard], ["metric", builtins.metric], ["difference", builtins.difference], ["hierarchy", builtins.hierarchy],
+  ["alternatives", builtins.alternatives], ["preferences", builtins.preferences], ["decision-matrix", builtins.decisionMatrix], ["observations", builtins.observations],
+  ["decisions", builtins.decisions], ["reports", builtins.reports], ["shifts", builtins.shifts], ["cost-gain", builtins.costGain],
+  ["timeline", builtins.timeline], ["matchups", builtins.matchups], ["report-compare", builtins.reportCompare],
+];
+const builtIn = new Map<string, BlockRenderer>(BUILT_IN);
+/** Registrations, newest last for each type: the newest renders the type, over any built-in of that name. */
+const layers = new Map<string, Array<{ render: BlockRenderer }>>();
+const rendererOf = (type: string): BlockRenderer | undefined => { const stack = layers.get(type); return stack && stack.length ? stack[stack.length - 1].render : builtIn.get(type); };
+
+const TYPE = /^[a-z][a-z0-9-]*$/;
+/** Add a block type, or render an existing one, built-in or registered, another way. The returned function withdraws
+ * this registration alone, in whatever order registrations are withdrawn: the type then renders as the newest
+ * registration still in place, else as built in, else not at all. Withdrawing twice does nothing more. */
 export function registerBlock(type: string, render: BlockRenderer): () => void {
-  if (!/^[a-z][a-z0-9-]*$/.test(type)) throw new TypeError("A block type is lowercase letters, digits and hyphens, starting with a letter.");
-  const previous = registry.get(type);
-  registry.set(type, render);
-  return () => { if (previous) registry.set(type, previous); else registry.delete(type); };
+  if (typeof type !== "string" || !TYPE.test(type)) throw new TypeError("A block type is lowercase letters, digits and hyphens, starting with a letter.");
+  if (typeof render !== "function") throw new TypeError("A block renderer must be a function (input, ctx) => HTML.");
+  const entry = { render };
+  layers.set(type, [...(layers.get(type) || []), entry]);
+  return () => {
+    const rest = (layers.get(type) || []).filter(e => e !== entry);
+    if (rest.length) layers.set(type, rest); else layers.delete(type);
+  };
 }
-export function blockTypes(): string[] { return [...registry.keys()].sort(); }
 
-for (const [type, fn] of Object.entries({
-  verdict: T.verdict, figures: T.figures, ladder: T.ladder, tapestry: T.tapestry, checks: T.checks,
-  pairwise: T.pairwise, cost: T.cost, invalid: T.invalid, ledger: T.ledger, plan: T.plan,
-  text: G.text, callout: G.callout, list: G.list, facts: G.facts, table: G.table, matrix: G.matrix,
-  intervals: G.intervals, bars: G.bars, units: G.units, trend: G.trend, excerpts: G.excerpts, diff: G.diff, diagram: G.diagram,
-  setup, cases, failures, contrast,
-  scorecard: C.scorecard, metric: C.metric, difference: C.difference, hierarchy: C.hierarchy,
-  alternatives: J.alternatives, preferences: J.preferences, "decision-matrix": J.decisionMatrix, observations: J.observations,
-  decisions: K.decisions, reports: K.reports, shifts: K.shifts, "cost-gain": K.costGain, timeline: K.timeline, matchups: K.matchups, "report-compare": K.reportCompare,
-} as Record<string, BlockRenderer>)) registry.set(type, fn);
+/** Every block type a specification can use, built-in and registered, sorted: the list report.py checks against
+ * (BLOCK_TYPES = sorted(BLOCKS)), with any registered type in its place. */
+export function blockTypes(): string[] { return [...new Set([...builtIn.keys(), ...layers.keys()])].sort(); }
 
-/** Render one block. An unknown type or a renderer error renders as a visible
- * notice in place of the block, so a report never silently drops evidence. */
+const SAFE_ID = /^[A-Za-z][A-Za-z0-9_.:-]*$/;
+const FRAME_PARTS = ["-t", "-how"];
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const text = (v: unknown): string => typeof v === "string" ? stripText(v) : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+
+function notice(title: string, detail: string, id?: string): string {
+  return '<div class="av-block av-block-error" role="alert"' + (id ? ' id="' + esc(id) + '"' : "") + '>' + icon("alert") + '<div><strong>' + esc(title) + '</strong> ' + esc(detail) + '</div></div>';
+}
+
+/** Element ids already given out in each render context, so a view drawn twice, or an id written twice, still gives
+ * every view its own id, and the links and labels inside it reach its own parts. */
+const issued = new WeakMap<RenderContext, Set<string>>();
+/** Ids the report itself uses, so no view takes one of them. */
+function reserve(ctx: RenderContext, ids: string[]): void {
+  const taken = issued.get(ctx) || new Set<string>();
+  issued.set(ctx, taken);
+  for (const id of ids) taken.add(id);
+}
+/** An element id no other view drawn in this context has: wanted where it is free, else wanted-2, wanted-3, and so on.
+ * Each suffix is claimed with it, so a view's derived ids (a tab beside its panel) are its own too. The first view to
+ * ask keeps the plain id, so links written to it from elsewhere reach that view. */
+export function claimId(ctx: RenderContext, wanted: string, suffixes: string[] = []): string {
+  const taken = issued.get(ctx) || new Set<string>();
+  issued.set(ctx, taken);
+  const free = (id: string) => !taken.has(id) && suffixes.every(s => !taken.has(id + s));
+  let id = wanted, n = 2;
+  while (!free(id)) id = wanted + "-" + n++;
+  taken.add(id);
+  for (const s of suffixes) taken.add(id + s);
+  return id;
+}
+
+/** One block as HTML. A block that cannot render shows a visible notice in its place, never a blank. */
 export function renderBlock(block: BlockSpec, ctx: RenderContext): string {
-  const fn = registry.get(block?.type);
-  if (!fn) return `<div class="av-block av-block-error" role="note"><strong>Unknown block type “${esc(block?.type ?? "")}”.</strong> Valid types: ${blockTypes().map(t => `<code>${t}</code>`).join(", ")}.</div>`;
-  try { return fn(block, ctx); }
-  catch (error) { return `<div class="av-block av-block-error" role="note"><strong>The ${esc(block.type)} block could not render.</strong> ${esc(error instanceof Error ? error.message : String(error))}</div>`; }
+  if (!isObject(block) || typeof block.type !== "string") return notice("A block could not render.", "Each block needs a type naming a view.");
+  const render = rendererOf(block.type);
+  if (!render) return notice("Unknown block type " + JSON.stringify(block.type) + ".", "Known types: " + blockTypes().join(", ") + ".");
+  // The frame derives its heading (-t) and its reading guide (-how) from the view's id, so those are claimed with it.
+  const id = claimId(ctx, typeof block.id === "string" && SAFE_ID.test(block.id) ? block.id : ctx.uid(text(block.title) || block.type), FRAME_PARTS);
+  try { return render({ ...block, id }, ctx); }
+  catch (error) { return notice("The " + block.type + " view could not render.", error instanceof Error ? error.message : String(error), id); }
 }
 
-/** The answer under the question, when the report records exactly one decision: its stamp and headline as the author
- * wrote them, with the verdict's warning (that no run was valid, say) and a link to the verdict that holds the rule
- * and the limits. A page with no decision, or with several (two reports set side by side), has no such line. */
-function decisionLine(sections: Array<{ id: string; blocks: BlockSpec[] }>): string {
-  const found = sections.flatMap(s => s.blocks.filter(b => b && typeof b === "object" && b.type === "verdict").map(b => ({ section: s.id, block: b as unknown as { verdict?: unknown; label?: unknown; headline?: unknown; alert?: unknown } })));
-  if (found.length !== 1) return "";
-  const { section, block } = found[0];
-  const kind = T.verdictKind(block.verdict);
-  const headline = textOf(block.headline);
-  if (kind === "none" || !said(headline)) return "";
-  const alert = T.alertHtml(block.alert);
-  return `<div class="av-bluf av-bluf--${kind}${alert ? " av-bluf--alert" : ""}">${T.stampHtml(kind, block.label)}<p class="av-bluf-headline">${inline(headline)}</p>${alert}<a class="av-bluf-link" href="#${esc(section)}">How this was decided</a></div>`;
-}
+type Kind = "trial" | "comparison" | "collection" | "spec";
+const kindOf = (spec: ReportSpec): Kind => spec.collection && spec.sections?.some(s => s?.blocks?.some(b => ["decisions", "reports", "report-compare"].includes(String(b?.type)))) ? "collection" : spec.trial ? "trial" : spec.comparison ? "comparison" : "spec";
 
+/** Lead sections render inside the opening, with the answer. */
+const LEAD = new Set(["verdict", "glance"]);
+
+/** A whole report as HTML. A specification needs a title and a sections array; anything else is refused. */
 export function renderReport(spec: ReportSpec): string {
-  if (!spec || typeof spec.title !== "string" || !Array.isArray(spec.sections)) throw new TypeError("A report needs a title and a sections array.");
-  const ctx = createContext(spec, spec.cases || {});
-  // A malformed section entry renders as a visible notice in its place; the rest of the report still renders.
-  // The story opens the report, before any result, when the specification tells one.
-  // The story's section takes an id no section or block of the specification uses, nor its heading's.
-  const taken = new Set<string>();
-  for (const sec of spec.sections) if (sec && typeof sec === "object") {
-    if (typeof sec.id === "string") { taken.add(sec.id); taken.add(`${sec.id}-h`); }
-    for (const b of Array.isArray(sec.blocks) ? sec.blocks : []) { const id = (b as unknown as { id?: unknown })?.id; if (typeof id === "string") taken.add(id); }
-  }
-  let storyId = "story";
-  for (let k = 2; taken.has(storyId) || taken.has(`${storyId}-h`); k++) storyId = `story-${k}`;
-  const told = spec.story && typeof spec.story === "object" ? [{ title: "What this is about", label: "Story", id: storyId, blocks: [], story: true } as unknown as SectionSpec] : [];
-  const sections = [...told, ...spec.sections].map((raw, i) => {
-    const s = (raw && typeof raw === "object" ? raw : {}) as Partial<SectionSpec>;
-    const title = typeof s.title === "string" && s.title ? s.title : `Section ${i + 1}`;
-    const problem = !raw || typeof raw !== "object" ? "This section entry is not an object." : !Array.isArray(s.blocks) ? "This section has no blocks list." : "";
-    return { ...s, story: !!(raw as { story?: boolean })?.story && i === 0 && told.length > 0, title, blocks: Array.isArray(s.blocks) ? s.blocks : [], problem, id: typeof s.id === "string" && /^[A-Za-z][\w:.-]*$/.test(s.id) ? s.id : ctx.uid(title), n: String(i + 1).padStart(2, "0") };
+  if (!isObject(spec) || !text(spec.title) || !Array.isArray(spec.sections)) throw new TypeError("renderReport needs a specification with a title and a sections array.");
+  const sections: SectionSpec[] = spec.sections;
+  const ctx = createContext(spec, isObject(spec.cases) ? spec.cases as Record<string, string> : {});
+  // The problems the specification carries (a composition's, or an author's), then those its own check finds; the
+  // panel lists each problem once.
+  let found: Problem[] = [];
+  try { found = validateSpec(spec); } catch (error) { found = [{ level: "warning", where: "spec", message: "The specification could not be checked: " + (error instanceof Error ? error.message : String(error)) }]; }
+  const seen = new Set<string>();
+  const problems: Problem[] = [...(Array.isArray(spec.problems) ? spec.problems : []), ...found].filter(p => {
+    if (!isObject(p)) return true;
+    const key = JSON.stringify([p.level, p.where, p.message, p.hint]);
+    return seen.has(key) ? false : (seen.add(key), true);
   });
-  const toc = sections.map(s => `<li><a href="#${esc(s.id)}"><span class="av-toc-n">${s.n}</span><span class="av-toc-label">${esc(s.label || s.title)}</span></a></li>`).join("");
-  const metaItems = (Array.isArray(spec.meta) ? spec.meta : []).filter(m => m && typeof m === "object");
-  const meta = metaItems.length ? `<dl class="av-meta">${metaItems.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join("")}</dl>` : "";
-  // A section's head is a spread: its numeral in the margin, its title and lead, and beside them the author's reading of
-  // what its views show, so the claim and the evidence under it are read together.
-  const body = sections.map(s => `<section class="av-section" id="${esc(s.id)}" aria-labelledby="${esc(s.id)}-h"><header class="av-section-head"><span class="av-section-n" aria-hidden="true">${s.n}</span><div class="av-section-heading"><h2 id="${esc(s.id)}-h" class="av-section-title">${esc(s.title)}</h2>${prose(s.lead, "av-section-lead")}</div>${s.reading ? `<div class="av-section-reading"><span class="av-read-tag">What this shows</span>${prose(s.reading, "av-read-prose")}</div>` : ""}</header>${s.story ? storyHtml(spec.story!, ctx) : ""}${s.problem ? `<div class="av-block av-block-error" role="note"><strong>${esc(s.problem)}</strong> Each section needs a title and a blocks list.</div>` : ""}${s.blocks.map(b => renderBlock(b, ctx)).join("")}</section>`).join("");
-  // The top bar is the page's one banner; the title block opens the main content, where a reader moving by landmark
-  // expects the report itself to begin.
-  return `<div class="av-report" data-av-report>
-<a class="av-skip" href="#${esc(sections[0]?.id || "top")}">Skip to the first section</a>
-<header class="av-topbar"><div class="av-topbar-inner"><a class="av-brand" href="#av-top"><span class="av-brand-mark" aria-hidden="true"></span><span class="av-brand-text">${esc(spec.kicker || "Report")}</span></a><nav class="av-toc" aria-label="Sections"><ol>${toc}</ol></nav><button type="button" class="av-theme-toggle" data-av-theme-toggle hidden><span class="av-theme-icon" aria-hidden="true"></span><span class="av-theme-word">Auto</span></button></div></header>
-<main><header class="av-masthead" id="av-top"><div class="av-masthead-inner">${spec.kicker ? `<p class="av-kicker">${esc(spec.kicker)}</p>` : ""}<h1 class="av-title">${esc(spec.title)}</h1>${prose(spec.summary, "av-summary")}${decisionLine(sections)}${meta}</div></header>
-<div class="av-sections">${renderProblems([...(Array.isArray(spec.problems) ? spec.problems.filter(p => p && typeof p === "object") : []), ...validateSpec(spec)])}${body}</div></main>
-<footer class="av-footer"><p>${esc(spec.footer || "A self-contained report: every view is drawn from the data embedded in this file, and each run names its native record.")}</p></footer>
-<dialog class="av-drawer" data-av-drawer aria-labelledby="av-drawer-title"><div class="av-drawer-inner" data-av-drawer-body></div></dialog>
-</div>`;
+  const kind = kindOf(spec);
+  // The page carries a decision only when its decisions agree: one verdict, or several of one kind. Different
+  // decisions each stay in their own view, and none of them stands for the whole report.
+  const kinds = new Set(sections.flatMap(s => isObject(s) && Array.isArray(s.blocks) ? s.blocks : []).filter(b => isObject(b) && b.type === "verdict").map(b => verdictKind(b.verdict)));
+  const verdict = kinds.size === 1 ? [...kinds][0] : "";
+  const title = text(spec.title);
+
+  // Section ids: the author's where usable, else one from the title; each unique. Authored ids come first, so the
+  // page's own anchors (top, story, the main region, the sections menu, the problems heading) give way to a section that
+  // already uses the name.
+  // Each section also owns its heading (-title) and its number (-num): the region is named by both, so a section
+  // never shares its name with a view inside it that carries the same title.
+  const used = new Set<string>();
+  const SECTION_PARTS = ["", "-title", "-num"];
+  const free = (wanted: string): string => {
+    let id = wanted, n = 2;
+    while (SECTION_PARTS.some(s => used.has(id + s))) id = wanted + "-" + n++;
+    for (const s of SECTION_PARTS) used.add(id + s);
+    return id;
+  };
+  const ids = sections.map((s, i) => free(isObject(s) && typeof s.id === "string" && SAFE_ID.test(s.id) ? s.id : slug(isObject(s) ? text(s.title) || "section-" + (i + 1) : "section-" + (i + 1), "s")));
+  const [topId, storyId, mainId, menuId, problemsId] = ["top", "story", "av-main", "av-sections-pop", "av-problems-title"].map(free);
+  reserve(ctx, [...used]);
+  const leadIndex = sections.length && isObject(sections[0]) && LEAD.has(ids[0]) ? 0 : -1;
+  const story = isObject(spec.story) ? storyHtml(spec.story, ctx) : "";
+
+  // Reading order and numbering: the lead section, the story, then the rest.
+  type Entry = { id: string; label: string; title: string; html: string };
+  const entries: Entry[] = [];
+  const renderSection = (s: SectionSpec, i: number, n: number): Entry => {
+    const id = ids[i];
+    if (!isObject(s)) return { id, label: "Section " + (i + 1), title: "Section " + (i + 1), html: '<section class="av-section" id="' + esc(id) + '">' + notice("A section could not render.", "Each section needs a title and a list of blocks.") + '</section>' };
+    const stitle = text(s.title) || "Section " + (i + 1);
+    const label = text(s.label) || stitle;
+    const blocks = Array.isArray(s.blocks) ? s.blocks.map(b => renderBlock(b, ctx)).join("") : notice("This section has no blocks.", "A section lists its views under blocks.");
+    const leadText = prose(s.lead, "av-prose av-section-lead");
+    const reading = prose(s.reading, "av-prose");
+    const num = String(n).padStart(2, "0");
+    return {
+      id, label, title: stitle,
+      html: '<section class="av-section' + (LEAD.has(id) && i === leadIndex ? " av-section--lead" : "") + '" id="' + esc(id) + '" aria-labelledby="' + esc(id) + '-num ' + esc(id) + '-title" data-av-section data-av-num="' + num + '">' +
+        '<header class="av-section-head"><span class="av-section-num av-num" id="' + esc(id) + '-num" aria-hidden="true">' + num + '</span><h2 class="av-section-title" id="' + esc(id) + '-title">' + inline(stitle) + '</h2><a class="av-section-link" href="#' + esc(id) + '" data-av-permalink aria-label="Link to ' + esc(stitle) + '">' + icon("link") + '</a></header>' +
+        leadText + (reading ? '<div class="av-says av-says--section"><span class="av-says-tag">' + icon("spark") + 'What this says</span>' + reading + '</div>' : "") +
+        '<div class="av-section-body">' + blocks + '</div></section>',
+    };
+  };
+  let n = 1;
+  if (leadIndex === 0) entries.push(renderSection(sections[0], 0, n++));
+  if (story) {
+    const num = String(n++).padStart(2, "0");
+    entries.push({ id: storyId, label: "Story", title: "The story", html: '<section class="av-section av-section--story" id="' + storyId + '" aria-labelledby="' + storyId + '-num ' + storyId + '-title" data-av-section data-av-num="' + num + '"><header class="av-section-head"><span class="av-section-num av-num" id="' + storyId + '-num" aria-hidden="true">' + num + '</span><h2 class="av-section-title" id="' + storyId + '-title">The story</h2><a class="av-section-link" href="#' + storyId + '" data-av-permalink aria-label="Link to the story">' + icon("link") + '</a></header><p class="av-section-lead">What a reader new to this work needs before the results.</p>' + story + '</section>' });
+  }
+  sections.forEach((s, i) => { if (i !== leadIndex) entries.push(renderSection(s, i, n++)); });
+
+  const kicker = text(spec.kicker);
+  const summary = prose(spec.summary, "av-prose av-hero-summary");
+  const meta = (Array.isArray(spec.meta) ? spec.meta : []).filter(m => isObject(m) && text(m.label) && text(m.value));
+  const hero = '<header class="av-hero" id="' + topId + '">' + (kicker ? '<p class="av-kicker">' + inline(kicker) + '</p>' : "") + '<h1 class="av-title">' + inline(title) + '</h1>' + summary +
+    (meta.length ? '<dl class="av-meta">' + meta.map(m => '<div class="av-meta-item"><dt>' + esc(text(m.label)) + '</dt><dd>' + esc(text(m.value)) + '</dd></div>').join("") + '</dl>' : "") + '</header>';
+  const toc = '<nav class="av-rail" aria-label="Sections" data-av-rail><p class="av-rail-title">Contents</p><ol class="av-toc">' + entries.map(e => '<li><a href="#' + esc(e.id) + '" data-av-toc="' + esc(e.id) + '"><span class="av-toc-num av-num">' + esc(e.html.match(/data-av-num="(\d+)"/)?.[1] || "") + '</span><span class="av-toc-label">' + esc(e.label) + '</span></a></li>').join("") + '</ol></nav>';
+  const exportable = kind === "trial" ? "trial" : kind === "comparison" ? "comparison" : kind === "collection" ? "collection" : spec.trial ? "trial" : spec.comparison ? "comparison" : "";
+  const topbar = '<header class="av-topbar" data-av-topbar><div class="av-topbar-inner">' +
+    '<a class="av-topbar-home" href="#' + topId + '" aria-label="Back to the top">' + (verdict ? '<span class="av-topbar-seal av-v--' + verdict + '" aria-hidden="true"></span>' : '<span class="av-topbar-seal" aria-hidden="true"></span>') + '<span class="av-topbar-title">' + esc(title) + '</span></a>' +
+    '<span class="av-topbar-gap"></span>' +
+    '<button type="button" class="av-topbar-btn av-topbar-sections" popovertarget="' + menuId + '" aria-label="Sections">' + icon("menu") + '<span class="av-topbar-btn-text">Sections</span></button>' +
+    '<button type="button" class="av-search" data-av-palette-open aria-label="Search this report" aria-keyshortcuts="/ Control+K Meta+K">' + icon("search") + '<span class="av-search-text">Search</span><kbd class="av-kbd">/</kbd></button>' +
+    '<button type="button" class="av-topbar-btn" data-av-theme aria-label="Theme: follows the system" data-mode="auto">' + icon("monitor", "av-theme-auto") + icon("sun", "av-theme-light") + icon("moon", "av-theme-dark") + '</button>' +
+    '<button type="button" class="av-topbar-btn" data-av-print aria-label="Print this report">' + icon("printer") + '</button>' +
+    (exportable ? '<button type="button" class="av-topbar-btn" data-av-export="' + exportable + '" aria-label="Save the data behind this report as JSON">' + icon("download") + '</button>' : "") +
+    '</div><div class="av-progress" aria-hidden="true"><span data-av-progress></span></div></header>' +
+    '<div class="av-sections-pop" id="' + menuId + '" popover aria-label="Sections"><ol class="av-toc">' + entries.map(e => '<li><a href="#' + esc(e.id) + '"><span class="av-toc-num av-num">' + esc(e.html.match(/data-av-num="(\d+)"/)?.[1] || "") + '</span><span class="av-toc-label">' + esc(e.label) + '</span></a></li>').join("") + '</ol></div>';
+  const footer = text(spec.footer);
+  const colophon = '<footer class="av-colophon">' + (footer ? '<p class="av-colophon-text">' + inline(footer) + '</p>' : "") +
+    '<p class="av-colophon-fine">One self-contained file: it loads nothing from any network, and every number traces to the data embedded in it. Set in AV Sans, a subset of Adwaita Sans (derived from Inter), under the SIL Open Font License 1.1, whose full text travels in this file’s stylesheet.</p></footer>';
+  const leadEntry = leadIndex === 0 ? entries[0] : null;
+  const ledgerEntry = entries.find(e => /\sdata-av-ledger[\s>]/.test(e.html));
+  const rest = entries.filter(e => e !== leadEntry);
+  return '<div class="av-app" data-av-report data-av-kind="' + kind + '"' + (verdict ? ' data-av-verdict="' + verdict + '"' : "") + '>' +
+    '<a class="av-skip" href="#' + mainId + '">Skip to the report</a>' + (ledgerEntry ? '<a class="av-skip" href="#' + esc(ledgerEntry.id) + '">Skip to the runs</a>' : "") + topbar +
+    '<div class="av-shell">' + toc + '<main class="av-main" id="' + mainId + '" tabindex="-1">' +
+    '<div class="av-opening">' + hero + renderProblems(problems, problemsId) + (leadEntry ? leadEntry.html : "") + '</div>' +
+    rest.map(e => e.html).join("") + colophon + '</main></div></div>';
 }

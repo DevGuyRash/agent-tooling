@@ -1489,7 +1489,7 @@ export function validateCollection(collection: unknown): Problem[] {
   return order(c.problems);
 }
 
-export function renderProblems(problems: Problem[]): string {
+export function renderProblems(problems: Problem[], titleId = "av-problems-title"): string {
   const list = order((Array.isArray(problems) ? problems : []).map(carried).filter((p): p is Problem => p !== null));
   if (!list.length) return "";
   const errors = list.filter(p => p.level === "error").length, warnings = list.length - errors;
@@ -1504,8 +1504,8 @@ export function renderProblems(problems: Problem[]): string {
   const more = list.length > SHOWN
     ? `<details class="av-problems-more"><summary>Show ${plural(list.length - SHOWN, "more problem")}</summary><ol class="av-problems-list" start="${SHOWN + 1}">${list.slice(SHOWN).map(item).join("")}</ol></details>`
     : "";
-  return `<aside class="av-problems av-problems--${errors ? "error" : "warning"}" aria-labelledby="av-problems-title" data-av-problems="${list.length}">
-<div class="av-problems-head"><span class="av-problems-icon" aria-hidden="true">!</span><div class="av-problems-text"><p class="av-eyebrow">Input check</p><h2 class="av-problems-title" id="av-problems-title">This report's input has ${esc(counts)}</h2><p class="av-problems-lead">${esc(lead)}</p></div></div>
+  return `<aside class="av-problems av-problems--${errors ? "error" : "warning"}" aria-labelledby="${esc(titleId)}" data-av-problems="${list.length}">
+<div class="av-problems-head"><span class="av-problems-icon" aria-hidden="true">!</span><div class="av-problems-text"><p class="av-eyebrow">Input check</p><h2 class="av-problems-title" id="${esc(titleId)}">This report's input has ${esc(counts)}</h2><p class="av-problems-lead">${esc(lead)}</p></div></div>
 <details class="av-problems-details"${errors ? " open" : ""}><summary><span class="av-problems-show">Show the list</span><span class="av-problems-hide">Hide the list</span></summary><ol class="av-problems-list">${list.slice(0, SHOWN).map(item).join("")}</ol>${more}</details>
 </aside>`;
 }

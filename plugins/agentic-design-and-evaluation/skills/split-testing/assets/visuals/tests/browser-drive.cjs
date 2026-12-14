@@ -6,7 +6,7 @@
 //
 //   node browser-drive.cjs --browser PATH --profile DIR --url URL
 //        [--width 390] [--height 900] [--script FILE] [--tab-to SELECTOR]
-//        [--media print] [--no-local-storage]
+//        [--media print] [--reduced-motion] [--no-local-storage] [--downloads DIR]
 //
 // When the drive ends the browser is asked to close itself (Browser.close),
 // which removes its singleton folder from the temp directory; a killed browser,
@@ -98,7 +98,7 @@ async function main() {
   if (!browserPath || !profile || !url) { print({ error: "--browser, --profile and --url are required" }); return; }
   const width = Number(option("--width", "390")), height = Number(option("--height", "900"));
   const script = option("--script") ? fs.readFileSync(option("--script"), "utf8") : "return null;";
-  const tabTo = option("--tab-to"), media = option("--media");
+  const tabTo = option("--tab-to"), tabVia = option("--tab-via"), media = option("--media");
   fs.mkdirSync(profile, { recursive: true });
   const portFile = path.join(profile, "DevToolsActivePort");
   fs.rmSync(portFile, { force: true });
@@ -146,23 +146,44 @@ async function main() {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     };
+    // A background headless tab can change activeElement without sending focusin to the page.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    if (media) await send("Emulation.setEmulatedMedia", { media });
+    const features = args.includes("--reduced-motion") ? [{ name: "prefers-reduced-motion", value: "reduce" }] : [];
+    if (media || features.length) await send("Emulation.setEmulatedMedia", { media: media || "screen", features });
     await send("Runtime.enable"); await send("Runtime.addBinding", { name: "avDriveResize" });
     resize = payload => { const [w, h] = String(payload).split("x").map(Number); if (w > 0 && h > 0) send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }).catch(() => {}); };
+    const downloads = option("--downloads");
+    if (downloads) await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await send("Page.navigate", { url });
     let ready = false;
     for (let i = 0; i < 200 && !ready; i++) { await sleep(50); try { ready = await evaluate("!!document.querySelector('[data-av-ready]')"); } catch { /* navigating */ } }
     if (!ready) throw new Error("the report never became ready");
     await sleep(300);
     out = { width: await evaluate("innerWidth"), result: await evaluate(`(async () => { ${script} })()`) };
+    if (downloads) {
+      // The export journey requests one CSV and one JSON file. Wait for the browser's final renames.
+      for (let i = 0; i < 100; ++i) {
+        const saved = fs.readdirSync(downloads);
+        if (saved.some(name => name.endsWith(".csv")) && saved.some(name => name.endsWith(".json"))) break;
+        await sleep(50);
+      }
+    }
     if (tabTo) {
       await evaluate("document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); true");
       const key = type => send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
       out.tabs = null;
+      const reached = selector => evaluate("document.activeElement?.matches(" + JSON.stringify(selector) + ")");
+      if (tabVia) out.via = null;
       for (let presses = 1; presses <= 600; presses++) {
         await key("rawKeyDown"); await key("keyUp");
-        if (await evaluate(`!!document.activeElement && document.activeElement.matches(${JSON.stringify(tabTo)})`)) { out.tabs = presses; break; }
+        if (tabVia && !out.via && await reached(tabVia)) {
+          out.via = presses;
+          for (const type of ["rawKeyDown", "keyUp"]) {
+            await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+          }
+        }
+        if (await reached(tabTo)) { out.tabs = presses; break; }
       }
     }
   } catch (error) {

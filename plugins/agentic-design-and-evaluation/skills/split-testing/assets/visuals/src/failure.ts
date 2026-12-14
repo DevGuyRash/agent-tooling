@@ -8,7 +8,7 @@
  * trial.py recorded instead of a result. Nothing here is guessed: a failed run
  * whose data name no cause says so. */
 import { entriesOf, stripText, WS_RUN } from "./core";
-import { invalidReason } from "./trial-model";
+import { invalidReason, judgeRole } from "./trial-model";
 import type { TrialRun, TrialScenario } from "./trial-model";
 
 export interface FailureCause {
@@ -42,13 +42,24 @@ export function unmetChecks(run: TrialRun, scenario?: TrialScenario): Array<{ na
 /** Whether the case's judge decides the run's pass, as trial.py applies it. Without
  * the scenario, a recorded verdict is taken as deciding. */
 export function judgeDecides(run: TrialRun, scenario?: TrialScenario): boolean {
-  if (scenario) return !!scenario.judge && scenario.judge_required !== false;
+  if (scenario) return judgeRole(scenario) === "decides";
   return typeof run.judge?.verdict === "string" && run.judge.verdict !== "";
 }
 
 /** True when a deciding judge did not say pass on a valid failed run. */
 export function judgeFailed(run: TrialRun, scenario?: TrialScenario): boolean {
   return run.passed === false && judgeDecides(run, scenario) && run.judge?.verdict !== "pass";
+}
+
+/** The pass conditions a valid failed run did not meet: its unmet required checks, and whether the deciding judge failed
+ * it. The judge counts when it gave a verdict other than pass, or when no check explains the failure (the case needed a
+ * passing verdict and none was recorded); a run its checks already failed and that has no verdict was not judged. The
+ * failures view groups runs by these conditions and failureCause() words them, so both read the same rule. */
+export function failedConditions(run: TrialRun, scenario?: TrialScenario): { checks: ReturnType<typeof unmetChecks>; judge: boolean } {
+  if (!run || run.passed !== false) return { checks: [], judge: false };
+  const checks = scenario ? unmetChecks(run, scenario) : [];
+  const verdict = typeof run.judge?.verdict === "string" ? oneLine(run.judge.verdict) : "";
+  return { checks, judge: judgeFailed(run, scenario) && (!!verdict || !checks.length) };
 }
 
 /** Collapse whitespace so a value reads as one line. */
@@ -177,12 +188,11 @@ export function failureCause(run: TrialRun, scenario?: TrialScenario): FailureCa
     if (extra) text = sentence(`${text.replace(/[.!?]$/, "")}: ${clip(extra, Math.max(60, 196 - text.length))}`);
     return { kind: "invalid", text: clip(text, 220), failedChecks: [] };
   }
-  const unmet = scenario ? unmetChecks(run, scenario) : [];
+  const { checks: unmet, judge: judged } = failedConditions(run, scenario);
   const failedChecks = unmet.map(u => u.name);
-  const judged = judgeFailed(run, scenario);
   const verdict = oneLine(run.judge?.verdict), why = oneLine(run.judge?.reason);
   if (unmet.length) {
-    let text = `${checksClause(unmet, judged ? 150 : 170)}${judged ? `; the judge also ${verdict === "fail" ? "said fail" : verdict ? `gave “${clip(verdict, 20)}”` : "gave no pass"}` : ""}`;
+    let text = `${checksClause(unmet, judged ? 150 : 170)}${judged ? `; the judge also ${verdict === "fail" ? "said fail" : `gave “${clip(verdict, 20)}”`}` : ""}`;
     const detail = failureDetail(run, scenario) || recordedDetail(run);
     if (detail) {
       const room = 196 - text.length - detail.name.length - 4;

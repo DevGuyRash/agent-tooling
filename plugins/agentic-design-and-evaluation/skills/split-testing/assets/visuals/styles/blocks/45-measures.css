@@ -1,0 +1,34 @@
+/* Measures: the comparison and judgment views' evidence notes (blocks/compare, judgments, setup).
+ * Scoped to the classes those views add; every colour and space comes from the theme's tokens. */
+
+/* Warnings that values do not compare like with like (unequal cases, uneven case mix). */
+.av-evwarn { margin: 0 0 var(--av-s-3); padding: var(--av-s-3) var(--av-s-4); border: 1px solid var(--av-warn-mark); border-inline-start-width: 3px; border-radius: var(--av-r-2); background: var(--av-warn-soft); color: var(--av-ink); }
+.av-evwarn-title { display: flex; align-items: center; gap: var(--av-s-2); margin: 0; font-weight: 600; font-size: var(--av-text-sm); color: var(--av-warn); }
+.av-evwarn-lead { margin: var(--av-s-1) 0 0; font-size: var(--av-text-sm); color: var(--av-ink-2); max-width: var(--av-measure); }
+.av-evwarn-list { margin: var(--av-s-2) 0 0; padding-inline-start: var(--av-s-5); font-size: var(--av-text-sm); }
+.av-evwarn-list li + li { margin-top: var(--av-s-1); }
+
+/* What a view was asked for and shows only part of: filters, unknown names, a baseline out of view. */
+.av-selnote { margin: 0 0 var(--av-s-3); }
+.av-selnote .av-chart-note { display: flex; align-items: baseline; gap: var(--av-s-2); margin: 0; }
+.av-selnote .av-chart-note + .av-chart-note { margin-top: var(--av-s-1); }
+
+/* A value set against the baseline, only where the interval excludes zero. */
+.av-vsbase { border: 1px solid var(--av-line-2); color: var(--av-ink-2); white-space: nowrap; }
+.av-vsbase.is-up { border-color: var(--av-pass-mark); background: var(--av-pass-soft); color: var(--av-pass); }
+.av-vsbase.is-down { border-color: var(--av-fail-mark); background: var(--av-fail-soft); color: var(--av-fail); }
+.av-sc-cell.is-up { box-shadow: inset 0 -2px 0 var(--av-pass-mark); }
+.av-sc-cell.is-down { box-shadow: inset 0 -2px 0 var(--av-fail-mark); }
+.av-sc-group { display: flex; align-items: center; gap: var(--av-s-1); margin-top: var(--av-s-1); font-size: var(--av-text-xs); font-weight: 400; color: var(--av-ink-3); }
+
+/* Preferences: the lede, the splits by case and criterion, places in rankings, the judges. */
+.av-prefs-lede { margin: 0 0 var(--av-s-4); font-size: var(--av-text-md); line-height: var(--av-leading-snug); color: var(--av-ink); max-width: var(--av-measure); }
+.av-prefsplit td, .av-places td { font-variant-numeric: tabular-nums; }
+.av-prefsplit th[scope="row"] .av-rate-sub { display: block; font-weight: 400; }
+.av-prefsplit tr.is-current th[scope="row"] { color: var(--av-accent-ink); }
+.av-places td.is-num, .av-places th.is-num { text-align: end; }
+.av-judges { display: flex; align-items: baseline; gap: var(--av-s-2); }
+
+/* Decision matrix: a criterion outside the total, and what an incomplete total leaves out. */
+.av-dm tr.is-untotalled > th[scope="row"] .av-dm-crit { color: var(--av-ink-3); }
+.av-dm-gap { display: block; font-size: var(--av-text-xs); }

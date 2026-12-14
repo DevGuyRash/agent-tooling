@@ -1,8 +1,4 @@
-// The "What was compared" view (block type setup) and the line diff behind it:
-// shared settings on one line, a table of only the settings that differ,
-// identical-material chips, lettered texts with a diff from a reference text,
-// truncation and absence stated, artifacts treated alike, case variants, and
-// every supplied text escaped.
+// Plan evidence, material comparisons and the public line diff.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -25,8 +21,8 @@ function trialWith(arms, extra = {}) {
   for (const arm of Object.keys(arms)) for (const scenario of cases) runs.push({ job: `${scenario}__${arm}`, scenario, arm, repeat: 1, passed: true, status: "ok" });
   return { name: "t", plan: { arms, scenarios: cases.map(name => ({ name, prompt: `Prompt ${name}.` })), ...(extra.plan || {}) }, runs: extra.runs || runs, ...(extra.top || {}) };
 }
-const differs = html => html.includes("av-setup-table") ? [...H.element(html, "<thead").matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map(m => m[1]).slice(1) : [];
-const shared = html => html.includes("av-setup-shared") ? [...H.element(html, 'class="av-setup-shared"').matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(m => m[1]) : [];
+const arm = (html, name) => H.element(html, `data-arm="${name}"`);
+const values = row => [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => H.text(m[1]));
 
 // ------------------------------------------------------------------ line diff
 
@@ -82,13 +78,21 @@ const ARMS = {
   tight: { executor: "launcher", model: "m-1", effort: "high", model_spec: "${MODEL:-latest:m-*}", instructions_sha256: "b".repeat(64), instructions_text: "Intro\nKeep it very short.\nBe kind.\nCheck facts.\n", instructions_truncated: false },
 };
 
-test("only settings that differ become columns; the rest share one line", () => {
+test("shared settings are listed once and differences are attributed to each arm", () => {
   const html = setup(trialWith(ARMS));
-  H.equal(differs(html), ["Instructions", "Effort"], "columns");
-  H.equal(shared(html), ["Executor", "Model"], "shared settings");
-  H.excludes(html, ">Model spec<", "a model_spec column");
-  H.includes(html, 'title="As written in the plan: ${MODEL:-latest:m-*}"', "model_spec as the model's tooltip");
-  H.includes(html, "differ only in <strong>instructions</strong> (2 distinct texts) and <strong>effort</strong>", "the one-sentence difference");
+  const shared = H.text(H.element(html, "<dl"));
+  H.includes(shared, "Executor launcher");
+  H.includes(shared, "Model m-1");
+  H.includes(html, ARMS.base.model_spec);
+  H.excludes(shared, "Effort");
+  const table = H.element(html, 'aria-label="Differing settings"');
+  H.includes(H.text(H.element(table, "<thead")), "base copy tight");
+  H.excludes(H.text(table), "Model");
+  H.excludes(H.text(table), "Executor");
+  H.equal(values(H.row(table, "Effort")).map(v => v.split(" ")[0]), ["low", "low", "high"], "effort by arm");
+  const digests = H.row(table, "Instructions");
+  H.includes(digests, ARMS.base.instructions_sha256);
+  H.includes(digests, ARMS.tight.instructions_sha256);
 });
 
 test("commands, launcher settings and other recorded fields are compared like any setting", () => {
@@ -97,147 +101,178 @@ test("commands, launcher settings and other recorded fields are compared like an
     bad: { executor: "command", command: 'sh "$DIR/bad.sh"' },
     agent: { executor: "command", command: "true", watch: ["~/.agent/hooks.json"], retries: 2, base_url: "https://example.invalid" },
   }));
-  H.equal(differs(html), ["Base URL", "Command", "Watched configuration", "Retries"], "columns");
-  H.includes(html, "sh &quot;$DIR/good.sh&quot;", "a command");
-  H.includes(html, "~/.agent/hooks.json", "a watched path");
-  H.ok((html.match(/>not set</g) || []).length >= 6, "an unset value is shown, not blank");
+  H.equal(values(H.row(html, "Command")), ['sh "$DIR/good.sh"', 'sh "$DIR/bad.sh"', "true"], "commands");
+  for (const value of ["~/.agent/hooks.json", "https://example.invalid", "Retries"]) {
+    const cells = values(H.row(html, value));
+    H.equal(cells[2], value === "Retries" ? "2" : value, "agent setting");
+    H.ok(cells.slice(0, 2).every(v => v.startsWith("not recorded")), "an absent setting is explicit");
+  }
 });
 
 test("hide leaves a setting out of the view but not out of the comparison", () => {
   const arms = { a: { executor: "launcher", base_url: "https://one.invalid" }, b: { executor: "launcher", base_url: "https://two.invalid" } };
-  const html = setup(trialWith(arms), { hide: ["base_url"] });
-  H.excludes(html, "one.invalid", "the hidden value");
-  H.excludes(html, ">identical material<", "an identical chip for arms that differ in a hidden setting");
+  const html = setup(trialWith(arms), { hide: ["base_url"], identical: [["a", "b"]] });
+  H.excludes(html, "one.invalid");
+  H.excludes(html, "two.invalid");
+  H.excludes(H.text(html), "Every recorded setting is the same");
+  H.excludes(H.text(html), "received the same recorded settings");
+  H.ok(/differ|mismatch/i.test(H.text(H.element(html, "av-identcheck"))), "a hidden mismatch still invalidates the claim");
 });
 
-test("arm notes sit on their own line under the arm", () => {
+test("an arm's note stays with its label", () => {
   const html = setup(trialWith(ARMS), {}, [{ id: "base", label: "Base" }, { id: "copy", label: "Copy", note: "same text, run again" }, { id: "tight" }]);
-  const cell = H.element(html, 'data-arm="copy"><th');
-  H.includes(cell, '</span><span class="av-setup-note">same text, run again</span>', "the note after the arm tag, in its own element");
+  H.includes(H.text(arm(html, "copy")), "same text, run again");
+  H.excludes(H.text(arm(html, "base")), "same text, run again");
 });
 
-test("identical material is marked, and a listed group that differs is flagged", () => {
-  const auto = setup(trialWith(ARMS));
-  H.equal((auto.match(/>identical material</g) || []).length, 2, "both copies marked without being listed");
-  const listed = setup(trialWith(ARMS), { identical: [["base", "tight"]] });
-  H.includes(listed, ">listed as identical<", "a warning chip");
-  H.includes(listed, "but differs from tight in instructions and effort", "what differs");
+test("identical settings are recognized even without an explicit group", () => {
+  const html = setup(trialWith(ARMS));
+  H.ok(/identical|same material/i.test(H.text(arm(html, "base"))), "base matches copy");
+  H.ok(/identical|same material/i.test(H.text(arm(html, "copy"))), "copy matches base");
+  H.excludes(H.text(arm(html, "tight")), "identical");
 });
 
-test("each distinct text gets a letter in identity order, and arms link to it", () => {
+test("a listed group with different settings is flagged without calling it identical", () => {
+  const html = setup(trialWith(ARMS), { identical: [["base", "tight"]] });
+  const warning = H.text(H.element(html, "av-identcheck")).toLowerCase();
+  for (const detail of ["base", "tight", "instruction", "effort", "differ"]) H.includes(warning, detail);
+  H.excludes(H.text(arm(html, "tight")), "identical to base");
+});
+
+test("texts follow identity order when there is no baseline", () => {
   const html = setup(trialWith(ARMS), {}, [{ id: "tight" }, { id: "base" }, { id: "copy" }]);
-  const rows = [...html.matchAll(/<tr role="row" data-arm="([^"]+)">[\s\S]*?class="av-setup-letter" aria-hidden="true">([A-Z]+)</g)].map(m => `${m[1]}:${m[2]}`);
-  H.equal(rows, ["tight:A", "base:B", "copy:B"], "letters by first use");
-  const anchors = [...html.matchAll(/class="av-setup-mat" href="#([^"]+)"/g)].map(m => m[1]);
-  for (const a of anchors) H.includes(html, `id="${a}"`, `the text ${a} a chip links to`);
-  H.includes(html, "<details class=\"av-setup-text\"", "texts are expandable");
-  H.includes(html, "Keep it very short.", "the text itself");
+  H.includes(H.text(H.element(html, "<thead")), "tight base copy");
+  H.includes(H.text(html), "base against tight");
+  H.includes(H.text(H.row(html, "Check facts.")), "removed:");
+  H.excludes(H.text(html), "baseline");
 });
 
-test("diffs run from the baseline's text when there is one, and from Text A otherwise", () => {
-  const plain = setup(trialWith(ARMS), {}, [{ id: "tight" }, { id: "base" }]);
-  H.includes(plain, "Changes from Text A", "a diff from the first text");
-  H.excludes(plain, "the baseline", "a baseline the input never named");
-  const based = setup(trialWith(ARMS), { baseline: "base" }, [{ id: "tight" }, { id: "base" }]);
-  H.includes(based, "Changes from Text B (the baseline’s text)", "a diff from the baseline's text");
-  const diff = H.element(based, 'class="av-diff"');
-  H.includes(diff, '<div class="av-diff-row av-diff-row--del">', "a removed line");
-  H.includes(diff, '<span class="av-diff-sign" aria-hidden="true">+</span>', "an added line's sign");
-  H.ok(/<mark class="av-diff-word">\s?very\s?<\/mark>/.test(diff), "the changed words of a replaced line");
-  H.includes(diff, '<span class="av-sr">Added: </span>Check facts.', "an added line in words for screen readers");
-  H.includes(based, "+ 2 lines added", "lines added");
-  H.includes(based, "− 1 line removed", "lines removed");
+test("a baseline determines the direction, line counts and highlighted word of the diff", () => {
+  const html = setup(trialWith(ARMS), { baseline: "base" }, [{ id: "tight" }, { id: "base" }]);
+  H.includes(H.text(arm(html, "base")), "baseline");
+  H.includes(H.text(html), "tight against base +2 −1");
+  H.includes(H.text(html), "copy instructions identical to base");
+  H.includes(H.text(H.row(html, "Keep it short.")), "− removed: Keep it short.");
+  const added = H.row(html, "Keep it very short.");
+  H.includes(H.text(added), "+ added:");
+  H.equal(H.text(H.element(added, "<mark")), "very", "changed word");
+  H.includes(H.text(H.row(html, "Check facts.")), "+ added: Check facts.");
 });
 
-test("long unchanged stretches fold, short ones stay", () => {
+test("long unchanged stretches fold with three lines of context, short ones stay", () => {
   const body = Array.from({ length: 30 }, (_, i) => `rule ${i}`);
-  const arms = { a: { instructions_sha256: "c".repeat(64), instructions_text: body.join("\n") }, b: { instructions_sha256: "d".repeat(64), instructions_text: [...body.slice(0, 15), "new rule", ...body.slice(15)].join("\n") } };
-  const html = setup(trialWith(arms));
-  H.equal([...html.matchAll(/<details class="av-diff-fold"><summary><span>(\d+) unchanged lines/g)].map(m => Number(m[1])), [12, 12], "folds around one change");
+  const arms = { a: { instructions_text: body.join("\n") }, b: { instructions_text: [...body.slice(0, 15), "new rule", ...body.slice(15)].join("\n") } };
+  const diff = H.element(setup(trialWith(arms)), "data-av-diff");
+  H.equal(H.count(H.text(diff), "12 unchanged lines"), 2, "folds around one change");
+  H.equal(H.count(diff, "data-av-diff-open"), 2, "controls for the two folds");
+  for (const line of body) H.includes(H.text(diff), "unchanged: " + line);
   const short = { a: { instructions_text: "x\ny\nz" }, b: { instructions_text: "x\ny\nz\nw" } };
-  H.excludes(setup(trialWith(short)), "av-diff-fold", "a fold for three unchanged lines");
+  H.excludes(setup(trialWith(short)), "data-av-diff-open", "a fold for three unchanged lines");
 });
 
-test("truncation and absence are stated, never silent", () => {
+test("a truncated reference cannot be presented as the whole text", () => {
   const arms = {
     cut: { instructions_sha256: "e".repeat(64), instructions_text: "Only the start", instructions_truncated: true },
-    gone: { instructions_sha256: "f".repeat(64) },
     whole: { instructions_sha256: "1".repeat(64), instructions_text: "Only the start\nand the rest" },
-    none: { executor: "command" },
   };
   const html = setup(trialWith(arms, { top: { run_directory: "trials/x" } }));
-  H.includes(html, "Cut for this report after 14 characters; the whole text is in <code>trials/x/instructions/</code>", "the truncation note");
-  H.includes(html, "Not included in this report. The run directory keeps it in <code>trials/x/instructions/</code>, named by its digest <code>ffffffffff…</code>", "the absence note");
-  H.includes(html, ">not in this report<", "the absence flag");
-  H.includes(html, "Only the part of each text included in this report is compared: Text A was cut.", "a diff of a cut text says so");
-  H.includes(html, "1 arm received none", "an arm without instructions");
-  H.includes(H.element(html, 'data-arm="none"><th'), ">none<", "the arm's instructions cell");
+  H.includes(H.text(html), "Only the start");
+  H.excludes(H.text(html), "cut’s instructions in full");
+  H.ok(/truncated|cut (?:after|at|for)/i.test(H.text(html)), "the comparison uses a partial text");
+  H.includes(html, "trials/x/instructions/");
 });
 
-test("artifact texts are lettered and compared like instructions", () => {
+test("an unavailable text is distinguished from no instructions and points to the original", () => {
+  const arms = { gone: { instructions_sha256: "f".repeat(64) }, none: { executor: "command" } };
+  const html = setup(trialWith(arms, { top: { run_directory: "trials/x" } }));
+  H.includes(html, arms.gone.instructions_sha256);
+  H.includes(html, "trials/x/instructions/");
+  H.ok(/not (?:in|included)|unavailable|missing/i.test(H.text(html)), "digest without text");
+});
+
+test("a baseline with no text does not hide other arms' recorded texts", () => {
+  const data = trialWith({ none: { executor: "command" }, ...ARMS });
+  const html = setup(data, { baseline: "none" });
+  H.includes(H.text(html), "Keep it short.");
+  H.includes(H.text(html), "Keep it very short.");
+  H.includes(H.text(H.row(html, "Check facts.")), "added:");
+});
+
+test("artifact texts have the same reference and line comparisons as instructions", () => {
   const arms = {
     v1: { executor: "artifact", artifact_sha256: "1".repeat(64), artifact_text: "--- a.md ---\nold line\n" },
     v2: { executor: "artifact", artifact_sha256: "2".repeat(64), artifact_text: "--- a.md ---\nnew line\n" },
   };
   const html = setup(trialWith(arms));
-  H.equal(differs(html), ["Artifact"], "columns");
-  H.includes(html, "Artifact A", "the first artifact");
-  H.includes(html, "Changes from Artifact A", "a diff between artifacts");
-  H.includes(html, '<span class="av-eyebrow">Artifacts</span>', "an artifacts heading");
+  H.includes(H.row(html, "Artifact"), arms.v2.artifact_sha256);
+  H.includes(H.text(html), "v2 against v1");
+  H.includes(H.text(H.row(html, "old line")), "removed:");
+  H.includes(H.text(H.row(html, "new line")), "added:");
 });
 
-test("a single arm shows all of its settings and no comparison table", () => {
+test("a single arm shows its settings without a comparison", () => {
   const one = { solo: { executor: "launcher", model: "m", hide: ["/etc/agent", "/opt/agent"], instructions_sha256: "9".repeat(64), instructions_text: "Do the work." } };
   const html = setup(trialWith(one));
-  H.excludes(html, "av-setup-table", "a comparison table");
-  H.includes(html, "One arm ran, so no arms are compared", "the single-arm sentence");
-  H.equal(shared(html), ["Instructions", "Executor", "Model", "Hidden paths"], "every setting");
-  H.includes(html, '<span class="av-eyebrow">Settings</span>', "the settings heading");
+  H.excludes(html, 'aria-label="Differing settings"');
+  for (const setting of ["Executor launcher", "Model m", "/etc/agent", "/opt/agent", "Do the work."]) H.includes(H.text(html), setting);
+  H.excludes(H.text(html), "Every recorded setting is the same for all arms");
 });
 
-test("a subset of arms is compared among itself; unknown ids are named, not drawn", () => {
+test("a subset compares only its own members and names excluded unknown ids", () => {
   const html = setup(trialWith(ARMS), { arms: ["base", "copy", "ghost"] });
-  H.excludes(html, 'data-arm="tight"', "an arm outside the subset");
-  H.includes(html, "All 2 arms received the same recorded settings and material", "the two copies compared alone");
-  H.includes(html, "Not in this trial, so not shown: ghost.", "the unknown id");
-  H.excludes(html, 'data-arm="ghost"', "a phantom arm");
+  H.excludes(html, 'data-arm="tight"');
+  H.excludes(html, 'data-arm="ghost"');
+  H.excludes(H.text(html), "Check facts.");
+  H.includes(H.text(html), "same for all arms");
+  H.includes(H.text(html), "ghost", "the unknown id");
 });
 
-test("planned arms that never ran, and arms without recorded settings, are said so", () => {
+test("an unknown subset does not fall back to the whole trial", () => {
+  const html = setup(trialWith(ARMS), { arms: ["ghost"] });
+  H.excludes(html, 'data-arm="base"');
+  H.excludes(H.text(html), "Check facts.");
+});
+
+test("planned but idle arms are distinguished from runs without recorded settings", () => {
   const data = trialWith({ ran: { executor: "command" }, idle: { executor: "command" } });
   data.runs = data.runs.filter(r => r.arm === "ran").concat([{ job: "x", scenario: "c1", arm: "stray", repeat: 1, passed: false }]);
-  const html = setup(data);
-  H.includes(html, "Planned but never run: idle.", "the arm that never ran");
-  H.includes(html, ">no recorded settings<", "the arm with runs but no plan entry");
-  H.includes(html, "Not every arm ran every case", "a warning that arms ran different cases");
-  H.includes(html, "Only one of the 2 arms has recorded settings, so this view cannot show how they differ. stray has no recorded settings.", "the sentence never claims the arms match");
-  H.includes(H.element(html, 'data-arm="stray"><th'), ">not recorded<", "the unrecorded arm's cells");
+  const view = H.text(setup(data));
+  H.includes(view, "stray");
+  H.ok(/no recorded settings|settings (?:not recorded|unavailable)/i.test(view), "missing settings");
+  H.ok(/never run|did not run|never ran|not run/i.test(view), "idle arm");
+  H.ok(/not every arm|different cases|uneven/i.test(view), "unequal case coverage");
+  H.excludes(view, "same for all arms");
+});
+
+test("a trial with no plan never claims the arms matched", () => {
   const bare = { name: "old", runs: [{ scenario: "c", arm: "x", passed: true }, { scenario: "c", arm: "y", passed: false }] };
-  const old = setup(bare);
-  H.includes(old, "The plan records no settings for these arms, so this view cannot show what they received.", "a trial without plan arms");
-  H.excludes(old, "same recorded settings", "a claim that the arms match");
+  const view = H.text(setup(bare));
+  H.ok(/no (?:arm )?settings|no recorded settings/i.test(view), "no settings");
+  H.excludes(view, "same for all arms");
 });
 
-test("explicit settings render without trial data; neither is a visible error", () => {
-  const html = V.renderBlock({ type: "setup", settings: { x: { model: "a" }, y: { model: "b" } }, judge: { executor: "command", model: "j" } }, V.createContext({}));
-  H.equal(differs(html), ["Model"], "columns from explicit settings");
-  H.includes(html, '<span class="av-eyebrow">Judge</span>', "the judge line");
+test("explicit settings and a judge work without a trial, and missing settings are explained", () => {
+  const html = V.renderBlock({ type: "setup", settings: { x: { model: "a" }, y: { model: "b" } }, judge: { executor: "command", model: "judge-model" } }, V.createContext({}));
+  H.equal(values(H.row(html, "Model")), ["a", "b"], "explicit models");
+  H.includes(H.text(html), "Model judge-model");
   const none = V.renderBlock({ type: "setup" }, V.createContext({}));
-  H.includes(none, "av-block-error", "a visible notice");
-  H.includes(none, "needs trial data", "what is missing");
+  H.includes(H.text(none), "No arm settings");
 });
 
-test("the plan's judge is said to score only the arms with none of their own, and only they are checked against its model", () => {
+test("the plan judge scores only arms without their own judge", () => {
   const arms = { a: { executor: "launcher", model: "m1", judge: { executor: "host", model: "own" } }, b: { executor: "launcher", model: "m1" }, c: { executor: "launcher", model: "m2" } };
-  const html = setup(trialWith(arms, { plan: { judge: { executor: "launcher", model: "m1" } } }));
-  H.equal(differs(html), ["Model", "Judge"], "an arm's own judge is one of the settings that differ");
-  H.includes(H.element(html, 'data-arm="a"><th'), "own", "arm a's judge in its row");
-  H.includes(H.element(html, 'class="av-setup-shared av-setup-judge"'), "Judge for the arms with none of their own", "the plan's judge scores b and c");
-  H.includes(html, "The judge is the same model as b it judges (m1).", "a is not named: its judge is its own");
-  H.excludes(html, "same model as a", "a flagged for a judge that did not score it");
-  // each arm with a judge of its own leaves the plan's judge scoring none of them
+  const plan = { judge: { executor: "launcher", model: "m1" } };
+  const view = H.text(setup(trialWith(arms, { plan })));
+  H.includes(view, "Model own Scored a");
+  H.includes(view, "Model m1 Scored b and c");
+  H.includes(view, "same model as b");
+  H.excludes(view, "same model as a");
   arms.b.judge = arms.c.judge = { executor: "host", model: "own" };
-  H.excludes(setup(trialWith(arms, { plan: { judge: { executor: "launcher", model: "m1" } } })), "av-setup-judge", "a plan judge that scored no arm");
+  const allOwn = H.text(setup(trialWith(arms, { plan })));
+  H.includes(allOwn, "Model own");
+  H.excludes(allOwn, "same model as");
+  H.excludes(allOwn, "Model m1 Scored");
+  H.excludes(H.text(setup(trialWith(arms, { plan }), { judge: null })), "Model own");
 });
 
 test("case variants show the turns they add, once for all variants that add the same", () => {
@@ -247,25 +282,25 @@ test("case variants show the turns they add, once for all variants that add the 
     { name: "fix", prompt: "Fix it.", followups: [] }, { name: "fix-review", prompt: "Fix it.", followups: [followup] },
     { name: "port", prompt: "Port it.", followups: [] }, { name: "port-review", prompt: "Port it.", followups: [followup] },
   ];
-  const html = setup(data);
-  H.includes(html, "the comparison is between 2 cases and their variants, which add a follow-up turn", "the single-arm sentence");
-  H.equal((html.match(/Before you finish, review your work\./g) || []).length, 1, "the shared turn shown once");
-  H.includes(html, "added in 2 variants", "how many variants add it");
-  H.includes(html, "<code>fix</code></span><span class=\"av-setup-arrow\" aria-hidden=\"true\">→</span>", "the pair list");
-  H.excludes(setup(data, { pairs: "off" }), "Case variants", "variants switched off");
+  H.excludes(H.text(setup(data, { pairs: "off" })), followup);
+  const pairs = [["fix", "fix-review"], { base: "port", variant: "port-review" }];
+  for (const input of [{}, { pairs }]) {
+    const view = H.text(setup(data, input));
+    H.equal(H.count(view, followup), 1, "shared turn shown once");
+    for (const id of ["fix-review", "port-review"]) H.includes(view, id);
+  }
 });
 
-test("the default composition puts the setup view second and the example shows its texts", () => {
+test("the composed example compares two changed texts to the baseline and identifies its copy", () => {
   const spec = V.trialReport(example, exampleNarrative);
-  H.equal(spec.sections[1] && spec.sections[1].id, "setup", "the second section");
-  const html = V.renderReport(spec);
-  const block = H.element(html, 'class="av-block av-block--setup"');
-  H.includes(block, "differ only in <strong>instructions</strong> (3 distinct texts)", "the difference in one sentence");
-  H.equal((block.match(/class="av-setup-text"/g) || []).length, 3, "three lettered texts");
-  H.includes(block, "Changes from Text A (the baseline’s text)", "diffs from the baseline's text");
-  H.includes(block, '<mark class="av-diff-word">warm</mark>', "the worked example's changed word");
-  H.equal((block.match(/>identical material</g) || []).length, 2, "the two copies of the current guidance");
-  H.excludes(block, "listed as identical", "a false warning about the copies");
+  H.equal(spec.sections[1]?.id, "setup", "the second section");
+  const block = H.frame(V.renderReport(spec), "setup");
+  H.includes(H.text(block), "Checklist against Current guidance");
+  H.includes(H.text(block), "Worked example against Current guidance");
+  H.includes(H.text(block), "Current guidance (copy) instructions identical to Current guidance");
+  H.equal((block.match(/\bdata-av-diff(?=[\s>])/g) || []).length, 2, "two non-identical texts");
+  H.equal(H.text(H.element(H.row(block, "warm tone"), "<mark")), "warm", "worked example change");
+  H.excludes(H.text(block), "called identical, but");
 });
 
 // ------------------------------------------------------------------ escaping
@@ -294,18 +329,24 @@ test("every supplied text in the setup view renders as escaped text", () => {
   const expected = ["setup-arm-a", "setup-arm-b", "setup-executor", "setup-model", "setup-model-spec", "setup-digest-a", "setup-text-a", "setup-text-b", "setup-command", "setup-config-entry",
     "setup-tool", "setup-stub-dir", "setup-key", "setup-key-value", "setup-resources-digest", "setup-artifact-digest", "setup-artifact-text", "setup-resource-path", "setup-judge-model", "setup-judge-spec",
     "setup-run-directory", "setup-case", "setup-case-label", "setup-followup", "setup-label", "setup-note", "setup-unknown", "setup-title", "setup-description", "setup-block-note"];
-  const hidden = expected.filter(f => !html.includes(F.escapedHostile(f)));
-  if (hidden.length) H.fail(`not visible as escaped text: ${hidden.join(", ")}`);
   const planned = V.renderBlock({ type: "setup" }, V.createContext({ trial: data }));
   H.equal(F.rawHostileFields(planned), [], "raw fields without a subset");
   H.includes(planned, F.escapedHostile("setup-planned"), "a planned arm's escaped id");
+  // Word marks can split a field and a nested JSON string escapes its quotes.
+  const joined = html.replace(/<\/?mark\b[^>]*>/g, "").replaceAll("\\&quot;", "&quot;");
+  const hidden = expected.filter(f => !joined.includes(F.escapedHostile(f)));
+  if (hidden.length) H.fail(`not visible as escaped text: ${hidden.join(", ")}`);
 });
 
-test("non-finite and odd values never reach markup as blank or raw", () => {
-  const html = setup(trialWith({ a: { executor: "command", count: Infinity, list: [], obj: {} }, b: { executor: "command", count: 3, list: ["x"], obj: { k: 1 } } }));
-  H.includes(html, ">not a number<", "a non-finite number");
-  H.includes(html, ">empty<", "an empty list or object");
+test("a non-finite setting is never rendered as a raw number", () => {
+  const html = setup(trialWith({ a: { count: Infinity }, b: { count: 3 } }));
   H.excludes(html, "Infinity", "a raw non-finite value");
+  H.ok(values(H.row(html, "Count"))[0], "blank count");
+});
+
+test("empty arrays and objects are explicit settings", () => {
+  const html = setup(trialWith({ a: { list: [], obj: {} }, b: { list: ["x"], obj: { k: 1 } } }));
+  for (const key of ["List", "Obj"]) H.ok(values(H.row(html, key))[0], key + " rendered blank");
 });
 
 H.report();

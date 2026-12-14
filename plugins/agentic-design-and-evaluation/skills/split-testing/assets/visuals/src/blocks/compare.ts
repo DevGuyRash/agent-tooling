@@ -1,914 +1,410 @@
-/** Metric-aware views of any comparison: one metric drawn by its kind
- * (metric), alternatives by metrics (scorecard), alternatives minus a baseline
- * or each other (difference), and nested groups with pooled rows and the
- * differences between groups (hierarchy). Each reads ctx.comparison unless the
- * block carries its own `data`. Every statistic comes from comparison-stats;
- * these views only draw what it returns, so nothing here invents a score. */
-import { attrs, axisTicks, count, esc, fmtInt, fmtNum, inline, isNum, niceTicks, num, outcomeMark, gridlines, ticksHtml, tipAttr } from "../core";
+/** Results of a comparison: one metric across alternatives, cases or groups; every alternative × metric at once;
+ * differences with their intervals; and nested groups. Values are worded by their kind (cmp.ts), never averaged
+ * across ordinal levels, and pooled values carry no interval. */
 import type { RenderContext } from "../model";
-import type { Alternative, Comparison, ComparisonFilter, Metric, MetricDifference, MetricKind, MetricSummary } from "../comparison-model";
-import { caseKey, difference as differenceOf, evidenceAs, groupComparison, groupPath, NO_CASE, NO_CASE_WORDS, pooledWords, summarize, summarizeGroups } from "../comparison-stats";
-import { placement, Placement } from "../stats";
-import { empty, frame, FrameInput, pos } from "./frame";
+import type { Comparison, Metric, MetricDifference, MetricSummary } from "../comparison-model";
+import { alternativeIds, difference as diffOf, evidenceAs, groupComparison, groupPath, metricOf, ordinalLevels, pooledWords, summarize, summarizeGroups } from "../comparison-stats";
+import { esc, fmtInt, isNum } from "../core";
+import { frame, empty } from "./frame";
+import type { FrameInput } from "./frame";
+import { axisRow, dataTable, gridStyle, icon, intervalMark, listWords, plural, refLine, scale, tipAttr, traceObs } from "../ui";
+import type { Scale } from "../ui";
+import { strings, text } from "./common";
+import { againstBaseline, altOrder, caseIds, caseLabel, centerOf, cmpOf, diffAt, dirWords, direction, domainOf, evidenceWarnings, filterOf, fmtDiffVal, fmtVal, headline, identicalGroups, identicalOf, intervalOf, isRate, metricName, metricsOf, pickMetric, selectionNotes, SMALL_N, thresholdOf, verdict } from "./cmp";
+import type { Center } from "./cmp";
 
-const KINDS: MetricKind[] = ["binary", "numeric", "ordinal", "count", "rank", "preference"];
-/** Kinds whose headline is a share in 0–1. */
-const SHARE = new Set<MetricKind>(["binary", "count", "preference"]);
-type Center = "mean" | "median";
 type Threshold = number | { value: number; label?: string } | null;
+export interface CompareInput extends FrameInput { data?: Comparison; metric?: string; alternatives?: string[]; cases?: string[]; groups?: string[]; caseGroups?: string[]; baseline?: string }
+export interface MetricInput extends CompareInput { by?: "alternative" | "case" | "group"; depth?: number; sort?: "identity" | "value"; threshold?: Threshold; center?: Center; method?: boolean }
+export interface ScorecardInput extends CompareInput { metrics?: string[]; orient?: "columns" | "rows"; center?: Center }
+export interface DifferenceInput extends CompareInput { metrics?: string[]; pairs?: "baseline" | "all" | string[][]; threshold?: Threshold; identical?: string[][] | false; sort?: "identity" | "difference"; center?: Center; method?: boolean }
+export interface HierarchyInput extends CompareInput { depth?: number; between?: boolean; center?: Center; method?: boolean }
 
-/** Fields every view accepts. `cases`, `groups` (an alternative group path
- * prefix, outermost first) and `caseGroups` (the same for cases) narrow what the
- * statistics read; the block names them so the scope stays visible. */
-export interface CompareInput extends FrameInput {
-  /** The comparison to draw; the report's own comparison when omitted. */
-  data?: Comparison;
-  /** A metric id; the primary metric, else the first, when omitted. */
-  metric?: string;
-  /** Alternatives to show, in this order; every alternative when omitted. */
-  alternatives?: string[];
-  cases?: string[];
-  groups?: string[];
-  caseGroups?: string[];
-  /** The alternative others are read against; the comparison's baseline when omitted. */
-  baseline?: string;
-}
-
-// ------------------------------------------------------------------ inputs
-
-const strings = (v: unknown): string[] | undefined => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" ? [v] : undefined;
-/** Largest and smallest without spreading a long list into arguments. */
-const maxOf = (v: number[], start = -Infinity) => { let x = start; for (const y of v) if (isNum(y) && y > x) x = y; return x; };
-const minOf = (v: number[], start = Infinity) => { let x = start; for (const y of v) if (isNum(y) && y < x) x = y; return x; };
-const iv = (v: unknown): [number, number] | null => Array.isArray(v) && v.length === 2 && isNum(v[0]) && isNum(v[1]) && v[0] <= v[1] ? [v[0], v[1]] : null;
-const metricName = (m: Metric) => typeof m.label === "string" && m.label ? m.label : m.id;
-const unitOf = (m: Metric) => typeof m.unit === "string" && m.unit ? m.unit : "";
-const directed = (m: Metric): "higher" | "lower" | null => m.better === "higher" || m.better === "lower" ? m.better : null;
-
-function listed(names: string[]): string {
-  if (!names.length) return "none";
-  return names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ");
-}
-function problemList(problems: string[]): string {
-  return problems.length ? `<ul class="av-cmp-problems" role="note">${[...new Set(problems)].map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
-}
-
-interface Source { data: Comparison; metrics: Metric[]; metric: Metric | null; alts: string[]; info: Map<string, Alternative>; filter: ComparisonFilter; baseline?: string; problems: string[] }
-
-/** Every case id the comparison mentions, declared cases first. */
-function caseIds(data: Comparison): string[] {
-  const out = new Set<string>();
-  for (const c of Array.isArray(data.cases) ? data.cases : []) if (c && typeof c.id === "string") out.add(c.id);
-  for (const list of [data.observations, data.aggregates, data.preferences, data.rankings])
-    for (const x of Array.isArray(list) ? list : []) if (x && caseKey((x as { case?: unknown }).case) !== NO_CASE) out.add(caseKey((x as { case?: unknown }).case));
-  return [...out];
-}
-
-/** Whether any evidence of the comparison names no case. */
-function namesNoCase(data: Comparison): boolean {
-  return [data.observations, data.aggregates, data.preferences, data.rankings].some(list => (Array.isArray(list) ? list : []).some(x => x && caseKey((x as { case?: unknown }).case) === NO_CASE));
-}
-
-function resolve(kind: string, input: CompareInput, ctx: RenderContext, needMetric = true): Source | string {
-  const own = !!input.data && typeof input.data === "object";
-  const raw = own ? input.data : ctx.comparison;
-  if (!raw || typeof raw !== "object" || !Array.isArray(raw.alternatives) || !Array.isArray(raw.metrics))
-    return frame(kind, input, empty("No comparison to show: give this block “data”, or compose the report from a comparison."));
-  const problems: string[] = [];
-  const info = new Map<string, Alternative>();
-  for (const a of raw.alternatives) if (a && typeof a.id === "string" && !info.has(a.id)) {
-    info.set(a.id, a);
-    if (own) ctx.arms.add(a.id, { label: typeof a.label === "string" ? a.label : undefined, note: typeof a.note === "string" ? a.note : undefined });
-  }
-  const known = [...info.keys()];
-  const metrics = raw.metrics.filter((m): m is Metric => !!m && typeof m === "object" && typeof m.id === "string");
-  for (const m of metrics) if (!KINDS.includes(m.kind)) problems.push(`Metric “${m.id}” has kind “${String(m.kind)}”, which these views cannot draw. Kinds: ${KINDS.join(", ")}.`);
-  const usable = metrics.filter(m => KINDS.includes(m.kind));
-  let metric: Metric | null = null;
-  if (needMetric) {
-    const wanted = typeof input.metric === "string" ? input.metric : undefined;
-    metric = (wanted ? usable.find(m => m.id === wanted) : usable.find(m => m.primary === true) || usable[0]) || null;
-    if (!metric) return frame(kind, input, `${problemList([...problems, wanted ? `No metric “${wanted}” to draw. Metrics: ${listed(usable.map(m => m.id))}.` : "This comparison has no metric these views can draw."])}${empty("Nothing to draw.")}`);
-  }
-  const pick = strings(input.alternatives);
-  if (pick) { const bad = pick.filter(id => !info.has(id)); if (bad.length) problems.push(`Not among the alternatives: ${listed(bad)}. Alternatives: ${listed(known)}.`); }
-  const cases = strings(input.cases), groups = strings(input.groups), caseGroups = strings(input.caseGroups);
-  const inside = (id: string) => !groups || !groups.length || groups.every((g, i) => groupPath(info.get(id)?.group)[i] === g);
-  const alts = (pick ? [...new Set(pick.filter(id => info.has(id)))] : known).filter(inside);
-  if (!alts.length) return frame(kind, input, `${problemList(problems)}${empty(groups?.length ? `No alternative sits inside the group ${groups.join(" › ")}.` : "No alternatives to show.")}`);
-  // A selector reads its case as evidence does: an empty or blank one selects the evidence naming no case.
-  if (cases) { const all = caseIds(raw), none = namesNoCase(raw), bad = cases.filter(c => caseKey(c) === NO_CASE ? !none : !all.includes(c)); if (bad.length) problems.push(`No observations name these cases: ${listed(bad.map(c => caseKey(c) === NO_CASE ? NO_CASE_WORDS : c))}. Cases: ${listed(all)}.`); }
-  const filter: ComparisonFilter = {};
-  if (cases) filter.cases = cases;
-  if (groups && groups.length) filter.groups = groups;
-  if (caseGroups && caseGroups.length) filter.caseGroups = caseGroups;
-  let baseline = typeof input.baseline === "string" ? input.baseline : typeof raw.baseline === "string" ? raw.baseline : undefined;
-  if (baseline && !alts.includes(baseline)) { problems.push(`The baseline “${baseline}” is not among the alternatives shown, so nothing is read against it.`); baseline = undefined; }
-  // Every view, breakdown and warning reads the evidence the summaries read under this filter.
-  return { data: evidenceAs(raw, filter), metrics: usable, metric, alts, info, filter, baseline, problems };
-}
-
-function caseName(data: Comparison, ctx: RenderContext, id: string): string {
-  if (caseKey(id) === NO_CASE) return NO_CASE_WORDS;
-  const c = (Array.isArray(data.cases) ? data.cases : []).find(x => x && x.id === id);
-  return typeof c?.label === "string" && c.label ? c.label : ctx.caseLabels[id] || id;
-}
-
-function scopeLine(src: Source, ctx: RenderContext): string {
-  const parts: string[] = [];
-  if (src.filter.cases) {
-    // Named cases by name; an empty or blank selector as the evidence naming no case it selects.
-    const named = [...new Set(src.filter.cases.filter(c => caseKey(c) !== NO_CASE))], none = src.filter.cases.some(c => caseKey(c) === NO_CASE);
-    parts.push([named.length ? `${named.length === 1 ? "case" : "cases"} ${named.map(c => caseName(src.data, ctx, c)).join(", ")}` : "", none ? NO_CASE_WORDS : ""].filter(Boolean).join(" and "));
-  }
-  if (src.filter.groups) parts.push(`alternatives in ${src.filter.groups.join(" › ")}`);
-  if (src.filter.caseGroups) parts.push(`cases in ${src.filter.caseGroups.join(" › ")}`);
-  return parts.length ? `<p class="av-cmp-scope"><span class="av-eyebrow">Only</span>${esc(parts.join("; "))}</p>` : "";
-}
-
-/** Where the alternatives' values come from different cases, or from the same cases weighted differently: a pooled gap
- * can then come from the case mix rather than the alternatives. Both read each summary's own case weights, so they
- * describe exactly the evidence the values were taken from, after the filter (evidence naming no case is a case of its
- * own). A difference in weights is flagged, as in the trial view, where a case's share is more than 10 points apart. */
-function coverageLine(src: Source, ctx: RenderContext, metrics: Metric[]): string {
-  const byGap = new Map<string, string[]>(), byMix = new Map<string, string[]>();
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
-  const named = (id: string) => id === NO_CASE ? NO_CASE_WORDS : caseName(src.data, ctx, id);
-  for (const m of metrics) {
-    if (m.kind === "preference") continue;
-    const sums = summarize(src.data, m.id, src.filter).filter(x => src.alts.includes(x.alternative) && x.caseWeights?.length);
-    const weight = new Map(sums.map(x => [x.alternative, new Map(x.caseWeights!)] as const));
-    // A case an alternative ran with no valid result there is not a case it has no data for.
-    const ran = new Map(sums.map(x => [x.alternative, new Set(x.casesRun || [])] as const));
-    if (weight.size < 2) continue;
-    const all: string[] = [];
-    for (const w of weight.values()) for (const c of w.keys()) if (!all.includes(c)) all.push(c);
-    const alts = src.alts.filter(a => weight.has(a));
-    const gaps = alts.map(a => [a, all.filter(c => !weight.get(a)!.has(c))] as const).filter(([, miss]) => miss.length);
-    if (gaps.length) {
-      const who = gaps.map(([a, miss]) => {
-        const there = miss.filter(c => ran.get(a)!.has(c)), never = miss.filter(c => !ran.get(a)!.has(c));
-        return `${ctx.arms.label(a)} has ${[never.length ? `no data for ${never.map(named).join(", ")}` : "", there.length ? `no valid result for ${there.map(named).join(", ")}` : ""].filter(Boolean).join(" and ")}`;
-      }).join("; ");
-      if (!byGap.has(who)) byGap.set(who, []);
-      byGap.get(who)!.push(metricName(m));
-      continue;
-    }
-    // Name only the cases whose share differs, each with the alternatives that give it the most and the least weight.
-    const share = (a: string) => { const w = weight.get(a)!, t = all.reduce((u, c) => u + (w.get(c) || 0), 0); return all.map(c => t ? (w.get(c) || 0) / t : 0); };
-    const shares = alts.map(share);
-    const uneven = all.map((c, i) => { const v = shares.map(x => x[i]), hi = v.indexOf(Math.max(...v)), lo = v.indexOf(Math.min(...v)); return { c, i, hi, lo, gap: v[hi] - v[lo] }; }).filter(x => x.gap > 0.1);
-    if (all.length > 1 && uneven.length) {
-      const whose = (a: string) => { const l = ctx.arms.label(a); return /s$/.test(l) ? `${l}'` : `${l}'s`; };
-      const how = uneven.map(x => `${named(x.c)} carries ${pct(shares[x.hi][x.i])} of ${whose(alts[x.hi])} data but ${pct(shares[x.lo][x.i])} of ${whose(alts[x.lo])}`).join("; ");
-      if (!byMix.has(how)) byMix.set(how, []);
-      byMix.get(how)!.push(metricName(m));
-    }
-  }
-  const shown = metrics.filter(m => m.kind !== "preference").length;
-  const said = (map: Map<string, string[]>) => [...map].map(([who, names]) => `${shown > 1 && names.length < shown ? `On ${names.join(", ")}: ` : ""}${who}.`).join(" ");
-  return `${byGap.size ? `<p class="av-cmp-scope av-cmp-coverage"><span class="av-eyebrow">Unequal cases</span><span>${esc(said(byGap))} Pooled values then cover different cases, so a gap can come from the case mix; set “cases” to the shared ones to compare like with like.</span></p>` : ""}${byMix.size ? `<p class="av-cmp-scope av-cmp-coverage"><span class="av-eyebrow">Uneven case mix</span><span>${esc(said(byMix))} Pooled values weight each case by its data, so a gap between them can come from the case mix alone; read the values case by case.</span></p>` : ""}`;
-}
-
-function thresholdOf(raw: Threshold | undefined, m: Metric): { value: number; label: string } | null {
-  if (raw === null) return null;
-  if (isNum(raw)) return { value: raw, label: "" };
-  if (raw && typeof raw === "object" && isNum(raw.value)) return { value: raw.value, label: typeof raw.label === "string" ? raw.label : "" };
-  return isNum(m.threshold) ? { value: m.threshold, label: "" } : null;
-}
-
-const bySummary = (list: MetricSummary[]) => {
-  const out = new Map<string, MetricSummary>();
-  for (const s of Array.isArray(list) ? list : []) if (s && typeof s.alternative === "string" && !out.has(s.alternative)) out.set(s.alternative, s);
-  return out;
-};
-
-// ------------------------------------------------------------------ numbers in words
-
-/** A share as a percentage with the digits its size needs: 75%, 2.4%, 0.38%. */
-export function fmtShare(p: number | null | undefined, round = false): string {
+/** A share as a percentage: whole points ("64%"), with "<1%" and ">99%" so the ends never read as all or none; one
+ * decimal when round is false. */
+export function fmtShare(p: number | null | undefined, round = true): string {
   if (!isNum(p)) return "—";
-  const a = Math.abs(p) * 100;
-  const text = a === 0 ? "0" : a < 1 ? a.toFixed(2) : a < 10 ? a.toFixed(1) : a.toFixed(0);
-  if (round) return `${p < 0 ? "−" : ""}${text.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1")}%`;
-  return `${p < 0 ? "−" : ""}${text}%`;
-}
-const ordinalWord = (n: number) => { const r = n % 100; return `${fmtInt(n)}${r >= 11 && r <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`; };
-const sign = (v: number) => v > 1e-12 ? "+" : v < -1e-12 ? "−" : "±";
-
-function fmtValue(m: Metric, v: number | null, unit = true): string {
-  if (!isNum(v)) return "—";
-  if (SHARE.has(m.kind)) return fmtShare(v);
-  return `${fmtNum(v)}${unit && unitOf(m) && m.kind === "numeric" ? ` ${unitOf(m)}` : ""}`;
-}
-function fmtRange(m: Metric, ci: [number, number]): string {
-  return SHARE.has(m.kind) ? `${fmtShare(ci[0])}–${fmtShare(ci[1])}` : `${fmtNum(ci[0])} to ${fmtNum(ci[1])}`;
-}
-/** A difference in the metric's own terms: rate points, units, positions, or a probability excess. */
-function fmtDiff(m: Metric, v: number | null, unit = true): string {
-  if (!isNum(v)) return "—";
-  const a = Math.abs(v);
-  if (a < 1e-12) return unit && SHARE.has(m.kind) ? "0 pts" : "0";
-  if (SHARE.has(m.kind)) { const p = a * 100; return `${sign(v)}${p < 1 ? p.toFixed(2) : p < 10 && Math.abs(p - Math.round(p)) > 1e-9 ? p.toFixed(1) : p.toFixed(0)}${unit ? " pts" : ""}`; }
-  if (m.kind === "ordinal") return `${sign(v)}${a.toFixed(2)}`;
-  return `${sign(v)}${fmtNum(a)}${unit && m.kind === "numeric" && unitOf(m) ? ` ${unitOf(m)}` : unit && m.kind === "rank" ? ` ${a === 1 ? "position" : "positions"}` : ""}`;
-}
-function diffCaption(m: Metric): string {
-  if (SHARE.has(m.kind)) return "difference, points";
-  if (m.kind === "ordinal") return "P(higher) − ½";
-  if (m.kind === "rank") return "difference, positions";
-  return `difference${unitOf(m) ? `, ${unitOf(m)}` : ""}`;
-}
-function headCaption(m: Metric, center: Center): string {
-  return { binary: "share", count: "rate", preference: "win rate", numeric: center, ordinal: "median level", rank: "mean position" }[m.kind];
+  if (!round) return (p * 100).toFixed(1) + "%";
+  if (p > 0 && p < 0.005) return "<1%";
+  if (p < 1 && p > 0.995) return ">99%";
+  return Math.round(p * 100) + "%";
 }
 
-// ------------------------------------------------------------------ headline values
+const pc = (s: Scale, x: number) => (s.at(x) * 100).toFixed(3) + "%";
+const ordShade = (i: number, n: number) => "--ord:" + (n <= 1 ? 60 : Math.round(18 + (i / (n - 1)) * 70)) + "%";
 
-interface Head { v: number | null; ci: [number, number] | null; text: string; ciText: string; detail: string; n: number; invalid: number; level: number | null; ok: boolean }
-
-function levelsOf(m: Metric, s?: MetricSummary): string[] {
-  const named = (Array.isArray(s?.levels) ? s!.levels! : Array.isArray(m.levels) ? m.levels : []).map(l => String(l));
-  const n = Math.max(named.length, Array.isArray(s?.counts) ? s!.counts!.length : 0);
-  return Array.from({ length: n }, (_, i) => named[i] ?? `level ${i + 1}`);
+/** A distribution over ordered levels as one bar: shares, never an average. */
+function levelsBar(levels: string[], counts: number[], median: string | null | undefined, cls = ""): string {
+  const n = counts.reduce((a, b) => a + b, 0);
+  if (!n) return '<span class="av-track-empty">no valid ratings</span>';
+  return '<span class="av-ordbar' + (cls ? " " + cls : "") + '" role="img" aria-label="' + esc(levels.map((l, i) => l + " " + counts[i]).join(", ") + (median ? "; median " + median : "")) + '">' + levels.map((l, i) => counts[i] ? '<span class="av-ordseg' + (l === median ? " is-median" : "") + '" style="flex-grow:' + counts[i] + ';' + ordShade(i, levels.length) + '"' + tipAttr(l + ": " + counts[i] + " of " + n + " (" + fmtShare(counts[i] / n) + ")") + '><b>' + (counts[i] / n >= 0.12 ? esc(counts[i]) : "") + '</b></span>' : "").join("") + '</span>';
 }
-function countsOf(m: Metric, s?: MetricSummary): number[] {
-  const c = Array.isArray(s?.counts) ? s!.counts!.map(count) : [];
-  return levelsOf(m, s).map((_, i) => c[i] || 0);
-}
-/** The median level, or the two levels it falls between, as indices. */
-function medianLevel(c: number[]): [number, number] | null {
-  const total = c.reduce((a, b) => a + b, 0);
-  if (!total) return null;
-  let cum = 0;
-  for (let i = 0; i < c.length; i++) {
-    cum += c[i];
-    if (cum * 2 > total) return [i, i];
-    if (cum * 2 === total) { const j = c.findIndex((x, k) => k > i && x > 0); return [i, j < 0 ? i : j]; }
-  }
-  return null;
+function levelsLegend(levels: string[], m: Metric): string {
+  return '<span class="av-lg av-lg--levels">' + levels.map((l, i) => '<span class="av-lg"><i class="av-lg-ord" style="' + ordShade(i, levels.length) + '"></i>' + esc(l) + '</span>').join("") + (direction(m) ? '<span class="av-lg av-lg--note">' + esc(dirWords(m)) + '</span>' : "") + '</span>';
 }
 
-function head(m: Metric, s: MetricSummary | undefined, center: Center = "mean"): Head {
-  const out: Head = { v: null, ci: null, text: "—", ciText: "", detail: "", n: count(s?.n), invalid: count(s?.invalid), level: null, ok: false };
-  if (!s) return out;
-  const ci = iv(s.interval);
-  if (m.kind === "binary" || m.kind === "count") {
-    const k = count(s.k), rate = num(s.rate) ?? (out.n && k <= out.n ? k / out.n : null);
-    Object.assign(out, { v: rate, ci, detail: `${fmtInt(k)}/${fmtInt(out.n)}` });
-  } else if (m.kind === "preference") {
-    const w = count(s.wins), l = count(s.losses), t = count(s.ties), rate = num(s.rate) ?? (w + l ? w / (w + l) : null);
-    Object.assign(out, { v: rate, ci, detail: `${fmtInt(w)} won · ${fmtInt(l)} lost${t ? ` · ${fmtInt(t)} tied` : ""}` });
-  } else if (m.kind === "numeric") {
-    const mean = num(s.mean), med = num(s.median);
-    Object.assign(out, center === "median"
-      ? { v: med, ci: null, detail: `n = ${fmtInt(out.n)}${mean !== null ? ` · mean ${fmtNum(mean)}` : ""}` }
-      : { v: mean, ci, detail: `n = ${fmtInt(out.n)}${med !== null ? ` · median ${fmtNum(med)}` : ""}` });
-  } else if (m.kind === "rank") {
-    const first = num(s.firstShare);
-    Object.assign(out, { v: num(s.meanRank), ci, detail: `n = ${fmtInt(out.n)}${first !== null ? ` · 1st in ${fmtShare(first)}` : ""}` });
-  } else if (m.kind === "ordinal") {
-    const c = countsOf(m, s), levels = levelsOf(m, s), total = c.reduce((a, b) => a + b, 0);
-    const given = typeof s.medianLevel === "string" ? levels.indexOf(s.medianLevel) : -1;
-    const mid: [number, number] | null = given >= 0 ? [given, given] : medianLevel(c);
-    out.n = Math.max(out.n, total);
-    out.level = mid ? (mid[0] + mid[1]) / 2 : null;
-    out.text = mid ? (mid[0] === mid[1] ? levels[mid[0]] : `${levels[mid[0]]}–${levels[mid[1]]}`) : "—";
-    out.detail = `n = ${fmtInt(out.n)}`;
-    out.ok = !!mid;
-    return out;
-  }
-  out.text = fmtValue(m, out.v);
-  out.ciText = out.ci ? fmtRange(m, out.ci) : "";
-  out.ok = out.v !== null;
-  // Pooled over several cases: the value stands without an interval, and says so.
-  if ((s.cases ?? 1) > 1 && out.ok) out.detail = `${out.detail} · across ${pooledWords(s)}`;
-  return out;
+function methodLine(sums: MetricSummary[], extra = "", m?: Metric, center: Center = "mean"): string {
+  // A median carries no interval here: the mean's interval is never described as if it were the median's.
+  const medianLed = center === "median" && !!m && (m.kind === "numeric" || m.kind === "rank");
+  const methods = medianLed ? [] : [...new Set(sums.map(s => s.intervalMethod).filter((x): x is string => !!x))];
+  if (medianLed) extra = ["Medians are shown without an interval; the mean beside each is for reference", extra].filter(Boolean).join(". ");
+  const pooled = sums.some(s => s.cases && s.cases > 1 && !s.interval && s.n);
+  const parts = methods.filter(x => !/^none for values pooled/.test(x)).map(x => x.charAt(0).toUpperCase() + x.slice(1));
+  if (pooled) parts.push("Values pooled over several cases repeat each case rather than sample new ones, so they carry no interval; each case’s own value does");
+  if (extra) parts.push(extra);
+  return parts.length ? '<p class="av-chart-note">' + icon("ruler") + esc(parts.join(". ") + ".") + '</p>' : "";
 }
 
-/** Sort key for "sort": "value": best first when the metric has a direction, otherwise largest first (ranks: first place first). */
-function sortKey(m: Metric, h: Head, s?: MetricSummary): number | null {
-  if (m.kind === "ordinal") {
-    if (h.level === null) return null;
-    const c = countsOf(m, s), total = c.reduce((a, b) => a + b, 0) || 1, upper = c.reduce((a, x, i) => a + (i > (c.length - 1) / 2 ? x : 0), 0) / total;
-    return h.level + upper / 10;
-  }
-  return h.v;
-}
-function sortRows(m: Metric, ids: string[], heads: Map<string, Head>, sums: Map<string, MetricSummary>): string[] {
-  const asc = m.better === "lower" || (m.kind === "rank" && m.better !== "higher");
-  return ids.slice().sort((a, b) => {
-    const x = sortKey(m, heads.get(a)!, sums.get(a)), y = sortKey(m, heads.get(b)!, sums.get(b));
-    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
-    return asc ? x - y : y - x;
-  });
-}
-
-// ------------------------------------------------------------------ scales and tracks
-
-interface Scale { min: number; max: number; ticks: number[]; at(v: number): string; label(v: number): string }
-
-function scaleFor(m: Metric, values: number[], places: number): Scale | null {
-  const v = values.filter(isNum);
-  let min: number, max: number, ticks: number[], label: (x: number) => string;
-  if (SHARE.has(m.kind)) {
-    const hi = maxOf(v, 0);
-    const cap = m.kind === "preference" ? 1 : [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1].find(c => c >= hi - 1e-9) ?? Math.max(1, hi);
-    min = 0; max = cap; ticks = axisTicks(0, cap, 4); label = x => fmtShare(x, true);
-  } else if (m.kind === "rank") {
-    // Positions run from first to the last any ordering used; an interval past them is clipped, not given room.
-    max = Math.max(2, places || Math.ceil(maxOf(v, 1)));
-    min = 1;
-    ticks = max <= 10 ? Array.from({ length: max }, (_, i) => i + 1) : [1, ...niceTicks(1, max, 4).filter(t => t > 1 && t < max && Number.isInteger(t)), max];
-    label = ordinalWord;
-  } else if (m.kind === "numeric") {
-    if (!v.length) return null;
-    ticks = axisTicks(minOf(v), maxOf(v), 4);
-    if (ticks.length < 2) return null;
-    min = ticks[0]; max = ticks[ticks.length - 1]; label = fmtNum;
-  } else return null;
-  const span = max - min || 1;
-  return { min, max, ticks, at: x => pos((x - min) / span), label };
-}
-
-function axis(sc: Scale | null, m: Metric, caption: string, cls = "av-cmp-axis"): string {
-  const better = directed(m);
-  const hint = better ? `<span class="av-cmp-better">${better} is better</span>` : "";
-  const ticks = m.kind === "ordinal" ? ticksHtml([{ x: 0, label: "← lower levels" }, { x: .5, label: "" }, { x: 1, label: "higher levels →" }], { top: true })
-    : sc ? ticksHtml(sc.ticks.map(t => ({ x: (t - sc.min) / (sc.max - sc.min || 1), label: sc.label(t) })), { top: true }) : "";
-  return `<div class="${cls}" role="row" aria-hidden="true"><span class="av-cmp-axis-cap">${esc(caption)}</span>${ticks}<span class="av-cmp-axis-end">${hint}</span></div>`;
-}
-
-interface Ref { value: number; kind: "rule" | "base" | "parent" | "even" }
-
-function refLines(refs: Ref[], sc: Scale): string {
-  return refs.filter(r => isNum(r.value) && r.value >= sc.min - 1e-9 && r.value <= sc.max + 1e-9).map(r => `<span class="av-cmp-ref av-cmp-ref--${r.kind}" style="--x:${sc.at(r.value)}"></span>`).join("");
-}
-
-/** Up to `max` values spread evenly over the sorted list, so a long series still draws its shape. */
-function thin(values: number[], max = 240): number[] {
-  const v = values.filter(isNum).sort((a, b) => a - b);
-  if (v.length <= max) return v;
-  return Array.from({ length: max }, (_, i) => v[Math.round(i * (v.length - 1) / (max - 1))]);
-}
-
-/** Positions a rank axis needs: every alternative, and any position an ordering used. */
-function rankPlaces(m: Metric, alts: string[], sums: Map<string, MetricSummary>): number {
-  if (m.kind !== "rank") return alts.length;
-  return Math.max(alts.length, Math.ceil(maxOf(alts.flatMap(id => Array.isArray(sums.get(id)?.values) ? sums.get(id)!.values! : []), 0)));
-}
-function rankCounts(s: MetricSummary | undefined, places: number): number[] {
-  const out = Array.from({ length: places }, () => 0);
-  for (const x of Array.isArray(s?.values) ? s!.values! : []) if (isNum(x) && Number.isInteger(x) && x >= 1 && x <= places) out[x - 1]++;
-  return out;
-}
-
-function trackAria(m: Metric, who: string, h: Head, center: Center = "mean"): string {
-  if (!h.ok) return `${who}: ${h.n ? "no value" : "no valid observations"}${h.invalid ? `, ${h.invalid} invalid` : ""}`;
-  return `${who}: ${headCaption(m, center)} ${h.text}${h.ciText ? `, 95% interval ${h.ciText}` : ""}${h.detail ? `, ${h.detail}` : ""}${h.invalid ? `, ${h.invalid} invalid` : ""}`;
-}
-
-interface TrackOpts { color: string; refs: Ref[]; aria: string; mini?: boolean; dots?: boolean; places?: number; center?: Center; who?: string; over?: string; mark?: { shape: string; color: string } }
-
-/** A track's card: the metric (what was measured) above, the alternative beside its mark, then its value and interval. */
-function trackCard(m: Metric, h: Head, o: TrackOpts): string {
-  if (!o.who) return "";
-  return tipAttr({ over: o.over || metricName(m), title: o.who, mark: o.mark, rows: [[headCaption(m, o.center || "mean").replace(/^./, c => c.toUpperCase()), h.ok ? h.text : h.n ? "no value" : "no valid observations"], ["95% interval", h.ciText || (h.ok ? "none" : "")], ["Detail", h.detail], ["Invalid", h.invalid ? fmtInt(h.invalid) : ""]] });
-}
-
-function track(m: Metric, s: MetricSummary | undefined, h: Head, sc: Scale | null, o: TrackOpts): string {
-  if (m.kind === "ordinal") return likert(m, s, o.aria, !!o.mini, o.who);
-  const cls = `av-cmp-track${o.mini ? " av-cmp-track--mini" : ""}`;
-  if (!sc || !h.ok) return `<div class="${cls} av-cmp-track--empty" role="img" aria-label="${esc(o.aria)}"><span class="av-cmp-none">${h.n || h.invalid ? (o.mini ? "invalid" : "no valid value") : (o.mini ? "none" : "no observations")}</span></div>`;
-  const style = `--c:${o.color};--p:${sc.at(h.v!)};${h.ci ? `--lo:${sc.at(h.ci[0])};--hi:${sc.at(h.ci[1])};` : ""}`;
-  let marks = "";
-  if (m.kind === "numeric" && o.dots !== false && s) {
-    const vals = thin(Array.isArray(s.values) ? s.values : []);
-    const unit = typeof m.unit === "string" && m.unit ? ` ${m.unit}` : "", over = o.who ? `${o.who} · ${metricName(m)}` : metricName(m);
-    marks += vals.map((x, i) => `<span class="av-cmp-dot" style="--x:${sc.at(x)};--y:${(18 + ((i * 0.6180339887) % 1) * 64).toFixed(1)}%"${tipAttr({ over, title: "One observation", mark: o.mark, rows: [["Value", `${fmtNum(x)}${unit}`]] })}></span>`).join("");
-    const med = num(s.median);
-    if (med !== null && o.center !== "median") marks += `<span class="av-cmp-med" style="--x:${sc.at(med)}"${tipAttr({ over, title: "Median", mark: o.mark, rows: [["Value", `${fmtNum(med)}${unit}`]] })}></span>`;
-    else if (o.center === "median" && num(s.mean) !== null) marks += `<span class="av-cmp-med av-cmp-med--mean" style="--x:${sc.at(num(s.mean)!)}"${tipAttr({ over, title: "Mean", mark: o.mark, rows: [["Value", `${fmtNum(num(s.mean))}${unit}`]] })}></span>`;
-  }
-  if (m.kind === "rank" && s && o.places) {
-    const c = rankCounts(s, o.places), total = c.reduce((a, b) => a + b, 0);
-    if (total) marks += c.map((k, i) => k ? `<span class="av-cmp-bub" style="--x:${sc.at(i + 1)};--s:${(k / total).toFixed(3)}"${tipAttr({ over: o.who ? `${o.who} · ${metricName(m)}` : metricName(m), title: `Placed ${ordinalWord(i + 1)}`, mark: o.mark, rows: [["Rankings", `${k} of ${total}`], ["Share", fmtShare(k / total)]] })}></span>` : "").join("");
-  }
-  return `<div class="${cls}" role="img" aria-label="${esc(o.aria)}" style="${style}"${trackCard(m, h, o)}>${gridlines(sc.ticks.map(t => ({ x: (t - sc.min) / (sc.max - sc.min || 1), label: "" })))}${refLines(o.refs, sc)}${marks}${h.ci ? '<span class="av-ci"></span>' : ""}<span class="av-pt" data-av-tip-at></span></div>`;
-}
-
-/** Ordinal levels as one diverging bar: lower levels left of the centre line,
- * higher levels right, an odd middle level split across it. Tones carry a
- * direction only when the metric has one. */
-function likert(m: Metric, s: MetricSummary | undefined, aria: string, mini: boolean, who?: string): string {
-  const c = countsOf(m, s), levels = levelsOf(m, s), total = c.reduce((a, b) => a + b, 0);
-  const cls = `av-cmp-lk${mini ? " av-cmp-lk--mini" : ""}`;
-  if (!total) return `<div class="${cls} av-cmp-track--empty" role="img" aria-label="${esc(aria)}"><span class="av-cmp-none">no observations</span></div>`;
-  const L = c.length, mid = (L - 1) / 2, better = directed(m);
-  const lowTone = better === "higher" ? "var(--av-fail)" : better === "lower" ? "var(--av-pass)" : "var(--av-ink-3)";
-  const highTone = better === "higher" ? "var(--av-pass)" : better === "lower" ? "var(--av-fail)" : "var(--av-accent)";
-  const left = c.reduce((a, x, i) => a + (i < mid ? x : i === mid ? x / 2 : 0), 0) / total;
-  const segs = c.map((k, i) => {
-    const share = k / total, d = L > 1 ? Math.abs(i - mid) / mid : 0;
-    const tone = i === mid ? "var(--av-line-strong)" : `color-mix(in srgb, ${i < mid ? lowTone : highTone} ${Math.round(28 + 62 * d)}%, var(--av-surface))`;
-    return share > 0 ? `<span class="av-cmp-lk-seg av-on-fill${d > 0.6 ? " av-cmp-lk-seg--deep" : ""}" style="--w:${pos(share / 2)};--lc:${tone}"${tipAttr({ over: who ? `${who} · ${metricName(m)}` : metricName(m), title: levels[i], rows: [["Observations", `${fmtInt(k)} of ${fmtInt(total)}`], ["Share", fmtShare(share)]] })}>${!mini && share >= 0.16 ? fmtInt(k) : ""}</span>` : "";
-  }).join("");
-  const label = `${aria}. ${levels.map((l, i) => `${l} ${c[i]}`).join(", ")}`;
-  return `<div class="${cls}" role="img" aria-label="${esc(label)}"><span class="av-cmp-lk-mid"></span><span class="av-cmp-lk-bar"><span class="av-cmp-lk-gap" style="--w:${pos(0.5 - left / 2)}"></span>${segs}</span></div>`;
-}
-
-function likertLegend(m: Metric, levels: string[]): string {
-  const L = levels.length;
-  if (!L) return "";
-  const mid = (L - 1) / 2, better = directed(m);
-  const lowTone = better === "higher" ? "var(--av-fail)" : better === "lower" ? "var(--av-pass)" : "var(--av-ink-3)";
-  const highTone = better === "higher" ? "var(--av-pass)" : better === "lower" ? "var(--av-fail)" : "var(--av-accent)";
-  return levels.map((l, i) => {
-    const d = L > 1 ? Math.abs(i - mid) / mid : 0;
-    const tone = i === mid ? "var(--av-line-strong)" : `color-mix(in srgb, ${i < mid ? lowTone : highTone} ${Math.round(28 + 62 * d)}%, var(--av-surface))`;
-    return `<span><span class="av-cmp-lk-key" style="--lc:${tone}"></span>${esc(l)}</span>`;
-  }).join("");
-}
-
-// ------------------------------------------------------------------ row parts
-
-function chips(h: Head, s: MetricSummary | undefined, extra = ""): string {
-  const out = [
-    h.invalid ? `<span class="av-chip av-chip--invalid" title="Observations without a valid value are left out and counted here, never as failures">${outcomeMark("invalid")}${fmtInt(h.invalid)} invalid</span>` : "",
-    s?.fromAggregate ? '<span class="av-chip" title="Drawn from supplied totals rather than individual observations">reported totals</span>' : "",
-    extra,
-  ].join("");
-  return out ? `<span class="av-cmp-chips">${out}</span>` : "";
-}
-
-/** Fewer than five observations: the n is marked, not repeated in a chip. */
-const few = (h: Head) => h.ok && h.n > 0 && h.n < 5;
-const FEW = ' title="Fewer than five observations: a very rough value"';
-function numbers(h: Head, s: MetricSummary | undefined, extra = ""): string {
-  return `<div class="av-cmp-num" role="cell"><span class="av-cmp-v${h.ok ? "" : " av-cmp-v--none"}">${esc(h.text)}</span>${h.ciText ? `<span class="av-ci-text">${esc(h.ciText)}</span>` : ""}${h.detail ? `<span class="av-cmp-n${few(h) ? " av-cmp-few" : ""}"${few(h) ? FEW : ""}>${esc(h.detail)}</span>` : ""}${chips(h, s, extra)}</div>`;
-}
-
-/** Better or worse than the baseline: only for a metric with a direction, and
- * only when the interval for the difference excludes zero. */
-interface Tone { tone: "better" | "worse"; up: boolean; text: string }
-function toneAgainst(src: Source, m: Metric, id: string): Tone | null {
-  const better = directed(m);
-  if (!better || !src.baseline || id === src.baseline) return null;
-  const d = differenceOf(src.data, m.id, id, src.baseline, src.filter), ci = iv(d?.interval), est = num(d?.estimate);
-  if (!ci || est === null) return null;
-  const place = placement(ci, 0);
-  if (place === "spans") return null;
-  const up = place === "above", good = up === (better === "higher");
-  return { tone: good ? "better" : "worse", up, text: `${fmtDiff(m, est)} against the baseline, 95% interval ${fmtDiff(m, ci[0])} to ${fmtDiff(m, ci[1])}${typeof d.method === "string" && d.method ? ` (${d.method})` : ""}` };
-}
-const toneChip = (t: Tone | null) => t ? `<span class="av-chip av-cmp-tone av-cmp-tone--${t.tone}" title="${esc(t.text)}"><span aria-hidden="true">${t.up ? "▲" : "▼"}</span> ${t.tone} than baseline</span>` : "";
-
-function row(label: string, cell: string, nums: string, attr: Record<string, string | number | undefined>, cls = ""): string {
-  return `<div class="av-cmp-row${cls}" role="row"${attrs(attr)}><div class="av-cmp-label" role="rowheader">${label}</div><div class="av-cmp-cell" role="cell">${cell}</div>${nums}</div>`;
-}
-
-function legendFor(m: Metric, opts: { threshold?: { value: number; label: string } | null; baseline?: boolean; parent?: boolean; center?: Center; levels?: string[] }): string {
-  const items: string[] = [];
-  if (m.kind === "ordinal") items.push(likertLegend(m, opts.levels || levelsOf(m)));
-  else {
-    items.push(`<span><span class="av-legend-pt"></span>${esc({ binary: "share of yes", count: "rate: successes over trials", preference: "win rate over decisive judgments", numeric: opts.center === "median" ? "median" : "mean", rank: "mean position (1 is first)" }[m.kind] || "")}</span>`);
-    if (!(m.kind === "numeric" && opts.center === "median")) items.push(`<span><span class="av-legend-ci"></span>95% interval</span>`);
-    if (m.kind === "numeric") items.push(`<span><span class="av-cmp-key-dot"></span>each observation</span><span><span class="av-legend-median"></span>${opts.center === "median" ? "mean" : "median"}</span>`);
-    if (m.kind === "rank") items.push(`<span><span class="av-cmp-key-bub"></span>share placed at each position</span>`);
-    if (m.kind === "preference") items.push(`<span><span class="av-cmp-key-ref av-cmp-key-ref--even"></span>50%: even</span>`);
-  }
-  if (opts.baseline) items.push(`<span><span class="av-cmp-key-ref av-cmp-key-ref--base"></span>baseline</span>`);
-  if (opts.parent) items.push(`<span><span class="av-cmp-key-ref av-cmp-key-ref--parent"></span>the group's pooled value</span>`);
-  if (opts.threshold && m.kind !== "ordinal") items.push(`<span><span class="av-cmp-key-ref av-cmp-key-ref--rule"></span>${esc(opts.threshold.label || `threshold ${fmtValue(m, opts.threshold.value)}`)}</span>`);
-  return `<p class="av-legend av-cmp-legend">${items.join("")}</p>`;
-}
-
-const KIND_METHOD: Record<MetricKind, string> = {
-  binary: "Each value is the share of valid observations that were yes.",
-  count: "Each value is successes over trials, pooled over the observations shown.",
-  numeric: "Dots are the individual valid observations; the large point is their mean with its interval, and the tick is the median.",
-  ordinal: "Each bar splits the valid observations by level: lower levels extend left of the centre line, higher levels right, and a middle level straddles it. The median level is named beside it; no level is turned into a score.",
-  rank: "Each point is the mean position (1 is first) with its interval; circles show how often the alternative was placed at each position.",
-  preference: "Each value is wins over decisive head-to-head judgments, counting every pair inside a ranking; ties and unreached judgments are counted, not scored.",
-};
-
-/** The interval methods the statistics reported, in their own words. */
-const methodsOf = (list: Array<MetricSummary | undefined>) => [...new Set(list.map(s => s?.intervalMethod).filter((x): x is string => typeof x === "string" && !!x))];
-const methodList = (methods: string[]) => methods.length ? `<p>Intervals: ${methods.length === 1 ? esc(methods[0]) : ""}</p>${methods.length > 1 ? `<ul>${methods.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` : "";
-
-function methodNote(m: Metric, methods: string[], extra = ""): string {
-  return `<details class="av-cmp-method"><summary>How these values are computed</summary><p>${esc(KIND_METHOD[m.kind])} Observations without a valid value are left out and counted beside each row, never treated as failures.${extra ? ` ${esc(extra)}` : ""}</p>${methodList(methods)}</details>`;
-}
-
-function metricMeta(m: Metric, level = true): string {
-  const parts = [m.kind === "count" ? "rate" : m.kind, unitOf(m) && m.kind === "numeric" ? unitOf(m) : "", directed(m) ? `${directed(m)} is better` : "", level && isNum(m.threshold) && m.kind !== "ordinal" ? `threshold ${fmtValue(m, m.threshold)}` : ""].filter(Boolean);
-  return parts.join(" · ");
-}
+function smallFlag(n: number): string { return n > 0 && n < SMALL_N ? '<span class="av-flag av-flag--small"' + tipAttr("Only " + n + " values: a small sample, read the counts") + '>n = ' + n + '</span>' : ""; }
 
 // ------------------------------------------------------------------ metric
 
-export interface MetricInput extends CompareInput {
-  /** "case" adds one small panel per case under the pooled rows; "group" nests the rows under their groups, each with its pooled row. */
-  by?: "alternative" | "case" | "group";
-  /** With by "group": group levels to nest (default 1, the outermost). */
-  depth?: number;
-  sort?: "identity" | "value";
-  /** A line drawn across every row, in the metric's units (a share for binary and count); null hides the metric's own. */
-  threshold?: Threshold;
-  /** For numeric metrics: the headline is the mean (default, with its interval) or the median. */
-  center?: Center;
-  method?: boolean;
-}
-
-function metricHeading(m: Metric, aside = "", level = true): string {
-  const meta = metricMeta(m, level);
-  const desc = typeof m.description === "string" && m.description ? `<p class="av-cmp-mdesc">${inline(m.description)}</p>` : "";
-  return `<p class="av-cmp-mhead"><strong>${esc(metricName(m))}</strong>${meta || aside ? `<span class="av-cmp-mmeta">${esc([meta, aside].filter(Boolean).join(" · "))}</span>` : ""}</p>${desc}`;
-}
+interface MRow { key: string; head: string; plain: string; alt?: string; s: MetricSummary; members?: string[]; ticks: Array<{ x: number; tip: string }>; trace: string; base: boolean; ident: string[]; vs?: { word: string; good: number; tip: string } }
 
 export function metric(input: MetricInput, ctx: RenderContext): string {
-  const src = resolve("metric", input, ctx);
-  if (typeof src === "string") return src;
-  const m = src.metric!, center: Center = input.center === "median" ? "median" : "mean";
-  const thr = m.kind === "ordinal" ? null : thresholdOf(input.threshold, m);
-  if (input.by === "group") {
-    const depth = isNum(input.depth) && input.depth >= 1 ? Math.floor(input.depth) : 1;
-    const view = groupedView(src, m, ctx, { maxDepth: depth, between: false, center, thr, title: input.title });
-    return frame("metric", input, `${problemList(src.problems)}${metricHeading(m)}${view.legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, [m])}${view.flat}${view.grid}${input.method === false ? "" : methodNote(m, view.methods, "A group's row pools every observation of its members as one, so members with more observations weigh more.")}`, { "data-kind": m.kind, "data-by": "group" });
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("metric", input, empty("This view needs a comparison."));
+  const { m, missing } = pickMetric(data, input.metric);
+  if (!m) return frame("metric", input, empty(missing ? "The comparison names no metric “" + missing + "”." : "The comparison names no metric."));
+  const f = filterOf(input), ev = evidenceAs(data, f);
+  const center: Center = input.center === "median" ? "median" : "mean";
+  const by = input.by === "case" || input.by === "group" ? input.by : "alternative";
+  const baseline = text(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+  const identical = identicalGroups(data);
+  const thr = thresholdOf(input.threshold, m);
+  const levels = m.kind === "ordinal" ? ordinalLevels(data, m) : [];
+  const title = Object.assign({}, input, { title: input.title ?? metricName(m) });
+  const desc = text(m.description);
+  if (desc && !input.description && input.title === undefined) (title as MetricInput).description = desc;
+
+  if (by === "case") return frame("metric", title, selectionNotes(data, ctx, f, [], "") + caseLanes(data, ev, m, f, ctx, center, thr, levels, input));
+  const altSums = summarize(ev, m.id, f);
+
+  let rows: MRow[] = [];
+  if (by === "group") {
+    const depth = isNum(input.depth) ? Math.max(0, Math.floor(input.depth)) : 0;
+    const gs = summarizeGroups(ev, m.id, depth, f);
+    rows = gs.map(g => ({ key: g.group, head: '<span class="av-grouptag">' + icon("layers") + esc(g.path.join(" › ")) + '</span>', plain: g.path.join(" › "), s: g, members: g.members, ticks: [], trace: traceObs({ alt: g.members, metric: m.id }, metricName(m) + ": " + g.path.join(" › ")), base: false, ident: [] }));
+    if (!rows.length) return frame("metric", title, empty("No alternative has a group at depth " + (depth + 1) + "."));
+  } else {
+    const sums = altSums;
+    const order = altOrder(data, f, sums.map(s => s.alternative));
+    const cs = caseIds(data, f);
+    const perCase = cs.length > 1 && m.kind !== "ordinal" ? cs.map(c => ({ c, sums: summarize(ev, m.id, { ...f, cases: [c] }) })) : [];
+    rows = order.map(a => sums.find(s => s.alternative === a)).filter((s): s is MetricSummary => !!s).map(s => {
+      const pooled = !!s.cases && s.cases > 1 && !s.interval;
+      const ticks = pooled ? perCase.map(pcs => { const x = pcs.sums.find(z => z.alternative === s.alternative); const v = x ? centerOf(x, m, center) : null; return v === null ? null : { x: v, tip: caseLabel(data, ctx, pcs.c) + ": " + fmtVal(m, v) + " (" + x!.n + ")" }; }).filter((t): t is { x: number; tip: string } => !!t) : [];
+      const vs = order.includes(baseline) ? againstBaseline(ev, m, s.alternative, baseline, f, center) : undefined;
+      return { key: s.alternative, head: ctx.arms.tag(s.alternative), plain: ctx.arms.label(s.alternative), alt: s.alternative, s, ticks, trace: traceObs({ alt: s.alternative, metric: m.id }, metricName(m) + ": " + ctx.arms.label(s.alternative)), base: s.alternative === baseline, ident: identicalOf(identical, s.alternative), vs };
+    });
   }
-  const sums = bySummary(summarize(src.data, m.id, src.filter));
-  const heads = new Map(src.alts.map(id => [id, head(m, sums.get(id), center)]));
-  const order = input.sort === "value" ? sortRows(m, src.alts, heads, sums) : src.alts;
-  const places = rankPlaces(m, src.alts, sums);
-  const all = [...heads.values()].flatMap(h => [h.v, ...(h.ci || [])]).filter(isNum);
-  const extra = [...(thr ? [thr.value] : []), ...(m.kind === "numeric" ? src.alts.flatMap(id => (sums.get(id)?.values || []).filter(isNum)) : [])];
+  if (!rows.length) return frame("metric", title, empty("No evidence for this metric."));
+  if (input.sort === "value" && m.kind !== "ordinal") {
+    const d = direction(m) || 1;
+    rows = rows.slice().sort((x, y) => { const a = centerOf(x.s, m, center), b = centerOf(y.s, m, center); return a === null ? 1 : b === null ? -1 : (b - a) * d; });
+  }
 
-  // By case: the same scale holds every panel and the pooled rows.
-  const byCase = input.by === "case";
-  // Data that names no case counts in the pooled rows and in no case panel; say so,
-  // and draw no panels when none of this metric's data names a case.
-  const own = m.kind === "rank" || m.kind === "preference" ? [] : [...(Array.isArray(src.data.observations) ? src.data.observations : []), ...(Array.isArray(src.data.aggregates) ? src.data.aggregates : [])]
-    .filter(x => x && x.metric === m.id && typeof x.alternative === "string" && src.alts.includes(x.alternative));
-  const caseless = own.filter(x => caseKey(x.case) === NO_CASE).length;
-  // When none of it names a case, the empty-view notice below says so.
-  const caseNote = byCase && caseless && caseless < own.length ? `<p class="av-cmp-scope"><span class="av-eyebrow">No case</span>${esc(`${fmtInt(caseless)} of ${fmtInt(own.length)} entries for ${metricName(m)} name no case; they count in the rows above and in no panel below.`)}</p>` : "";
-  const cases = byCase && !(caseless && caseless === own.length) ? (src.filter.cases || caseIds(src.data)) : [];
-  const panels = cases.map(c => {
-    const ss = bySummary(summarize(src.data, m.id, { ...src.filter, cases: [c] }));
-    return { c, ss, hs: new Map(src.alts.map(id => [id, head(m, ss.get(id), center)])) };
-  });
-  for (const p of panels) for (const h of p.hs.values()) all.push(...[h.v, ...(h.ci || [])].filter(isNum));
-  const sc = scaleFor(m, [...all, ...extra], places);
+  // Scale
+  const vals: number[] = [];
+  for (const r of rows) { const c = centerOf(r.s, m, center), iv = intervalOf(r.s, m, center); if (c !== null) vals.push(c); if (iv) vals.push(iv[0], iv[1]); for (const t of r.ticks) vals.push(t.x); if (m.kind === "numeric" && r.s.values && r.s.values.length <= 400) vals.push(...r.s.values); }
+  const dom = domainOf(m, vals, thr ? [thr.value] : []);
+  const s = scale(dom.lo, dom.hi);
+  const baseRow = rows.find(r => r.base);
+  const baseVal = baseRow ? centerOf(baseRow.s, m, center) : null;
+  const bands = identical.map(g => rows.filter(r => r.alt && g.includes(r.alt)).map(r => centerOf(r.s, m, center)).filter((v): v is number => v !== null)).filter(v => v.length > 1).map(v => [Math.min(...v), Math.max(...v)] as [number, number]);
+  const extras = (m.kind === "ordinal" ? "" : bands.map(b => '<span class="av-band" style="left:' + pc(s, b[0]) + ';width:' + (Math.max(0.002, s.at(b[1]) - s.at(b[0])) * 100).toFixed(3) + '%"' + tipAttr("Spread between identical copies: chance alone") + '></span>').join("") +
+    (baseVal !== null ? refLine(s, baseVal, "Baseline " + (baseRow!.alt ? ctx.arms.label(baseRow!.alt) : "") + ": " + fmtVal(m, baseVal), "av-ref--base") : "") +
+    (thr ? refLine(s, thr.value, thr.label, "av-ref--threshold") : ""));
 
-  const base = src.baseline ? heads.get(src.baseline) : undefined;
-  const refs: Ref[] = [
-    ...(thr ? [{ value: thr.value, kind: "rule" as const }] : []),
-    ...(base?.ok && base.v !== null && m.kind !== "ordinal" ? [{ value: base.v, kind: "base" as const }] : []),
-    ...(m.kind === "preference" ? [{ value: 0.5, kind: "even" as const }] : []),
-  ];
-  const rows = order.map(id => {
-    const s = sums.get(id), h = heads.get(id)!, who = ctx.arms.label(id), isBase = id === src.baseline, note = ctx.arms.note(id);
-    const label = `${ctx.arms.tag(id)}${note ? `<span class="av-cmp-note">${esc(note)}</span>` : ""}${isBase ? '<span class="av-chip av-chip--base">baseline</span>' : ""}`;
-    return row(label, track(m, s, h, sc, { color: ctx.arms.color(id), refs, aria: trackAria(m, who, h, center), places, center, who, mark: ctx.arms.mark(id) }), numbers(h, s, toneChip(toneAgainst(src, m, id))), { "data-arm": id }, isBase ? " av-cmp-row--base" : "");
+  const rowHtml = rows.map(r => {
+    const h = headline(r.s, m, center);
+    const c = centerOf(r.s, m, center), iv = intervalOf(r.s, m, center);
+    let track: string;
+    if (m.kind === "ordinal") track = levelsBar(r.s.levels || levels, r.s.counts || [], r.s.medianLevel);
+    else if (c === null) track = '<span class="av-track-empty">no valid values</span>';
+    else {
+      const strip = m.kind === "numeric" && r.s.values && r.s.values.length && r.s.values.length <= 400 ? r.s.values.map(v => '<span class="av-strip" style="left:' + pc(s, v) + '"' + tipAttr(r.plain + ": " + fmtVal(m, v)) + '></span>').join("") : "";
+      const ticks = r.ticks.map(t => '<span class="av-casetick" style="left:' + pc(s, t.x) + '"' + tipAttr(t.tip) + '></span>').join("");
+      track = extras + strip + ticks + intervalMark(s, { lo: iv?.[0], hi: iv?.[1], est: c, mark: r.alt ? ctx.arms.glyph(r.alt) : '<i class="av-dot"></i>', hollow: h.pooled, style: r.alt ? "--c:" + ctx.arms.color(r.alt) : "", tip: r.plain + ": " + h.main + (iv ? " (95% " + fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) + ")" : "") });
+    }
+    const sub = iv ? '95% ' + esc(fmtVal(m, iv[0])) + ' to ' + esc(fmtVal(m, iv[1])) : h.pooled ? esc("pooled over " + pooledWords(r.s) + ": no interval") : "";
+    const label = r.plain + ": " + h.main + ", " + h.sub + (r.vs && r.vs.word ? ", " + r.vs.word : "") + (sub ? ", " + sub.replace(/<[^>]+>/g, "") : "") + (r.s.invalid ? ", " + plural(r.s.invalid, "invalid value") + " not counted" : "");
+    return '<div class="av-lrow' + (r.base ? " is-baseline" : "") + ' is-traceable"' + (r.alt ? ' data-arm="' + esc(r.alt) + '"' : "") + r.trace + ' role="button" tabindex="0" aria-label="' + esc(label + ". Open the evidence.") + '">' +
+      '<div class="av-lrow-label">' + r.head + (r.base ? '<span class="av-flag av-flag--base">baseline</span>' : "") + (r.ident.length ? '<span class="av-flag av-flag--ident"' + tipAttr("Identical to " + listWords(r.ident.map(x => ctx.arms.label(x))) + ": the gap between them is chance") + '>identical copy</span>' : "") + smallFlag(h.small ? r.s.n : 0) + (r.vs && r.vs.word ? '<span class="av-flag av-vsbase' + (r.vs.good > 0 ? " is-up" : r.vs.good < 0 ? " is-down" : "") + '"' + tipAttr(r.vs.tip) + '>' + esc(r.vs.word) + '</span>' : "") +
+      (r.members ? '<span class="av-lrow-note">' + esc(listWords(r.members.map(x => ctx.arms.label(x)))) + '</span>' : "") + '</div>' +
+      '<div class="av-lrow-track av-track' + (m.kind === "ordinal" ? " av-track--ord" : "") + '" dir="ltr">' + track + '</div>' +
+      '<div class="av-lrow-value"><span class="av-rate"><span class="av-rate-main">' + esc(h.main) + '</span><span class="av-rate-sub">' + esc(h.sub) + '</span>' + (sub ? '<span class="av-rate-sub">' + sub + '</span>' : "") + (r.s.invalid ? '<span class="av-rate-sub av-inv-count"' + tipAttr(Object.entries(r.s.invalidReasons || {}).map(([k, v]) => k + ": " + v).join("; ") || "Invalid values") + '>' + plural(r.s.invalid, "invalid") + '</span>' : "") + '</span></div></div>';
   }).join("");
+  const axis = m.kind === "ordinal" ? "" : '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + axisRow(s, dom.ticks, x => fmtVal(m, x)) + '<span></span></div>';
+  const legend = [
+    m.kind === "ordinal" ? levelsLegend(levels, m) : '<span class="av-lg"><i class="av-lg-iv"></i>95% interval</span>',
+    m.kind !== "ordinal" && rows.some(r => headline(r.s, m, center).pooled) ? '<span class="av-lg"><i class="av-lg-ring"></i>pooled over cases: no interval</span>' : "",
+    rows.some(r => r.ticks.length) ? '<span class="av-lg"><i class="av-lg-tick"></i>each case’s own value</span>' : "",
+    m.kind === "numeric" && rows.some(r => r.s.values && r.s.values.length) ? '<span class="av-lg"><i class="av-lg-strip"></i>each value</span>' : "",
+    baseVal !== null && m.kind !== "ordinal" ? '<span class="av-lg"><i class="av-lg-base"></i>baseline</span>' : "",
+    bands.length && m.kind !== "ordinal" ? '<span class="av-lg"><i class="av-lg-band"></i>spread between identical copies</span>' : "",
+    thr && m.kind !== "ordinal" ? '<span class="av-lg"><i class="av-lg-thr"></i>' + esc(thr.label) + '</span>' : "",
+    m.kind !== "ordinal" && direction(m) ? '<span class="av-lg av-lg--note">' + esc(dirWords(m)) + '</span>' : "",
+    input.sort === "value" && m.kind !== "ordinal" ? '<span class="av-lg av-lg--note">' + icon("sort") + 'sorted by value' + (direction(m) ? ", best first" : "") + '</span>' : "",
+  ].filter(Boolean).join("");
+  const table = dataTable(metricName(m), [by === "group" ? "Group" : "Alternative", { label: "Valid", numeric: true }, { label: "Invalid", numeric: true }, "Value", "95% interval", "Detail"],
+    rows.map(r => { const h = headline(r.s, m, center), iv = intervalOf(r.s, m, center); return [r.plain, r.s.n, r.s.invalid, h.main, iv ? fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) : h.pooled ? "none: pooled over " + pooledWords(r.s) : "", m.kind === "ordinal" ? (r.s.levels || levels).map((l, i) => l + " " + ((r.s.counts || [])[i] || 0)).join(", ") : h.sub]; }), { hidden: true });
+  const head = '<div class="av-chart-head" aria-hidden="true"><span>' + (by === "group" ? "Group" : "Alternative") + '</span><span class="av-chart-head-track">' + esc(metricName(m)) + (m.unit && !isRate(m) ? " (" + esc(m.unit) + ")" : "") + '</span><span class="av-chart-head-value">' + (m.kind === "ordinal" ? "Median" : m.kind === "rank" ? "Mean rank" : m.kind === "preference" ? "Won" : isRate(m) ? "Rate" : center === "median" ? "Median" : "Mean") + '</span></div>';
+  const body = '<div class="av-chart av-metric av-metric--' + m.kind + '" style="' + (m.kind === "ordinal" ? "" : gridStyle(s, dom.ticks, [])) + '" data-av-reveal>' + head + rowHtml + axis + '</div><div class="av-legend">' + legend + '</div>' + (input.method === false ? "" : methodLine(rows.map(r => r.s), m.kind === "ordinal" ? "Ordinal levels are counted, never averaged; the median is the level reached by half the ratings" : "", m, center)) + table;
+  const shownAlts = by === "group" ? rows.flatMap(r => r.members || []) : rows.map(r => r.alt!).filter(Boolean);
+  return frame("metric", title, selectionNotes(data, ctx, f, by === "group" ? shownAlts.concat(baseline) : shownAlts, by === "group" ? "" : baseline) + evidenceWarnings(data, ctx, [{ m, sums: altSums }], shownAlts) + body);
+}
 
-  const multiples = panels.length ? `<div class="av-cmp-multiples-head"><span class="av-eyebrow">By case</span><span>${esc(`${metricName(m)} in each case, on the same scale`)}</span></div><div class="av-cmp-multiples" role="list">${panels.map(p => {
-    const c = (Array.isArray(src.data.cases) ? src.data.cases : []).find(x => x && x.id === p.c);
-    const path = groupPath(c?.group), name = caseName(src.data, ctx, p.c);
-    const lines = order.map(id => {
-      const h = p.hs.get(id)!, s = p.ss.get(id), who = ctx.arms.label(id);
-      return `<div class="av-cmp-mini" data-arm="${esc(id)}">${ctx.arms.glyph(id)}<span class="av-cmp-mini-name" title="${esc(who)}">${esc(who)}</span>${track(m, s, h, sc, { color: ctx.arms.color(id), refs: refs.filter(r => r.kind !== "base"), aria: `${name}, ${trackAria(m, who, h, center)}`, mini: true, places, center, dots: false, who, over: `${name} · ${metricName(m)}`, mark: ctx.arms.mark(id) })}<span class="av-cmp-mini-v${h.ok ? "" : " av-cmp-v--none"}">${esc(h.text)}${h.invalid ? `<span class="av-cmp-mini-inv" title="${esc(`${h.invalid} invalid, left out`)}">${outcomeMark("invalid")}</span>` : ""}</span></div>`;
+/** One metric case by case: a row per case with a lane per alternative on one shared scale. */
+function caseLanes(data: Comparison, ev: Comparison, m: Metric, f: ReturnType<typeof filterOf>, ctx: RenderContext, center: Center, thr: { value: number; label: string } | null, levels: string[], input: MetricInput): string {
+  const cs = caseIds(data, f);
+  if (!cs.length) return empty("The evidence names no case.");
+  const per = cs.map(c => ({ c, sums: summarize(ev, m.id, { ...f, cases: [c] }) }));
+  const order = altOrder(data, f, per.flatMap(p => p.sums.map(s => s.alternative)));
+  const vals: number[] = [];
+  for (const p of per) for (const s of p.sums) { const v = centerOf(s, m, center), iv = intervalOf(s, m, center); if (v !== null) vals.push(v); if (iv) vals.push(iv[0], iv[1]); }
+  const dom = domainOf(m, vals, thr ? [thr.value] : []);
+  const s = scale(dom.lo, dom.hi);
+  const lanes = order.length <= 24;
+  const rowHtml = per.map(p => {
+    const present = order.map(a => p.sums.find(x => x.alternative === a)).filter((x): x is MetricSummary => !!x && (x.n > 0 || x.invalid > 0));
+    if (!present.length) return "";
+    const laneHtml = present.map((x, i) => {
+      const v = centerOf(x, m, center), iv = intervalOf(x, m, center), h = headline(x, m, center);
+      const inner = m.kind === "ordinal" ? levelsBar(x.levels || levels, x.counts || [], x.medianLevel, "av-ordbar--lane")
+        : v === null ? "" : intervalMark(s, { lo: iv?.[0], hi: iv?.[1], est: v, mark: ctx.arms.glyph(x.alternative), hollow: h.pooled, style: "--c:" + ctx.arms.color(x.alternative), tip: caseLabel(data, ctx, p.c) + " · " + ctx.arms.label(x.alternative) + ": " + h.main + " (" + h.sub + ")" + (iv ? ", 95% " + fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) : "") });
+      return '<span class="av-lane" data-arm="' + esc(x.alternative) + '" style="--i:' + (lanes ? i : 0) + '">' + inner + '</span>';
     }).join("");
-    const ticks = m.kind === "ordinal" ? ticksHtml([{ x: 0, label: "lower" }, { x: .5, label: "" }, { x: 1, label: "higher" }]) : sc ? ticksHtml(sc.ticks.map(t => ({ x: (t - sc.min) / (sc.max - sc.min || 1), label: sc.label(t) }))) : "";
-    const axisRow = ticks ? `<div class="av-cmp-mini av-cmp-mini--axis" aria-hidden="true"><span></span><span></span>${ticks}<span></span></div>` : "";
-    return `<figure class="av-cmp-panel" role="listitem"><figcaption>${path.length ? `<span class="av-cmp-panel-group">${esc(path.join(" › "))}</span>` : ""}<span class="av-cmp-panel-name">${esc(name)}</span></figcaption>${lines}${axisRow}</figure>`;
-  }).join("")}</div>` : byCase ? empty("No observation names a case, so there is nothing to show by case.") : "";
-
-  const levels = m.kind === "ordinal" ? levelsOf(m, [...sums.values()][0]) : undefined;
-  const grid = `<div class="av-cmp-grid" role="table" aria-label="${esc(input.title || metricName(m))}">${axis(sc, m, headCaption(m, center))}${rows}</div>`;
-  const methods = methodsOf([...sums.values()]);
-  return frame("metric", input, `${problemList(src.problems)}${metricHeading(m)}${legendFor(m, { threshold: thr, baseline: refs.some(r => r.kind === "base"), center, levels })}${scopeLine(src, ctx)}${coverageLine(src, ctx, [m])}${grid}${caseNote}${multiples}${input.method === false ? "" : methodNote(m, methods, directed(m) && src.baseline ? "“Better” or “worse than baseline” appears only where the 95% interval for the difference from the baseline excludes zero." : "")}`, { "data-kind": m.kind });
+    const values = present.map(x => { const h = headline(x, m, center); return '<span class="av-lane-val" data-arm="' + esc(x.alternative) + '"' + tipAttr(caseLabel(data, ctx, p.c) + " · " + ctx.arms.label(x.alternative) + ": " + h.main + ", " + h.sub) + '>' + ctx.arms.glyph(x.alternative) + '<b class="av-num">' + esc(h.main) + '</b></span>'; }).join("");
+    return '<div class="av-lrow av-lrow--lanes is-traceable" style="--lanes:' + (lanes ? present.length : 1) + '"' + traceObs({ metric: m.id, case: p.c, alt: order }, metricName(m) + ": " + caseLabel(data, ctx, p.c)) + ' role="button" tabindex="0" aria-label="' + esc(caseLabel(data, ctx, p.c) + ": " + present.map(x => ctx.arms.label(x.alternative) + " " + headline(x, m, center).main).join(", ") + ". Open the evidence.") + '">' +
+      '<div class="av-lrow-label"><span class="av-case">' + esc(caseLabel(data, ctx, p.c)) + '</span></div>' +
+      '<div class="av-lrow-track av-track av-track--lanes' + (m.kind === "ordinal" ? " av-track--ord" : "") + '" dir="ltr">' + (m.kind === "ordinal" ? "" : (thr ? refLine(s, thr.value, thr.label, "av-ref--threshold") : "")) + laneHtml + '</div>' +
+      '<div class="av-lrow-value av-lane-vals">' + values + '</div></div>';
+  }).join("");
+  const legend = '<div class="av-legend">' + order.filter(a => per.some(p => p.sums.some(x => x.alternative === a && x.n))).map(a => '<span class="av-lg">' + ctx.arms.glyph(a) + esc(ctx.arms.label(a)) + '</span>').join("") + (m.kind === "ordinal" ? levelsLegend(levels, m) : '<span class="av-lg"><i class="av-lg-iv"></i>95% interval within the case</span>') + (thr && m.kind !== "ordinal" ? '<span class="av-lg"><i class="av-lg-thr"></i>' + esc(thr.label) + '</span>' : "") + '</div>';
+  const axis = m.kind === "ordinal" ? "" : '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + axisRow(s, dom.ticks, x => fmtVal(m, x)) + '<span></span></div>';
+  const table = dataTable(metricName(m) + " by case", ["Case", "Alternative", { label: "Valid", numeric: true }, "Value", "95% interval"], per.flatMap(p => p.sums.filter(x => x.n || x.invalid).map(x => { const h = headline(x, m, center), iv = intervalOf(x, m, center); return [caseLabel(data, ctx, p.c), ctx.arms.label(x.alternative), x.n, h.main, iv ? fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) : ""]; })), { hidden: true });
+  return '<div class="av-chart av-metric av-metric--lanes" style="' + (m.kind === "ordinal" ? "" : gridStyle(s, dom.ticks, [])) + '" data-av-reveal><div class="av-chart-head" aria-hidden="true"><span>Case</span><span class="av-chart-head-track">' + esc(metricName(m)) + '</span><span class="av-chart-head-value">Values</span></div>' + rowHtml + axis + '</div>' + legend + (input.method === false ? "" : methodLine(per.flatMap(p => p.sums), "", m, center)) + table;
 }
 
 // ------------------------------------------------------------------ scorecard
 
-export interface ScorecardInput extends CompareInput {
-  /** Metric ids to show, in order; every metric (the primary first) when omitted. */
-  metrics?: string[];
-  /** "columns" puts alternatives across the top; "rows" down the side. Columns up to eight alternatives by default. */
-  orient?: "columns" | "rows";
-  center?: Center;
-}
-
-interface TreeNode { path: string[]; items: Array<{ alt: string } | { node: TreeNode }>; members: string[] }
-
-/** Alternatives nested by their group paths, in first-appearance order. */
-function treeOf(alts: string[], info: Map<string, Alternative>, maxDepth = Infinity): TreeNode {
-  const root: TreeNode = { path: [], items: [], members: [] };
-  const index = new Map<string, TreeNode>([["[]", root]]);
-  for (const id of alts) {
-    const p = groupPath(info.get(id)?.group).slice(0, maxDepth);
-    let node = root;
-    root.members.push(id);
-    for (let d = 0; d < p.length; d++) {
-      const path = p.slice(0, d + 1), key = JSON.stringify(path);
-      let child = index.get(key);
-      if (!child) { child = { path, items: [], members: [] }; index.set(key, child); node.items.push({ node: child }); }
-      child.members.push(id);
-      node = child;
-    }
-    node.items.push({ alt: id });
-  }
-  return root;
-}
-const flatten = (n: TreeNode): string[] => n.items.flatMap(it => "alt" in it ? [it.alt] : flatten(it.node));
-const groupName = (s: string) => s === "" ? "(unnamed group)" : s;
+/** More alternatives than this turn the scorecard so alternatives run down the rows. */
+const ACROSS_MAX = 8;
 
 export function scorecard(input: ScorecardInput, ctx: RenderContext): string {
-  const src = resolve("scorecard", input, ctx, false);
-  if (typeof src === "string") return src;
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("scorecard", input, empty("This view needs a comparison."));
+  const f = filterOf(input), ev = evidenceAs(data, f);
+  const named = strings(input.metrics), unknownMetrics = named.filter(id => !metricOf(data, id));
+  const ms = metricsOf(data, input.metrics);
+  const metricNote = unknownMetrics.length ? '<p class="av-chart-note">' + icon("alert") + 'The comparison names no metric ' + listWords(unknownMetrics.map(x => '<code>' + esc(x) + '</code>')) + '.</p>' : "";
+  if (!ms.length) return frame("scorecard", input, empty("The comparison has no metrics" + (named.length ? " by those names" : "") + ".") + metricNote);
   const center: Center = input.center === "median" ? "median" : "mean";
-  const pick = strings(input.metrics);
-  if (pick) { const bad = pick.filter(id => !src.metrics.some(m => m.id === id)); if (bad.length) src.problems.push(`No metric named ${listed(bad)}. Metrics: ${listed(src.metrics.map(m => m.id))}.`); }
-  const metrics = pick ? [...new Set(pick)].map(id => src.metrics.find(m => m.id === id)).filter((m): m is Metric => !!m) : [...src.metrics.filter(m => m.primary === true), ...src.metrics.filter(m => m.primary !== true)];
-  if (!metrics.length) return frame("scorecard", input, `${problemList(src.problems)}${empty("No metric to show.")}`);
-  const tree = treeOf(src.alts, src.info), alts = flatten(tree);
-  const paths = new Map(alts.map(id => [id, groupPath(src.info.get(id)?.group)]));
-  const depth = Math.max(0, ...[...paths.values()].map(p => p.length));
-  const cols = input.orient === "rows" || input.orient === "columns" ? input.orient : alts.length > 8 ? "rows" : "columns";
-  const grid = metrics.map(m => {
-    const sums = bySummary(summarize(src.data, m.id, src.filter));
-    return { m, cells: new Map(alts.map(id => [id, { s: sums.get(id), h: head(m, sums.get(id), center), t: toneAgainst(src, m, id) }])) };
-  });
-  let toned = false;
-
-  const metricHead = (m: Metric, scope: "row" | "col") => {
-    const meta = metricMeta(m);
-    return `<th scope="${scope}" class="av-sc-metric"${attrs({ title: typeof m.description === "string" ? m.description : undefined })}><span class="av-sc-mname">${esc(metricName(m))}</span>${m.primary === true ? '<span class="av-chip av-chip--req">primary</span>' : ""}<span class="av-sc-mmeta">${esc(`${headCaption(m, center)}${meta ? ` · ${meta}` : ""}`)}</span></th>`;
+  const baseline = text(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+  const sums = new Map<string, MetricSummary[]>(ms.map(m => [m.id, summarize(ev, m.id, f)]));
+  const alts = altOrder(data, f, [...sums.values()].flatMap(x => x.map(s => s.alternative))).filter(a => (data.alternatives || []).some(x => x && x.id === a) || [...sums.values()].some(x => x.some(s => s.alternative === a)));
+  const withBase = alts.includes(baseline) ? baseline : "";
+  const doms = new Map(ms.map(m => { const vs: number[] = []; for (const s of sums.get(m.id) || []) { const v = centerOf(s, m, center); if (v !== null) vs.push(v); } return [m.id, domainOf(m, vs)]; }));
+  const cell = (m: Metric, a: string) => {
+    const s = (sums.get(m.id) || []).find(x => x.alternative === a);
+    if (!s || (!s.n && !s.invalid)) return '<td class="av-sc-cell is-missing" data-arm="' + esc(a) + '" data-metric="' + esc(m.id) + '"><span class="av-muted"' + tipAttr("No evidence: missing, not zero") + '>—</span></td>';
+    const h = headline(s, m, center), v = centerOf(s, m, center), d = doms.get(m.id)!;
+    const viz = m.kind === "ordinal" ? levelsBar(s.levels || [], s.counts || [], s.medianLevel, "av-ordbar--mini")
+      : v !== null ? '<span class="av-sc-meter" style="--c:' + ctx.arms.color(a) + ';--v:' + (Math.max(0, Math.min(1, (v - d.lo) / ((d.hi - d.lo) || 1))) * 100).toFixed(1) + '%"></span>' : "";
+    const iv = intervalOf(s, m, center);
+    const vs = withBase ? againstBaseline(ev, m, a, withBase, f, center) : { word: "", good: 0, tip: "" };
+    return '<td class="av-sc-cell' + (vs.good > 0 ? " is-up" : vs.good < 0 ? " is-down" : "") + '" data-arm="' + esc(a) + '" data-metric="' + esc(m.id) + '"' + (v !== null ? ' data-sort-value="' + v + '"' : "") + '><button type="button" class="av-cellbtn av-sc-btn"' + traceObs({ alt: a, metric: m.id }, metricName(m) + ": " + ctx.arms.label(a)) + ' aria-label="' + esc(ctx.arms.label(a) + ", " + metricName(m) + ": " + h.main + ", " + h.sub + (iv ? ", 95% " + fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) : h.pooled ? ", pooled, no interval" : "") + (vs.word ? ", " + vs.word : "")) + '"><span class="av-sc-val av-num">' + esc(h.main) + (h.pooled ? '<i class="av-sc-pooled"' + tipAttr("Pooled over " + pooledWords(s) + ": no interval") + '>○</i>' : "") + '</span>' + viz + '<span class="av-sc-sub">' + esc(iv ? fmtVal(m, iv[0]) + "–" + fmtVal(m, iv[1]) : h.sub) + '</span>' + (h.small ? '<span class="av-sc-small">n = ' + s.n + '</span>' : "") + (s.invalid ? '<span class="av-sc-inv">' + s.invalid + ' invalid</span>' : "") + (vs.word ? '<span class="av-flag av-vsbase' + (vs.good > 0 ? " is-up" : vs.good < 0 ? " is-down" : "") + '"' + tipAttr(vs.tip) + '>' + esc(vs.word) + '</span>' : "") + '</button></td>';
   };
-  const altHead = (id: string, scope: "row" | "col") => `<th scope="${scope}" class="av-sc-alt${id === src.baseline ? " av-sc-alt--base" : ""}" data-arm="${esc(id)}">${ctx.arms.tag(id)}${id === src.baseline ? '<span class="av-chip av-chip--base">baseline</span>' : ""}</th>`;
-  const cell = (m: Metric, id: string, c: { s?: MetricSummary; h: Head; t: Tone | null }) => {
-    const base = id === src.baseline ? " av-sc-cell--base" : "";
-    if (!c.s || (!c.h.ok && !c.h.n && !c.h.invalid)) return `<td class="av-sc-cell av-sc-cell--missing${base}"><span class="av-missing">missing</span></td>`;
-    if (!c.h.ok) return `<td class="av-sc-cell av-sc-cell--missing${base}"><span class="av-missing">no valid value</span>${chips(c.h, c.s)}</td>`;
-    if (c.t) toned = true;
-    const tone = c.t ? `<span class="av-sc-tone" title="${esc(c.t.text)}"><span aria-hidden="true">${c.t.up ? "▲" : "▼"}</span><span class="av-sr">${esc(`${c.t.tone} than the baseline`)}</span></span>` : "";
-    const mini = m.kind === "ordinal" ? likert(m, c.s, `${ctx.arms.label(id)}, ${metricName(m)}`, true) : "";
-    return `<td class="av-sc-cell${base}"${c.t ? ` data-tone="${c.t.tone}"` : ""}><span class="av-sc-v">${esc(c.h.text)}${tone}</span>${c.h.ciText ? `<span class="av-sc-ci">${esc(c.h.ciText)}</span>` : ""}${mini}<span class="av-sc-n${few(c.h) ? " av-cmp-few" : ""}"${few(c.h) ? FEW : ""}>${esc(c.h.detail)}</span>${chips(c.h, c.s)}</td>`;
-  };
-
-  let table: string;
-  if (cols === "columns") {
-    const groupRows = Array.from({ length: depth }, (_, L) => {
-      const runs: Array<{ key: string; label: string | null; span: number }> = [];
-      for (const id of alts) {
-        const p = paths.get(id)!, key = p.length > L ? JSON.stringify(p.slice(0, L + 1)) : "";
-        const last = runs[runs.length - 1];
-        if (last && last.key === key) last.span++;
-        else runs.push({ key, label: p.length > L ? p[L] : null, span: 1 });
-      }
-      return `<tr class="av-sc-grouprow"><td class="av-sc-corner"></td>${runs.map(r => r.label !== null ? `<th scope="colgroup" colspan="${r.span}" class="av-sc-group" style="--depth:${L}">${esc(groupName(r.label))}</th>` : `<td colspan="${r.span}"></td>`).join("")}</tr>`;
-    }).join("");
-    table = `<thead>${groupRows}<tr><td class="av-sc-corner"><span class="av-eyebrow">Metric</span></td>${alts.map(id => altHead(id, "col")).join("")}</tr></thead><tbody>${grid.map(g => `<tr>${metricHead(g.m, "row")}${alts.map(id => cell(g.m, id, g.cells.get(id)!)).join("")}</tr>`).join("")}</tbody>`;
-  } else {
-    let last = "";
-    const body = alts.map(id => {
-      const p = paths.get(id)!, key = JSON.stringify(p);
-      const group = key !== last && p.length ? `<tr class="av-sc-grouprow"><th scope="rowgroup" colspan="${metrics.length + 1}" class="av-sc-group">${esc(p.map(groupName).join(" › "))}</th></tr>` : "";
-      last = key;
-      return `${group}<tr>${altHead(id, "row")}${grid.map(g => cell(g.m, id, g.cells.get(id)!)).join("")}</tr>`;
-    }).join("");
-    table = `<thead><tr><td class="av-sc-corner"><span class="av-eyebrow">Alternative</span></td>${metrics.map(m => metricHead(m, "col")).join("")}</tr></thead><tbody>${body}</tbody>`;
-  }
-  const legend = `<p class="av-legend av-cmp-legend"><span><span class="av-sc-key">75%</span>headline value</span><span><span class="av-sc-key av-sc-key--ci">60–85%</span>95% interval</span><span><span class="av-sc-key av-sc-key--n">n</span>observations behind it</span>${src.baseline ? '<span><span class="av-chip av-chip--base">baseline</span>what tints are read against</span>' : ""}${toned ? '<span><span class="av-sc-key av-sc-key--better">▲</span><span class="av-sc-key av-sc-key--worse">▼</span>better or worse than the baseline: the 95% interval for the difference excludes zero, on a metric with a direction</span>' : ""}${metrics.some(m => m.kind === "ordinal") ? '<span><span class="av-sc-key-lk" aria-hidden="true"></span>levels: each level\'s share of observations, lower levels left of the line, higher right (hover a part for its count)</span>' : ""}<span><span class="av-missing">missing</span>no observations</span></p>`;
-  return frame("scorecard", input, `${problemList(src.problems)}${legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}<div class="av-scroll-x av-sc-wrap"><table class="av-sc av-sc--${cols}">${table}</table></div>`, { "data-orient": cols });
+  const mHead = (m: Metric) => '<span class="av-sc-mname">' + esc(metricName(m)) + (m.primary ? '<span class="av-flag av-flag--primary">primary</span>' : "") + '</span><span class="av-sc-mkind">' + esc(m.kind + (m.unit && !isRate(m) ? " · " + m.unit : "") + (direction(m) ? " · " + dirWords(m) : "")) + '</span>';
+  const groupOf = (a: string) => { const g = (data.alternatives || []).find(x => x && x.id === a)?.group; return Array.isArray(g) ? g.map(String) : typeof g === "string" && g ? [g] : []; };
+  const aHead = (a: string) => ctx.arms.tag(a) + (a === withBase ? '<span class="av-flag av-flag--base">baseline</span>' : "") + (groupOf(a).length ? '<span class="av-sc-group">' + icon("layers") + esc(groupOf(a).join(" › ")) + '</span>' : "");
+  // Alternatives run across by default; many alternatives, or orient "rows", run them down.
+  const down = input.orient === "rows" || (input.orient !== "columns" && alts.length > ACROSS_MAX);
+  const table = !down
+    ? '<table class="av-table av-scorecard" data-av-scorecard="across"><caption class="av-sr">Scorecard: a row per metric, a column per alternative</caption><thead><tr><th scope="col">Metric</th>' + alts.map(a => '<th scope="col" data-arm="' + esc(a) + '"' + (a === withBase ? ' class="is-baseline"' : "") + '>' + aHead(a) + '</th>').join("") + '</tr></thead><tbody>' + ms.map(m => '<tr data-metric="' + esc(m.id) + '"><th scope="row">' + mHead(m) + '</th>' + alts.map(a => cell(m, a)).join("") + '</tr>').join("") + '</tbody></table>'
+    : '<table class="av-table av-scorecard" data-av-scorecard="down"><caption class="av-sr">Scorecard: a row per alternative, a column per metric</caption><thead><tr><th scope="col">Alternative</th>' + ms.map(m => '<th scope="col" data-metric="' + esc(m.id) + '">' + mHead(m) + '</th>').join("") + '</tr></thead><tbody>' + alts.map(a => '<tr data-arm="' + esc(a) + '"' + (a === withBase ? ' class="is-baseline"' : "") + '><th scope="row">' + aHead(a) + '</th>' + ms.map(m => cell(m, a)).join("") + '</tr>').join("") + '</tbody></table>';
+  const anyPooled = [...sums.values()].some(x => x.some(s => headline(s, metricOf(data, s.metric), center).pooled));
+  const note = '<p class="av-chart-note">' + esc("Each cell is the alternative’s value on the metric: a rate, a " + center + ", a mean rank or the median level, with its 95% interval underneath where it has one. Bars place values within each metric’s own range; they are not scores. Order is the comparison’s, not a ranking." + (withBase ? " “Better” or “worse” than the baseline appears only where the metric names a direction and the difference’s 95% interval excludes zero." : "") + (anyPooled ? " ○ marks a value pooled over several cases, which carries no interval." : "") + " A dash is missing evidence, never zero.") + '</p>';
+  return frame("scorecard", input, selectionNotes(data, ctx, f, alts, baseline) + metricNote + evidenceWarnings(data, ctx, ms.map(m => ({ m, sums: sums.get(m.id) || [] })), alts) + '<div class="av-table-wrap av-sc-wrap" tabindex="0" role="region" aria-label="Scorecard">' + table + '</div>' + note);
 }
 
 // ------------------------------------------------------------------ difference
 
-export interface DifferenceInput extends CompareInput {
-  /** Several metrics, one panel each; the single `metric` (or the primary) when omitted. */
-  metrics?: string[];
-  /** "baseline": each alternative minus the baseline (default when there is one); "all": every pair, later minus earlier; or explicit [a, b] pairs, a minus b. */
-  pairs?: "baseline" | "all" | string[][];
-  /** A difference worth acting on, in the difference's units (a share for rates: 0.05 is 5 points). Used when one metric is shown. */
-  threshold?: Threshold;
-  /** Alternatives given identical material; the comparison's own when omitted, false to hide. */
-  identical?: string[][] | false;
-  sort?: "identity" | "difference";
-  /** For numeric metrics: compare means (default) or medians. */
-  center?: Center;
-  method?: boolean;
-}
-
-interface DRow { a: string; b: string; method: string; est: number | null; ci: [number, number] | null; noise: boolean }
-
-function phrase(m: Metric, up: boolean, center: Center): string {
-  const name = metricName(m);
-  if (m.kind === "ordinal") return `${up ? "higher" : "lower"} levels of ${name}`;
-  if (m.kind === "rank") return `${up ? "a later" : "an earlier"} average position on ${name}`;
-  if (m.kind === "numeric" && center === "median") return `${up ? "a higher" : "a lower"} median ${name}`;
-  return `${up ? "a higher" : "a lower"} ${name}`;
-}
-
-function diffScale(values: number[], cap = Infinity): { M: number; at(v: number): string; ticks: number[] } {
-  const extent = maxOf(values.map(Math.abs), 0);
-  const t = axisTicks(0, Math.min(cap, extent > 0 ? extent * 1.04 : 1), 2);
-  const M = Math.min(cap, t.length > 1 ? t[t.length - 1] : extent || 1);
-  return { M, at: v => pos((v + M) / (2 * M)), ticks: [-M, -M / 2, 0, M / 2, M] };
-}
-
-function differencePanel(src: Source, m: Metric, input: DifferenceInput, ctx: RenderContext, single: boolean): string {
-  const center: Center = input.center === "median" && m.kind === "numeric" ? "median" : "mean";
-  const sums = bySummary(summarize(src.data, m.id, src.filter));
-  const raw = input.identical === false ? [] : Array.isArray(input.identical) ? input.identical : Array.isArray(src.data.identical) ? src.data.identical : [];
-  const groups = raw.map(g => (strings(g) || []).filter(id => src.alts.includes(id))).filter(g => g.length > 1);
-  const same = (x: string, y: string) => groups.some(g => g.includes(x) && g.includes(y));
-  const explicit = Array.isArray(input.pairs) ? input.pairs : null;
-  const mode = explicit ? "pairs" : input.pairs === "all" || !src.baseline ? "all" : "baseline";
-  const make = (a: string, b: string, noise: boolean): DRow => {
-    const d = differenceOf(src.data, m.id, a, b, src.filter);
-    const part = center === "median" && d?.median ? d.median : d;
-    return { a, b, method: typeof part?.method === "string" ? part.method : "", est: num(part?.estimate), ci: iv(part?.interval), noise };
-  };
-  const rows: DRow[] = [];
-  if (explicit) {
-    for (const p of explicit) {
-      const pair = strings(p) || [];
-      if (pair.length !== 2 || !src.alts.includes(pair[0]) || !src.alts.includes(pair[1]) || pair[0] === pair[1]) { src.problems.push(`A pair names two different alternatives shown, first minus second; this one does not: ${JSON.stringify(p)}.`); continue; }
-      rows.push(make(pair[0], pair[1], false));
+/** The pairs a difference view compares: those it names (each a first and a second alternative), every pair, or each
+ * alternative against the baseline. Named pairs that cannot be compared are returned with the reason. */
+function pairsFor(alts: string[], given: DifferenceInput["pairs"], baseline: string): { pairs: Array<[string, string]>; refused: string[] } {
+  const refused: string[] = [];
+  if (Array.isArray(given)) {
+    const pairs: Array<[string, string]> = [];
+    for (const raw of given) {
+      const p = strings(raw);
+      if (p.length !== 2) { refused.push((p.length ? listWords(p.map(x => "<code>" + esc(x) + "</code>")) : "an empty pair") + " (a pair needs two different alternatives)"); continue; }
+      if (p[0] === p[1]) { refused.push("<code>" + esc(p[0]) + "</code> against itself (a pair needs two different alternatives)"); continue; }
+      const off = p.filter(x => !alts.includes(x));
+      if (off.length) { refused.push("<code>" + esc(p[0]) + "</code> against <code>" + esc(p[1]) + "</code> (" + listWords(off.map(x => "<code>" + esc(x) + "</code>")) + " not among the alternatives shown)"); continue; }
+      if (!pairs.some(([a, b]) => a === p[0] && b === p[1])) pairs.push([p[0], p[1]]);
     }
-  } else if (mode === "baseline") { for (const id of src.alts) if (id !== src.baseline && !same(id, src.baseline!)) rows.push(make(id, src.baseline!, false)); }
-  else for (let i = 0; i < src.alts.length; i++) for (let j = i + 1; j < src.alts.length; j++) if (!same(src.alts[i], src.alts[j])) rows.push(make(src.alts[j], src.alts[i], false));
-  const noise: DRow[] = groups.flatMap(g => g.flatMap((x, i) => g.slice(i + 1).map(y => make(y, x, true))));
-  if (input.sort === "difference") rows.sort((x, y) => (y.est ?? -Infinity) - (x.est ?? -Infinity));
-  if (!rows.length && !noise.length) return `<div class="av-cmp-dpanel">${metricHeading(m)}${empty("Nothing to compare on this metric.")}</div>`;
-
-  const thr = single ? thresholdOf(input.threshold ?? null, { ...m, threshold: undefined }) : null;
-  const gaps = noise.map(r => r.est).filter(isNum).map(Math.abs);
-  const band = gaps.length ? Math.max(...gaps) : null;
-  const sc = diffScale([...[...rows, ...noise].flatMap(r => [r.est, ...(r.ci || [])]), ...(thr ? [thr.value] : []), ...(band !== null ? [band] : [])].filter(isNum), SHARE.has(m.kind) ? 1 : m.kind === "ordinal" ? .5 : Infinity);
-  const better = directed(m), name = metricName(m);
-
-  const side = (id: string) => {
-    const s = sums.get(id), h = head(m, s, center);
-    return `<span class="av-cmp-side">${ctx.arms.tag(id, { id: false })}<span class="av-cmp-side-v">${esc(h.ok ? `${h.text}${h.detail && SHARE.has(m.kind) ? ` · ${h.detail}` : ""}` : "no value")}</span>${h.invalid ? `<span class="av-chip av-chip--invalid" title="${esc(`${ctx.arms.label(id)}: invalid observations are left out, never counted as failures`)}">${outcomeMark("invalid")}${fmtInt(h.invalid)} invalid</span>` : ""}</span>`;
-  };
-  const reading = (r: DRow): string => {
-    const A = esc(ctx.arms.label(r.a)), B = esc(ctx.arms.label(r.b));
-    if (r.est !== null && !r.ci) return `<strong>${esc(fmtDiff(m, r.est))}, with no interval.</strong> ${esc(r.method || "The observations do not allow one.")}`;
-    if (!r.ci || r.est === null) return `<strong>No interval.</strong> ${esc(r.method || "The observations do not allow one.")}`;
-    if (r.noise) return Math.abs(r.est) < 1e-9 ? "<strong>Identical material.</strong> These copies came out the same this time." : `<strong>Identical material,</strong> so this gap of ${esc(fmtDiff(m, Math.abs(r.est)).replace(/^\+/, ""))} is chance alone.`;
-    const place: Placement = placement(r.ci, 0);
-    let out = place === "spans" ? `<strong>The 95% interval includes zero:</strong> these observations cannot tell ${A} and ${B} apart on ${esc(name)}.`
-      : `<strong>The 95% interval lies ${place} zero:</strong> these observations fit only ${esc(phrase(m, place === "above", center))} for ${A} than for ${B}.`;
-    if (better && place !== "spans") out += (place === "above") === (better === "higher") ? " That is the better direction for this metric." : " That is the worse direction for this metric.";
-    if (thr) {
-      const t = placement(r.ci, thr.value), what = esc(thr.label || `the ${fmtDiff(m, thr.value)} threshold`);
-      out += " " + (t === "above" ? `All of it is above ${what}.` : t === "below" ? `All of it is below ${what}.` : `The interval reaches across ${what}.`);
-    }
-    return out;
-  };
-  const rowHtml = (r: DRow): string => {
-    const place = r.ci ? placement(r.ci, 0) : null;
-    const style = `--c:${r.noise ? "var(--av-warn)" : ctx.arms.color(r.a)};--z:${sc.at(0)};${r.est !== null ? `--p:${sc.at(r.est)};` : ""}${r.est !== null && r.ci ? `--lo:${sc.at(r.ci[0])};--hi:${sc.at(r.ci[1])};` : ""}${thr && !r.noise ? `--t:${sc.at(thr.value)};` : ""}${band !== null && !r.noise ? `--b0:${sc.at(-band)};--b1:${sc.at(band)};` : ""}`;
-    const aria = `${ctx.arms.label(r.a)} minus ${ctx.arms.label(r.b)}: ${r.ci && r.est !== null ? `${fmtDiff(m, r.est)}, 95% interval ${fmtDiff(m, r.ci[0])} to ${fmtDiff(m, r.ci[1])}` : r.est !== null ? `${fmtDiff(m, r.est)}, no interval` : "no interval"}`;
-    const card = tipAttr({ over: r.noise ? "Chance alone: identical material" : `Difference in ${name}`, title: `${ctx.arms.label(r.a)} minus ${ctx.arms.label(r.b)}`, mark: r.noise ? undefined : ctx.arms.mark(r.a), rows: [["Difference", r.est !== null ? fmtDiff(m, r.est) : "none"], ["95% interval", r.ci && r.est !== null ? `${fmtDiff(m, r.ci[0], false)} to ${fmtDiff(m, r.ci[1], false)}` : "none"], [ctx.arms.label(r.a), head(m, sums.get(r.a), center).text], [ctx.arms.label(r.b), head(m, sums.get(r.b), center).text]] });
-    const trackHtml = `<div class="av-cmp-dtrack${r.est !== null ? "" : " av-cmp-track--empty"}" role="img" aria-label="${esc(aria)}" style="${style}"${card}>${gridlines(sc.ticks.map(t => ({ x: (t + sc.M) / (2 * sc.M), label: "" })))}${band !== null && !r.noise && r.ci ? '<span class="av-cmp-band"></span>' : ""}<span class="av-cmp-zero"></span>${thr && !r.noise ? '<span class="av-cmp-thr"></span>' : ""}${r.ci && r.est !== null ? '<span class="av-ci"></span><span class="av-pt" data-av-tip-at></span>' : r.est !== null ? '<span class="av-pt av-pt--pooled" data-av-tip-at></span>' : '<span class="av-cmp-none">no interval</span>'}</div>`;
-    const nums = `<div class="av-cmp-num">${r.ci && r.est !== null ? `<span class="av-cmp-v">${esc(fmtDiff(m, r.est))}</span><span class="av-ci-text">${esc(`${fmtDiff(m, r.ci[0], false)} to ${fmtDiff(m, r.ci[1], false)}`)}</span>${place ? `<span class="av-cmp-place av-cmp-place--${place}">${place === "spans" ? "includes 0" : "excludes 0"}</span>` : ""}` : r.est !== null ? `<span class="av-cmp-v">${esc(fmtDiff(m, r.est))}</span><span class="av-ci-text" title="${esc(r.method)}">no interval</span>` : '<span class="av-cmp-v av-cmp-v--none">—</span>'}</div>`;
-    return `<li class="av-cmp-drow${r.noise ? " av-cmp-drow--noise" : ""}"${attrs({ "data-place": place || undefined, "data-a": r.a, "data-b": r.b })}><div class="av-cmp-dlabel">${side(r.a)}<span class="av-cmp-minus" aria-hidden="true">minus</span>${side(r.b)}</div><div class="av-cmp-cell">${trackHtml}</div>${nums}<p class="av-cmp-reading">${reading(r)}</p></li>`;
-  };
-  const ticks = ticksHtml(sc.ticks.map(t => ({ x: (t + sc.M) / (2 * sc.M), label: fmtDiff(m, t, false) })), { top: true });
-  const first = mode === "baseline" ? "the alternative" : "the first";
-  const second = mode === "baseline" ? ctx.arms.label(src.baseline!) : "the second";
-  const axisHtml = `<div class="av-cmp-daxis" aria-hidden="true"><span class="av-cmp-axis-cap">${esc(diffCaption(m))}</span>${ticks}<span></span></div><div class="av-cmp-ddir" aria-hidden="true"><span></span><div class="av-cmp-ddir-track"><span>← ${esc(second)} higher${better === "lower" ? " (better)" : ""}</span><span>${esc(first)} higher${better === "higher" ? " (better)" : ""} →</span></div><span></span></div>`;
-  const methods = [...new Set([...rows, ...noise].map(r => r.method).filter(Boolean))];
-  const legend = `<p class="av-legend av-cmp-legend"><span><span class="av-legend-pt"></span>${esc(center === "median" ? "difference in medians: first minus second" : "difference: first minus second")}</span><span><span class="av-legend-ci"></span>95% interval</span><span><span class="av-cmp-key-zero"></span>zero: no difference</span>${thr ? `<span><span class="av-cmp-key-ref av-cmp-key-ref--rule"></span>${esc(thr.label || `threshold ${fmtDiff(m, thr.value)}`)}</span>` : ""}${band !== null ? `<span><span class="av-legend-noise"></span>${esc(`gap between identical alternatives (${fmtDiff(m, band).replace(/^\+/, "")}), either way`)}</span>` : ""}</p>`;
-  const main = rows.length ? `<ul class="av-cmp-dlist" aria-label="${esc(`Differences in ${name}`)}">${rows.map(rowHtml).join("")}</ul>` : "";
-  const noiseHtml = noise.length ? `<div class="av-cmp-noise" role="group" aria-label="Chance alone"><p class="av-cmp-noise-label"><span class="av-eyebrow">Chance alone</span><span>Alternatives that received identical material. Their gap is what chance produces between copies of the same thing.</span></p><ul class="av-cmp-dlist">${noise.map(rowHtml).join("")}</ul></div>` : "";
-  const method = input.method === false ? "" : `<details class="av-cmp-method"><summary>How these differences are computed</summary><p>${esc(`Each row is the first alternative minus the second on ${name}, in ${diffCaption(m).replace(/^difference, /, "")}. Observations without a valid value are left out of both sides and counted beside them, never as failures. The interval covers variation between the observations shown, not cases or people the comparison did not include.`)}</p>${methods.length ? `<ul>${methods.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</details>`;
-  const aside = mode === "baseline" ? `each alternative minus ${ctx.arms.label(src.baseline!)}` : mode === "all" ? "every pair, later minus earlier" : "the pairs named, first minus second";
-  return `<div class="av-cmp-dpanel" data-kind="${m.kind}">${metricHeading(m, aside, false)}${legend}<div class="av-cmp-dgrid">${axisHtml}${main}${noiseHtml}</div>${method}</div>`;
+    return { pairs, refused };
+  }
+  if (given === "all" || (!baseline && given !== "baseline")) { const out: Array<[string, string]> = []; for (let i = 0; i < alts.length; i++) for (let j = i + 1; j < alts.length; j++) out.push([alts[j], alts[i]]); return { pairs: out, refused }; }
+  return { pairs: baseline && alts.includes(baseline) ? alts.filter(a => a !== baseline).map(a => [a, baseline] as [string, string]) : [], refused };
 }
 
 export function difference(input: DifferenceInput, ctx: RenderContext): string {
-  const src = resolve("difference", input, ctx, false);
-  if (typeof src === "string") return src;
-  const pick = strings(input.metrics);
-  if (pick) { const bad = pick.filter(id => !src.metrics.some(m => m.id === id)); if (bad.length) src.problems.push(`No metric named ${listed(bad)}. Metrics: ${listed(src.metrics.map(m => m.id))}.`); }
-  const wanted = typeof input.metric === "string" ? input.metric : undefined;
-  if (wanted && !src.metrics.some(m => m.id === wanted)) src.problems.push(`No metric “${wanted}” to draw. Metrics: ${listed(src.metrics.map(m => m.id))}.`);
-  const metrics = pick ? [...new Set(pick)].map(id => src.metrics.find(m => m.id === id)).filter((m): m is Metric => !!m)
-    : [(wanted ? src.metrics.find(m => m.id === wanted) : src.metrics.find(m => m.primary === true) || src.metrics[0])].filter((m): m is Metric => !!m);
-  if (!metrics.length) return frame("difference", input, `${problemList(src.problems)}${empty("No metric to compare on.")}`);
-  if (src.alts.length < 2) return frame("difference", input, `${problemList(src.problems)}${empty("A difference needs two alternatives.")}`);
-  if (metrics.length > 1 && input.threshold !== undefined && input.threshold !== null) src.problems.push("A threshold is in one metric's units, so it is drawn only when the block shows one metric.");
-  const panels = metrics.map(m => differencePanel(src, m, input, ctx, metrics.length === 1)).join("");
-  return frame("difference", input, `${problemList(src.problems)}${scopeLine(src, ctx)}${coverageLine(src, ctx, metrics)}${panels}`, metrics.length === 1 ? { "data-kind": metrics[0].kind } : {});
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("difference", input, empty("This view needs a comparison."));
+  const f = filterOf(input), ev = evidenceAs(data, f);
+  // A difference reads one metric unless the view names several: the one it names, else the primary.
+  const named = strings(input.metrics).length ? strings(input.metrics) : text(input.metric) ? [text(input.metric)] : [];
+  const unknownMetrics = named.filter(id => !metricOf(data, id));
+  const ms = named.length ? metricsOf(data, named) : [pickMetric(data, undefined).m].filter((m): m is Metric => !!m);
+  const metricNote = unknownMetrics.length ? '<p class="av-chart-note">' + icon("alert") + 'The comparison names no metric ' + listWords(unknownMetrics.map(x => '<code>' + esc(x) + '</code>')) + '.</p>' : "";
+  if (!ms.length) return frame("difference", input, empty(named.length ? "The comparison names none of the metrics this view asks for." : "The comparison has no metrics.") + metricNote);
+  const center: Center = input.center === "median" ? "median" : "mean";
+  const baseline = text(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+  const alts = altOrder(data, f).filter(a => alternativeIds(data).includes(a));
+  const identical = identicalGroups(data, input.identical);
+  const chosen = pairsFor(alts, input.pairs, baseline);
+  let pairs = chosen.pairs;
+  // Identical copies against each other, for chance, when not already among the pairs.
+  const chancePairs = identical.flatMap(g => g.slice(1).map(x => [x, g[0]] as [string, string])).filter(([x, y]) => alts.includes(x) && alts.includes(y));
+  const extra = chancePairs.filter(([x, y]) => !pairs.some(([p, q]) => (p === x && q === y) || (p === y && q === x)));
+  pairs = [...pairs, ...extra];
+  const refusedNote = chosen.refused.length ? '<p class="av-chart-note">' + icon("alert") + 'Left out ' + (chosen.refused.length === 1 ? "a pair" : chosen.refused.length + " pairs") + ': ' + chosen.refused.join("; ") + '.</p>' : "";
+  const notes = selectionNotes(data, ctx, f, alts, Array.isArray(input.pairs) || input.pairs === "all" ? "" : baseline) + metricNote + refusedNote;
+  if (!pairs.length) return frame("difference", input, notes + empty(alts.length < 2 ? "A difference needs two alternatives." : "Name a baseline or pairs to compare."));
+  if (pairs.length > 120) return frame("difference", input, notes + empty(fmtInt(pairs.length) + " pairs are too many to read at once; name a baseline or the pairs to compare."));
+  const same = (a: string, b: string) => identical.some(g => g.includes(a) && g.includes(b));
+  // A threshold is in one metric's units, so it is drawn only when the view shows one metric.
+  const thrGiven = input.threshold !== undefined && input.threshold !== null;
+  const thrNote = thrGiven && ms.length > 1 ? '<p class="av-chart-note">' + icon("alert") + 'A threshold is in the units of one metric, and this view shows ' + ms.length + ', so it is not drawn; show one metric to set it against.</p>' : "";
+  const inPairs = uniqIds(pairs.flat());
+  const sections = ms.map(m => {
+    let ds = pairs.map(([a, b]) => { const d = diffOf(ev, m.id, a, b, f) as MetricDifference; return { a, b, d, at: diffAt(d, center) }; });
+    if (input.sort === "difference") ds = ds.slice().sort((x, y) => (y.at.est ?? -Infinity) - (x.at.est ?? -Infinity));
+    const thr = m.kind === "ordinal" || ms.length > 1 ? null : thresholdOf(input.threshold === undefined ? undefined : input.threshold, undefined);
+    const chance = Math.max(0, ...ds.filter(x => same(x.a, x.b)).map(x => Math.abs(x.at.est ?? 0)));
+    const vals: number[] = [0];
+    for (const x of ds) { const e = x.at.est, iv = x.at.iv; if (isNum(e)) vals.push(e); if (iv) vals.push(iv[0], iv[1]); }
+    if (chance) vals.push(chance, -chance);
+    if (thr) vals.push(thr.value);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const span = hi - lo || (isRate(m) ? 0.2 : m.kind === "ordinal" ? 0.5 : 1);
+    lo -= span * 0.06; hi += span * 0.06;
+    if (isRate(m)) { lo = Math.max(-1, lo); hi = Math.min(1, hi); }
+    if (m.kind === "ordinal") { lo = Math.max(-0.5, lo); hi = Math.min(0.5, hi); }
+    const dom = domainOf(undefined, [lo, hi]);
+    const s = scale(Math.min(dom.lo, lo), Math.max(dom.hi, hi));
+    const dir = direction(m);
+    const rows = ds.map(x => {
+      const e = x.at.est, iv = x.at.iv, ident = same(x.a, x.b);
+      const v = verdict(m, iv);
+      const word = ident ? '<span class="av-dword av-dword--chance">chance</span>' : v.word ? '<span class="av-dword av-dword--' + (v.place === "spans" ? "flat" : v.good > 0 ? "up" : v.good < 0 ? "down" : "flat") + '">' + esc(v.word) + '</span>' : "";
+      const tone = ident ? " is-chance" : v.good > 0 ? " is-up" : v.good < 0 ? " is-down" : "";
+      const pooled = isNum(e) && !iv;
+      const band = chance && !ident ? '<span class="av-band av-band--chance" style="left:' + pc(s, -chance) + ';width:' + (Math.max(0.002, s.at(chance) - s.at(-chance)) * 100).toFixed(3) + '%"' + tipAttr("Identical copies differed by up to " + fmtDiffVal(m, chance) + ": chance alone") + '></span>' : "";
+      const bar = isNum(e) ? '<span class="av-dbar' + tone + '" style="left:' + pc(s, Math.min(0, e)) + ';width:' + (Math.abs(s.at(e) - s.at(0)) * 100).toFixed(3) + '%"></span>' : "";
+      const plain = ctx.arms.label(x.a) + " vs " + ctx.arms.label(x.b);
+      const track = isNum(e) ? band + (thr ? refLine(s, thr.value, thr.label, "av-ref--threshold") : "") + bar + intervalMark(s, { lo: iv?.[0], hi: iv?.[1], est: e, mark: ctx.arms.glyph(x.a), hollow: pooled, cls: tone.trim() || undefined, style: "--c:" + ctx.arms.color(x.a), tip: metricName(m) + ", " + plain + ": " + fmtDiffVal(m, e) + (iv ? " (95% " + fmtDiffVal(m, iv[0]) + " to " + fmtDiffVal(m, iv[1]) + ")" : pooled ? ", no interval" : "") + (x.d.n ? ", n " + x.d.n[0] + " vs " + x.d.n[1] : "") }) : '<span class="av-track-empty">' + esc(x.at.method) + '</span>';
+      return '<div class="av-drow is-head' + (ident ? " is-identical" : "") + ' is-traceable" data-arm="' + esc(x.a) + '" data-versus="' + esc(x.b) + '"' + (isNum(e) ? ' data-sort-value="' + e + '"' : "") + traceObs({ alt: [x.a, x.b], metric: m.id }, metricName(m) + ": " + plain) + ' role="button" tabindex="0" aria-label="' + esc(plain + ": " + fmtDiffVal(m, e) + (iv ? ", 95% interval " + fmtDiffVal(m, iv[0]) + " to " + fmtDiffVal(m, iv[1]) : "") + (ident ? ", identical copies: chance" : v.word ? ", " + v.word : "") + ". Open the evidence.") + '">' +
+        '<div class="av-drow-label">' + ctx.arms.tag(x.a) + '<span class="av-vs">vs</span>' + ctx.arms.tag(x.b, { id: false }) + (ident ? '<span class="av-flag av-flag--ident">identical copies</span>' : "") + '</div>' +
+        '<div class="av-drow-track av-track" dir="ltr">' + track + '</div>' +
+        '<div class="av-drow-value"><span class="av-dval av-num">' + esc(fmtDiffVal(m, e)) + '</span>' + word + (iv ? '<span class="av-dsub av-num">95% ' + esc(fmtDiffVal(m, iv[0])) + ' to ' + esc(fmtDiffVal(m, iv[1])) + '</span>' : pooled ? '<span class="av-dsub">no interval</span>' : "") + (x.d.n ? '<span class="av-dcounts av-num">n ' + x.d.n[0] + ' vs ' + x.d.n[1] + '</span>' : "") + '</div></div>';
+    }).join("");
+    const methods = [...new Set(ds.map(x => x.at.method).filter(Boolean))];
+    const what = m.kind === "ordinal" ? "Probability of superiority minus one half: how often a rating of the first beats one of the second, ties counting half; 0 means neither tends higher." : m.kind === "preference" ? "Net share of decisive head-to-head judgments: wins minus losses over decisive ones." : m.kind === "rank" ? "Difference in " + (center === "median" ? "median" : "mean") + " rank: negative means placed nearer first." : isRate(m) ? "Difference in rates, in percentage points." : "Difference in " + (center === "median" ? "medians" : "means") + (m.unit ? ", in " + m.unit : "") + ".";
+    const ticks = domainOf(undefined, [s.lo, s.hi]).ticks.filter(t => t >= s.lo && t <= s.hi);
+    // Each metric's set is a named group within the view, not a landmark: two difference views of one metric would
+    // otherwise put two landmarks of the same name on the page.
+    return '<section class="av-diffset" data-metric="' + esc(m.id) + '" role="group" aria-label="' + esc(metricName(m)) + '"><header class="av-diffset-head"><p class="av-diffset-title">' + esc(metricName(m)) + '</p><p class="av-diffset-sub">' + esc(what + (dir ? " " + dirWords(m).charAt(0).toUpperCase() + dirWords(m).slice(1) + "." : " This metric names no better direction, so differences are higher or lower, never better or worse.")) + '</p></header>' +
+      '<div class="av-chart av-contrast" style="' + gridStyle(s, ticks, [0]) + '" data-av-reveal>' + rows + '<div class="av-drow av-drow--axis" aria-hidden="true"><span></span>' + axisRow(s, ticks, x => (x === 0 ? "0" : fmtDiffVal(m, x))) + '<span></span></div></div>' +
+      (input.method === false ? "" : '<p class="av-chart-note">' + icon("ruler") + esc(methods.map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(". ") + ".") + '</p>') + '</section>';
+  }).join("");
+  const legend = '<div class="av-legend"><span class="av-lg"><i class="av-lg-iv"></i>95% interval</span><span class="av-lg"><i class="av-lg-ring"></i>no interval</span>' + (identical.length ? '<span class="av-lg"><i class="av-lg-band"></i>spread between identical copies (chance alone)</span>' : "") + '<span class="av-lg av-lg--note">first minus second · “better” and “worse” only where the interval excludes zero and the metric names a direction</span>' + (input.sort === "difference" ? '<span class="av-lg av-lg--note">' + icon("sort") + 'sorted by difference</span>' : "") + '</div>';
+  const table = dataTable("Differences", ["Metric", "First", "Second", "Difference", "95% interval", "Method"], ms.flatMap(m => pairs.map(([a, b]) => { const at = diffAt(diffOf(ev, m.id, a, b, f), center); return [metricName(m), ctx.arms.label(a), ctx.arms.label(b), fmtDiffVal(m, at.est), at.iv ? fmtDiffVal(m, at.iv[0]) + " to " + fmtDiffVal(m, at.iv[1]) : "", at.method]; })), { hidden: true });
+  return frame("difference", input, notes + thrNote + evidenceWarnings(data, ctx, ms.map(m => ({ m, sums: summarize(ev, m.id, f) })), inPairs) + sections + legend + (extra.length ? '<p class="av-chart-note">Identical copies are compared with each other too: their difference is what chance alone produces.</p>' : "") + table);
 }
+const uniqIds = (xs: string[]) => [...new Set(xs)];
 
 // ------------------------------------------------------------------ hierarchy
 
-export interface HierarchyInput extends CompareInput {
-  /** Group levels to show; deeper groups fold into their ancestor at this depth. */
-  depth?: number;
-  /** Differences between sibling groups at each level (default true). */
-  between?: boolean;
-  center?: Center;
-  method?: boolean;
+export function hierarchy(input: HierarchyInput, ctx: RenderContext): string {
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("hierarchy", input, empty("This view needs a comparison."));
+  const { m, missing } = pickMetric(data, input.metric);
+  if (!m) return frame("hierarchy", input, empty(missing ? "The comparison names no metric “" + missing + "”." : "The comparison has no metric to group."));
+  const f = filterOf(input), ev = evidenceAs(data, f);
+  const center: Center = input.center === "median" ? "median" : "mean";
+  const titled = Object.assign({}, input, { title: input.title ?? "Groups: " + metricName(m) });
+  const levels = m.kind === "ordinal" ? ordinalLevels(data, m) : [];
+  const altSums = summarize(ev, m.id, f);
+  const shown = altSums.map(s => s.alternative);
+  const notes = selectionNotes(data, ctx, f, shown, "") + evidenceWarnings(data, ctx, [{ m, sums: altSums }], shown);
+  const maxDepth = Math.max(0, ...(data.alternatives || []).map(a => groupPath(a && a.group).length));
+  const depthCap = maxDepth ? (isNum(input.depth) ? Math.max(1, Math.min(maxDepth, Math.floor(input.depth))) : maxDepth) : 0;
+  // Every node: groups at each depth, then the alternatives under the deepest group shown.
+  type HNode = { depth: number; path: string[]; s: MetricSummary; members: string[]; alt?: string };
+  const nodes: HNode[] = [];
+  const groupsAt = Array.from({ length: depthCap }, (_, d) => summarizeGroups(ev, m.id, d, f));
+  const walk = (prefix: string[], d: number) => {
+    if (d >= depthCap) return;
+    for (const g of groupsAt[d].filter(x => prefix.every((p, i) => x.path[i] === p) && x.path.length === d + 1)) {
+      nodes.push({ depth: d, path: g.path, s: g, members: g.members });
+      walk(g.path, d + 1);
+      // Members not inside a deeper group shown sit directly under this one.
+      const deeper = d + 1 < depthCap ? groupsAt[d + 1].filter(x => g.path.every((p, i) => x.path[i] === p)).flatMap(x => x.members) : [];
+      for (const a of g.members) { if (deeper.includes(a)) continue; const s = altSums.find(x => x.alternative === a); if (s) nodes.push({ depth: d + 1, path: [...g.path, a], s, members: [a], alt: a }); }
+    }
+  };
+  walk([], 0);
+  const ungrouped = altSums.filter(s => !nodes.some(n => n.alt === s.alternative));
+  const vals: number[] = [];
+  for (const n of nodes) { const v = centerOf(n.s, m, center), iv = intervalOf(n.s, m, center); if (v !== null) vals.push(v); if (iv) vals.push(iv[0], iv[1]); }
+  for (const s0 of ungrouped) { const v = centerOf(s0, m, center), iv = intervalOf(s0, m, center); if (v !== null) vals.push(v); if (iv) vals.push(iv[0], iv[1]); }
+  const dom = domainOf(m, vals);
+  const s = scale(dom.lo, dom.hi);
+  // A row opens its evidence, so it is a button, and a button carries no level: its place in the tree is said in its
+  // name instead ("Bus 14, in Transit"), and a group's name says how many members it pools.
+  const row = (n: HNode, loose = false) => {
+    const h = headline(n.s, m, center), v = centerOf(n.s, m, center), iv = intervalOf(n.s, m, center);
+    const track = m.kind === "ordinal" ? levelsBar(n.s.levels || levels, n.s.counts || [], n.s.medianLevel) : v === null ? '<span class="av-track-empty">no valid values</span>' : intervalMark(s, { lo: iv?.[0], hi: iv?.[1], est: v, mark: n.alt ? ctx.arms.glyph(n.alt) : '<i class="av-dot av-dot--group"></i>', hollow: h.pooled, style: n.alt ? "--c:" + ctx.arms.color(n.alt) : "", tip: h.main + (iv ? " (95% " + fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) + ")" : "") });
+    const head = n.alt ? ctx.arms.tag(n.alt) : '<span class="av-grouptag">' + icon("layers") + esc(n.path[n.path.length - 1]) + '<span class="av-muted av-num">' + n.members.length + '</span></span>';
+    const sub = iv ? "95% " + fmtVal(m, iv[0]) + " to " + fmtVal(m, iv[1]) : h.pooled ? "pooled over " + pooledWords(n.s) + ": no interval" : h.sub;
+    return '<div class="av-lrow av-hrow is-traceable' + (n.alt ? " is-leaf" : " is-group") + (loose ? " is-loose" : "") + '" style="--d:' + n.depth + '"' + (n.alt ? ' data-arm="' + esc(n.alt) + '"' : ' data-group="' + esc(n.path.join(" › ")) + '"') + traceObs({ alt: n.members, metric: m.id }, metricName(m) + ": " + (n.alt ? ctx.arms.label(n.alt) : n.path.join(" › "))) + ' role="button" tabindex="0" aria-label="' + esc((n.alt ? ctx.arms.label(n.alt) + (n.path.length > 1 ? ", in " + n.path.slice(0, -1).join(" › ") : "") : "Group " + n.path.join(" › ") + ", " + plural(n.members.length, "member")) + ": " + h.main + ", " + h.sub + ". Open the evidence.") + '">' +
+      '<div class="av-lrow-label av-hrow-label">' + head + smallFlag(h.small ? n.s.n : 0) + '</div><div class="av-lrow-track av-track' + (m.kind === "ordinal" ? " av-track--ord" : "") + '" dir="ltr">' + track + '</div>' +
+      '<div class="av-lrow-value"><span class="av-rate"><span class="av-rate-main">' + esc(h.main) + '</span><span class="av-rate-sub">' + esc(sub) + '</span></span></div></div>';
+  };
+  const chart = (inner: string) => '<div class="av-chart av-metric av-hier" style="' + (m.kind === "ordinal" ? "" : gridStyle(s, dom.ticks, [])) + '" data-av-reveal><div class="av-chart-head" aria-hidden="true"><span>' + (nodes.length ? "Group" : "Alternative") + '</span><span class="av-chart-head-track">' + esc(metricName(m)) + '</span><span class="av-chart-head-value">Value</span></div>' + inner + (m.kind === "ordinal" ? "" : '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + axisRow(s, dom.ticks, x => fmtVal(m, x)) + '<span></span></div>') + '</div>';
+  const looseRows = ungrouped.map(u => row({ depth: 0, path: [u.alternative], s: u, members: [u.alternative], alt: u.alternative }, true)).join("");
+  if (!nodes.length) return frame("hierarchy", titled, notes + empty("No alternative names a group" + (maxDepth ? " among those shown" : "") + ", so there is nothing to nest; the alternatives are listed as they are.") + (looseRows ? chart(looseRows) : ""));
+  const between = input.between === false ? "" : betweenSiblings(ev, m, f, center, depthCap);
+  const body = chart(nodes.map(n => row(n)).join("") + looseRows) +
+    '<div class="av-legend">' + (m.kind === "ordinal" ? levelsLegend(levels, m) : '<span class="av-lg"><i class="av-lg-iv"></i>95% interval</span><span class="av-lg"><i class="av-dot av-dot--group av-lg-dot"></i>a group: its members’ evidence pooled</span>') + (ungrouped.length ? '<span class="av-lg av-lg--note">' + plural(ungrouped.length, "alternative") + ' without a group listed last</span>' : "") + '</div>' +
+    (input.method === false ? "" : methodLine(nodes.map(n => n.s), "A group pools its members’ evidence: its value is not an average of member values", m, center)) + between;
+  return frame("hierarchy", titled, notes + body);
 }
 
-interface Gap { a: string; b: string; est: number | null; ci: [number, number] | null; method: string }
-
-/** Alternatives nested under their groups, each group a pooled row from
- * summarizeGroups, and (with `between`) sibling groups differenced through
- * groupComparison, so groups read exactly as alternatives do. */
-function groupedView(src: Source, m: Metric, ctx: RenderContext, o: { maxDepth: number; between: boolean; center: Center; thr: { value: number; label: string } | null; title?: string }): { grid: string; legend: string; flat: string; methods: string[] } {
-  const { center, thr } = o;
-  const tree = treeOf(src.alts, src.info, o.maxDepth);
-  const D = Math.max(0, ...src.alts.map(id => Math.min(o.maxDepth, groupPath(src.info.get(id)?.group).length)));
-  // Only the alternatives shown are pooled, so a group's row holds exactly the members drawn under it.
-  const scope: ComparisonFilter = src.alts.length < src.info.size ? { ...src.filter, alternatives: src.alts } : src.filter;
-  const caseScope: ComparisonFilter = { ...(src.filter.cases ? { cases: src.filter.cases } : {}), ...(src.filter.caseGroups ? { caseGroups: src.filter.caseGroups } : {}) };
-  const sums = bySummary(summarize(src.data, m.id, src.filter));
-  const heads = new Map(src.alts.map(id => [id, head(m, sums.get(id), center)]));
-  const pooled = new Map<string, { s: MetricSummary; h: Head }>();
-  for (let d = 0; d < D; d++) for (const g of summarizeGroups(src.data, m.id, d, scope) || []) {
-    const path = strings(g?.path) || (() => { const first = (strings(g?.members) || []).find(id => src.info.has(id)); return first ? groupPath(src.info.get(first)!.group).slice(0, d + 1) : null; })();
-    if (path && !pooled.has(JSON.stringify(path))) pooled.set(JSON.stringify(path), { s: g, h: head(m, g, center) });
-  }
-  const pooledOf = (n: TreeNode) => pooled.get(JSON.stringify(n.path));
-
-  const gapsOf = new Map<TreeNode, Gap[]>();
-  const byDepth = new Map<number, Comparison>();
-  const visit = (n: TreeNode) => {
-    const kids = n.items.filter((it): it is { node: TreeNode } => "node" in it).map(it => it.node);
-    if (o.between && kids.length >= 2) {
-      const d = n.path.length;
-      if (!byDepth.has(d)) byDepth.set(d, groupComparison(src.data, d, scope));
-      const gc = byDepth.get(d)!;
-      const pairs: Array<[TreeNode, TreeNode]> = kids.length <= 4 ? kids.flatMap((x, i) => kids.slice(i + 1).map((y): [TreeNode, TreeNode] => [x, y])) : kids.slice(1).map((y): [TreeNode, TreeNode] => [kids[0], y]);
-      gapsOf.set(n, pairs.map(([x, y]) => {
-        const r = differenceOf(gc, m.id, x.path.join(" › "), y.path.join(" › "), caseScope);
-        const part = center === "median" && r?.median ? r.median : r;
-        return { a: groupName(x.path[d]), b: groupName(y.path[d]), est: num(part?.estimate), ci: iv(part?.interval), method: typeof part?.method === "string" ? part.method : "" };
-      }));
-    }
-    kids.forEach(visit);
-  };
-  visit(tree);
-  const allGaps = [...gapsOf.values()].flat();
-  const ds = diffScale(allGaps.flatMap(g => [g.est, ...(g.ci || [])]).filter(isNum), SHARE.has(m.kind) ? 1 : m.kind === "ordinal" ? .5 : Infinity);
-
-  const values = [...heads.values(), ...[...pooled.values()].map(p => p.h)].flatMap(h => [h.v, ...(h.ci || [])]).filter(isNum);
-  const extra = m.kind === "numeric" ? src.alts.flatMap(id => (sums.get(id)?.values || []).filter(isNum)) : [];
-  const places = rankPlaces(m, src.alts, sums);
-  const sc = scaleFor(m, [...values, ...extra, ...(thr ? [thr.value] : [])], places);
-  const baseRefs: Ref[] = [...(thr ? [{ value: thr.value, kind: "rule" as const }] : []), ...(m.kind === "preference" ? [{ value: 0.5, kind: "even" as const }] : [])];
-  const better = directed(m);
-
-  const gapRow = (g: Gap, depth: number, scopeName: string) => {
-    const place = g.ci ? placement(g.ci, 0) : null;
-    const tone = place && place !== "spans" && better ? ((place === "above") === (better === "higher") ? "better" : "worse") : "";
-    const style = `--c:var(--av-ink-2);--z:${ds.at(0)};${g.est !== null ? `--p:${ds.at(g.est)};` : ""}${g.ci && g.est !== null ? `--lo:${ds.at(g.ci[0])};--hi:${ds.at(g.ci[1])};` : ""}`;
-    const aria = `${g.a} minus ${g.b}, ${metricName(m)}: ${g.ci && g.est !== null ? `${fmtDiff(m, g.est)}, 95% interval ${fmtDiff(m, g.ci[0])} to ${fmtDiff(m, g.ci[1])}` : `${g.est !== null ? `${fmtDiff(m, g.est)}, ` : ""}no interval${g.method ? ` (${g.method})` : ""}`}`;
-    const card = tipAttr({ over: `Between ${scopeName} · ${metricName(m)}`, title: `${g.a} minus ${g.b}`, rows: [["Difference", g.est !== null ? fmtDiff(m, g.est) : "none"], ["95% interval", g.ci && g.est !== null ? `${fmtDiff(m, g.ci[0], false)} to ${fmtDiff(m, g.ci[1], false)}` : "none"]], note: g.method || undefined });
-    const cell = `<div class="av-cmp-dtrack av-cmp-dtrack--mini${g.est !== null ? "" : " av-cmp-track--empty"}" role="img" aria-label="${esc(aria)}" style="${style}"${card}><span class="av-cmp-zero"></span>${g.ci && g.est !== null ? '<span class="av-ci"></span><span class="av-pt" data-av-tip-at></span>' : g.est !== null ? '<span class="av-pt av-pt--pooled" data-av-tip-at></span>' : '<span class="av-cmp-none">no interval</span>'}<span class="av-cmp-dend av-cmp-dend--l">${esc(fmtDiff(m, -ds.M, false))}</span><span class="av-cmp-dend av-cmp-dend--r">${esc(fmtDiff(m, ds.M, false))}</span></div>`;
-    const nums = `<div class="av-cmp-num" role="cell">${g.ci && g.est !== null ? `<span class="av-cmp-v">${esc(fmtDiff(m, g.est))}</span><span class="av-ci-text">${esc(`${fmtDiff(m, g.ci[0], false)} to ${fmtDiff(m, g.ci[1], false)}`)}</span>` : g.est !== null ? `<span class="av-cmp-v">${esc(fmtDiff(m, g.est))}</span><span class="av-ci-text" title="${esc(g.method)}">no interval</span>` : `<span class="av-cmp-v av-cmp-v--none" title="${esc(g.method)}">—</span>`}${place ? `<span class="av-cmp-place av-cmp-place--${place}${tone ? ` av-cmp-place--${tone}` : ""}">${place === "spans" ? "includes 0" : `excludes 0${tone ? ` · ${tone}` : ""}`}</span>` : ""}</div>`;
-    const label = `<span class="av-eyebrow">${esc(`Between ${scopeName}`)}</span><span class="av-cmp-gap-name">${esc(g.a)} <span class="av-cmp-minus">minus</span> ${esc(g.b)}</span>`;
-    return row(label, cell, nums, { style: `--depth:${depth}` }, ` av-cmp-row--gap${place ? ` av-cmp-row--${place}` : ""}`);
-  };
-  const render = (n: TreeNode, depth: number): string => {
-    let out = (gapsOf.get(n) || []).map(g => gapRow(g, depth, n.path.length ? groupName(n.path[n.path.length - 1]) : "top-level groups")).join("");
-    const parent = n.path.length ? pooledOf(n) : undefined;
-    for (const it of n.items) {
-      if ("alt" in it) {
-        const id = it.alt, s = sums.get(id), h = heads.get(id)!;
-        const refs = [...baseRefs, ...(parent?.h.ok && parent.h.v !== null && m.kind !== "ordinal" ? [{ value: parent.h.v, kind: "parent" as const }] : [])];
-        out += row(ctx.arms.tag(id), track(m, s, h, sc, { color: ctx.arms.color(id), refs, aria: trackAria(m, ctx.arms.label(id), h, center), places, center, who: ctx.arms.label(id), mark: ctx.arms.mark(id) }), numbers(h, s), { "data-arm": id, style: `--depth:${depth}` }, " av-cmp-row--alt");
-      } else {
-        const g = it.node, p = pooledOf(g), h = p?.h || head(m, undefined), name = groupName(g.path[g.path.length - 1]);
-        const subgroups = g.items.filter(x => "node" in x).length;
-        const label = `<span class="av-cmp-gname">${esc(name)}</span><span class="av-cmp-gmeta">${esc(`${g.members.length} ${g.members.length === 1 ? "alternative" : "alternatives"}${subgroups ? ` in ${subgroups} ${subgroups === 1 ? "group" : "groups"}` : ""}, pooled`)}</span>`;
-        out += `${row(label, track(m, p?.s, h, sc, { color: "var(--av-ink-2)", refs: baseRefs, aria: trackAria(m, `${name} (pooled)`, h, center), places, center, dots: false, who: `${name}, pooled` }), numbers(h, p?.s), { "data-group": JSON.stringify(g.path), style: `--depth:${depth}` }, " av-cmp-row--group")}${render(g, depth + 1)}`;
+/** Differences between sibling groups at every depth shown: groups that share their parent, later minus earlier. */
+function betweenSiblings(ev: Comparison, m: Metric, f: ReturnType<typeof filterOf>, center: Center, depthCap: number): string {
+  const rows: string[] = [];
+  for (let d = 0; d < depthCap; d++) {
+    const g = groupComparison(ev, d, f);
+    const ids = Object.keys(g.members);
+    const parents = uniqIds(ids.map(id => g.paths[id].slice(0, d).join(" › ")));
+    for (const parent of parents) {
+      const sib = ids.filter(id => g.paths[id].slice(0, d).join(" › ") === parent);
+      for (let i = 0; i < sib.length; i++) for (let j = i + 1; j < sib.length; j++) {
+        const at = diffAt(diffOf(g, m.id, sib[j], sib[i]), center);
+        const v = verdict(m, at.iv);
+        rows.push('<tr data-depth="' + d + '"><th scope="row">' + esc(g.paths[sib[j]][d]) + ' <span class="av-vs">vs</span> ' + esc(g.paths[sib[i]][d]) + (parent ? ' <span class="av-muted">in ' + esc(parent) + '</span>' : "") + '</th><td class="av-num">' + esc(fmtDiffVal(m, at.est)) + (v.word ? ' <span class="av-dword av-dword--' + (v.good > 0 ? "up" : v.good < 0 ? "down" : "flat") + '">' + esc(v.word) + '</span>' : "") + '</td><td class="av-num">' + (at.iv ? esc(fmtDiffVal(m, at.iv[0]) + " to " + fmtDiffVal(m, at.iv[1])) : '<span class="av-muted">none</span>') + '</td><td class="av-muted">' + esc(at.method) + '</td></tr>');
       }
     }
-    return out;
-  };
-  const flat = D === 0 ? `<p class="av-cmp-scope"><span class="av-eyebrow">No groups</span>No alternative names a group, so every alternative sits at one level. Give alternatives a “group” path, outermost first, to nest them.</p>` : "";
-  const levels = m.kind === "ordinal" ? levelsOf(m, [...sums.values()][0]) : undefined;
-  const legend = `${legendFor(m, { threshold: thr, parent: D > 0 && m.kind !== "ordinal", center, levels })}${D > 0 ? `<p class="av-legend av-cmp-legend av-cmp-legend--rows"><span><span class="av-cmp-key-group"></span>a group, pooled over its members</span>${allGaps.length ? `<span><span class="av-cmp-key-zero"></span>“Between” rows: one group minus another, on their own scale centred on zero</span>` : ""}</p>` : ""}`;
-  const methods = [...methodsOf([...sums.values(), ...[...pooled.values()].map(p => p.s)]), ...new Set(allGaps.map(g => g.method).filter(Boolean))];
-  const grid = `<div class="av-cmp-grid av-cmp-grid--tree" role="table" aria-label="${esc(o.title || `${metricName(m)} by group`)}">${axis(sc, m, headCaption(m, center))}${render(tree, 0)}</div>`;
-  return { grid, legend, flat, methods };
-}
-
-export function hierarchy(input: HierarchyInput, ctx: RenderContext): string {
-  const src = resolve("hierarchy", input, ctx);
-  if (typeof src === "string") return src;
-  const m = src.metric!, center: Center = input.center === "median" ? "median" : "mean";
-  const maxDepth = isNum(input.depth) && input.depth >= 1 ? Math.floor(input.depth) : Infinity;
-  const view = groupedView(src, m, ctx, { maxDepth, between: input.between !== false, center, thr: m.kind === "ordinal" ? null : thresholdOf(undefined, m), title: input.title });
-  const note = `A group's row pools every observation of its members as one, so members with more observations weigh more. A row that starts “Between” is one group minus another: each group's observations are pooled and compared as two alternatives${m.kind === "preference" || m.kind === "rank" ? ", and judgments between two members of the same group are set aside" : ""}.`;
-  return frame("hierarchy", input, `${problemList(src.problems)}${metricHeading(m)}${view.legend}${scopeLine(src, ctx)}${coverageLine(src, ctx, [m])}${view.flat}${view.grid}${input.method === false ? "" : methodNote(m, view.methods, note)}`, { "data-kind": m.kind });
+  }
+  if (!rows.length) return "";
+  return '<div class="av-subhead">' + icon("compare") + 'Between sibling groups</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Differences between sibling groups"><table class="av-table av-table--mini"><thead><tr><th scope="col">Groups (later minus earlier)</th><th scope="col">Difference</th><th scope="col">95% interval</th><th scope="col">Method</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div>';
 }

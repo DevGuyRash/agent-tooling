@@ -2,7 +2,7 @@ version = 1
 receipt_dir = "packaging/receipts"
 
 [tasks.visual_library]
-inputs = ["plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/src/**", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/package.json", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build-theme.mjs", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/styles/components.css", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/styles/blocks/**"]
+inputs = ["plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/src/**", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/package.json", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build-theme.mjs", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/styles/components.css", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/styles/blocks/**", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/vendor/fonts/**"]
 command = ["node", "plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs", "--replace"]
 tools = ["node", "tsc"]
 [[tasks.visual_library.outputs]]

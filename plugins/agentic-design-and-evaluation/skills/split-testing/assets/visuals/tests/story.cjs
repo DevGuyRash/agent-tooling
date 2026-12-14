@@ -1,6 +1,6 @@
 // Every report tells its whole story: the checkers refuse a trial, comparison,
 // specification or collection that leaves out what a reader new to the work
-// needs, and the page opens with the story and reads every view. Expected
+// needs, and the page tells the story and reads every view. Expected
 // problems are written out by hand.
 "use strict";
 const fs = require("node:fs");
@@ -72,7 +72,7 @@ test("a decision rule the plan only points at is shown as the narrative states i
     'error narrative.story.rule: the plan\'s decision rule points the reader at "../README.md", which this report does not include, so the narrative states the rule',
   ], "a pointer with no rule stated");
   const html = V.renderReport(V.trialReport(pointed, { story: STORY, readings: READINGS, decision: { verdict: "adopt", headline: "Careful." } }));
-  const verdict = H.element(html, 'class="av-block av-block--verdict"');
+  const verdict = H.frame(html, "verdict");
   H.includes(verdict, STORY.rule, "the rule as the narrative states it");
   H.excludes(html, "../README.md", "the plan's pointer anywhere on the page");
 });
@@ -120,23 +120,32 @@ test("a collection tells the story of the whole and of each theme", () => {
   H.equal(lines(V.validateCollection(told)), [], "a told collection");
 });
 
-test("the story opens the page, each section's reading follows its title, and every view says how to read it", () => {
-  const html = V.renderReport(V.trialReport(trial, { title: "Tickets", story: STORY, readings: READINGS, decision: { verdict: "adopt", headline: "Use careful." } }));
-  H.equal(H.sectionIds(html)[0], "story", "the story first");
-  for (const part of ["Background", "What the decider wanted", "What was tested", "What was compared", "The cases", "How the decision was made", "This report covers", "It does not cover"]) H.includes(html, `<h3 class="av-story-h">${part}</h3>`, part);
-  H.includes(html, "Looks the account up before replying.", "an alternative in plain words");
-  H.includes(html, '<span class="av-read-tag">What this shows</span><div class="av-read-prose"><p>Careful passed 5 of 5, fast 3 of 5.</p>', "the arms section's reading");
-  H.includes(html, "How often each setup passed: on one case with the range its true pass rate likely falls in, over several cases as plain counts.", "the ladder's own words");
-  const labelled = V.renderReport(V.trialReport(trial, { story: STORY, readings: READINGS, decision: { verdict: "adopt", headline: "h", conditions: ["c"], limits: ["l"], changes: ["x"] } }));
-  for (const h of ["The decision holds when", "What this evidence does not show", "What would change the decision"]) H.includes(labelled, `<h3>${h}</h3>`, `the verdict's list "${h}", under its section`);
-  H.excludes(labelled, "<h3>Holds when</h3>", "the old label");
+test("the decision leads into the story and each view explains its evidence", () => {
+  const decision = {
+    verdict: "adopt", headline: "Use careful.", conditions: ["Tickets like these."],
+    limits: ["Cost was not measured."], changes: ["It loses a case."],
+  };
+  const html = V.renderReport(V.trialReport(trial, { title: "Tickets", story: STORY, readings: READINGS, decision }));
+  H.equal(H.sectionIds(html).slice(0, 2), ["verdict", "story"], "the decision and its context");
+  const story = H.text(H.element(html, 'id="story"'));
+  for (const words of ["Two ways of answering", STORY.intent, ...STORY.questions, STORY.rule, STORY.covers, STORY.notCovered,
+    ...Object.values(STORY.alternatives), ...Object.values(STORY.cases)]) H.includes(story, words);
+  const arms = H.element(html, 'id="arms"');
+  H.includes(arms, READINGS.arms, "the reading of these results");
+  H.ok(arms.indexOf(READINGS.arms) > arms.indexOf("</h2>"), "the reading follows the section heading");
+  H.includes(H.text(H.frame(arms, "ladder")), "Wilson", "the ladder explains the method");
+  const verdict = H.text(H.frame(html, "verdict"));
+  for (const words of [decision.headline, ...decision.conditions, ...decision.limits, ...decision.changes]) H.includes(verdict, words);
 });
 
-test("a view's own reading replaces the library's words where given, and says what this data shows", () => {
-  const html = V.renderBlock({ type: "bars", segments: [{ id: "s", label: "S" }], rows: [{ label: "r", values: { s: 1 } }], read: { shows: "Own shows.", says: "It says **this**." } }, V.createContext({}));
-  H.includes(html, "Own shows."); H.excludes(html, "How each item's total is made up.", "the library's words");
+test("a view's own reading replaces only the supplied parts of the explanation", () => {
+  const bars = { type: "bars", segments: [{ id: "s", label: "S" }], rows: [{ label: "r", values: { s: 1 } }] };
+  const plain = V.renderBlock(bars, V.createContext({}));
+  const html = V.renderBlock({ ...bars, read: { shows: "Own shows.", says: "It says **this**." } }, V.createContext({}));
+  H.includes(html, "Own shows.");
+  H.excludes(html, H.text(H.element(plain, 'class="av-frame-shows"')), "superseded explanation");
   H.includes(html, "It says <strong>this</strong>.", "the data's reading");
-  H.includes(html, "Each bar is one item split into parts in proportion", "the library's how-to-read, kept");
+  H.equal(H.text(H.element(html, 'class="av-how"')), H.text(H.element(plain, 'class="av-how"')), "default how-to-read");
 });
 
 test("story and reading text stays text", () => {
@@ -159,8 +168,8 @@ test("every view keeps its own reading, and an intervals chart reads as values, 
   H.includes(html, "Only two of three passed.", "the ladder's own reading");
   H.includes(html, "The ticket goes to the account first.", "the diagram's own reading");
   const box = H.element(html, 'id="commute"');
-  H.includes(box, "Values with the range each likely falls in", "the intervals chart's own explanation");
-  H.excludes(box, "How often each setup passed", "a pass-rate explanation on a chart of durations");
+  H.includes(H.text(box).toLowerCase(), "interval", "the intervals chart explains uncertainty");
+  H.excludes(H.text(box).toLowerCase(), "pass rate", "a pass-rate explanation on a chart of durations");
 });
 
 test("a specification cannot declare itself checked", () => {
@@ -179,7 +188,8 @@ test("two reports set side by side tell the story of the pairing", () => {
     readings: { glance: "Two adopted.", reports: "Both reports.", shifts: "No shift." } };
   const spec = V.compareReport(data, "one", "two");
   H.equal(lines(V.validateSpec(spec)), [], "the side-by-side page passes the checks every specification meets");
-  H.includes(V.renderReport(spec), "What this is about", "it opens with its story");
+  const story = H.text(H.element(V.renderReport(spec), 'id="story"'));
+  for (const side of ["A", "B"]) H.includes(story, side + ": Tickets. Two ways of answering", "the background on " + side);
 });
 
 test("a story whose parts are empty or blank is refused, whatever the report", () => {
@@ -242,10 +252,10 @@ test("a collection reads its timeline whenever two reports are dated, and its co
 
 test("a case's dossier gives the narrative's plain description in place of the scenario file's notes", () => {
   const noted = { ...trial, plan: { ...trial.plan, scenarios: trial.plan.scenarios.map(s => ({ ...s, description: "Checks run per qualify/README.md." })) } };
-  const told = H.element(V.renderReport(V.trialReport(noted, { story: STORY, readings: READINGS })), 'class="av-block av-block--cases"');
+  const told = H.frame(V.renderReport(V.trialReport(noted, { story: STORY, readings: READINGS })), "cases");
   H.includes(told, STORY.cases.quick, "the plain description");
   H.excludes(told, "qualify/README.md", "the notes' pointer to a file the report does not hold");
-  H.includes(H.element(V.renderReport(V.trialReport(noted)), 'class="av-block av-block--cases"'), "qualify/README.md", "without a narrative, the scenario's own notes");
+  H.includes(H.frame(V.renderReport(V.trialReport(noted)), "cases"), "qualify/README.md", "without a narrative, the scenario's own notes");
 });
 
 test("a hand-made specification describes the arms and cases it names for its views", () => {
@@ -366,15 +376,18 @@ test("cases a trial's pairwise judgments name need describing, even when no run 
 });
 
 test("an empty override of what a view shows or how to read it keeps the library's words", () => {
-  // The reviewer's block: shows and how given as empty text.
-  const block = { type: "intervals", independent: true, rows: [{ label: "Observed", k: 3, n: 6 }], read: { shows: "", how: "", says: "Three tickets passed out of six." } };
-  const html = H.element(V.renderReport({ title: "R", sections: [{ title: "S", blocks: [block] }] }), 'class="av-block av-block--ladder"');
-  H.includes(html, "This view", "what the view shows");
-  H.includes(html, "How to read it", "how to read it");
-  H.includes(html, "Three tickets passed out of six.", "what this data says");
-  const blank = H.element(V.renderReport({ title: "R", sections: [{ title: "S", blocks: [{ ...block, read: { shows: ["  "], how: [], says: "S." } }] }] }), 'class="av-block av-block--ladder"');
-  H.includes(blank, "This view", "a blank list keeps it too");
-  H.includes(blank, "How to read it", "and an empty one");
+  const reading = read => V.renderBlock({ type: "intervals", independent: true, rows: [{ label: "Observed", k: 3, n: 6 }], read }, V.createContext({}));
+  const says = "Three tickets passed out of six.";
+  const base = reading({});
+  for (const override of [{ shows: "", how: "" }, { shows: ["  "], how: [] }]) {
+    const html = reading({ ...override, says });
+    H.includes(html, says);
+    for (const part of ['class="av-frame-shows"', 'class="av-how"']) {
+      const expected = H.text(H.element(base, part));
+      H.ok(expected.length > 0, "the default explanation is empty");
+      H.equal(H.text(H.element(html, part)), expected, "default text for " + part);
+    }
+  }
 });
 
 test("a collection reads its shifts whenever a member's specification carries a comparison", () => {

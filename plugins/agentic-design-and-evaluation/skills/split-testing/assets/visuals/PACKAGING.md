@@ -8,7 +8,8 @@ A report is one HTML file that carries its styles, scripts and data and renders 
 | `assemble.py` | Packages any HTML body, styles, scripts, JSON and local assets into one offline file; `report.py` uses it. |
 | `dist/agentic-visuals.js` | The library, exposed as the browser global `AgenticVisuals`. |
 | `dist/agentic-startup.js` | A prelude that applies a stored theme before first paint. |
-| `styles/agentic-visuals.css` | Theme tokens generated from `src/theme.ts`, followed by `styles/components.css`. |
+| `styles/agentic-visuals.css` | The embedded typeface and its license, theme tokens, shared components and view styles. |
+| `vendor/fonts/` | [AV Sans](vendor/fonts/NOTICE.md), its license and the inputs and procedure for rebuilding the offline subset. |
 | `vendor/mermaid/` | Mermaid 12.0.0 with its license, notices and integrity record. |
 | `examples/` | A fictional trial and its narrative, a showcase specification, five fictional comparisons in `examples/comparisons/`, each with a narrative that tells its whole story, a collection of the trial and four comparisons (`collection.json`), and the script that renders them all (`assemble-previews.py --output DIR`, nine pages). |
 
@@ -130,7 +131,7 @@ Every resource is embedded, and the file's Content Security Policy is `default-s
 
 ## Rebuilding the library
 
-`src/` is the only source; edit it, never the generated `dist/` files or `styles/agentic-visuals.css`. `styles/components.css` and `styles/blocks/` hold the component styles and `src/theme.ts` the tokens. From `assets/visuals/`:
+Edit the TypeScript in `src/`, the tokens in `src/theme.ts` and the styles in `styles/components.css` and `styles/blocks/`. The build reads the checked-in font and checks its digest. Readers need no installed font or network connection. Run the following commands from `assets/visuals/` to regenerate and check the two bundles and the stylesheet.
 
 ```sh
 node build.mjs --replace   # rebuild dist/agentic-visuals.js, dist/agentic-startup.js and styles/agentic-visuals.css
@@ -138,7 +139,11 @@ node build.mjs --check     # compare a fresh build with those files; writes noth
 python3 -m unittest discover -s tests   # rendering, composition, checks, CLI, examples and, with Chrome on PATH, browser behavior
 ```
 
-The build needs Node.js 18 or newer and exactly the TypeScript version pinned in `package.json` (6.0.3), taken from a local `typescript` package or the one behind `tsc` on `PATH`; another version is refused unless named with `--compiler-version EXACT` for a deliberate qualification. It installs and downloads nothing, reads no `tsconfig.json`, accepts only static imports between local `.ts` modules, and checks every output before replacing any. `--replace` authorizes replacing differing outputs; an identical build is a no-op, and `--check` prints `unchanged PATH` for each output that is current. `node build.mjs --help` lists the options for a custom `--entry`, `--root`, `--output` or `--global`, which build only that bundle. The tests skip the browser cases when neither `google-chrome-stable` nor `chromium` is on `PATH`, and `python3 examples/make_fictional_trial.py` prints exactly `examples/fictional-trial.json`.
+Build with Node.js 18 or newer and the exact TypeScript version in `package.json`. The builder uses a local `typescript` package or the compiler behind `tsc` on `PATH`. Use `--compiler-version EXACT` only to qualify another version. The build installs and downloads nothing, ignores `tsconfig.json` and accepts only static imports between local `.ts` modules.
+
+The reader bundle omits comments and trims indentation at statement boundaries. This keeps standalone files small while preserving whitespace in literal content. The builder checks every output before replacing any. Use `--check` to compare without writing, `--replace` to update differing files and `--help` for single-bundle options. An identical build writes nothing.
+
+Browser tests look for Chrome, Chromium, Edge or Brave on `PATH` and skip if none is available. Check the test summary before claiming browser coverage. Use `python3 examples/make_fictional_trial.py` to reproduce `examples/fictional-trial.json`.
 
 ## Checking a report before delivery
 
@@ -146,9 +151,9 @@ The build needs Node.js 18 or newer and exactly the TypeScript version pinned in
 2. Run `report.py` (or `assemble.py`) and read its output line; an `error:` means nothing was written, and a `warning:` means the page lists input problems at its top.
 3. Open the file from an unrelated folder with the network unavailable. The page should render every section with no notice saying a block is unknown, could not render, or needs trial data, no input-check panel you did not expect, and diagrams drawn rather than showing their source.
 4. Compare the numbers a decision rests on with `trial.py summarize` or the trial JSON (for a comparison, the data or table itself), and confirm that invalid runs or observations, missing values and the cases behind any pooled difference are visible, including any "Unequal cases" note.
-5. Open a run from a case dossier, the failures view and the ledger, move with the arrow keys, filter the ledger, follow a `#run-1` link and a `#runs?outcome=fail` link, switch themes, and narrow the window to phone width (the ledger then shows its first 20 runs until "Show all").
-6. Check that untrusted text from runs or observations (excerpts, judge reasons, instruction texts, notes, sources) shows as text.
+5. Open runs from the cases, failures and ledger views. Step between runs and filter the ledger. Reopen a link to a run and a filtered view. Repeat at phone width and in the other theme.
+6. Inspect a message in its formatted and source views. Compare the underlying text with its record. Check decimals, case-sensitive units, line breaks and any pipe-delimited strings that readers might copy into another system.
 7. For a comparison, filter the observations table and follow an `#observations?outcome=invalid` link, and read a decision matrix's arithmetic against its weights.
-8. For a collection, compare its figures and each card's counts with its members' data, filter the index and switch its designs, open a member and one of its runs (`#report/ID/run-1`), return with Back and with Escape, open two members side by side from the picker and from a pair, and repeat at phone width in both themes. A collection carries every member's data, with every path and text in it: read them before sending the file on.
+8. Check the totals against the members, filter the index, open a member and follow a link inside it. Return to the same place. Compare two members. Pin a view from each, open the pair and try its link in a fresh browser. Match each pane to its source, including when the two views share a title. Review the content of every member before sharing the file. Filters hide content on screen but the file still contains it.
 
 [Qualifying visuals](../../references/qualifying-visuals.md) covers what such checks establish. A report that renders correctly says nothing about whether its analysis is valid.

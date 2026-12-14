@@ -1,0 +1,38 @@
+{
+  "file": "av-sans.woff2",
+  "sha256": "960cf1d9314e2f565ccd13a40d073a008f323ef460317bdf3303a424514c66a6",
+  "bytes": 50360,
+  "source": {
+    "name": "AdwaitaSans-Regular.ttf",
+    "sha256": "8381c33b9a44f066f2b99dba3d416a2342891e28c956a35dfd8d16ee2987e6d4"
+  },
+  "axes": {
+    "opsz": [
+      14,
+      32
+    ],
+    "wght": [
+      400,
+      700
+    ]
+  },
+  "unicodes": "U+0020-007E,U+00A0-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2009,U+200A,U+2010-2027,U+2030,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2190-2193,U+2196-2199,U+21A9,U+2212,U+2215,U+2248,U+2260,U+2264-2265,U+2022,U+25CF,U+25CB,U+25B2,U+25BC,U+2713,U+2715,U+FFFD",
+  "features": [
+    "kern",
+    "liga",
+    "calt",
+    "ccmp",
+    "locl",
+    "mark",
+    "mkmk",
+    "tnum",
+    "pnum",
+    "zero",
+    "case",
+    "frac",
+    "numr",
+    "dnom",
+    "ss01",
+    "cv11"
+  ]
+}

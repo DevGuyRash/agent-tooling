@@ -1,0 +1,180 @@
+/* Print and motion. Every rule before this file shows the final state; motion here only animates toward it, and only
+ * on screen with motion allowed (the app carries data-av-motion then, and the reveal observer adds .is-in). A printed,
+ * script-free or reduced-motion page therefore reads the same. Print gets the whole report: light tokens (theme.ts),
+ * no screen chrome, every folded part open and no scroll container clipping a row. */
+
+/* ================================================================== motion, on screen only */
+@keyframes av-settle{from{opacity:0;translate:0 14px;}}
+@keyframes av-pop{from{opacity:0;scale:.3;}}
+@keyframes av-grow-x{from{opacity:0;scale:0 1;}}
+@keyframes av-wipe{from{clip-path:inset(0 100% 0 0);}}
+@keyframes av-swap{from{opacity:0;translate:0 6px;}}
+@keyframes av-stamp{0%{opacity:0;scale:1.6;rotate:-16deg;}55%{opacity:1;scale:.93;rotate:2deg;}78%{scale:1.03;rotate:-.6deg;}100%{scale:1;rotate:0deg;}}
+@keyframes av-stamp-ink{0%{opacity:.5;scale:.86;}100%{opacity:0;scale:1.5;}}
+
+@media screen and (prefers-reduced-motion:no-preference){
+  /* Pre-states (":not(.is-in)") live only inside the page shell, which the reveal observer watches; a copy made
+     elsewhere (side by side, a pin) is never left waiting for a reveal that cannot come. */
+
+  /* the opening: the hero settles line by line */
+  [data-av-motion] .av-hero > *{animation:av-settle var(--av-t-5) var(--av-ease-out) backwards;}
+  [data-av-motion] .av-hero > :nth-child(2){animation-delay:70ms;}
+  [data-av-motion] .av-hero > :nth-child(3){animation-delay:140ms;}
+  [data-av-motion] .av-hero > :nth-child(n+4){animation-delay:210ms;}
+
+  /* the decision is stamped once, when it is first seen */
+  [data-av-motion] .av-shell .av-decision:not(.is-in) :is(.av-seal,.av-decision-main){opacity:0;}
+  [data-av-motion] .av-decision.is-in .av-seal{animation:av-stamp 860ms var(--av-ease-out) 180ms backwards;}
+  [data-av-motion] .av-decision.is-in .av-seal::after{content:"";position:absolute;inset:3%;border-radius:50%;border:2px solid currentColor;opacity:0;pointer-events:none;animation:av-stamp-ink 900ms var(--av-ease-out) 640ms;}
+  [data-av-motion] .av-decision.is-in .av-decision-main{animation:av-settle 640ms var(--av-ease-out) 60ms backwards;}
+
+  /* headline figures arrive in reading order */
+  [data-av-motion] .av-shell .av-figs:not(.is-in) > *{opacity:0;}
+  [data-av-motion] .av-figs.is-in > *{animation:av-settle 560ms var(--av-ease-out) backwards;}
+  [data-av-motion] .av-figs.is-in > :nth-child(2){animation-delay:50ms;}
+  [data-av-motion] .av-figs.is-in > :nth-child(3){animation-delay:100ms;}
+  [data-av-motion] .av-figs.is-in > :nth-child(4){animation-delay:150ms;}
+  [data-av-motion] .av-figs.is-in > :nth-child(5){animation-delay:200ms;}
+  [data-av-motion] .av-figs.is-in > :nth-child(6){animation-delay:250ms;}
+  [data-av-motion] .av-figs.is-in > :nth-child(n+7){animation-delay:300ms;}
+
+  /* charts draw themselves when they come into view: intervals open from their centre, then the estimates land */
+  [data-av-motion] .av-chart > :nth-child(3){--av-row-d:40ms;}
+  [data-av-motion] .av-chart > :nth-child(4){--av-row-d:80ms;}
+  [data-av-motion] .av-chart > :nth-child(5){--av-row-d:120ms;}
+  [data-av-motion] .av-chart > :nth-child(6){--av-row-d:160ms;}
+  [data-av-motion] .av-chart > :nth-child(7){--av-row-d:200ms;}
+  [data-av-motion] .av-chart > :nth-child(8){--av-row-d:240ms;}
+  [data-av-motion] .av-chart > :nth-child(n+9){--av-row-d:280ms;}
+  [data-av-motion] .av-shell .av-chart:not(.is-in) :is(.av-iv,.av-est,.av-dbar,.av-band,.av-ordbar,.av-casetick){opacity:0;}
+  [data-av-motion] .av-chart.is-in :is(.av-iv,.av-dbar){animation:av-grow-x 700ms var(--av-ease-out) var(--av-row-d,0ms) backwards;}
+  [data-av-motion] .av-chart.is-in .av-est{animation:av-pop 560ms var(--av-ease-spring) calc(var(--av-row-d,0ms) + 200ms) backwards;}
+  [data-av-motion] .av-chart.is-in :is(.av-band,.av-casetick){animation:av-settle 500ms var(--av-ease-out) calc(var(--av-row-d,0ms) + 120ms) backwards;}
+  [data-av-motion] .av-chart.is-in .av-ordbar{animation:av-wipe 760ms var(--av-ease-in-out) var(--av-row-d,0ms) backwards;}
+
+  /* stacked bars fill from their start; trend lines draw left to right (the plot is always ltr) */
+  [data-av-motion] .av-shell .av-trend:not(.is-in) :is(.av-tr-lines,.av-tr-pt,.av-tr-iv){opacity:0;}
+  [data-av-motion] .av-trend.is-in .av-tr-lines{animation:av-wipe 1100ms var(--av-ease-in-out) backwards;}
+  [data-av-motion] .av-trend.is-in :is(.av-tr-pt,.av-tr-iv){animation:av-pop 480ms var(--av-ease-spring) 500ms backwards;}
+
+  /* a new case replaces the last one in place; the stage keeps its height, so nothing below moves */
+  [data-av-motion] .av-cases-stage .av-dossier:not([hidden]){animation:av-swap 380ms var(--av-ease-out);}
+
+  /* picking an alternative dims the others gently instead of snapping */
+  [data-av-motion] [data-av-hl-scope] [data-arm]{transition:opacity var(--av-t-2) var(--av-ease-out);}
+}
+
+/* Reduced motion. The global 1ms rule in theme.ts cannot shorten an animation tied to scrolling, so those stop here. */
+@media (prefers-reduced-motion:reduce){
+  .av-app .av-cx-card,.av-app .av-cx-shift,.av-app .av-cx-mu,.av-app .av-cx-tl-item{animation:none !important;}
+  ::view-transition-group(*),::view-transition-image-pair(*),::view-transition-old(*),::view-transition-new(*){animation:none !important;}
+}
+
+/* ================================================================== view transitions */
+/* The new theme spreads from the switch as a circle. */
+@keyframes av-vt-circle{from{clip-path:circle(0 at var(--av-vt-x,50%) var(--av-vt-y,0));}to{clip-path:circle(150vmax at var(--av-vt-x,50%) var(--av-vt-y,0));}}
+html.av-vt-theme::view-transition-old(root),html.av-vt-theme::view-transition-new(root){mix-blend-mode:normal;}
+html.av-vt-theme::view-transition-old(root){animation:none;}
+html.av-vt-theme::view-transition-new(root){animation:av-vt-circle 720ms var(--av-ease-in-out) both;}
+
+/* Opening a report: the card it was opened from grows into its hero while the collection recedes behind it. */
+@keyframes av-vt-recede{to{opacity:0;scale:.975;}}
+@keyframes av-vt-arrive{from{opacity:0;translate:0 28px;}}
+@keyframes av-vt-leave{to{opacity:0;translate:0 28px;}}
+@keyframes av-vt-return{from{opacity:0;scale:.985;}}
+::view-transition-group(av-morph){animation-duration:560ms;animation-timing-function:cubic-bezier(.2,.8,.2,1);}
+::view-transition-old(av-morph),::view-transition-new(av-morph){width:100%;height:100%;object-fit:cover;object-position:top left;}
+html:is(.av-vt-open,.av-vt-close)::view-transition-old(root),html:is(.av-vt-open,.av-vt-close)::view-transition-new(root){mix-blend-mode:normal;}
+html.av-vt-open::view-transition-old(root){animation:av-vt-recede 380ms var(--av-ease-in-out) both;}
+html.av-vt-open::view-transition-new(root){animation:av-vt-arrive 540ms var(--av-ease-out) 60ms both;}
+html.av-vt-close::view-transition-old(root){animation:av-vt-leave 320ms var(--av-ease-in-out) both;}
+html.av-vt-close::view-transition-new(root){animation:av-vt-return 460ms var(--av-ease-out) both;}
+
+/* ================================================================== forced colours */
+/* Data marks keep their identity colours and shapes; frames and controls get the system's lines and focus. */
+@media (forced-colors:active){
+  .av-mark,.av-glyph,.av-dot,.av-iv,.av-est,.av-dbar,.av-band,.av-seg-part,.av-ordseg,.av-pip,.av-u,.av-cdot,.av-tr-lines,.av-tr-pt,.av-cx-band,.av-cx-mark,.av-cx-tick,.av-shift-line,.av-cx-cg-pt,.av-meter,.av-sc-meter,.av-track,.av-lane,.av-seal{forced-color-adjust:none;}
+  .av-frame,.av-fig,.av-armcard,.av-fail,.av-dossier,.av-cx-card,.av-cx-tile,.av-cx-shift,.av-cx-mu,.av-insp-box,.av-palette-box,.av-jux-box,.av-how{outline:1px solid CanvasText;outline-offset:-1px;}
+  .av-pill,.av-flag,.av-seg-btn,.av-case-tab,.av-cx-stamp,.av-decision-label,.av-dock,.av-cx-tray,.av-reader-bar,.av-toast{border:1px solid CanvasText;}
+  .av-case-tab[aria-selected="true"],.av-seg-btn[aria-pressed="true"],.av-seg-btn[aria-checked="true"]{outline:2px solid Highlight;outline-offset:-2px;}
+  :focus-visible{outline:2px solid Highlight !important;outline-offset:2px;}
+}
+
+/* ================================================================== print */
+@page{margin:14mm 12mm 16mm;}
+@media print{
+  html{font-size:14px;}
+  :root{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  html,body,.av-app{background:#fff !important;}
+  *,*::before,*::after{animation:none !important;transition:none !important;}
+
+  /* screen chrome has no meaning on paper */
+  .av-skip,.av-topbar,.av-progress,.av-rail,.av-sections-pop,.av-frame-tools,.av-reader-bar,.av-dock,.av-jux,.av-insp,.av-palette,.av-lens,.av-toast,.av-cases-index,.av-ledger-controls,.av-obs-controls,.av-coll-controls,.av-msg-tools,.av-how-close,.av-dos-nav{display:none !important;}
+  .av-shell{display:block;max-width:none;padding:0;}
+  .av-main{max-width:none;}
+
+  /* every folded part opens: all case dossiers, long messages, details and how-to-read notes */
+  .av-cases{display:block;}
+  .av-cases-stage{min-height:0 !important;}
+  .av-cases-stage .av-dossier[hidden]{display:grid !important;}
+  .av-cases-stage .av-dossier + .av-dossier{margin-top:var(--av-s-6);padding-top:var(--av-s-5);border-top:1px solid var(--av-line-2);}
+  /* A message prints whole and once, in the view its reader chose: the cut and its "read the whole message" veil go,
+     the chosen view (rendered or source) flows at full length and the other is not drawn at all. */
+  .av-msg.is-long .av-msg-clip{max-height:none !important;overflow:visible !important;-webkit-mask:none !important;mask:none !important;}
+  .av-msg-more{display:none !important;}
+  .av-msg-stack[data-view="rendered"] > .av-msg-source,.av-msg-stack[data-view="source"] > .av-msg-rendered{display:none !important;}
+  .av-msg-stack[data-view="source"] > .av-msg-source{position:static;overflow:visible;visibility:visible;opacity:1;}
+  details::details-content{content-visibility:visible !important;}
+  details > summary{list-style:none;}
+  .av-how[popover]{display:block !important;position:static !important;inset:auto !important;width:auto !important;max-height:none !important;overflow:visible !important;margin:var(--av-s-3) 0 0 !important;padding:var(--av-s-2) 0 0 var(--av-s-3) !important;border:0 !important;border-inline-start:2px solid var(--av-line-2) !important;border-radius:0 !important;background:none !important;box-shadow:none !important;font-size:var(--av-text-sm) !important;color:var(--av-ink-2) !important;translate:none !important;transform:none !important;}
+
+  /* surfaces print as lines; nothing scrolls or sticks */
+  .av-frame{box-shadow:none !important;border:1px solid var(--av-line-2);}
+  .av-frame--verdict{border-width:1.5px;}
+  .av-cx-controls,.av-cases-index{position:static !important;}
+  a{color:inherit;text-decoration:none;}
+
+  /* Paper cannot scroll, so every scroller lets go of what it holds and code wraps instead of running off the sheet. */
+  :is(.av-table-wrap,.av-md-table,.av-tap-scroll,.av-diffwrap,.av-plot-scroll){overflow:visible !important;max-height:none !important;}
+  :is(.av-md-pre pre,.av-diagram-source pre){white-space:pre-wrap !important;overflow-wrap:anywhere;overflow:visible !important;max-height:none !important;}
+
+  /* Tables are set to the sheet. The screen's comfortable minimums (a text column's 16em, a ledger reason's 18rem, a
+     sticky row head) assume a scroller; on paper every column narrows to its longest word and no further. Words stay
+     whole, headings included ("Output", never "Outpu" over "t"), and a number never breaks, so 1,476 prints as 1,476 at
+     A4 or Letter. Room comes from the type instead: a table that knows the width its whole words need (markdown.ts
+     tableMeasure) sets its size to fill the sheet exactly, as large as .86em and no smaller than 6.5px; any other table
+     steps down with its number of columns. Only a table too wide even then (data-av-fit="tight") lets a heading break
+     inside a word, so no column is ever lost past the edge. Code and paths may break anywhere: they have no words. */
+  [data-av-report] table{font-size:.86em;}
+  [data-av-report] table:not([data-av-fit]):has(> thead > tr > :nth-child(8)){font-size:.78em;}
+  [data-av-report] table:not([data-av-fit]):has(> thead > tr > :nth-child(11)){font-size:.7em;}
+  [data-av-report] table:not([data-av-fit]):has(> thead > tr > :nth-child(15)){font-size:.62em;}
+  [data-av-report] :is(.av-table-wrap,.av-md-table):has(> table[data-av-fit]){container-type:inline-size;inline-size:auto;}
+  [data-av-report] table[data-av-fit]{font-size:clamp(6.5px,calc(100cqi / var(--av-tw)),.86em);}
+  [data-av-report] table:not(.av-sr) :is(th,td){position:static !important;min-inline-size:0 !important;max-inline-size:none !important;padding:.34em .45em !important;white-space:normal !important;box-shadow:none !important;}
+  [data-av-report] table:not(.av-sr) thead th,[data-av-report] table[data-av-fit] :is(th,td){overflow-wrap:break-word;word-break:normal;hyphens:manual;}
+  [data-av-report] table:not(.av-sr) thead th{font-size:.94em;line-height:1.25;text-wrap:pretty;vertical-align:bottom;}
+  [data-av-report] table[data-av-fit="tight"] thead th{overflow-wrap:anywhere;}
+  [data-av-report] table:not(.av-sr) :is(tbody,tfoot) :is(td.is-num,th.is-num,span.av-num){white-space:nowrap !important;}
+  [data-av-report] table:not(.av-sr) :is(th,td) :is(code,.av-mono){overflow-wrap:anywhere;}
+  [data-av-report] table:not(.av-sr) .av-arm{grid-template-columns:auto minmax(min-content,auto);}
+  [data-av-report] table:not(.av-sr) .av-arm-label{overflow-wrap:break-word;}
+  [data-av-report] table{min-width:0 !important;}
+  /* A sort control prints as its heading's words: paper cannot be re-sorted, so only a column the rows are sorted by
+     keeps its arrow. */
+  :is(.av-sortbtn,.av-cx-sort){display:inline !important;margin:0 !important;padding:0 !important;text-align:inherit;}
+  th[aria-sort="none"] :is(.av-sortbtn,.av-cx-sort) .av-icon,th:not([aria-sort]) :is(.av-sortbtn,.av-cx-sort) .av-icon{display:none;}
+  :is(.av-sortbtn,.av-cx-sort) .av-icon{display:inline-block;vertical-align:-.1em;margin-inline-start:.2em;}
+  /* the run grid shares the sheet the same way: columns narrow, names wrap, each cell's marks flow onto more lines */
+  .av-tap{min-width:0 !important;grid-template-columns:minmax(0,10rem) repeat(var(--cols),minmax(0,1fr)) !important;}
+  .av-tap :is(.av-thead,.av-thead-corner,.av-tlabel){position:static !important;}
+  .av-tap :is(.av-arm,.av-arm-label){min-width:0;white-space:normal;overflow-wrap:anywhere;}
+  /* a count's meter sits under its k/n, as wide as the count, instead of beside it */
+  .av-knc{flex-direction:column;align-items:stretch;gap:2px;}
+  .av-knc .av-meter{width:auto;height:4px;order:1;}
+
+  /* keep small units whole and headings with what follows */
+  .av-section-head,.av-frame-head,.av-dim-title,.av-subhead,.av-cx-sub,h2,h3{break-after:avoid;}
+  .av-fig,.av-armcard,.av-fail,.av-cause,.av-dos-head,.av-cx-card,.av-cx-tile,.av-cx-mu,.av-cx-tl-item,.av-dim,.av-says,tr,.av-lrow,.av-crow,.av-drow,.av-hrow,figure{break-inside:avoid;}
+  .av-section{break-before:auto;}
+}

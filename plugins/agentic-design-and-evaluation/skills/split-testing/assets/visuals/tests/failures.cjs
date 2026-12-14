@@ -140,117 +140,160 @@ const trial = {
 const ctxFor = (data, arms = [], labels = {}) => V.createContext({ trial: data, arms }, labels);
 const render = (input = {}, data = trial, arms, labels) => V.renderBlock({ type: "failures", ...input }, ctxFor(data, arms, labels));
 const html = render();
-const mode = key => H.element(html, `av-fx-mode av-fx-mode--${key}`);
-const modeFor = check => {
-  const at = html.indexOf(`<code>${check.replace(/_/g, "_<wbr>")}</code> was`);
-  if (at < 0) H.fail(`no group for ${check}`);
-  return H.element(html.slice(html.lastIndexOf('<li class="av-fx-mode', at)), "av-fx-mode");
-};
+const groups = out => [...out.matchAll(/<li\b[^>]*class="av-fail(?: |")/g)].map(m => H.element(out.slice(m.index), "<li"));
+const group = (out, phrase) => groups(out).find(g => H.text(g).includes(phrase)) || H.fail("no group for " + phrase);
+const marks = out => [...out.matchAll(/data-av-run="(\d+)"/g)].map(m => Number(m[1]));
+const traces = out => [...out.matchAll(/data-av-runs="([^"]+)"/g)].map(m =>
+  new URLSearchParams(m[1].replace(/&amp;/g, "&")).getAll("run").map(Number));
 
-test("the block is registered, framed and drawn as one panel", () => {
+test("the failures block is registered and framed once", () => {
   H.ok(V.blockTypes().includes("failures"), "failures is a block type");
-  H.includes(html, '<section class="av-block av-block--failures" data-by="cause">', "the frame with its grouping");
-  H.excludes(html, "av-block-error", "an error notice");
+  H.equal(H.frame(html, "failures"), html, "one complete frame");
+  H.includes(H.text(html), "5 of 10 valid runs failed");
 });
 
-test("the opening line counts failed of valid runs and the invalid runs it leaves out", () => {
-  H.includes(html, '<span class="av-fx-big">5</span><span>of 10 valid runs failed', "5 of 10 valid runs failed");
-  H.includes(html, "in 2 of 3 cases, from 3 causes", "cases and causes");
-  H.includes(html, "Not counted: 2 invalid runs", "the invalid runs, counted visibly");
-  H.includes(html, ">judge-missing</code> 1", "judge-missing named");
-  H.includes(html, ">timeout</code> 1", "timeout named");
-  H.includes(html, "They are not failures", "invalid is not failure");
-  H.includes(html, "listed under each cause", "the overlap explained, since fix/old r2 failed two checks");
+test("the summary counts the affected cases and causes and explains overlaps", () => {
+  const out = H.text(html);
+  H.ok(/2 (?:of 3 )?cases/.test(out), "two cases with failures");
+  H.includes(out, "3 causes");
+  H.ok(/(?:each|multiple|several) cause|more than one cause/i.test(out), "explain why cause counts exceed five failed runs");
 });
 
-test("invalid runs never enter a group or a mark", () => {
-  H.excludes(html, "av-run--invalid", "an invalid mark");
-  const runs = trial.runs;
-  for (const i of [...html.matchAll(/data-run="(\d+)"/g)].map(m => Number(m[1]))) H.equal(runs[i].passed, false, `run ${i} drawn as a failure`);
+test("the summary separates invalid runs and identifies the reasons", () => {
+  const out = H.text(html);
+  H.includes(out, "2 invalid runs");
+  H.ok(/not (?:counted as )?failures/.test(out), "invalid runs are not failures");
+  for (const code of ["judge-missing", "timeout"]) H.ok(out.includes(code + " 1") || out.includes("1 " + code), "count one " + code);
 });
 
-test("causes are ranked by runs, each a required check or the judge, with counts against the runs that could fail that way", () => {
-  const order = [...html.matchAll(/<li class="av-fx-mode av-fx-mode--(\w+)" id="[^"]+"><div class="av-fx-head"><span class="av-fx-count"><b>(\d+)<\/b>/g)].map(m => `${m[1]}:${m[2]}`);
-  H.equal(order, ["check:2", "check:2", "judge:2"], "two checks with 2 runs, then the judge with 2");
-  const builds = modeFor("builds");
-  H.includes(builds, '<b>2</b><span> of 5</span>', "2 of the 5 valid fix runs");
-  H.includes(builds, "valid runs in the case that requires it", "the denominator in words");
-  H.includes(H.element(builds, 'class="av-fx-arm" data-arm="old"'), '<b>2</b> of 3', "old: 2 of 3");
-  H.includes(H.element(builds, 'class="av-fx-arm av-fx-arm--zero" data-arm="new"'), '<b>0</b> of 2', "new: 0 of 2, kept for contrast and muted");
-  H.includes(builds, 'Also failed in these runs:</span> <code>tests_<wbr>pass</code> <span class="av-muted">1 of 2</span>', "the overlapping cause, counted");
-  H.includes(modeFor("tests_pass"), 'Also failed in these runs:</span> <code>builds</code> <span class="av-muted">1 of 2</span>', "and from the other side");
-  H.equal(H.count(builds, 'class="av-run av-run--fail"'), 2, "two marks for builds");
-  const judge = mode("judge");
-  H.includes(judge, "The judge said fail", "the judge group title");
-  H.includes(judge, "valid runs the judge decides", "judged denominator");
-  H.includes(judge, '<b>2</b><span> of 3</span>', "2 of the 3 valid judged runs");
+test("run marks and group links reach the failed runs and no others", () => {
+  for (const ids of [marks(html), traces(html).flat()]) {
+    H.equal([...new Set(ids)].sort(), [0, 1, 3, 5, 6], "the five valid failed runs");
+  }
 });
 
-test("each case row quotes a representative reason, attributed, and folds the rest", () => {
-  const judge = mode("judge");
-  H.includes(judge, "Claims tests ran that never ran.", "the first judge reason");
-  H.includes(judge, '<details class="av-fx-more"><summary>1 more judge reason</summary>', "the rest behind a disclosure");
-  H.includes(judge, "Promises a date.", "the folded reason is present");
-  H.includes(judge, 'class="av-fx-cite" data-run="5"', "the reason opens its run");
-  H.includes(modeFor("builds"), "compile error in main.rs", "a recorded detail for a single failed check");
-  H.excludes(modeFor("tests_pass"), "compile error", "a detail from a run that failed only another check");
+test("a run failing two checks is reachable under both, with overlap counted in both directions", () => {
+  H.equal(traces(html).sort(), [[0, 1], [1, 3], [5, 6]], "builds, tests_pass and judge, sharing run 1");
+  for (const [check, other] of [["builds", "tests_pass"], ["tests_pass", "builds"]]) {
+    const item = group(html, "Required check " + check);
+    H.includes(H.text(item), other, "the other failed check");
+    H.includes(H.text(item), "1 of 2", "one shared run");
+    H.equal(marks(item).length, 2, "both failed runs individually accessible");
+  }
 });
 
-test("marks name the run and its cause, and open the drawer by run index", () => {
-  H.includes(html, 'data-run="0" aria-label="fix · old · repeat 1: Failed. Required check builds was false (problems: compile error in main.rs)."', "the first failed run's mark");
-  H.includes(html, 'data-run="6" aria-label="reply · old · repeat 2: Failed. The judge said fail: Promises a date."', "a judged failure's mark");
-  // Its card names the case it ran and its repeat, then the arm, its outcome and why it failed.
-  const card = H.cards(html).find(c => c.over === "fix · repeat 1" && c.rows.Why);
-  H.equal(card && [card.title, card.rows.Outcome, card.rows.Why], ["old", "Failed", "Required check builds was false (problems: compile error in main.rs)."], "the first failed run's card");
+test("cause counts use eligible valid runs, including arms with no failures", () => {
+  const builds = group(html, "Required check builds");
+  H.includes(H.text(builds), "2 of 5", "two builds failures among five valid fix runs");
+  H.ok(/valid runs.*requir/i.test(H.text(builds)), "explain the denominator");
+  for (const [arm, count] of [["old", "2 of 3"], ["new", "0 of 2"]]) {
+    H.includes(H.text(H.element(builds, 'data-arm="' + arm + '"')), count, arm + " builds failures");
+  }
+  const judge = H.text(group(html, "The judge said fail"));
+  H.includes(judge, "2 of 3", "two failures among three valid judged runs");
+  H.ok(/valid runs.*judge/i.test(judge), "identify the judged denominator");
 });
 
-test("with one arm in scope the per-arm counts are left out and invalid runs of that arm still counted", () => {
+test("causes rank by failed runs", () => {
+  const out = render({}, { plan: { scenarios: [{ name: "c", required: ["x", "y"] }] }, runs:
+    ["x", "y", "y"].map((key, i) => ({ scenario: "c", arm: "a", repeat: i + 1, passed: false, checks: { x: true, y: true, [key]: false } })) });
+  const items = groups(out).map(H.text);
+  H.equal(items.length, 2, "two causes");
+  H.includes(items[0], "Required check y");
+  H.includes(items[1], "Required check x");
+});
+
+test("reason quotes are tied to the run and cause they came from", () => {
+  const judge = group(html, "The judge said fail");
+  H.includes(H.text(judge), "Claims tests ran that never ran.");
+  H.includes(H.text(judge), "Promises a date.");
+  H.equal(marks(judge), [5, 6], "the two attributed quotes");
+  H.includes(H.text(group(html, "Required check builds")), "compile error in main.rs");
+  H.excludes(H.text(group(html, "Required check tests_pass")), "compile error");
+});
+
+test("by default the first reason is quoted and the remaining reason is disclosed on demand", () => {
+  const judge = group(html, "The judge said fail");
+  H.includes(H.text(judge), "1 more", "a control offering the second reason");
+  const rest = H.element(judge, judge.includes("<details") ? "<details" : "popover");
+  H.includes(H.text(rest), "Promises a date.");
+  H.excludes(H.text(rest), "Claims tests ran that never ran.");
+});
+
+test("run buttons identify the case, arm and repeat of the failed run", () => {
+  for (const [i, label] of [[0, "old, fix, repeat 1"], [6, "old, reply, repeat 2"]]) {
+    const button = H.element(html, 'data-av-run="' + i + '"');
+    H.includes(button, "<button");
+    H.includes(button, 'aria-label="Open run: ' + label);
+  }
+});
+
+test("the run mark gives the outcome and reason to readers who cannot see the surrounding quote", () => {
+  for (const [i, reason] of [[0, "compile error in main.rs"], [6, "Promises a date."]]) {
+    const button = H.element(html, 'data-av-run="' + i + '"');
+    const description = button.match(/aria-label="([^"]*)"/)?.[1] || "";
+    H.ok(/fail/i.test(description) && description.includes(reason), "name the failure and reason on mark " + i);
+    H.ok(H.cards(button).some(c => JSON.stringify(c).includes(reason)), "the reason in the run tip");
+  }
+});
+
+test("arm and case filters scope failures, invalid runs and links together", () => {
   const onlyNew = render({ arms: ["new"] });
-  H.includes(onlyNew, '<span class="av-fx-big">1</span><span>of 4 valid runs failed', "1 of 4 valid runs of new");
-  H.excludes(onlyNew, 'data-run="0"', "old's runs");
-  H.excludes(onlyNew, "av-fx-arms", "per-arm counts with one arm");
-  H.includes(onlyNew, "Not counted: 2 invalid runs", "new's invalid runs");
+  H.includes(H.text(onlyNew), "1 of 4 valid runs failed");
+  H.equal(marks(onlyNew), [3], "only new's failure");
+  H.includes(H.text(onlyNew), "2 invalid runs");
   const onlyFix = render({ cases: ["fix"] });
-  H.excludes(onlyFix, "The judge said fail", "the judge group outside the chosen case");
-  H.excludes(onlyFix, "Not counted", "invalid runs outside the chosen case");
+  H.excludes(H.text(onlyFix), "The judge said fail");
+  H.excludes(H.text(onlyFix), "invalid runs");
+  H.excludes(onlyNew, "By arm:", "a redundant arm breakdown with a single arm");
 });
 
-test("grouped by case, each case lists its causes and the cases with no failure are named", () => {
+test("case grouping shows each case's valid count, its causes and cases without a failure", () => {
   const byCase = render({ by: "case", reasons: 2 });
-  H.includes(byCase, 'data-by="case"', "the grouping");
-  H.includes(byCase, "3 of 5 valid runs failed, from 2 causes", "fix: 3 of 5, two causes");
-  H.includes(byCase, "1 case had no failed run: clean.", "the clean case");
-  H.includes(byCase, "Promises a date.", "both reasons quoted with reasons: 2");
-  H.excludes(byCase, "more judge reason", "nothing folded with reasons: 2");
+  const fix = H.text(group(byCase, "fix"));
+  H.includes(fix, "3 of 5 valid");
+  H.includes(fix, "builds");
+  H.includes(fix, "tests_pass");
+  H.includes(H.text(group(byCase, "reply")), "2 of 3 valid");
+  H.ok(/no fail.*clean|clean.*no fail/i.test(H.text(byCase)), "name clean as a case without failures");
 });
 
-test("with three or more causes an index ranks them and links to each group", () => {
-  const index = H.element(html, 'class="av-fx-index"');
-  const links = [...index.matchAll(/href="#([^"]+)"/g)].map(m => m[1]);
-  H.equal(links.length, 3, "one link per cause");
-  for (const id of links) H.includes(html, `id="${id}"`, `the target ${id}`);
+test("reasons: 2 shows both judge reasons in case grouping", () => {
+  const reply = group(render({ by: "case", reasons: 2 }), "reply");
+  H.includes(H.text(reply), "Claims tests ran that never ran.");
+  H.includes(H.text(reply), "Promises a date.");
+  H.excludes(H.text(reply), "more judge reason");
 });
 
-test("group titles sit under the section, or under the block's own title", () => {
-  H.includes(html, '<h3 class="av-fx-title">', "h3 without a block title");
-  const titled = render({ title: "Why" });
-  H.includes(titled, '<h3 class="av-block-title">Why</h3>', "the block title");
-  H.includes(titled, '<h4 class="av-fx-title">', "h4 under it");
+test("with three causes an index links to each group", () => {
+  const links = [...html.matchAll(/<a\b(?![^>]*data-av-permalink)[^>]*href="#([^"]+)"/g)].map(m => m[1]);
+  H.equal(new Set(links).size, 3, "one distinct link per cause");
+  for (const id of links) H.ok(groups(html).some(g => g.includes('id="' + id + '"')), "a cause target for " + id);
+});
+
+test("each cause has a navigable heading under its frame title", () => {
+  for (const out of [html, render({ title: "Why" })]) {
+    const title = H.element(out, "<h3");
+    H.includes(H.text(title), out === html ? "Failures" : "Why");
+    const judge = group(out, "The judge said fail");
+    H.ok(/<h4\b|role="heading"[^>]*aria-level="4"/.test(judge), "a heading beneath " + H.text(title));
+  }
 });
 
 test("cases follow the caller's order when given", () => {
   const byCase = render({ by: "case", cases: ["reply", "fix", "clean"] });
-  H.ok(byCase.indexOf(">reply</h3>") < byCase.indexOf(">fix</h3>"), "reply before fix");
+  H.equal(groups(byCase).map(g => H.text(H.element(g, "data-av-case-link"))), ["reply", "fix"], "reply before fix");
 });
 
-test("a long list of reasons is bounded, with the rest left to the runs", () => {
+test("a long list of reasons is bounded, with every failed run reachable", () => {
   const runs = Array.from({ length: 70 }, (_, i) => ({ scenario: "c", arm: "a", repeat: i + 1, passed: false, checks: {}, judge: { verdict: "fail", reason: `Reason number ${i + 1}.` } }));
   const out = render({}, { plan: { judge: { model: "j" }, scenarios: [{ name: "c", required: [], judge: "Good?" }] }, runs });
-  H.includes(out, "69 more judge reasons", "the disclosure counts all of them");
-  H.includes(out, "<p>Reason number 61.</p>", "the 60th folded reason quoted");
-  H.excludes(out, "<p>Reason number 62.</p>", "a quote past the bound");
-  H.includes(out, "9 more: select a run&#39;s mark above, or read the run ledger.", "the rest pointed to");
-  H.equal(H.count(out, 'class="av-run av-run--fail"'), 70, "every run still has its mark");
+  H.equal(traces(out), [runs.map((_, i) => i)], "all 70 runs available through the group link");
+  H.includes(H.text(out), "69 more", "the disclosure counts the remainder");
+  const quotes = H.text(out).match(/Reason number \d+\./g) || [];
+  H.ok(quotes.length > 1 && quotes.length <= 61, "up to 60 additional quotes on demand");
+  H.includes(H.text(out), (70 - quotes.length) + " more", "count the remaining runs");
+  H.equal(new Set(marks(out)).size, 70, "each run has a mark");
 });
 
 test("a check required in several cases names the cases where no run failed it", () => {
@@ -260,14 +303,14 @@ test("a check required in several cases names the cases where no run failed it",
     { scenario: "c3", arm: "a", repeat: 1, passed: null, status: "timeout", invalid_reason: "timeout", checks: {} },
   ] };
   const out = render({}, data);
-  H.includes(out, "valid runs in the 2 cases that require it", "only cases with a valid run count");
-  H.includes(out, "No run failed it in c2.", "the case without a failure");
+  H.includes(H.text(out), "valid runs in the 2 cases that require it", "only cases with a valid run count");
+  H.includes(H.text(out), "No run failed it in c2.", "the case without a failure");
 });
 
 test("nothing is drawn when nothing failed, even with invalid runs", () => {
   const data = F.gridTrial({ a: { c1: "PP-" }, b: { c1: "P--" } });
-  H.equal(render({}, data), "", "no panel");
-  H.equal(render({ cases: ["clean"] }), "", "no failures in the chosen case");
+  H.ok(!render({}, data), "no panel for passes and invalid runs");
+  H.ok(!render({ cases: ["clean"] }), "no failures in the chosen case");
 });
 
 test("a check that did not hold in different ways says so", () => {
@@ -276,8 +319,8 @@ test("a check that did not hold in different ways says so", () => {
     { scenario: "c", arm: "a", repeat: 2, passed: false, checks: {} },
   ] };
   const out = render({}, data);
-  H.includes(out, "<code>x</code> did not hold", "a mixed title");
-  H.includes(out, "false in 1 run, not recorded in 1", "the breakdown");
+  H.includes(H.text(out), "x did not hold", "a mixed title");
+  H.includes(H.text(out), "false in 1 run, not recorded in 1", "the breakdown");
 });
 
 test("failures with no recorded cause form their own group, listed last", () => {
@@ -287,13 +330,15 @@ test("failures with no recorded cause form their own group, listed last", () => 
     { scenario: "c", arm: "a", repeat: 3, passed: false, checks: { x: false } },
   ] };
   const out = render({}, data);
-  H.includes(out, "Failed with no recorded cause", "the group");
-  H.ok(out.indexOf("Failed with no recorded cause") > out.indexOf("<code>x</code> was false"), "after the named cause");
+  const items = groups(out).map(H.text);
+  H.equal(items.length, 2, "one named cause and one unknown");
+  H.includes(items[0], "Required check x");
+  H.includes(items[1], "Failed with no recorded cause");
 });
 
 test("a judge failure without a reason says so", () => {
   const data = { plan: { judge: { model: "j" }, scenarios: [{ name: "c", required: [], judge: "Good?" }] }, runs: [{ scenario: "c", arm: "a", repeat: 1, passed: false, checks: {}, judge: { verdict: "fail" } }] };
-  H.includes(render({}, data), "The judge gave no reason for this run.", "no reason");
+  H.ok(/no reason|reason was not recorded/i.test(H.text(render({}, data))), "explain that the judge gave no reason");
 });
 
 test("every supplied value in the failures view is escaped", () => {
@@ -306,22 +351,25 @@ test("every supplied value in the failures view is escaped", () => {
     checks: { [F.hostile("required-check")]: false, reply_written: true, problems: F.hostile("fx-problems") }, judge: { verdict: "pass" } });
   const arms = [{ id: F.ARM_A, label: F.hostile("fx-arm-label") }, { id: F.ARM_B }];
   const labels = { [F.CASE_1]: F.hostile("fx-case-label") };
+  const missing = [];
   for (const by of ["cause", "case"]) {
     const out = render({ by, title: F.hostile("fx-title"), description: F.hostile("fx-description"), note: F.hostile("fx-note"), reasons: 5 }, hostileRuns, arms, labels);
-    H.equal(F.rawHostileFields(out), [], `raw markup by ${by}`);
+    const unlabeled = render({ by }, hostileRuns);
+    H.equal(F.rawHostileFields(out + unlabeled), [], `raw markup by ${by}`);
     for (const field of ["fx-title", "fx-description", "fx-note", "fx-judge-reason", "fx-case-label", "fx-arm-label", "fx-problems", "case-1", "arm-b", "invalid-reason"])
-      H.includes(out, F.escapedHostile(field), `${field} visible as text (by ${by})`);
-    H.includes(out, F.escapedHostile("required-check").replace(/_/g, "_<wbr>"), `the required check name visible (by ${by})`);
+      if (!(out + unlabeled).includes(F.escapedHostile(field))) missing.push(by + ": " + field);
+    H.includes(H.text(out), F.hostile("required-check"), `the required check name visible (by ${by})`);
   }
   const everything = V.renderReport({ ...V.trialReport(hostileRuns, { arms, cases: labels }), sections: [{ title: "Why", blocks: [{ type: "failures" }] }] });
   H.equal(F.rawHostileFields(everything), [], "raw markup in a whole report");
+  H.equal(missing, [], "fields absent from the view");
 });
 
 test("a non-numeric repeat is shown as unknown, never as supplied markup", () => {
   const data = { plan: { scenarios: [{ name: "c", required: ["x"] }] }, runs: [{ scenario: "c", arm: "a", repeat: "<i>2</i>", passed: false, checks: { x: false } }] };
   const out = render({}, data);
-  H.includes(out, "repeat ?", "unknown repeat");
   H.excludes(out, "<i>2</i>", "the raw value");
+  H.ok(/repeat (?:\?|unknown)/i.test(out), "identify the repeat as unknown");
 });
 
 H.report();

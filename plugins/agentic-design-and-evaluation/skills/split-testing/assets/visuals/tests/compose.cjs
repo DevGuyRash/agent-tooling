@@ -44,16 +44,23 @@ test("the run grid repeats the case dossiers, so it is drawn only when include n
   H.ok(!ids(V.trialReport(example, { exclude: ["grid"] })).includes("grid"), "exclude still accepts the id");
 });
 
-test("a narrative threshold reaches the difference from the baseline, and section explanations sit in leads", () => {
+test("a narrative threshold reaches the difference from the baseline", () => {
   const spec = V.trialReport(example, exampleNarrative);
   const contrast = section(spec, "arms").blocks.find(b => b.type === "contrast");
   H.equal(H.plain(contrast.threshold), exampleNarrative.threshold, "the threshold");
-  const html = H.element(V.renderReport(spec), 'class="av-block av-block--contrast"');
+  const html = H.frame(V.renderReport(spec), "contrast");
   // Pooled over four cases, by hand: checklist 20 of 23 minus current 14 of 24 is +29 points, worked-example 15 of 22
   // minus 14 of 24 is +10; neither has an interval, and each case's own row (two arms by four cases) carries the bar.
-  H.includes(html, "The observed +29 meets the +15-point bar.", "the pooled reading against the bar");
-  H.includes(html, "The observed +10 falls short of the +15-point bar.", "the other pooled reading");
-  H.equal(H.count(html, 'class="av-contrast-bar"'), 10, "the bar on the two comparisons and their eight case rows, not on the chance-alone row");
+  const words = H.text(html);
+  H.includes(words, "+29 pts no interval: pooled over 4 cases 20/23 vs 14/24", "checklist against current");
+  H.includes(words, "+10 pts no interval: pooled over 4 cases 15/22 vs 14/24", "worked example against current");
+  H.includes(words, "short of +15 pts", "the interval below the bar");
+  const marks = H.cards(html).filter(c => c.title === exampleNarrative.threshold.label);
+  H.equal(marks.length, 10, "threshold on both comparisons and their eight cases, excluding chance alone");
+});
+
+test("the section explanations sit in leads", () => {
+  const spec = V.trialReport(example, exampleNarrative);
   const runs = section(spec, "runs");
   H.includes(runs.lead, "Every run, filterable.", "the ledger's lead");
   H.equal(runs.blocks[0].description, "", "no second copy inside the panel");
@@ -114,13 +121,17 @@ test("when no run is valid, the report says so first and drops the views that wo
 
 test("the decision at the top of the page carries its verdict's warning, and only when there is one", () => {
   const decision = { verdict: "adopt", headline: "Order linen again." };
-  const slip = data => H.element(V.renderReport(V.trialReport(data, { decision })), 'class="av-bluf');
+  const slip = data => {
+    const html = V.renderReport(V.trialReport(data, { decision }));
+    H.equal(H.sectionIds(html)[0], "verdict", "the decision leads");
+    return H.frame(html, "verdict");
+  };
   const none = slip(F.gridTrial({ a: { c1: "-" } }, () => ({ invalid_reason: "timeout" })));
   H.includes(none, "Order linen again.", "the decision");
   H.includes(none, "The only run is invalid", "the warning beside it");
-  H.includes(none, '<a href="#invalid">', "the warning's link to the invalid runs");
+  H.includes(none, 'href="#invalid"', "the warning's link to the invalid runs");
   H.includes(slip(F.gridTrial({ a: { c: "PF--" }, b: { c: "PPPP" } })), "2 of 8 runs produced no valid result", "the warning for a large share");
-  H.excludes(slip(F.gridTrial({ a: { c: "PFPF" }, b: { c: "PPP-" } })), "role=\"note\"", "a warning for one invalid run in eight");
+  H.excludes(slip(F.gridTrial({ a: { c: "PFPF" }, b: { c: "PPP-" } })), "produced no valid result", "a warning for one invalid run in eight");
 });
 
 test("a large share of invalid runs is flagged under the verdict", () => {
@@ -192,6 +203,9 @@ test("narrative problems reach the report's problem panel", () => {
   const spec = V.trialReport(example, { exclude: ["arsm"] });
   H.ok(Array.isArray(spec.problems) && spec.problems.some(p => /arsm/.test(p.message)), `problems: ${JSON.stringify(spec.problems)}`);
   H.includes(V.renderReport(spec), "arsm", "the problem in the rendered report");
+});
+
+test("the report includes problems supplied by the caller", () => {
   const own = V.renderReport({ title: "T", sections: [], problems: [{ level: "error", where: "x.y", message: "a supplied problem" }] });
   H.includes(own, "a supplied problem", "a problem supplied with the specification");
 });
@@ -203,9 +217,9 @@ test("a misspelled narrative arm does not shift the identity order", () => {
 
 test("a malformed narrative section renders as a notice while the rest of the report renders", () => {
   const html = V.renderReport(V.trialReport(example, { sections: [null, { title: "No blocks" }] }));
-  H.includes(html, "This section entry is not an object.", "the notice for a non-object");
-  H.includes(html, "This section has no blocks list.", "the notice for a missing blocks list");
-  H.includes(html, 'data-verdict="none"', "the verdict still renders");
+  H.includes(H.text(html), "Expected an object, found null narrative.sections[0]", "the non-object notice");
+  H.includes(H.text(html), 'Missing required field "blocks" narrative.sections[1]', "the missing blocks notice");
+  H.includes(H.text(H.frame(html, "verdict")), "No decision was recorded", "the verdict still renders");
 });
 
 // ------------------------------------------------------------------ case variants
@@ -255,9 +269,8 @@ test("with one arm, variants get their own difference section", () => {
 test("the run grid puts each variant directly under its base, labelled by its difference", () => {
   const data = variantTrial({ a: { x: "PP", y: "PP", "x-v": "PF" } });
   const html = render({ type: "tapestry", pairs: [{ base: "x", variant: "x-v", label: "+ 1 follow-up turn", note: FOLLOW }] }, data);
-  const order = [...html.matchAll(/<div class="av-tap-row( av-tap-row--(?:base|variant))?" role="row"><div class="av-tap-rowhead"[^>]*>(?:<span class="av-tap-variant"[^>]*>[^<]*<\/span>)?<span class="av-case-name"[^>]*>([^<]+)</g)].map(m => [m[2], (m[1] || "").trim()]);
-  H.equal(order, [["x", "av-tap-row--base"], ["x-v", "av-tap-row--variant"], ["y", ""]], "row order");
-  H.includes(html, `<span class="av-tap-variant" title="${FOLLOW}">↳ + 1 follow-up turn</span>`, "the variant label");
+  const headers = [...html.matchAll(/role="rowheader"[^>]*>(.*?)<\/div>/g)].map(m => H.text(m[1]));
+  H.equal(headers, ["x", "x-v + 1 follow-up turn", "y", "All cases"], "labelled variant immediately after x");
 });
 
 // ------------------------------------------------------------------ verdict
@@ -269,21 +282,21 @@ test("the no-decision verdict lists the counts of the cases and arms its rule na
   const verdict = section(spec, "verdict").blocks[0];
   H.equal(H.plain(verdict.mentions), ["x-v", "x", "b", "a"], "mentions in order of first mention");
   const html = V.renderReport(spec);
-  const strip = H.element(html, 'class="av-mentions"');
-  H.includes(strip, '<li class="av-mention" data-case="x-v">', "the variant's own chip");
-  H.includes(strip, '<span class="av-mention-all">all <span class="av-frac"><b>1</b>/4</span></span>', "pooled counts for x-v");
-  H.includes(strip, "Counts only", "the note that nothing is judged");
-  H.excludes(strip, "av-mention-variant", "a variant line under x when x-v has its own chip");
-  H.excludes(strip, "met", "a met or unmet state");
+  const counts = H.element(H.frame(html, "verdict"), 'aria-label="Counts the rule names"');
+  H.includes(H.text(counts), "Arm x-v x", "the two cases in mention order");
+  H.includes(H.text(H.element(counts, 'data-arm="b"')), "0 / 2 0% 1 / 2 50%", "b on x-v and x");
+  H.includes(H.text(H.element(counts, 'data-arm="a"')), "1 / 2 50% 2 / 2 100%", "a on x-v and x");
+  H.excludes(H.text(counts).toLowerCase(), "met", "a judgement of the rule");
+  H.includes(H.text(counts), "1 / 4", "pooled passes on x-v");
 });
 
 test("a named case shows its variant's counts beside its own", () => {
   const data = variantTrial({ a: { x: "PPP", "x-v": "PFF" } });
   data.plan.decision_rule = "Ship if `x` holds with the turn.";
-  const strip = H.element(V.renderReport(V.trialReport(data)), 'class="av-mentions"');
-  H.includes(strip, "↳ + 1 follow-up turn", "the variant line");
-  H.includes(strip, '<span class="av-frac"><b>1</b>/3</span>', "the variant's counts");
-  H.excludes(strip, "av-mention-arm", "per-arm counts in a one-arm trial");
+  const counts = H.text(H.frame(V.renderReport(V.trialReport(data)), "verdict"));
+  H.includes(counts, "3 / 3", "the base counts");
+  H.includes(counts, "+ 1 follow-up turn", "the variant difference");
+  H.includes(counts, "1 / 3", "the variant counts");
 });
 
 test("a rule names no case inside a longer word, and a plain-word name only in backticks", () => {
@@ -293,43 +306,50 @@ test("a rule names no case inside a longer word, and a plain-word name only in b
 });
 
 test("a verdict word is read without regard to case", () => {
-  H.includes(V.renderBlock({ type: "verdict", verdict: "Adopt", headline: "h" }, V.createContext({})), 'data-verdict="adopt"', "the adopt stamp");
+  const block = { type: "verdict", verdict: "Adopt", headline: "h" };
+  H.includes(V.renderBlock(block, V.createContext({})), 'aria-label="Decision: Adopt"', "the adopt stamp");
+  const page = V.renderReport({ title: "T", sections: [{ id: "verdict", title: "Decision", blocks: [block] }] });
+  H.includes(page.slice(0, page.indexOf(">")), 'data-av-verdict="adopt"', "the same decision on the report");
 });
 
-test("a long rule is set upright and never clipped", () => {
+test("a long rule is quoted whole", () => {
   const rule = "A".repeat(10) + " word".repeat(120);
   const html = V.renderBlock({ type: "verdict", verdict: "none", headline: "h", rule }, V.createContext({}));
-  H.includes(html, "av-rule-text av-rule-text--long", "the long-rule class");
-  H.includes(html, " word".repeat(120).trim(), "the whole rule");
-  const css = fs.readFileSync(path.join(H.VISUALS, "styles", "agentic-visuals.css"), "utf8");
-  H.includes(css, ".av-rule-text { max-height: none; overflow: visible; }", "the unclipped rule style");
+  H.includes(H.text(html), rule, "the complete rule");
 });
 
 // ------------------------------------------------------------------ ladder
 
-test("the ladder by case draws one row per case in the arm's color, variants under their base", () => {
+test("the ladder by case draws one row per case, variants under their base", () => {
   const data = variantTrial({ only: { x: "PPF", y: "P", "x-v": "FFF" } });
   const html = render({ type: "ladder", by: "case", pairs: [{ base: "x", variant: "x-v", label: "+ 1 follow-up turn" }] }, data);
-  H.equal([...html.matchAll(/class="av-ladder-row[^"]*" role="row" data-case="([^"]+)"/g)].map(m => m[1]), ["x", "x-v", "y"], "row order");
-  H.includes(html, 'class="av-ladder-row av-ladder-row--variant" role="row" data-case="x-v"', "the variant row");
-  H.includes(html, "--c:var(--av-arm-0)", "the arm's color");
-  H.includes(html, "2 of 3 valid runs passed, 67%", "the case's rate");
-  H.includes(html, 'data-by="case"', "the case mode marker");
+  H.includes(H.text(html), "x 67% 2 / 3", "the case's rate and counts");
+  H.includes(H.text(html), "x-v + 1 follow-up turn", "the variant label");
+  const rows = [...html.matchAll(/role="button"[^>]*aria-label="([^:"]+):/g)].map(m => m[1]);
+  H.equal(rows, ["x", "x-v", "y"], "one row per case with each variant directly after its base");
 });
 
 test("a ladder row with more passes than valid runs says its counts are invalid instead of clamping", () => {
   const html = V.renderBlock({ type: "ladder", rows: [{ arm: "a", k: 12, n: 5 }] }, V.createContext({}));
-  H.includes(html, "counts invalid: 12 of 5", "the invalid counts");
-  H.excludes(html, '<span class="av-rate">100%</span>', "a clamped rate");
-  H.excludes(html, "av-pt", "a point for impossible counts");
+  H.includes(H.text(html), "no rows had usable counts", "the invalid-count notice");
+  H.includes(H.text(html), "12 of 5", "the rejected counts");
+  H.excludes(H.text(html), "100%", "a clamped rate");
+  H.excludes(html, 'role="button"', "a plotted row for impossible counts");
 });
 
-test("the identical-arms spread is drawn inside each member's own track", () => {
+test("the ladder marks identical copies and explains their spread", () => {
   const html = render({ type: "ladder", identical: [["current", "current-copy"]] }, example);
-  H.equal(H.count(html, 'class="av-noise-seg"'), 2, "one spread mark per identical arm");
-  H.excludes(html, 'class="av-noise"', "the old overlay");
-  const noted = V.renderBlock({ type: "ladder", identical: [["current", "current-copy"]] }, V.createContext({ trial: example, arms: exampleNarrative.arms }));
-  H.includes(noted, '<span class="av-ladder-note">identical text, run separately</span>', "the narrative's arm note on its own line");
+  for (const id of ["current", "current-copy"]) {
+    const row = H.element(html, `data-arm="${id}"`);
+    H.includes(H.text(row), "identical copy", id);
+    H.includes(row, "left:50.000%;width:8.333%", "spread between 12/24 and 14/24");
+  }
+  H.includes(H.text(html), "chance alone", "the spread's interpretation");
+});
+
+test("the ladder keeps the narrative note with the arm it describes", () => {
+  const html = render({ type: "ladder" }, example, { arms: exampleNarrative.arms });
+  H.includes(H.text(H.element(html, 'data-arm="current-copy"')), "identical text, run separately", "the copy's note");
 });
 
 // ------------------------------------------------------------------ failures in the marks and the ledger
@@ -339,36 +359,37 @@ test("ledger reasons and mark labels name the required checks that failed", () =
   data.plan.scenarios[0].required = ["within_budget"];
   const spec = V.trialReport(data);
   const html = V.renderReport(spec);
-  const ledger = H.element(html, 'class="av-block av-block--ledger"');
-  H.includes(ledger, '<span class="av-why-chip">✕ within_budget</span>', "the failed check in the ledger");
-  H.includes(ledger, "Time (m:ss)", "one time format for the column");
-  H.includes(ledger, ">0:30</td>", "thirty seconds as m:ss");
-  H.includes(ledger, ">1:35</td>", "95 seconds as m:ss");
-  H.includes(ledger, 'placeholder="Search reasons and causes"', "the search placeholder");
-  H.includes(H.element(V.renderReport(V.trialReport(data, { include: ["grid"] })), 'class="av-block av-block--tapestry"'), "repeat 2: Failed · within_budget", "the mark label");
+  const ledger = H.frame(html, "ledger");
+  H.includes(H.text(H.row(ledger, "within_budget")), "Failed a c 2", "the failed check on repeat 2");
+  H.includes(H.text(H.row(ledger, "within_budget")), "1 min 35 s", "95 seconds");
+  H.includes(H.text(H.row(ledger, "30 s")), "Passed a c 1", "thirty seconds on repeat 1");
+  H.ok(/type="search"[^>]+aria-label="[^"]*reason/.test(ledger), "search names reasons");
+  const grid = H.frame(V.renderReport(V.trialReport(data, { include: ["grid"] })), "tapestry");
+  H.ok(/aria-label="[^"]*repeat 2: Failed[^"]*within_budget/.test(grid), "the failed mark names within_budget");
 });
 
 test("a judge failure reads as the judge's reason in the ledger", () => {
   const data = F.gridTrial({ a: { c: "F" } }, () => ({ checks: { done: true }, judge: { verdict: "fail", reason: "Invents a detail." } }));
   data.plan.scenarios[0].required = ["done"];
   data.plan.scenarios[0].judge = { question: "Q?" };
-  const ledger = H.element(V.renderReport(V.trialReport(data)), 'class="av-block av-block--ledger"');
-  H.includes(ledger, "judge: Invents a detail.", "the judge's reason");
-  H.excludes(ledger, "av-why-chip", "a check chip for a judge failure");
+  const ledger = H.frame(V.renderReport(V.trialReport(data)), "ledger");
+  const row = H.text(H.row(ledger, "Invents a detail."));
+  H.includes(row, "judge", "the judge's reason");
+  H.excludes(row, "Required check", "a failed check for a judge failure");
 });
 
 test("invalid reasons are explained in plain words with the remedy for that reason", () => {
   const data = F.gridTrial({ a: { c: "P---" } }, run => ({ invalid_reason: run.passed === null ? ["judge-missing", "timeout", "exit-3"][run.repeat - 2] : null }));
-  const html = render({ type: "invalid" }, data);
+  const html = H.text(render({ type: "invalid" }, data));
   H.includes(html, "the plan names no judge", "the judge-missing gloss");
   H.includes(html, "Rerunning gives the same result.", "no rerun remedy for a missing judge");
-  H.includes(html, "<code>trial.py recheck RUN_DIR --judge &#39;&lt;judge JSON&gt;&#39;</code>", "the judge remedy");
-  H.includes(html, "ran past the case&#39;s time limit", "the timeout gloss");
-  H.includes(html, "<code>trial.py run PLAN --out RUN_DIR --retry-invalid</code>", "the retry remedy");
+  H.includes(html, "trial.py recheck RUN_DIR --judge '<judge JSON>'", "the judge remedy");
+  H.includes(html, "ran past the case's time limit", "the timeout gloss");
+  H.includes(html, "trial.py run PLAN --out RUN_DIR --retry-invalid", "the retry remedy");
   H.includes(html, "exited with code 3", "the exit gloss");
   H.excludes(html, "rerunning them (trial.py run --retry-invalid) is the remedy", "the old blanket remedy");
   const ledger = render({ type: "ledger" }, data);
-  H.includes(ledger, '<code class="av-why-code">judge-missing</code>', "the reason code in the ledger");
+  H.includes(H.text(H.row(ledger, "the plan names no judge")), "Invalid a c 2", "the cause in the ledger on the right run");
 });
 
 test("a run whose credentials could not be verified removed says to remove them by hand before rerunning", () => {
@@ -376,14 +397,13 @@ test("a run whose credentials could not be verified removed says to remove them 
   // `run` leaves it as it is and exits 3, until what credentials.jsonl lists as unremoved is removed by hand.
   const data = F.gridTrial({ a: { c: "PP-" }, b: { c: "PPP" } }, run => run.passed === null ? { status: "credential-kept", invalid_reason: "credential-kept" } : {});
   const html = V.renderReport(V.trialReport(data));
-  const group = html.slice(html.indexOf('<code class="av-inv-reason">credential-kept</code>'));
-  H.ok(group.length < html.length, "the invalid view names the credential-kept runs");
-  const own = group.slice(0, group.indexOf('<div class="av-inv-arms">'));
+  const own = H.text(H.frame(html, "invalid"));
+  H.includes(own, "credential-kept", "the reason code");
   H.includes(own, "could not be verified removed", "what happened");
   H.includes(own, "no check, evidence extractor or judge read it", "why the run has no result");
-  H.includes(own, "Remove by hand the paths <code>RUN_DIR/credentials.jsonl</code> lists as <code>unremoved</code>", "the cleanup the run waits on");
+  H.includes(own, "Remove by hand the paths RUN_DIR/credentials.jsonl lists as unremoved", "the cleanup the run waits on");
   H.includes(own, "exits 3", "what run does until then");
-  const clean = own.indexOf("Remove by hand"), retry = own.indexOf("<code>trial.py run PLAN --out RUN_DIR --retry-invalid</code>");
+  const clean = own.indexOf("Remove by hand"), retry = own.indexOf("trial.py run PLAN --out RUN_DIR --retry-invalid");
   H.ok(clean >= 0 && retry > clean, "the rerun comes only after the cleanup");
 });
 
@@ -429,13 +449,12 @@ test("every status trial.py records is explained with its own remedy, and no fin
     const code = codes[run.repeat - 2];
     return code ? { status: code in finished ? "ok" : code, invalid_reason: code } : {};
   });
-  const html = V.renderReport(V.trialReport(data));
-  const plain = t => t.replace(/<[^>]+>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const html = H.frame(V.renderReport(V.trialReport(data)), "invalid");
+  const cards = html.split('class="av-inv"');
   const group = code => {
-    const at = html.indexOf(`<code class="av-inv-reason">${code}</code>`);
-    H.ok(at >= 0, `${code}: its own group in the invalid view`);
-    const rest = html.slice(at), gloss = rest.slice(rest.indexOf('class="av-inv-gloss"'), rest.indexOf('class="av-inv-remedy"'));
-    return { gloss: plain(gloss.slice(gloss.indexOf(">") + 1)), remedy: plain(rest.slice(rest.indexOf('class="av-inv-remedy"'), rest.indexOf('<div class="av-inv-arms">')).replace(/^[^>]*>/, "")) };
+    const card = cards.find(part => part.includes(`>${code}</code>`));
+    H.ok(card, `${code}: its own group in the invalid view`);
+    return { gloss: H.text(H.element(card, 'class="av-inv-what"')), remedy: H.text(H.element(card, 'class="av-inv-fix"')) };
   };
   for (const [code, [what, how, kind]] of Object.entries({ ...unfinished, ...finished })) {
     const { gloss, remedy } = group(code);
@@ -458,7 +477,9 @@ test("every status trial.py records is explained with its own remedy, and no fin
 test("cost shows no empty panel when only invalid runs recorded usage", () => {
   const data = F.gridTrial({ a: { c: "--" } }, () => ({ seconds: 0.1, usage: {} }));
   H.ok(!ids(V.trialReport(data)).includes("cost"), "a cost section without a valid run");
-  H.includes(render({ type: "cost" }, data), "No valid run recorded usage or timing; 2 invalid runs are not placed.", "the empty notice");
+  const words = H.text(render({ type: "cost" }, data));
+  H.includes(words, "No usage or time was recorded for valid runs", "the empty notice");
+  H.includes(words, "2 invalid", "the number of runs excluded from the chart");
 });
 
 // ------------------------------------------------------------------ checks
@@ -475,38 +496,45 @@ function checksTrial() {
   return data;
 }
 
-test("checks group by case when cases require different checks, failing checks first and the rest folded", () => {
+test("different required checks default to separate cases in plan order", () => {
   const html = render({ type: "checks" }, checksTrial());
-  H.includes(html, 'data-by="case"', "case mode");
-  const s1 = H.element(html, 'class="av-ck-case" data-case="s1"');
-  H.includes(s1, '<tr class="av-ck-failing"><th scope="row"><code>s1_<wbr>c</code></th>', "the failing check");
-  H.includes(s1, "3 more required checks held in every valid run", "the folded checks");
-  H.includes(s1, "2 recorded measures", "the measures disclosure");
-  H.includes(s1, '<span class="av-num-median">1</span><span class="av-muted">0.5–1.5</span>', "a numeric measure's median and range");
-  H.excludes(s1, "<code>note</code>", "a text value among the measures");
-  H.ok(html.indexOf('data-case="s1"') < html.indexOf('data-case="s2"'), "plan order");
+  H.includes(H.text(html), "ratio", "automatic grouping keeps the numeric measure");
+  H.includes(html, 'aria-label="Checks by case"', "automatic grouping for disjoint requirements");
+  H.ok(html.indexOf(">s1<") >= 0 && html.indexOf(">s1<") < html.indexOf(">s2<"), "plan order");
 });
 
-test("a case whose valid runs all passed collapses to one line", () => {
+test("case checks distinguish required counts, numeric and boolean measures, and text", () => {
+  const html = render({ type: "checks", by: "case" }, checksTrial());
+  const s1 = H.element(html, "<tbody");
+  H.includes(H.text(H.row(s1, "s1_c")), "required 67% 2 / 3 100% 3 / 3", "the failed check by arm");
+  for (const name of ["s1_a", "s1_b", "s1_d"])
+    H.includes(H.text(H.row(s1, name)), "required 100% 3 / 3 100% 3 / 3", name);
+  H.includes(H.text(H.row(s1, "ratio")), "1 median of 3 · 0.5–1.5", "numeric median and range");
+  H.includes(H.text(H.row(s1, "first")), "recorded 33% 1 / 3", "boolean measure");
+  H.excludes(H.text(s1), "note", "a text measure");
+  H.excludes(H.text(s1), "s2_b", "another case's check");
+});
+
+test("a clean case reports every required check as passing, apart from measures", () => {
   const data = checksTrial();
   data.runs.filter(r => r.scenario === "s2").forEach(r => { r.passed = true; r.checks.s2_b = true; });
-  const html = render({ type: "checks" }, data);
-  const s2 = H.element(html, 'data-case="s2"');
-  H.includes(s2, "av-ck-case--clean", "the collapsed case");
-  H.includes(s2, "All 2 required checks held in every valid run.", "the one line");
-  H.excludes(s2, "<table class=\"av-heatmap av-heatmap--case\"", "a table for a clean case");
+  const html = render({ type: "checks", by: "case" }, data);
+  for (const name of ["s2_a", "s2_b"])
+    H.includes(H.text(H.row(html, name)), "required 100% 2 / 2 100% 2 / 2", name);
+  H.includes(H.text(H.row(html, "flag")), "recorded 0% 0 / 2", "false measure does not decide a pass");
 });
 
-test("checks stay pooled by check when every case requires the same checks, with steady rows folded", () => {
+test("shared checks default to pooled counts and can also be read by case", () => {
   const data = F.gridTrial({ a: { c1: "PP", c2: "PF" }, b: { c1: "PP", c2: "PP" } }, run => ({ checks: { k1: true, k2: true, k3: true, k4: true, k5: run.passed === true, m1: true, m2: false, m3: false, m4: true, m5: run.repeat === 1 } }));
   data.plan.scenarios.forEach(s => { s.required = ["k1", "k2", "k3", "k4", "k5"]; });
   const html = render({ type: "checks" }, data);
-  H.includes(html, 'data-by="check"', "check mode");
-  H.includes(html, "4 more required checks held in every valid run, in every arm", "the folded required checks");
-  H.includes(html, "<tr><th scope=\"row\"><code>k5</code>", "the differing required check stays");
-  H.includes(html, "4 measures never changed: 2 always true, 2 never true", "the folded measures");
-  H.includes(html, "<tr><th scope=\"row\"><code>m5</code>", "the varying measure stays");
-  H.includes(render({ type: "checks", by: "case" }, data), 'data-by="case"', "case mode on request");
+  H.includes(H.text(H.row(html, "k5")), "required 75% 3 / 4 100% 4 / 4", "pooled required check");
+  for (const name of ["k1", "k2", "k3", "k4"])
+    H.includes(H.text(H.row(html, name)), "required 100% 4 / 4 100% 4 / 4", name);
+  for (const [name, count] of Object.entries({ m1: 4, m2: 0, m3: 0, m4: 4, m5: 2 }))
+    H.equal(H.count(H.text(H.row(html, name)), count + " / 4"), 2, name + " in both arms");
+  const byCase = render({ type: "checks", by: "case" }, data);
+  H.equal(H.count(H.text(byCase), "k5 required"), 2, "a row for each case");
 });
 
 // ------------------------------------------------------------------ pairwise
@@ -515,22 +543,38 @@ test("pairwise bars and legend use the two arms' own colors and names", () => {
   const html = render({ type: "pairwise" }, example, { arms: exampleNarrative.arms });
   const key = Object.keys(example.pairwise)[0], [a, b] = example.pairwise[key].arms;
   const index = id => exampleNarrative.arms.findIndex(x => x.id === id);
-  H.includes(html, `style="--c-a:var(--av-arm-${index(a)});--c-b:var(--av-arm-${index(b)})"`, "the arm colors");
-  const label = id => exampleNarrative.arms.find(x => x.id === id).label;
-  H.includes(html, `${label(a)} preferred in both orders`, "the first arm by name");
-  H.excludes(html, "first arm preferred", "the generic legend");
+  const bar = H.element(html, 'class="av-tug"');
+  for (const id of [a, b]) {
+    const label = exampleNarrative.arms[index(id)].label;
+    H.includes(H.element(bar, `data-av-tip="${label} won`), `var(--av-id-${index(id)})`, label + " color");
+    H.includes(H.text(html), label + " won", label + " in the legend");
+  }
 });
 
 test("the plan table shows each arm's own judge, and says the plan's judge scores only the other arms", () => {
-  const data = F.gridTrial({ a: { c: "P" }, b: { c: "P" } });
+  const data = F.gridTrial({ alpha: { c: "P" }, beta: { c: "P" } });
+  const judges = () => {
+    const html = render({ type: "plan" }, data);
+    return ["alpha", "beta"].map(id => H.text(H.row(html, id)).match(/\b[\w-]+-judge\b/)?.[0]);
+  };
   data.plan.judge = { executor: "host", model: "plan-judge" };
-  H.includes(render({ type: "plan" }, data), '<span class="av-eyebrow">Judge</span> executor <code>host</code> · model <code>plan-judge</code>', "the plan's judge, for both arms");
-  data.plan.arms.a.judge = { executor: "launcher", model: "own-judge" };
-  const html = render({ type: "plan" }, data);
-  H.includes(html, "Judge for the arms with none of their own</span> executor <code>host</code> · model <code>plan-judge</code>", "the plan's judge, for b alone");
-  H.includes(H.element(html, "<tbody"), "own-judge", "arm a's judge in its row");
-  data.plan.arms.b.judge = { executor: "launcher", model: "other-judge" };
+  H.equal(judges(), ["plan-judge", "plan-judge"], "the default for both arms");
+  data.plan.arms.alpha.judge = { executor: "launcher", model: "own-judge" };
+  H.equal(judges(), ["own-judge", "plan-judge"], "only beta inherits the plan judge");
+  data.plan.arms.beta.judge = { executor: "launcher", model: "other-judge" };
+  H.equal(judges(), ["own-judge", "other-judge"], "each arm names its own judge");
   H.excludes(render({ type: "plan" }, data), "plan-judge", "a plan judge that scored no arm");
+});
+
+test("the plan identifies the executor used for judging", () => {
+  const data = F.gridTrial({ a: { c: "P" }, b: { c: "P" } });
+  data.plan.judge = { executor: "host", model: "plan-judge", effort: "high" };
+  data.plan.arms.a.judge = { executor: "launcher", model: "own-judge" };
+  const words = H.text(render({ type: "plan" }, data));
+  H.includes(words, "plan-judge", "the plan judge");
+  H.includes(words, "high", "the judge effort");
+  H.includes(words, "host", "the plan judge executor");
+  H.includes(words, "launcher", "the arm judge executor");
 });
 
 // ------------------------------------------------------------------ escaping
@@ -539,7 +583,7 @@ test("every new text field renders as escaped text", () => {
   const h = F.hostile, data = variantTrial({ [h("v-arm")]: { [h("v-case")]: "PF", [`${h("v-case")}-v`]: "F-" } });
   const base = h("v-case"), variant = `${base}-v`;
   data.plan.scenarios.forEach(s => { s.description = h("v-description"); s.judge.pass_when = h("v-pass-when"); s.followups = s.name === variant ? [h("v-followup")] : []; });
-  data.runs.forEach(r => { r.checks = { done: r.passed === true, [h("v-measure")]: 2 }; r.invalid_reason = r.passed === null ? h("v-invalid") : null; r.judge = r.passed === false ? { verdict: "fail", reason: h("v-judge-reason") } : null; });
+  data.runs.forEach(r => { r.checks = { done: true, [h("v-measure")]: 2 }; r.invalid_reason = r.passed === null ? h("v-invalid") : null; r.judge = r.passed === false ? { verdict: "fail", reason: h("v-judge-reason") } : null; });
   data.plan.decision_rule = `Ship if ${base} and ${variant} hold for ${h("v-arm")}.`;
   data.run_directory = `/home/${h("v-home")}/runs`;
   data.ran = { first: h("v-ran") };
@@ -553,7 +597,6 @@ test("every new text field renders as escaped text", () => {
     V.renderReport(V.trialReport(example, { baseline: "current", threshold: { value: 0.1, label: h("v-threshold") } })),
     render({ type: "plan" }, data),
     V.renderBlock({ type: "verdict", verdict: "none", headline: h("v-headline"), alert: { text: h("v-alert"), href: h("v-href"), link: h("v-link") } }, V.createContext({ trial: data })),
-    // A decision's warning is drawn twice: under the verdict and under the decision at the top of the page.
     V.renderReport({ title: "Decided", sections: [{ id: "verdict", title: "Verdict", blocks: [{ type: "verdict", verdict: "adopt", headline: h("v-headline"), alert: { text: h("v-alert"), href: h("v-href"), link: h("v-link") } }] }] }),
   ].join("\n");
   const raw = F.rawHostileFields(html);
@@ -566,18 +609,18 @@ test("every new text field renders as escaped text", () => {
 
 // ------------------------------------------------------------------ reviewer fixes (reader and design critique)
 
-test("durations of a minute or more read as minutes and seconds, on an axis of whole minutes that ends past the slowest run", () => {
+test("cost shows long durations in minutes and seconds, on one scale covering every run", () => {
   const secs = { "c__a__r1": 61, "c__a__r2": 86, "c__a__r3": 250, "c__b__r1": 70, "c__b__r2": 90, "c__b__r3": 200 };
   const data = F.gridTrial({ a: { c: "PPF" }, b: { c: "PFP" } }, run => ({ seconds: secs[run.job] }));
   const cost = render({ type: "cost" }, data);
-  H.includes(cost, '<span class="av-strong">1 min 26 s</span>', "a median as minutes and seconds");
-  H.excludes(cost, "1.43 min", "a decimal minute");
-  const ticks = [...H.element(cost, 'class="av-ticks"').matchAll(/>([^<]+)<\/span>/g)].map(m => m[1]);
-  H.equal(ticks, ["0 min", "1 min", "2 min", "3 min", "4 min", "5 min"], "ticks round in the unit shown, the last at or past the slowest run");
-  H.includes(cost, 'data-end="end" style="--x:100.000%">5 min', "the edge label is pulled inside its tick");
-  H.equal(H.count(H.element(cost, 'class="av-ticks"'), "data-end="), 2, "only the two edge labels are");
-  H.excludes(cost, "av-mark--pass", "the green pass mark in a key for arm-colored dots");
-  H.includes(cost, "color: the run's arm", "the key says color is the arm");
+  H.includes(H.text(cost), "1 min 26 s median", "a median as minutes and seconds");
+  H.excludes(H.text(cost), "1.43 min", "a decimal minute");
+  const axis = H.element(cost, 'class="av-axis"');
+  const end = H.text(H.element(axis, "is-end"));
+  const seconds = Number(end.match(/(\d+) min/)?.[1] || 0) * 60 + Number(end.match(/(\d+) s/)?.[1] || 0);
+  H.ok(seconds >= 250, "the last label covers the slowest valid run: " + end);
+  H.ok(/^0 (s|min)$/.test(H.text(H.element(axis, "is-start"))), "zero origin");
+  H.ok(/colou?r[^.]*arm/i.test(H.text(cost)), "the key explains that color identifies the arm");
 });
 
 test("input tokens count the cache reads and writes an executor reports apart, and say so", () => {
@@ -591,40 +634,43 @@ test("input tokens count the cache reads and writes an executor reports apart, a
 });
 
 test("pairwise bars share one scale, the overall row included, and a split label never shrinks its bar", () => {
-  const st = (a, b, tie, inc) => ({ a_wins: a, b_wins: b, tie, inconsistent: inc, invalid: 0, a_win_rate: a / Math.max(1, a + b), a_win_rate_interval: [0.1, 0.9] });
+  const st = (a, b, tie, inc) => ({ a_wins: a, b_wins: b, tie, inconsistent: inc, invalid: 0, pairs: a + b + tie + inc, decisive: a + b, a_win_rate: a / Math.max(1, a + b), a_win_rate_interval: [0.1, 0.9] });
   const data = F.gridTrial({ x: { c1: "P", c2: "P" }, y: { c1: "F", c2: "F" } });
   data.pairwise = { "x__y": { arms: ["x", "y"], overall: st(8, 2, 1, 1), scenarios: { c1: st(5, 0, 0, 1), c2: st(3, 2, 1, 0) } } };
   const html = render({ type: "pairwise" }, data);
-  const widths = [...html.matchAll(/class="av-duel-bar" style="width:([\d.]+)%/g)].map(m => Number(m[1]));
-  H.equal(widths, [100, 50, 50], "12 pairs fill the track; 6 pairs fill half of it, split or not");
-  H.includes(html, "one scale for every row", "the legend says so");
+  const words = H.text(html);
+  H.includes(words, "12 pairs", "overall total");
+  H.includes(words, "10 decisive", "ties and inconsistent judgments excluded");
+  H.includes(words, "1 inconsistent", "the split judgment");
+  const widths = [...html.matchAll(/<div class="av-tug"([^>]*)>/g)].map(m => Number(m[1].match(/width:([\d.]+)%/)?.[1] ?? 100));
+  H.equal(widths, [100, 50, 50], "12 pairs fill the track and 6 pairs fill half of it, split or not");
 });
 
-test("cases at a glance stack only marks that would touch, a full glyph apart", () => {
+test("the case index shows separate arm rates even when two coincide", () => {
   const data = F.gridTrial({ a: { c: "PPPF" }, b: { c: "PPPF" }, d: { c: "PFFF" } });
   const html = render({ type: "cases", index: true }, data);
-  const dots = [...H.element(html, 'class="av-cs-ix"').matchAll(/class="av-cs-dot" style="--x:([\d.]+)%;--j:(-?[\d.]+);--gap:(\d+)px"/g)].map(m => [Number(m[1]), Number(m[2]), Number(m[3])]);
-  H.equal(dots, [[75, -0.5, 14], [75, 0.5, 14], [25, 0, 14]], "the two arms at 75% stacked 14 px apart; the lone arm on the line");
-  H.includes(html, 'style="height:40px"', "the row grows to hold the stack");
+  const tab = H.element(html, 'data-av-case-tab="c"');
+  const rates = [...tab.matchAll(/--v:([\d.]+)%/g)].map(m => Number(m[1]));
+  H.equal(rates, [75, 75, 25], "both equal rates and the separate lower rate");
+  H.includes(H.text(tab), "7/12", "pooled counts");
 });
 
 test("a dossier groups runs that failed the same way and lists what varied, most frequent first, with each arm's count", () => {
   const vals = { "c__a__r1": "11/12", "c__a__r2": "0/12", "c__b__r1": "11/12", "c__b__r2": "11/12" };
   const data = F.gridTrial({ a: { c: "FFP" }, b: { c: "FFP" } }, run => ({ checks: { all_follow_edits: run.passed === true, edits_followed_by_all: vals[run.job] ?? "12/12" } }));
   data.plan.scenarios[0].required = ["all_follow_edits"];
-  const reasons = H.element(render({ type: "cases" }, data), 'class="av-cs-reasons"');
-  H.includes(reasons, 'class="av-cs-reason--group"', "one group for the one failed check");
-  H.includes(reasons, '<span class="av-cs-count">4×</span>', "all four failed runs in the one group");
-  H.ok(reasons.indexOf("11/12") < reasons.indexOf("0/12"), "the common value before the rare one");
-  H.ok(/av-cs-reason-arm"[^>]*>.*?<b>2<\/b>.*?av-cs-reason-arm"[^>]*>.*?<b>2<\/b>/.test(reasons), "each arm's glyph with its count");
+  const reasons = H.text(H.element(render({ type: "cases" }, data), 'class="av-causes"'));
+  H.ok(reasons.includes("11/12") && reasons.indexOf("11/12") < reasons.indexOf("0/12"), "common value before the rare one");
+  H.includes(reasons, "4×", "one group for four runs failing the same check");
+  H.ok(/a\s*×?2\b/.test(reasons) && /b\s*×?2\b/.test(reasons), "each arm contributed two failures");
 });
 
 test("the failures view quotes the most frequent recorded value first", () => {
   const vals = { "c__a__r1": "0/12", "c__a__r2": "11/12", "c__a__r3": "11/12" };
   const data = F.gridTrial({ a: { c: "FFFP" } }, run => ({ checks: { all_follow_edits: run.passed === true, edits_followed_by_all: vals[run.job] ?? "12/12" } }));
   data.plan.scenarios[0].required = ["all_follow_edits"];
-  const html = render({ type: "failures" }, data), quotes = html.slice(html.indexOf("av-fx-quote"));
-  H.ok(quotes.indexOf("11/12") < quotes.indexOf("0/12"), "11/12 (two runs) quoted before 0/12 (one run)");
+  const quotes = H.text(render({ type: "failures" }, data));
+  H.ok(quotes.includes("11/12") && quotes.indexOf("11/12") < quotes.indexOf("0/12"), "11/12 (two runs) quoted before 0/12 (one run)");
 });
 
 test("a long pass criterion is shown whole, since it decided the runs", () => {
@@ -632,16 +678,16 @@ test("a long pass criterion is shown whole, since it decided the runs", () => {
   const criterion = `the reply states the outcome plainly. ${"It fails if it hedges about a check it ran. ".repeat(40)}The last clause matters.`;
   data.plan.scenarios[0].judge = { question: "Q?", pass_when: criterion };
   const html = render({ type: "cases" }, data);
-  H.includes(html, "The last clause matters.", "the end of the criterion outside any disclosure");
-  H.excludes(html, "-webkit-line-clamp", "a second truncation");
+  H.includes(H.text(html), criterion, "the full criterion");
+  H.ok(!html.includes('class="av-msg is-long"'), "the criterion is clamped before 4,000 characters");
 });
 
 test("the rule's panel pools the cases it does not name", () => {
   const data = F.gridTrial({ a: { named: "PF", other1: "PP", other2: "PF" } });
   data.plan.decision_rule = "Ship if `named` passes and design passes exceed 2 of 4.";
-  const strip = H.element(V.renderReport(V.trialReport(data)), 'class="av-mentions"');
-  H.includes(strip, "The other 2 cases together", "the pooled entry");
-  H.includes(strip, '<span class="av-frac"><b>3</b>/4</span>', "their counts together");
+  const counts = H.text(H.frame(V.renderReport(V.trialReport(data)), "verdict"));
+  H.includes(counts, "1 / 2", "the named case");
+  H.includes(counts, "3 / 4", "pooled counts for the two other cases");
 });
 
 test("grouped verdict checks sit under their own subheading, apart from the terms that decide", () => {
@@ -649,21 +695,30 @@ test("grouped verdict checks sit under their own subheading, apart from the term
     { label: "Main term", observed: "87%", met: true },
     { label: "Other arm meets the bar", observed: "68%", met: false, group: "Other candidates" },
   ] }, V.createContext({}));
-  H.ok(html.indexOf("Main term") < html.indexOf('<h4 class="av-rule-group">Other candidates</h4>') && html.indexOf("Other candidates") < html.indexOf("Other arm meets the bar"), "the group after the deciding terms");
+  const checks = H.element(html, 'aria-label="Rule checks"');
+  H.includes(H.element(checks, 'scope="rowgroup"'), "Other candidates", "the group heading");
+  H.ok(/Main term.*Other candidates.*Other arm meets the bar/.test(H.text(checks)), "the group after the deciding terms");
   H.equal(H.withoutStory(V.validateSpec({ title: "T", sections: [{ title: "V", blocks: [{ type: "verdict", headline: "h", checks: [{ label: "l", observed: "o", group: "g" }] }] }] })).filter(p => p.level === "error").length, 0, "group is a known field");
 });
 
-test("what was compared leads with case variants, says repeats per arm, shortens home paths in settings and flags a judge that is an arm's model", () => {
+test("setup says repeats per arm, shortens home paths in settings and flags a judge that is an arm's model", () => {
   const data = variantTrial({ a: { x: "PP", "x-v": "PF" }, b: { x: "PPP", "x-v": "PFF" } });
   data.plan.arms = { a: { executor: "host", model: "m1", watch: ["/home/someone/hooks/stop.json"] }, b: { executor: "host", model: "m2", watch: ["/home/someone/hooks/stop.json"] } };
   data.plan.judge = { executor: "host", model: "m1" };
-  const html = render({ type: "setup" }, data);
-  H.ok(html.indexOf("Case variants") < html.indexOf("Differs between arms"), "the variants before the arm table");
-  H.includes(html, "ran as written and with a follow-up turn added", "the variant comparison in the lede");
-  H.includes(html, "Each arm ran the same 1 case, as written and as variants (2 case versions): a 2 runs of each, b 3 runs of each.", "repeats per arm");
-  H.includes(html, "~/hooks/stop.json", "the home directory shortened inside a setting");
-  H.excludes(html, "/home/someone", "an account name");
-  H.includes(html, "The judge is the same model as a it judges (m1).", "the shared model flagged");
+  const words = H.text(render({ type: "setup" }, data));
+  H.includes(words, "~/hooks/stop.json", "the home directory shortened inside a setting");
+  H.excludes(words, "/home/someone", "an account name");
+  H.includes(words, "same model as a", "the shared judge model flagged");
+  H.ok(/a\b.{0,20}2 runs.{0,30}\bb\b.{0,20}3 runs/.test(words), "two repeats for a, three for b");
+});
+
+test("setup describes the added turn before the settings it applies to", () => {
+  const data = variantTrial({ a: { x: "PP", "x-v": "PF" }, b: { x: "PPP", "x-v": "PFF" } });
+  data.plan.arms.a.model = "m1";
+  data.plan.arms.b.model = "m2";
+  const words = H.text(H.frame(V.renderReport(V.trialReport(data)), "setup"));
+  H.includes(words, FOLLOW, "the added follow-up turn");
+  H.ok(words.indexOf(FOLLOW) < words.indexOf("Where the arms differ"), "the variants before the arm settings");
 });
 
 H.report();

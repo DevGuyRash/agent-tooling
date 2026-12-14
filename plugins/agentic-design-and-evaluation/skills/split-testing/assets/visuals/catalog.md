@@ -1,13 +1,13 @@
 # Visual Library Catalog
 
-The library turns data into one report page. A report is a **specification**: a title and a list of sections, each holding **blocks** that name their `type` and carry their own fields. The page renders in the reader's browser from JSON embedded in the file, so a report is composed from data rather than written as markup. The library draws what it is given; from trial runs it computes only pass rates with 95% Wilson intervals, differences between pass rates with 95% Newcombe intervals, medians and quartiles, from a comparison of any alternatives only the [statistics](#metric-kinds) its views name, and it never decides, scores or ranks on its own (a weighted total appears only from weights the author supplies; see [What is not offered](#what-is-not-offered)).
+A report is one offline HTML file. Its **specification** gives a title and a sequence of sections. Each section holds **blocks**, the individual views a reader can inspect and compare. Assemble the views the question needs in any order. A block can appear more than once.
 
-Four entries reach it:
+Choose the entry point that fits your evidence.
 
 - **A trial.** `trial.py report RUN_DIR --out trial.json` writes the data. `report.py --skeleton narrative.json --trial trial.json` starts a narrative, `report.py --check --trial trial.json --narrative narrative.json` lists its problems, and `report.py --trial trial.json --narrative narrative.json --output report.html` composes the default trial report from it ([Trial composition](#trial-composition)); `--general` draws the same trial through the [comparison views](#from-a-trial) instead. This is the quickest faithful path.
 - **A comparison of any alternatives.** `report.py --data comparison.json [--csv table.csv] [--narrative narrative.json] --output report.html` composes a report from [comparison data](#comparisons-of-any-alternatives): options, ads, designs, directions with alternatives inside them, rated, measured, counted, ranked or judged head to head.
 - **A specification.** `report.py --spec spec.json [--trial trial.json] [--data comparison.json | --csv table.csv] [--collection collection.json] --output report.html` renders a specification you write, mixing trial, comparison, collection and general blocks.
-- **A collection.** `report.py --collection collection.json --output collection.html` puts many reports, each a trial or comparison with its narrative, in one page with one copy of the library: the whole collection at a glance, any report opened in full, any two side by side ([Collections of reports](#collections-of-reports)).
+- **A collection.** `report.py --collection collection.json --output collection.html` bundles trials, comparisons and authored specifications with one copy of the reader. Open a member on its own or compare two members. Each keeps its own evidence and decision. [Pin two views](#the-reader) to put any two pieces of evidence together without preparing another page.
 
 [PACKAGING.md](PACKAGING.md) covers these commands, custom compositions and checking a report before delivery. [examples/](examples/) holds a fictional trial (`fictional-trial.json`, written by `make_fictional_trial.py`), a narrative for it (`fictional-narrative.json`), a specification that uses every general block and layout (`showcase-spec.json`), the [five comparisons](#comparisons-of-any-alternatives), each with a narrative that tells its whole story (from a sandwich to research directions), and a [collection](#collections-of-reports) of the trial and four of the comparisons (`collection.json`); `python3 examples/assemble-previews.py --output DIR` renders all of them as nine pages, one of them the bare trial with no narrative, which its input check refuses for want of a story.
 
@@ -17,29 +17,29 @@ Four entries reach it:
 | --- | --- | --- |
 | `title` | string, required | The report's heading. |
 | `sections` | array, required | `{title, blocks, label?, id?, lead?, reading?}`, numbered 01, 02, … in order. `label` is the section-index entry (default `title`); `lead` is text under the heading; `reading` is what its views show for this data ([The story](#the-story)); `id` is kept when it starts with a letter and holds only letters, digits, `_`, `.`, `:` or `-`, otherwise one is derived from the title. |
-| `story` | object | What a reader new to the work needs before the results: [The story](#the-story). Required; it opens the report.
-| `kicker` | string | A line above the title, shown only when set, and the top bar's name (default "Report"). |
+| `story` | object, required | [Background, decision criteria and scope](#the-story) for a reader new to the work. |
+| `kicker` | string | Optional short line above the title. |
 | `summary` | text | Paragraphs under the title. |
 | `meta` | `[{label, value}]` | Facts under the summary. |
 | `arms` | `[{id, label?, note?}]` | Identity order and readable labels ([Arm identity](#arm-identity-and-run-marks)). |
 | `cases` | `{id: label}` | Readable labels for trial cases, and for comparison cases the comparison does not label. |
 | `trial` | object | The `trial.py report` JSON that trial blocks and the run drawer read; `report.py --trial` fills it when the specification has none. |
 | `comparison` | object | [Comparison data](#comparison-data) that the comparison views read; `report.py --data` or `--csv` fills it when the specification has none. |
-| `footer` | string | Closing line; the default says every view is drawn from the embedded data. |
+| `footer` | string | Optional closing line. |
 | `collection` | object | A [collection of reports](#collection-data) that the collection views and the reader read; `report.py --collection` fills it when the specification has none. |
-| `problems` | `[Problem]` | Set by `trialReport` to its narrative's problems; the page lists them ([Input checks](#input-checks)). Not written by hand. |
+| `problems` | `[Problem]` | Input issues from the composition or caller. [Input checks](#input-checks) still run independently. |
 
-**Masthead.** The title, the kicker above it, the summary and `meta` open the page. When the report records exactly one decision (one `verdict` block with a `headline`, and a verdict other than `none`), its stamp and headline are repeated under the summary with the verdict's `alert`, if it has one, and a link, "How this was decided", to the verdict that holds the rule and the limits; a page with no decision or with several has no such line.
+The title, summary and facts in `meta` open the page. A trial or comparison places the decision and its qualifications together near the top. A collection opens with an overview. Keep each decision attached to the report that made it.
 
-**Text.** Fields marked *text* (`summary`, `lead`, `description`, `detail`, `text`, `rule`) take a string, split into paragraphs at blank lines, or an array of paragraphs, except a verdict's `rule` (and a comparison's `decision_rule`), which takes a string only: an array renders nothing and no check reports it. They and a few short fields (a verdict's `headline`, `alert` text and list entries, `list` items and details, non-`mono` `facts` values, a `callout` title, an alternative's `note`) recognize only `` `code` `` and `**strong**`; every other character is escaped, so evidence text never becomes markup. Labels, table cells, other notes, excerpts, prompts and follow-ups are escaped with no markup at all.
+Write prose as a string with blank lines between paragraphs or as a list of paragraphs. Use a single string for a verdict's `rule` or a comparison's `decision_rule`. Prose supports inline Markdown, including emphasis and code. HTML tags display as text. Use [excerpts](#excerpts) for recorded messages whose formatting or exact wording matters.
 
-**Blocks.** A block is `{type, ...fields}`. Besides its own fields, every block accepts `title`, `description` (text), `note` (a closing line), `read` (`{shows?, how?, says?}`: [how to read it](#the-story)) and `id`, except where its entry says otherwise. An unknown `type` renders a visible notice listing the valid types, and a block that fails on its fields renders a notice with the reason in its place. A block draws nothing in two cases: a `failures` block when no valid run failed, and a block `append`ed to a default section that is left out ([Trial composition](#trial-composition)).
+**Blocks.** Write each view as `{type, ...fields}`. Use `title` and `description` to identify the evidence, `read` (`{shows?, how?, says?}`) for [the interpretation](#the-story) and `note` for a closing line where the view accepts them. A stable, distinct `id` lets links keep pointing at a view when you reorder the report. Use a letter followed by letters, digits, periods, underscores, hyphens or colons. A view can appear several times, including twice in one section. Each occurrence gets its own controls and address.
 
 ## The story
 
 Every report is read by someone who has never heard of the work: a stakeholder handed the page, a reviewer months later, or the reader of a collection. So every report, whatever its subject and however it was made, carries its **story**, and every view says what it shows, how to read it and what this data says. The checkers refuse a report that leaves any of these out: `report.py --check` exits 1 and the page lists them in its input check, so an author cannot hand over half a story without being told.
 
-The story is a field of a specification (`story`), of a trial or comparison narrative (`story`), and of a [collection](#collection-data) (`story`). It opens the report as its first section, "What this is about", before the verdict; that section's id is `story`, or `story-2` (and so on) when a section or block of the specification already uses it.
+Set `story` in the specification, trial or comparison narrative, or [collection](#collection-data). It follows the opening decision or overview. A custom report with no opening decision can lead with the story.
 
 | Story field | Meaning |
 | --- | --- |
@@ -54,15 +54,15 @@ The story is a field of a specification (`story`), of a trial or comparison narr
 
 A part given but saying nothing is refused like a missing one: empty or blank (`background: []`, `notCovered: ["  "]`), or not words at all (`intent: 0`, `covers: false`), and a question that is blank or not text; a `rule` the report does not require is checked the same way when given.
 
-Every view says what it shows and how to read it: the library writes both for each of its views, as a line under the view's title and a "How to read it" disclosure, and a block's `read: {shows?, how?, says?}` replaces them or adds `says`, what this data shows. A `shows` or `how` that says nothing (empty or blank) keeps the library's words, so neither line ever disappears. What the data shows is the author's to write, so the checks ask for it:
+The library supplies the description of each view (`read.shows`) and how to interpret it (`read.how`). Override either when the defaults would mislead. A blank override keeps the default. Write `read.says` or the section's `reading` to say what the observations support.
 
-- In a trial or comparison narrative, `readings: {sectionId: text}` gives the reading of each section the composition shows, headed "What this shows" beside the section's title on a wide page and under it on a narrow one. The checks require one for every section the composition shows for the data: for a trial `setup`, `cases` and `runs` always, `arms` with several arms and a valid run, `failures` when a valid run failed, `checks` when the composition draws its table of checks (several arms with a check every recorded run gives as true or false, or a judge's verdict; one arm with a measure besides a case's required checks), `pairwise` with pairwise results, `cost` when a valid run records time, commands, tokens or cost, `invalid` when a run is invalid, and `grid` when `include` names it; for a comparison `compared`, `results`, `differences` (two alternatives, a baseline or an `identical` group, with a metric), `groups`, `cases` (more than one case declared or named by the data, with a metric), `judgments`, `decision` (with criteria) and `observations`, each under the condition the composition draws it. A trial's `arms` is also required with one arm whose cases pair with variants, where the composition draws "Variants against base cases". A narrative's own extra `sections` follow the specification rule, and every view it `append`s to a composed section carries its own `read.says`, since the section's reading speaks for the composition's views.
+- In a trial or comparison narrative, `readings: {sectionId: text}` gives the interpretation for each section shown. The checks require one for every section the composition shows for the data: for a trial `setup`, `cases` and `runs` always, `arms` with several arms and a valid run, `failures` when a valid run failed, `checks` when the composition draws its table of checks (several arms with a check every recorded run gives as true or false, or a judge's verdict; one arm with a measure besides a case's required checks), `pairwise` with pairwise results, `cost` when a valid run records time, commands, tokens or cost, `invalid` when a run is invalid, and `grid` when `include` names it; for a comparison `compared`, `results`, `differences` (two alternatives, a baseline or an `identical` group, with a metric), `groups`, `cases` (more than one case declared or named by the data, with a metric), `judgments`, `decision` (with criteria) and `observations`, each under the condition the composition draws it. A trial's `arms` is also required with one arm whose cases pair with variants, where the composition draws "Variants against base cases". A narrative's own extra `sections` follow the specification rule, and every view it `append`s to a composed section carries its own `read.says`, since the section's reading speaks for the composition's views.
 - In a specification, a section holding one view (any block but `text`, `callout`, `list`, `facts` and `verdict`; a `diagram` is a view) needs a `reading` or the view's `read.says`; a section holding several needs a `read.says` on each, so one paragraph cannot stand for views it does not describe.
 - In a collection, `readings` covers `glance` and `reports` always, `shifts` when a member has trial data or a comparison metric, `timeline` when a member follows another or two members are dated (their own `date`, or the day a trial's runs began), `cost-gain` when a trial member's change from its reference carries the trial's own cost difference, and `matchups` when the collection names pairs or follow-ups; each theme needs a `summary` saying what its reports set out to decide and how they relate.
 
 A story, reading, theme summary, decision text or verdict rule that sends the reader to a file the report does not include is an error: a referral ("see", "refer to", "per", "according to", "consult", "as described in", "set out in", "details are in", or a sentence opening "Read", "Open" or "Check") followed by a path (`../README.md`, `runs/x/notes.txt`, `/home/me/plan.md`) or a document's file name (`notes.md`, `plan.pdf`). Say what the reader needs from it in the report itself. Naming a file as the subject of the work, with or without a path ("we compared docs/README.md with docs/guide.md", "a typo in README.md"), script names (`trial.py`), counts (`29/29`) and web links are not referrals. Records the report quotes word for word (a prompt, an instruction text, a judge's question, a run's output, where a run's record lives) are shown as recorded. `report.py --skeleton` writes every part as an empty placeholder, every alternative and case id to describe, and a reading for each section the data shows, so `--check` lists exactly what is left to write.
 
-The verdict's lists read "The decision holds when", "What this evidence does not show" and "What would change the decision".
+Keep a verdict’s conditions, limits and reasons to reconsider it distinct. A reader should be able to tell where the decision applies and which new observation could change it.
 
 ## Input checks
 
@@ -77,16 +77,18 @@ The verdict's lists read "The decision holds when", "What this evidence does not
 
 ## Trial blocks
 
-These read the specification's `trial`; without it they render a notice naming the missing field, except `verdict` and `figures`, which need none, and `ladder`, `contrast` and `setup`, which can take their own counts or settings. Invalid runs (`passed: null`) are counted apart from failures, never as failures. A run mark or ledger row opens the [run drawer](#the-run-drawer). A **case variant** is a case run a second way: the same prompt, judge, required checks and artifact as its base case, with more follow-up turns; blocks that take `pairs` draw a variant beside its base.
+Trial views draw on `trial`. A verdict, headline figures and views supplied with their own counts or settings can stand alone. An invalid run (`passed: null`) has no verdict. It contributes to the invalid count and stays outside the pass and failure counts. Select a run to open its [record](#the-run-drawer).
+
+Automatic pairing uses the recorded work. A variant extends the follow-up turns of one unambiguous base that ran with the same prompt, judge, judge role, required checks, artifact and scoring conditions. Use explicit pairs to compare other cases. A standalone [contrast](#contrast) can also compare cases by a name suffix.
 
 ### verdict
 
-The decision and its rule: a stamp, the headline, detail, up to three lists, and beside them the rule with the state of each rule check. With verdict `none` the rule leads the block.
+The decision belongs to the author. Show its label, headline, qualifications, checks and rule together. If the author supplied no decision, the reader can still inspect the rule and the counts it names.
 
 | Field | Meaning |
 | --- | --- |
-| `verdict` | `adopt`, `reject`, `inconclusive`, `mixed` or `none` (any case; anything else is `none`); stamps read Adopt, Do not adopt, Inconclusive, Mixed, No decision recorded. |
-| `label` | Replaces the stamp's word. |
+| `verdict` | `adopt`, `reject`, `inconclusive`, `mixed` or `none`. The reader ignores case and treats any other value as no decision. |
+| `label` | The author’s wording for the decision. |
 | `headline` | The decision in one sentence (required). |
 | `detail` | Text under the headline. |
 | `conditions`, `limits`, `changes` | String lists headed "The decision holds when", "What this evidence does not show", "What would change the decision". |
@@ -100,7 +102,7 @@ Limit: the decision is shown as written; nothing is computed from or checked aga
 
 ### figures
 
-A row of headline numbers. `items: [{value, label, note?, tone?}]`, `tone` one of `neutral`, `pass`, `fail`, `warn`, `invalid`. Whole numbers get thousands separators, other numbers a compact form (0.87, 4.2k), and a null value shows as missing; pass a formatted string such as `"87%"` for a unit. `layout`: `row` (default) sets the figures side by side as equals; `lead` makes the first the figure the others support: it stands large, with the rest beside it in up to two columns (under it on a narrow page). With one figure there is nothing to lead and the row is drawn.
+Give each headline figure a label and a value in `items: [{value, label, note?, tone?}]`. Use `neutral`, `pass`, `fail`, `warn` or `invalid` for `tone`. Keep the units in the label or note. A missing value and a measured zero convey different results.
 
 ### ladder
 
@@ -122,7 +124,9 @@ Limit: pooling weights cases by their valid runs; read `cases` or `tapestry` whe
 
 ### tapestry
 
-Every run as one mark in a grid of cases by arms. A cell shows passed over valid runs, its invalid count, a bar marking the pass share within its 95% interval (the interval is also in the cell's tooltip and accessible description), and its marks in repeat order; a combination never run says "not run". Fields: `arms` and `cases` (subsets; arms keep identity order, cases the order given), `transpose` (arms as rows; on by default with more than eight arms and fewer cases than arms), `groups: [{label, cases, note?}]` (sections the case rows under named sets, each headed by its case count, passed over valid runs and invalid count, with ungrouped cases under "Other cases"; groups turn transposition off), `pairs` (as in `ladder`: a variant's row follows its base).
+Each mark represents one run, in repeat order. Each cell shows passes over valid runs, counts invalid runs separately and distinguishes a combination that never ran. Select a mark to inspect the run. Choose subsets with `arms` and `cases`.
+
+Cases occupy rows by default. With more than eight arms and fewer cases than arms, the reader puts arms on rows. Set `transpose` to `true` for arms or `false` for cases. Named groups (`groups: [{label, cases, note?}]`) always keep cases on rows. Use `pairs` as in `ladder` to place variants beside their bases.
 
 ### checks
 
@@ -130,7 +134,7 @@ How often each check held per arm over valid runs, passed over valid runs with a
 
 | Field | Meaning |
 | --- | --- |
-| `by` | `check`: one table in three groups, **Required checks** (counted over the cases that require each, with "in N of M cases" when not all do; with more than three required checks, the rows that held in every run of every arm fold away), **Judge** (runs the judge passed, of valid judged runs) and **Recorded measures** (other booleans, "recorded, not required for a pass", shaded by share with no pass direction; with more than three measures, those that never change fold away). `case`: one panel per case with its passed count per arm, a "Must hold" table (checks that failed somewhere first, then "Judge says pass"), the checks that held everywhere folded, and recorded measures folded ("recorded, not required for a pass"; true or false shares, numbers as a median with the range); a case where everything held collapses to one sentence. Default `case` when there are several cases and a required check is not shared by all of them, otherwise `check`. |
+| `by` | `check` brings each check’s results together across cases. A required check counts only where it decides a pass. If that covers a subset, the label gives the number of cases it applies to out of the total. `case` shows the required checks, judge results and recorded measures for each case, including numeric measures where available. The reader splits by case when the required checks differ, unless you ask for `check`. |
 | `arms`, `cases`, `checks` | Subsets; `checks` names the checks to keep. |
 | `pairs` | Variants follow their bases. |
 | `required` | `false` shows only the recorded measures by case, for a page whose case views already show the required checks and judge. |
@@ -143,7 +147,9 @@ Blind pairwise judgments from `trial.py pairwise`. Per pair, one stacked bar for
 
 ### cost
 
-One strip per measure and arm, with a dot per valid run (filled for a pass, a ring for a failure), the middle half and median of valid runs, a count of the arm's invalid runs beside the row ("N not shown": their cost is real, but a timeout is not a measurement of the task and would flatten the axis), and, when the trial names a baseline, the median across cases of the per-case percent difference `trial.py report` computed. Measures appear when some valid run records a positive value: `output_tokens`, `input_tokens`, `seconds` (executor time), `commands`, `total_cost_usd`. A range wider than 40 times turns the axis logarithmic, labelled so, with runs at zero counted beside it; otherwise a linear axis starts at zero unless the values sit far from it, in which case the panel says where it starts, and it ends on a labelled tick at or past the largest value. Time ticks share one unit per axis, and a duration of a minute or more reads like "1 min 26 s". The legend keys fill (passed, failed) in a neutral ink, since a dot takes its arm's color, and says so when several arms ran. Fields: `measures` (those ids), `arms`. Limits: executors report different usage fields, so compare like with like; when an executor reports `cache_read_input_tokens` or `cache_creation_input_tokens` apart from `input_tokens`, the input-token measure adds them back, says so in its title, and drops the baseline difference, since `trial.py`'s covers `input_tokens` alone; every other difference uses the trial's own `baseline` (from `--baseline` or the plan), never a narrative's.
+For each arm, inspect the individual runs, middle half, median and range of each recorded measure. Filled dots show passes and rings show failures. Invalid runs and missing measurements are counted separately. `arms` selects the arms and `measures` selects from `output_tokens`, `input_tokens`, `seconds` (executor time), `commands` and `total_cost_usd`. The table behind the view keeps exact values when the chart uses compact labels.
+
+Compare like with like. If an executor accounts for cache reads or writes separately, the input measure adds them to `input_tokens` and identifies that convention. In this case a difference computed from `input_tokens` alone would use a different denominator. Baseline cost comparisons use the trial’s reference and its recorded per-case differences.
 
 ### invalid
 
@@ -151,15 +157,15 @@ Invalid runs grouped by `invalid_reason` (else `status`), each group with the re
 
 ### ledger
 
-Every run in a table: number, outcome, case, arm, repeat, judge verdict, output tokens (when recorded), time (seconds, or m:ss past a minute) and **Why**: the required checks that did not hold (first three, then a count), the judge's reason, or the invalid reason in words; for a pass, the first 240 characters of the judge's reason. In the browser it gains outcome, arm and case filters, a text search, an "N of M runs" count, sortable columns, CSV export and a row that opens the drawer by click or Enter; at phone width the first 20 matching runs show as cards until "Show all N runs" ([Browser behavior](#browser-behavior)). Frame fields only.
+Each row opens one run. Search the ledger, filter by outcome, arm or case, sort by a column and save the matching runs in display order. The ledger includes a run number, outcome, case, arm and the cause of failure or invalidity. Repeat number, judgment, time and usage appear where recorded. The [run record](#the-run-drawer) holds the evidence behind a row. This block takes only the common frame fields.
 
 ### plan
 
-The arms' recorded settings and each case's definition as a raw table: a column for every setting some arm records (digests shortened, in full on hover; values as written; instruction and artifact texts left out), arm notes, the plan's judge's executor, model and effort (said to score the arms with none of their own when some arm records a judge of its own, which shows in that arm's row), the run directory, and each case that ran as an expandable entry with description, prompt, follow-ups, judge question and criterion, and required checks. Frame fields only. `setup` is the reader-facing account of the same plan; `plan` serves callers that want the table.
+Look up the recorded plan in tables of arms and cases. These include executor and model settings, required checks, judge questions, pass criteria and follow-up counts where supplied. Use `setup` to compare settings and material, and `cases` for each case’s prompt, follow-ups and results. `plan` takes only the common frame fields.
 
 ### setup
 
-What was compared, read from the plan: one sentence on how the arms differ (or that they received the same recorded settings, so any difference is chance), a line saying whether every arm ran the same cases and how many runs per case (per arm when only the arms differ in it; a warning when not every arm ran every case), the settings every arm shares, a table of only the settings that differ (an arm's own judge is one of them), the plan's judge's settings, and the instruction and artifact texts themselves. Texts are lettered (Text A, Text B; Artifact A, …), each with the arms that used it, its size and digest, and compared by digest. Each text other than the reference (the baseline's, else the first with text) shows a line diff from it, with lines added and removed counted and changed words marked inside replaced lines; long unchanged stretches fold (three lines stay beside each change), and the full text is one disclosure away. With one arm no arms are compared, and the view says what is compared instead (each case against its own pass criteria, or a case and its variant). Case variants appear as the follow-up turns they add, once per distinct addition with the cases it applies to; a pair that differs in more than added turns is named, not described. With several arms and variants, the variants lead: the opening sentence names them and their section comes before the settings, since they ran on every arm and are a comparison of their own.
+Compare what each arm received and what changed between arms. The view brings together settings, texts, repeats, judges and case variants. It distinguishes shared settings from differences and a missing text from an identical one. Where all arms encountered the same follow-up, the added turn is shown with the cases it affects. Select the full difference for unchanged context.
 
 | Field | Meaning |
 | --- | --- |
@@ -175,21 +181,21 @@ Every recorded setting is shown (executor, model, effort, base URL, command, all
 
 ### cases
 
-Case dossiers, one per case in plan order. A header gives the case, its chips (required checks, judged, follow-ups, variants) and each arm's passed over valid runs. **The task** shows the case's description, the prompt and follow-ups verbatim, and the name of the judged output file. **What counted as a pass** states the rule as `trial.py` applies it (every required check exactly true and, where the case's judge decides, a verdict of pass), a table of how often each required check and the judge's verdict held, pooled over every arm shown (one column per version of a variant set), and the judge's question, criterion and framing; a criterion of up to 4,000 characters shows whole, since it is what decided the runs. **How it went** gives each arm, under a 0, 50 and 100% axis, a pass-rate track with its 95% Wilson interval, passed over valid runs, an `n = …` chip below five valid runs, one mark per run that opens the drawer, the failed checks as chips (with several arms or in a variant set) and an invalid count; then "Why runs failed", most frequent first (three shown, up to twelve more folded). Runs that failed the same way, on the same required checks or the judge's verdict, are one reason with a count (and, with several arms, a count per arm); when the recorded values or the judge's words differ inside it they are listed beneath, and a failure the data name no cause for keeps its own words. Each reason has an "open" button for its first run. With two or more entries an overview opens the block: "Pass rate by case" for one arm, "Cases at a glance" (each arm's rate as its shape, plus the pooled figure) for several; shapes stack only where a rate lies within about 3.5 points of its neighbour's, so they would touch. A base case and its variants share one dossier, side by side: each variant's result against its base's in points with a 95% Newcombe interval, and as passes gained or lost ("+2 passes of 3") when both sides had the same number of valid runs, "What differs" listing the differences the plan records, and a pooled row when several arms ran.
+Read each case on its own. The index lets a reader switch cases without scrolling through all their results. Each entry brings together the task and any follow-ups, pass conditions, per-arm counts and the runs behind those counts. The judge’s question and criterion appear when recorded. Required checks, recorded measures and failure causes have separate roles. A run mark opens the full record. Variants identify their base and what changed. Repeating a cases block gives the new copy its own controls.
 
 | Field | Meaning |
 | --- | --- |
 | `cases`, `arms` | Subsets. `cases` keep the order given (default every case in the plan, then any only the runs name); `arms` keep identity order (default every arm that ran). |
 | `groups` | `[{label, cases, note?}]`: headings with their case and passed counts, unless a variant set crosses groups, when the group labels name the variants instead. |
-| `pairs` | Variant sets: `"auto"` (default; the same prompt where one case name extends another after a separator such as `-` or `_`), `"off"`, or a list of `[base, variant]`, `{base, variant or variants, label?, baseLabel?}` (`variants` a list or `{case: label}`) and `{suffix, label?, baseLabel?}` (every case X with X+suffix). |
+| `pairs` | Use `"auto"` for content-based pairing or `"off"` to keep the cases separate. Supply explicit pairs as `[base, variant]`, `{base, variant, label?, baseLabel?}`, `{base, variants, label?, baseLabel?}` or `{suffix, label?, baseLabel?}`. The `variants` field accepts a list or a map from case ID to label. A suffix matches X with X+suffix. |
 | `index` | The overview; on by default with two or more entries. |
 | `descriptions` | `{caseId: text}`: each case in plain words, shown as its description in place of the scenario file's own notes; the composition passes the narrative's `story.cases`. |
 
-Limits: descriptions and judge texts are shown as prose (inline code and strong only), prompts and follow-ups verbatim; a long text shows a preview cut once, at a word, at about 230 characters, above a control that opens it whole; a description cut at 24,000 characters says so. When the recorded fields show no difference between a variant and its base, the view says the cases may differ in files the report does not carry (fixtures, setup, check code).
+A shortened preview can open the whole text the report carries. The original run may have recorded only an excerpt. A missing change in the recorded fields leaves open a change in fixtures, setup or check code outside the report.
 
 ### failures
 
-Why runs failed: every valid failed run grouped by what failed it, across cases and arms, from the same derivation the drawer and ledger use. Opens with how many of the valid runs failed, in how many cases and from how many causes; a run that failed several ways is listed under each cause, and the view says so. Each group is a required check that did not hold, the judge's verdict, or "failed with no recorded cause", headed by its runs over the valid runs that could have failed that way, with a "k of n" per arm (zeros kept), then by case with a mark per run and the reason quoted: the judge's words, or a recorded text check named like `problems` or tied by name to the check. Identical words or values are gathered with a count of the runs that gave them and listed most frequent first; the rest sit behind a disclosure, and an index appears with three or more causes. Invalid runs are counted in the opening line and never enter a group. With no failed valid run in scope the block draws nothing, and the composition leaves its section out.
+Group valid failed runs by cause across cases and arms. One run can contribute to several causes. The view counts failures once in its total and associates each cause with the runs and eligible cases behind it. Open a run to inspect the same explanation as in the ledger. The [invalid](#invalid) view accounts separately for runs without a result.
 
 | Field | Meaning |
 | --- | --- |
@@ -207,7 +213,7 @@ How far one set of runs' pass rate sits from another's: per row the first rate m
 | Baseline | `baseline` (an arm or a list; default the trial's), `arms`, `cases` | Each other arm minus the baseline over the cases given (default all), leaving out the baseline's identical copies. |
 | Two sets | `a` and `b`, each `{label?, arms? or arm?, cases? or case?}`; or `pair` (a suffix string or `{suffix}`) | `a` minus `b`; with `pair`, each case's variant (case plus suffix) against its base case. |
 
-With none of these and no baseline in the trial, several arms give every pair (later minus earlier), and one arm whose case names show variants compares them. Other fields: `by` (`arm` or `case`: extra rows per arm under a two-set comparison, or per case under each comparison, each with a chip ("above 0", "below 0" or "includes 0") in place of the sentence; default `none`), `identical`, `threshold` (a share from −1 to 1 such as `0.15`, or `{value, label?}`, drawn as a bar), `sort` (`identity` default, or `difference`), `method` (`false` hides the method note). Limits: no p-values and no winners; the interval covers run-to-run variation on these cases, not cases the trial did not include; pooled rates weight cases by their valid runs.
+With no selection or baseline, several arms give every pair (later minus earlier). For a single arm, the view first looks for cases with matching tasks and additional turns in the plan. When that yields no pairs, it can compare names with a common suffix. It identifies that inference so the reader can check it. Other fields: `by` (`arm` or `case`: extra rows per arm under a two-set comparison, or per case under each comparison, each with a chip ("above 0", "below 0" or "includes 0") in place of the sentence; default `none`), `identical`, `threshold` (a share from −1 to 1 such as `0.15`, or `{value, label?}`, drawn as a bar), `sort` (`identity` default, or `difference`), `method` (`false` hides the method note). Limits: no p-values and no winners; the interval covers run-to-run variation on these cases, not cases the trial did not include; pooled rates weight cases by their valid runs.
 
 ## General blocks
 
@@ -235,11 +241,11 @@ A count with none of these shows its value and “no interval”. An interval yo
 | Field | Meaning |
 | --- | --- |
 | `columns` | Header strings. |
-| `rows` | Arrays of cells: a string, number, boolean (yes or no), null ("missing"), or `{value, status?, note?, mono?}`. A `status` of `pass`, `fail` or `invalid` adds the run mark, and `pass` and `fail` color the text; `neutral`, `warn` and `accent` change nothing in a table. |
-| `numeric` | Column indexes to right-align (number cells align anyway). |
-| `rowHeader` | The first column is a row header unless `false`. |
+| `rows` | Arrays of cells. Each cell can be text, a number, a boolean, null, or `{value, status?, note?, mono?}`. Use `pass`, `fail` or `invalid` to associate a recorded outcome with a cell. Zero stays visible. A dash identifies a missing value. |
+| `numeric` | Zero-based column indexes to align as numbers. Numeric columns are also detected from their contents. |
+| `rowHeader` | The first column names each row by default. Set `false` when it holds ordinary data. |
 
-Numbers print exactly as given. With no rows it says so.
+The table shows literal values. A link or markup in a cell stays part of the record. Keep identifiers, leading zeros, trailing decimal places and values outside the browser’s exact numeric range as strings. Numeric cells use the parsed number. Column headings keep their case, including units like `mW` and `MW`.
 
 ### matrix
 
@@ -251,11 +257,11 @@ Values with intervals on one axis, drawn like the ladder. `rows: [{label, arm?, 
 
 ### bars
 
-Composition. `segments: [{id, label, tone?}]`, `rows: [{label, arm?, values: {segment: number or null}, note?}]`, `scale`. Each row is a bar split in proportion, with its total and "N missing" for segments without a number. `scale`: `count` (default) draws each bar as long as its total, on one axis for every row; `percent` draws every row with a value the whole width, prints each part as its share of the row and ends the row with the total its shares are of ("of 24"), on an axis from 0% to 100% titled "share of the row". When two shares round to the same whole percent but differ at one decimal place, the view shows all shares to one decimal place. This also distinguishes 99.6% from 100%. Closer shares can still look equal after rounding. If the distinction matters, include the exact counts. Shares hide how many items stand behind them, so a row of six reads as full as a row of sixty: keep the totals in view. Limits: a row with `arm` shows the arm's tag, and its own `label` as a note when that differs from the arm's label; labels inside segments need more than 7% of the bar for whole percentages or counts and more than 12% for decimal percentages. Hover or tap a segment to read its value and share.
+Use `segments: [{id, label, tone?}]` and `rows: [{label, arm?, values: {segment: number or null}, note?}]`. The default `scale: "count"` compares row totals on one axis. With `scale: "percent"` each row with a positive total spans the same distance. Segments then compare shares, and the total explains the size of the sample. A missing segment is distinct from a recorded zero.
 
 ### units
 
-Every run as one mark. `rows: [{label?, arm?, k, n, invalid?, note?}]` (`k` passed of `n` valid runs, `invalid` runs with no result), `unit` (what one mark stands for, singular, default "run"). Each row draws a filled circle per pass, a hollow ring per failure and a struck square per invalid run, in groups of ten: passes first, then failures, with the invalid runs set apart after a rule and left out of the count. The row ends with "k of n" and "+N invalid"; no rate or interval is drawn, since with few runs the count itself is the honest summary (use `intervals` for the range a rate likely falls in). Each row's marks are one image with its counts in words and one hover card. A row of more than 400 marks says it has too many to draw and shows its counts alone; `k` above `n` is an input error, and the view never draws more passes than valid runs.
+Use `rows: [{label?, arm?, k, n, invalid?, note?}]` for a small sample. Each row counts `k` passes out of `n` valid runs and lists invalid runs separately. Use `unit` for the singular noun each mark represents. The default is “run”. Above 400 marks the view summarizes the row with a bar and counts. Use [intervals](#intervals) to show uncertainty.
 
 ### trend
 
@@ -263,11 +269,11 @@ Change across ordered stages. `stages` (strings), `series: [{label, arm?, points
 
 ### diff
 
-Two texts compared line by line: instructions, prompts, outputs or any text two alternatives differ in. `a` and `b`: `{text, label?, arm?, source?}` (`text` required and not blank). Each side is headed by its letter, its arm tag or `label` (default "Text A", "Text B"), its `source` in code and its number of lines; a line under them counts the lines only in B, only in A and the same in both. The diff marks each line only in A with − and each line only in B with +, with its number in each text, highlights the words that changed where a line was replaced by one that keeps at least 40% of its text, and folds long unchanged stretches behind their count. Identical texts say "The two texts are identical, line for line." in place of a diff, and texts whose lines match but whose line endings or final line break differ say that instead. Lines are compared exactly, so a change of spacing is a change.
+Compare two texts in `a` and `b`, each `{text, label?, arm?, source?}` with nonblank `text`. The view shows line numbers, additions, removals and changed words where the lines can be matched. Open a folded stretch to read the full difference without moving adjacent evidence. Spacing and line endings can matter even when the text looks alike.
 
 ### excerpts
 
-Quoted output. `items: [{text, source?, arm?, outcome?, note?}]`, the text shown verbatim with an outcome badge and the arm.
+Give each message its own entry in `items: [{text, source?, arm?, outcome?, note?}]`. Keep the original string in `text`. The reader formats paragraphs, headings, lists, quotes, fenced code and tables when it recognizes Markdown. A table needs a header and matching delimiter row. A bare answer such as `4|9|18` remains text. Switch to **Source** to inspect the exact message. Labels, notes and the outcome belong outside it.
 
 ### diagram
 
@@ -291,7 +297,9 @@ A Mermaid diagram: `source` (required), `title`, `caption`, `config` (Mermaid co
 | `invalid` | Invalid runs | `invalid` | When a run is invalid |
 | `runs` | Run ledger | `ledger` | Always |
 
-The composition decides case variants once and shares them with every view, so each view pairs the same cases (the verdict only when you give no `decision`); standalone blocks that detect variants themselves do so differently (`setup` by content, `cases` by name and prompt, `contrast` by name suffix), so give them explicit `pairs` in a specification of your own (`contrast` has none: give it `a` and `b`, or a `pair` suffix). With a fifth or more of the runs invalid, or all of them, the verdict carries an `alert` naming the reasons and linking to the invalid section; it takes the place of any `alert` the decision gives. A section with nothing to show is left out, and no view repeats another.
+The composition resolves variants once for all views. A verdict you supply in `decision` keeps your own comparison. Standalone `setup` and `cases` use the same [pairing rules](#trial-blocks). For a specific [contrast](#contrast), give it `a` and `b` or a `pair` suffix.
+
+If at least one in five runs is invalid, the verdict replaces any supplied `alert` with the reasons and a link to the invalid runs. Sections with nothing to show are omitted.
 
 Every narrative field but `story` and `readings` is optional ([The story](#the-story)):
 
@@ -306,13 +314,13 @@ Every narrative field but `story` and `readings` is optional ([The story](#the-s
 | `cases` | `{scenario: label}`. |
 | `identical` | Groups of arm ids given identical material, for the ladder's noise band, the `contrast` chance-alone group and the setup marks. |
 | `groups` | `[{label, cases, note?}]`: named sets of cases (conditions, variants, rounds), each with its own ladder (with several arms), a heading in the dossiers and its own section of the run grid (when `include` names `grid`). |
-| `pairs` | Case variants as `[base, variant]` or `{base, variant, label?}`. Without this field they are found in the plan by content, never by name: the variant has the same prompt, judge, judge role, required checks and artifact as its base and repeats its follow-ups with more added (the closest base wins, a tie means none). `[]` turns variants off. |
+| `pairs` | Case variants as `[base, variant]` or `{base, variant, label?}`. Omit this field to use [content and scoring conditions](#trial-blocks). The closest matching base wins. A tie leaves the case unpaired. Use `[]` to disable pairing. |
 | `baseline` | The reference arm for the ladder and difference views (default the trial's `baseline`). |
 | `threshold` | The difference the decision rule asks for, on the difference view: a share such as `0.15` for +15 points, or `{value, label?}`; drawn only where the difference-from-baseline view appears (several arms and a `baseline`), and otherwise left out without a warning. |
 | `include`, `exclude` | Default section ids: `include` keeps only the ones it names (`grid` appears only through `include`), `exclude` drops the ones it names. |
 | `sections` | Extra sections, `{title, blocks, …, after?}`, each placed after the section whose id is `after` (a default id or an earlier extra's `id`), else at the end. |
 | `append` | `{sectionId: [blocks]}` added to the end of a default section. Blocks appended to a section that is left out do not render; the check warns when `include`, `exclude` or an unnamed `grid` left it out, not when the section has nothing to show. |
-| `story`, `readings` | The story that opens the report and the reading of each section's views, by section id ([The story](#the-story)); both required. |
+| `story`, `readings` | The story and the reading of each section's views, by section id ([The story](#the-story)); both required. |
 | `footer` | Closing line; default, when the trial records `generated_at`, "Report data written DATE. Every view is drawn from the data embedded in this file, and each run names its native record." |
 
 The meta lines hold the question (when a title is also given), "Ran" (the date range of the trial's `ran`, the first and last `result.json` times, each placed on its day in UTC by the date rule of a collection member's `date`, and shown as written in any other form; the footer gives when the data were written) and the run directory, with a home-directory prefix shown as `~`. Write the `decision` after applying the plan's rule yourself; the composition carries the rule and the data, never a verdict of its own. [examples/fictional-narrative.json](examples/fictional-narrative.json) shows a complete decision. In JavaScript the result is an ordinary specification whose `sections` can be dropped, reordered or extended before rendering.
@@ -348,10 +356,11 @@ An observation is invalid, and counted by its reason, when `valid` is false, its
 | `rank` | A position, 1 first; or positions from `rankings` | Mean rank with a Student t interval, median, first-place share | Difference in mean rank: paired t within the rankings or `case` and `unit` pairs that placed both (two or more), else Welch |
 | `preference` | None: read from `preferences` and `rankings` | Wins, losses and ties; win rate over decisive judgments, Wilson score interval | Net head-to-head share, (a's wins − b's wins) ÷ decisive judgments, interval 2p − 1 from a's Wilson interval |
 
-
 Values pooled over several cases that each hold repeats (more than one observation, judgment or trial for an alternative in a case, a supplied total counting its `n`, its decisive judgments or its level counts) carry no interval, and neither do differences between them: observations on one case repeat that case rather than sample new cases, so an interval over them all would overstate certainty. The value and the difference still show, said to be pooled over what they pool, worded by the shared builder (`casesWords`) from the evidence itself, so evidence naming no case is said beside the cases ("pooled over 1 case, plus evidence naming no case"), in the judgment and ranking tables too. A difference says what both sides pool: one count when both pool the same, else the cases both have, then what only the first and only the second has ("pooled over 1 case both have; 1 case only the first has; evidence naming no case only the second has"), so it reads the same whichever way round it is taken. Each case keeps its own interval through a case filter, and an interval a source supplied is kept. Values with one observation per case are a sample of cases and keep their interval. A trial drawn through [`fromTrial`](#from-a-trial) keeps each run's case, so its runs pool this way too.
 
 Totals-only numeric and rank data take the t interval from the supplied `mean`, `sd` and `n`; several such aggregates pool exactly; with no `sd` or fewer than two values there is no interval, and a difference says why. Filters (`cases`, `caseGroups`, `groups`, `alternatives`) narrow what a summary reads, and an observation naming no case is left out when `cases` is set. A group pools every observation of its members, so members with more observations weigh more, and groups at one depth are compared as alternatives of their own; judgments between two members of one group are set aside. An alternative with nothing recorded appears with n = 0, never as zero.
+
+A Student’s t interval can extend beyond the limits of a scoring scale. The axis includes the whole interval. A unit such as “points out of 10” describes the observations and does not clip their interval.
 
 #### CSV
 
@@ -428,7 +437,7 @@ Nested groups as a tree: pooled group rows, members read against their group, an
 
 #### alternatives
 
-What was compared: label, description and note per alternative; groups as nested lists; attributes shared by all on one line and differing ones in a table (a value over 320 characters or three lines folds behind "Show all"); lettered texts (equal `content` shares a letter) with line and word diffs against the baseline's text, else the first, the full text one disclosure away; "identical material" or "listed as identical but differs in …" marks; and a sentence on how they differ.
+Compare alternative descriptions, groups, attributes and material. Shared details, differences and identical texts are identified separately. The view compares texts with the baseline when present and otherwise uses the first alternative. It flags a claimed identical copy if recorded evidence contradicts the claim.
 
 | Field | Meaning |
 | --- | --- |
@@ -461,7 +470,7 @@ A weighted total appears only when the author gives weights. It sums weight × r
 
 #### observations
 
-Every observation and every supplied total in one table (cards on a phone): number, alternative, case, metric, value read by its kind, validity with its reason, unit, note and source; excerpts open in place. The opening line counts valid and invalid observations and gives the commonest reasons; totals show k of n, mean and sd, median, n, the reported interval or counts, marked "aggregate". In the browser it filters and sorts ([Browser behavior](#browser-behavior)).
+Inspect observations and supplied totals together. A value is read according to the metric’s kind, with its alternative, case, validity and supporting material. Totals are labelled separately from individual observations. Narrow the view with filters and search, then sort the remaining records. See [browser behavior](#browser-behavior).
 
 | Field | Meaning |
 | --- | --- |
@@ -503,7 +512,7 @@ The narrative is JSON beside the data; `report.py --skeleton --data …` starts 
 
 ## Collections of reports
 
-A collection holds many reports (trials and comparisons, each with its narrative) in one page with one copy of the library. The page shows the whole collection at a glance, opens any report in full inside the page, and sets any two reports side by side. Its index, its cross-report views and its side-by-side view are ordinary blocks that read the specification's `collection`, so a specification can mix them with any other block; `collectionReport(collection)`, which `report.py --collection` runs, composes the default page. The views draw only counts, pass rates with 95% Wilson intervals and differences between rates with 95% Newcombe intervals, with every decision shown as its narrative wrote it, and each setup keeps the color and shape it has in its own report.
+A collection holds trials, comparisons and authored specifications in one file. Each member supplies its data once. A reader can open any member or put two beside one another. Keep the shared question and scope in the collection's story and the findings in the individual reports.
 
 ### Collection data
 
@@ -550,58 +559,62 @@ Each takes `members` (ids; the views keep that order, themes following their fir
 
 | Block | Shows |
 | --- | --- |
-| `decisions` | The decision board: a bar of decisions by verdict, then per theme a tile per report with its stamp (the report's own words where it gives them) and short name, each opening the report. |
-| `reports` | The report index in four designs, chosen by `layouts` (any of `cards`, `list`, `table`, `matrix`, default all four; the first opens, and a switcher offers the rest): **cards** by theme with each theme's story, a card per report with its stamp, headline, every setup on a row of its own per model with its value written beside it, on its measure's labelled axis (the reference a ring, each change a line from the reference's value, a one-case 95% interval as a capped whisker), its evidence by kind with invalid counts, models, recorded cost and the report it follows, with an "Exact numbers" table (each value in words, its 95% interval, median cost per run, change from the reference with its interval and method); **list**, one line per report with its track; **table**, one sortable row per report (decision, theme, models, evidence, invalid, a trial's setups together as plain counts sorted by their case-balanced pass rate, changes from reference in each report's units, sorted by the largest case-balanced change, with reports on the same measure together so no change is ranked against another measure's (a change in a preference or rank, which depends on who else took part, sorts in a group of its own report), cost, dates); **matrix**, themes against the models their reports ran on, so a question checked on both families shows a decision in each column. Every design takes the same filters, and every design can pick reports to compare. |
-| `shifts` | Every report's setups per model, grouped by theme: each setup on a row of its own with its value, each report on its own measure's labelled axis (rates on 0–100%); each report with its change and 95% interval (or how many changes and their range); a key says how to read it, and "Every value and change, exactly" lists each value, interval, change, its interval and its method. |
-| `cost-gain` | A scatter of each change against its reference on the same model, filling its row: up means more runs passed, right means each run cost more, on axes symmetric about zero to the round tick past the largest value, with quadrant labels in words, capped vertical 95% interval whiskers, each change a numbered point that opens its report (changes on one spot set side by side), a numbered key with each change, its cost difference and its report's decision, and the reports that could not be drawn named. |
-| `timeline` | The reports in the order they ran: by day in UTC, then by the time each began where its date records one (a day with no time first), with that time shown in UTC, each with its theme, stamp and headline, and each follow-up linked both ways with a link to set the two side by side. |
-| `matchups` | Pairs worth reading together (`pairs` overrides the collection's, else its pairs and then each follow-up with what it follows, each pair once): each report's stamp and its setups' rows, A above B (side by side on a card wide enough for both), whether the decision changed, the models, and a link to the side-by-side view. |
+| `decisions` | See each member’s own decision in the context of its theme. A decision opens its report. |
+| `reports` | Browse the report index. `layouts` selects and orders `cards`, `list`, `table` and `matrix`. The first opens initially. The controls apply across layouts. Open a member, inspect individual cases or select two reports to compare. |
+| `shifts` | Compare setups on each report’s own scale. Read the labels, uncertainty and case weights alongside the changes. |
+| `cost-gain` | Compare the change in cost per run with the change on the report’s measure against the reference on the same model. Read the exact values and intervals in the associated table. |
+| `timeline` | Read the studies chronologically, with times in UTC where available. Follow the links between a report and the work it revisits. |
+| `matchups` | Open suggested pairs. Provide `pairs` to override the collection’s suggestions. By default its pairs and follow-ups are offered once each. |
 | `report-compare` | Two members, `a` and `b` (required): each one's stamp, title, headline and facts; what differs in words (decision, models, measures, setups matched, cases in common, a trial's setups together); when both measure the same thing (the same metric id, kind, direction and unit, and for an ordinal metric the same levels in the same order; every trial measures its pass rate), each matched setup's value in A and in B on one track with B minus A, toned by the measure's direction, and for rates case by case (the cases both ran on which the headline metric has a result; the "Cases" line counts every case each report ran, on any metric). A value pooled over cases moves with its mix of cases alone, so the change is case-balanced (direct standardization): the setup's value on each case both reports ran (a rate, a mean, or for an ordinal measure its level shares), averaged with every case weighted equally, and labelled so ("averaged over the 3 cases both ran, each case weighted equally"), beside each report's own pooled value; an invalid run or an uneven number of repeats then moves nothing. Averaged over several cases it has no interval, since the average pools cases; with one shared case it is that case's own comparison, with a 95% Newcombe interval for rates or Welch for means (where there is none it says why: a spread that is missing, values that never vary, or counts that allow none). When either report ran cases the other did not, or has no valid result on some it ran, it says how many each ran and how many have a valid result, and that the line covers only the cases both have a valid result on; with no case in common, the two values are listed apart and no change is drawn. The scale is drawn to hold every value plotted on it, and each mark's tip gives the value it is drawn at beside the report's own words. Links in the copied verdicts and result views (an alert's link to the invalid runs, a run) open the member's own report at that place. Preference and rank values are never set against another report's: a win share depends on who else was judged and how often, a mean rank on who else was ranked, so each report's values are shown apart in their own words with no connector, difference or coloring. When the reports measure different things, or one thing on different scales, each on its own track with each setup's value listed in its own words (an ordinal track named by its own lowest and highest levels), with what keeps them apart said in words and no connector or difference; median cost per run; each report's own result views (its ladder, scorecard, metric or preference views) side by side; and, behind a disclosure, each decision as its own report's verdict view states it. Setups match by label, then id, then id apart from an ending every id on its side shares (`-gpt` and `-cl`), then reference with reference; the rest are shown as only in A or only in B. |
 
 ### The reader
 
-On a page whose specification has a collection, `#report/ID` opens the member's full report in the page, as its standalone file draws it (a specification member as written), and `#compare/A/B` the side-by-side view. A bar above them returns to the collection, steps to the previous or next report, and opens a comparison with any other report; the report's own top bar gains a back link. The member's links live under its address: `#report/ID/run-3` opens run 3's drawer, `#report/ID/runs?outcome=fail` filters its ledger, and its section links are written as `#report/ID/cases`, so a link copied or opened in a new tab opens the member at that place. The mounted report's ids carry the member's own prefix, and its labels and references follow them, so no id on the page is used twice. Printing with a report open prints that report and restores the theme afterwards. Back, Escape (outside a field or dialog) and the bar's link return to the collection where the reader left it, with focus on what opened the report. An unknown id opens a page naming the collection's report ids, under a bar that keeps the way back, and a report set beside itself (`#compare/A/A`) a page saying two different reports are needed. A return's restore of where the reader was is dropped when another address follows first. Each open report's listeners are removed when it closes, so reading many reports in turn holds none of them in memory.
+**Open a report.** Select its title or open `#report/ID`. Read the same evidence as in the standalone report. The collection controls let you visit a neighbor or return to the index. A link inside a report keeps its owner. For example, `#report/first/run-3` opens run 3 of `first`, and `#report/first/runs?outcome=fail` selects its failures.
 
-In the index, decision buttons, theme and model selects and a search over questions, decisions, setups and models narrow every design at once, with "N of M reports" and "Clear filters"; "Compare" on any two reports fills a tray whose link opens them side by side (a third pick replaces the older one). The table sorts by any column header, a second press reversing it.
+**Compare whole reports.** Select two reports in the index, choose another report while reading one, or follow `#compare/A/B`. Each keeps its own evidence, units and reference. Selecting a third report replaces the older selection.
+
+**Compare any two views.** Pin a view and then a second one anywhere in the same file. Choose **Side by side**. The views can be different kinds, two instances of the same kind or even come from different reports. Pinning a third view replaces the first. Each keeps its own units, sample and scale. Check whether they support a direct comparison before you compare their numbers.
+
+Drag the divider or focus it and use the arrow keys. On narrow screens the second view sits below the first. Press Enter on the divider to give the views equal space. Choose **Swap** to exchange places. You can use the views’ filters while they are together. To inspect a run or follow a link, the reader takes you into the source report. Use **Open in report** to see the evidence in context.
+
+**Share a pair.** Choose **Copy link**. A pair link identifies both views, their source reports and the order shown. It does not save the divider position, filters or scroll position. For a local file, send the HTML file and the part of the link starting with `#pair/`. The recipient can append that fragment to the address of their own copy.
+
+For a reproducible example, assemble [the sample collection](examples/collection.json). Pin a trial’s pass rates, open a different member and pin its comparison of alternatives. The report links still open each source separately. To publish a fixed sequence, put the blocks in the same `sections[].blocks` array. Use `report-compare` when the subject is two entire studies.
 
 ## Arm identity and run marks
 
-Each arm (in a comparison, each alternative) gets one color (eight hues in a fixed order, set per theme, whose neighbours stay distinct for the common color-vision deficiencies) and one shape (circle, square, diamond, triangle, hexagon, downward triangle, star, cross), the same in every view; the first 64 arms get distinct pairs. The order is the specification's `arms` (a narrative's `arms`, or its `alternatives` in a comparison narrative), then the trial's arms (in plan order in the trial composition, else as its runs first name them), then the comparison's alternatives as listed. An arm tag shows the shape, the label and, where a label replaces the id, the raw id in code; compact views drop the id, while the ladder, pairwise headings, setup, plan and drawer keep it. Pointing at an arm tag highlights that arm within its block.
+The reader assigns each arm or alternative a shape and a color in identity order. Eight colors and eight shapes give the first 64 arms distinct combinations. The next set uses hollow marks. Read the label and identifier when comparing across reports, since each member assigns its own identities.
 
-Run outcomes share one mark language: passed is a filled circle, failed a hollow ring, invalid a grey square struck through, in the run views and in `units` alike. Cost dots take the arm's color with the same fill or ring. Shape and fill carry the state and color only reinforces it; in forced-colors mode the marks keep distinct fills and borders.
+A check marks a pass, a cross marks a failure and a slash marks an invalid run. A cost dot uses the arm’s color and distinguishes pass from failure by fill. The accompanying words give the recorded outcome.
 
 ### The run drawer
 
-A run mark (in `cases`, `failures`, `tapestry`, `cost` or `invalid`) or a ledger row opens a dialog headed by the run's number, job id, case, arm, repeat and outcome. A failed run opens with why it failed, and an invalid run with why it has no result and what would give it one. Then its status; executor, setup, check and judge times (when recorded; a minute or more reads "1 min 26 s"); commands; "unconfined" when the run ran outside the sandbox and "not produced" when its artifact is missing; the judge's verdict, reason and question; every check value (required ones marked, those that did not hold first; other checks next; recorded text and numbers folded when there are more than four); the final output (the first 2,000 characters, said so at the limit); usage fields as the executor reported them; and its native record, `RUN_DIR/runs/JOB/` (a home-directory prefix read as `~`), with a button that copies the full path. Buttons and the arrow keys move to the previous or next run in the ledger's current filter order, and "Copy link" copies a link to the run.
+Select a run mark or a ledger row to open its record. Check the number, case, arm and repeat, then the outcome. A failure explains what did not hold. An invalid result explains why it could not be scored. Inspect the recorded checks, judgment, reply, timings, usage, status and full native record path when available. Previous and next follow the current ledger order when opened there. Copy a link to revisit that run. Escape returns to the evidence that opened it.
 
 ### Browser behavior
 
-Every view is drawn complete by the renderers; the browser layer only adds ways to move through the data.
+The generated file includes its inputs, scripts, styles and local assets. Open it directly in a current browser with JavaScript enabled. A page assembled from an older installation carries its own copy of that reader. Rebuild from the same inputs to pick up changes.
 
-| Feature | Behavior |
+| Task | In the reader |
 | --- | --- |
-| Top bar | The section index marks the section in view and moves to its own scrollable row in windows 860 pixels wide or less; a theme button cycles Auto, Light and Dark. A chosen theme is kept in the browser's local storage under `av-theme` and applied before first paint. If storage is unavailable, the theme can still change for the open page. Auto follows the system. A skip link leads to the first section, and another to the run ledger when the report has one. |
-| Deep links | `#cases` (any section id) scrolls to and focuses that section; each section's "Link" control copies its link. `#run-12` opens run 12 (its number in the ledger), and `#run-JOB` opens the run whose job id is `JOB`. `#runs?outcome=fail&arm=ID&case=ID&q=TEXT` restores the ledger's filters (`runs` is the ledger section's id in the composition). Opening a run puts `#run-N` in the address without adding history, and closing the drawer restores the address before it. |
-| Hover cards | Hovering, focusing or touching a mark shows its card at once: what was tested (the report and model, the case, or the measure) above, the setup or item beside its mark, then its values (a setup's value, observations, interval, cost and change; a run's outcome and cause). Escape, a touch elsewhere or scrolling puts it away. Any element with `data-av-tip` shows one: plain text, or a card written by `tipAttr` (core.ts). |
-| Axes | Every track chart reads against an axis: a tick mark and label at round values (an edge label turned inward), the axis's title, and faint gridlines across the tracks; a long list repeats the axis under its rows, and a narrow track labels every other tick. |
-| Sizing | Type keeps the reader's own size up to 1440 pixels and grows with the screen past it, to 112.5% at 2560; every view lays out for its own box, so a chart in a narrow column stacks as it would on a phone. |
-| Wide views | A table, matrix, scorecard, chart or diagram that overflows scrolls inside its own frame. A faded edge indicates more content. If the frame scrolls and contains no other focus target, Tab reaches the frame and arrow keys scroll it. The extra stop disappears when the content fits. |
-| Run marks | Each tapestry, failures block, cost panel, invalid group or case dossier is one tab stop: arrows move between marks (up and down by row), Home and End go to the ends, Enter or Space opens the run. |
-| Ledger | Outcome buttons, arm and case filters, a text search over each row, the "N of M runs" count, "Clear filters", and sorting by column header. At 640 pixels or less rows become cards, sorting moves to a select, and only the first 20 matching runs show until "Show all N runs". Rows are one tab stop: up and down arrows, Home and End move, Enter or Space opens. `/` jumps to the search from anywhere outside a field. |
-| Observations table | The `observations` block's table has the ledger's filters, sorting, search, count, "Clear filters" and phone cards, with validity buttons (All, Valid, Invalid, and Aggregates when the data holds totals) and alternative, case and metric selects wherever there is more than one to choose, the first 20 matching rows on a phone until "Show all N observations", and no run drawer, row keyboard model or export. Its filters live in the address as `#observations?outcome=invalid&arm=ID&case=ID&metric=ID&q=TEXT` (`outcome` is `valid`, `invalid` or `aggregate`; `observations` is the section's id in the composition). |
-| Export | The ledger offers "Download CSV" and "Copy CSV" for the runs in view, in their order, and "Download all trial data (JSON)"; the footer repeats the JSON download for any report that carries a trial. Files are named from the trial's name (`NAME-runs.csv`, `NAME-trial.json`). The CSV has one row per run (number, job, case and label, arm and label, repeat, outcome, cause, invalid reason, judge verdict and reason, seconds, output and input tokens as the executor reported them, cost, commands, record path, in full) and a `check.NAME` column per recorded check, in UTF-8 (a byte-order mark in the downloaded file) with CRLF lines; text that a spreadsheet would run as a formula gets a leading apostrophe. A viewer that blocks downloads is told to use "Copy CSV" or the embedded JSON. |
-| Announcements | One polite live region on the page and one inside the drawer say what changed: filtered counts, the run reached by stepping, and whether a copy reached the clipboard. |
-| Collection reader | `#report/ID` and `#compare/A/B` open a member or two members in the page, the index's filters, designs and compare picker narrow and switch every design at once ([The reader](#the-reader)). |
-| Print | Printing uses the light theme and opens collapsed disclosures, then restores them. Tables use smaller type and padding, wrap headings and keep numbers together. Check the last column in print preview. A table can still exceed the paper width when the numbers alone take more space than the page. |
+| Find a section | Follow the contents or use **Sections** in a narrower window. A section’s link targets its heading. |
+| Search | Use **Search**, `/`, Ctrl+K or Command+K. Inside a ledger use the local search to narrow its rows. |
+| Read a view | **How to read** explains the display where available. The data control opens the table behind a chart. Open long evidence or a full difference to read it without expanding the report grid. |
+| Follow a result | Select a run or a supported summary to see the records behind it. Use Escape to go back. |
+| Share a view | Use the link on the view, section or run. Keep the HTML file with the link. `#run-12` opens run 12. `#run-JOB` accepts a URL-encoded job id. |
+| Reopen a filtered list | `#runs?outcome=fail&arm=ID&case=ID&q=TEXT` restores trial filters. `#observations?outcome=invalid&arm=ID&case=ID&metric=ID&q=TEXT` applies observation filters. Percent-encode values. |
+| Save evidence | The ledger exports filtered runs as CSV in the current order. The report’s JSON export saves the underlying data when available. Keep the original files for reproducibility. |
+| Change appearance | Cycle system, light and dark. The reader stores the theme locally when the browser permits. It respects reduced motion. |
+| Read a collection | [Open members, compare reports or pin two views](#the-reader). |
 
 ## New block types
 
-`AgenticVisuals.registerBlock(type, render)` adds a block type or replaces one, returning a function that restores the previous renderer; `blockTypes()` lists the registered types. A `type` is lowercase letters, digits and hyphens, starting with a letter. `render(block, ctx)` receives the block object and the render context and returns an HTML string. Escape everything it takes from data; `AgenticVisuals.escapeText` escapes a string or finite number and throws on anything else.
+`AgenticVisuals.registerBlock(type, render)` adds a renderer for a new or existing type. The returned function removes just that registration. The newest remaining registration wins, falling back to the built-in view when present. `blockTypes()` lists available types in lexical order. A type begins with a lowercase letter and uses lowercase letters, digits and hyphens. `render(block, ctx)` returns HTML. Escape data at the point of insertion. `AgenticVisuals.escapeText` accepts text and finite numbers.
 
 | Context | Use |
 | --- | --- |
 | `ctx.arms` | `tag(id, {id: false}?)`, `glyph(id)`, `label(id)`, `note(id)`, `color(id)` (a CSS color), `shape(id)`, `index(id)`, `ids()` |
-| `ctx.trial`, `ctx.runs`, `ctx.runIndex` | The trial and its runs; an element with `data-run="${ctx.runIndex.get(run)}"` opens that run's drawer when selected |
+| `ctx.trial`, `ctx.runs`, `ctx.runIndex` | The trial and its runs; set `data-run` on a button to `ctx.runIndex.get(run)` to open its record. This index starts at zero. A numbered URL such as `#run-1` starts at one. |
 | `ctx.comparison` | The specification's comparison, or undefined |
 | `ctx.caseLabels` | Case labels |
 | `ctx.uid(base)` | A unique element id |
@@ -614,7 +627,7 @@ AgenticVisuals.registerBlock("verbatim", (block, ctx) =>
     `<ul>${block.items.map(i => `<li>${ctx.arms.tag(i.arm)} ${AgenticVisuals.escapeText(i.text)}</li>`).join("")}</ul>`));
 ```
 
-Register before the report renders: in an assembled file, a script placed after the library runs before the automatic render ([PACKAGING.md](PACKAGING.md#custom-compositions) gives the command). A registered type has no entry in the input checks: the page accepts its fields as written, but `report.py --check` knows only the built-in types and reports the type as unknown (an error, exit 1). Style a new block with an extra stylesheet built on the theme's custom properties (`--av-ink`, `--av-line`, `--av-pass`, `--av-fail`, `--av-arm-0` to `--av-arm-7` and the rest in [src/theme.ts](src/theme.ts)) so it follows both themes. A label drawn on a color fill reads at 4.5:1 or better whatever the fill when it takes the class `av-on-fill` and names its fill in `--fill` (`<span class="av-on-fill" style="--fill: var(--av-arm-3); background: var(--av-arm-3)">`), as the built-in views' labels do: where the browser supports relative colors, it is black on a fill lighter than `--av-light-fill` and white on a darker one; elsewhere it keeps the color the block's own stylesheet gives it.
+Register a renderer before the automatic render. [Packaging](PACKAGING.md#custom-compositions) shows how to include an extra script after the library. The page recognizes registered types. The separate Python checker understands built-in types only, so `report.py --check` rejects a custom type. Use the theme’s properties in [src/theme.ts](src/theme.ts), including `--av-ink`, `--av-line`, `--av-pass` and `--av-fail`. Use `ctx.arms.color(id)` for an arm’s current color. `--av-arm-0` through `--av-arm-7` give the eight identity colors. For a label on a solid fill, set `--fill` to its background color and use `class="av-on-fill"`. In browsers with relative color support, the label switches between black and white for contrast. Supply a fallback color in your own stylesheet and check both themes.
 
 ## Faithfulness guarantees
 
@@ -623,14 +636,14 @@ Register before the report renders: in an assembled file, a script placed after 
 - **Identity order is not rank.** Arms keep their identity order in every view unless you set a sort (a ladder's `sort: "rate"`, a contrast's or `difference` view's `sort: "difference"`, a `metric` view's `sort: "value"`) or the view orders by result: `preferences` in its win-rate and ranking tables, `invalid` in its arm counts.
 - **Missing stays missing.** "missing", "not established", "not run", "not recorded", "no valid runs", "no value", "not in this report" and "N missing" replace absent values; nothing becomes a zero or a blank.
 - **Order disagreement is reported.** Order-inconsistent and invalid pairs are their own segments, and win rates use decisive pairs only.
-- **Cost is per run.** Every valid run is a dot (on a log axis, runs at zero are counted beside it), medians and quartiles describe valid runs, log scales and axes that do not start at zero are labelled, input tokens that add back cache reads say so, and differences are the trial's per-case medians, never one pooled number.
+- **Cost is per run.** Medians and quartiles describe valid runs. The reader identifies log axes and measures that add cache reads. Differences use the trial’s per-case medians.
 - **Checks keep their roles.** Required checks, the judge and directionless measures are separate groups, and a case's pass criteria are stated as `trial.py` applies them.
 - **One account of a failure.** The ledger, drawer, marks, dossiers and failures view read one derivation, `failureCause`, so they cannot disagree; a failed run whose data name no cause says so rather than guessing.
 - **Comparisons keep their kinds and say their methods.** Every comparison interval is 95%, and the method note in `metric`, `difference` and `hierarchy` names its method, labelling an interval the source reported "as reported by the source"; ordinal levels are counted, never averaged; bootstraps are seeded, so the same data give the same interval; a metric with no `better` is never colored good or bad, and "better" or "worse than baseline" needs an interval that excludes zero.
 - **Uneven coverage is said.** Alternatives with data for different cases get an "Unequal cases" note, data naming no case is reported as such rather than drawn as empty panels, an unreached judgment is counted apart from wins and losses, and a missing rating or value reads "not assessed", "no value" or missing, never zero.
 - **Settings and texts are as recorded.** `setup` shows the plan's recorded settings and texts, diffs the texts it has, marks a text it lacks or had to cut, and says when arms listed as identical are not.
 - **The decision is the author's.** The verdict shows only what the narrative or specification states, with the plan's (or a comparison's `decision_rule`) rule verbatim, and a decision matrix totals only the author's weights over their own ratings, showing the arithmetic; without a decision it says none was recorded and counts only what the rule names. A `threshold` is drawn and described, never decided.
-- **Evidence text stays text.** All supplied text is escaped; prose fields recognize only inline code and strong.
+- **Recorded messages retain their source.** The reader formats supported Markdown and shows supplied HTML as text. Use the original string when spacing, punctuation or exact spelling could affect the result.
 - **Input problems are listed.** A misspelled field, arm or block type appears in the page's input check, and an unknown block renders a notice instead of vanishing.
 - **Every run reaches its record.** The drawer names each run's native record directory, and the CSV carries its path.
 - **A collection decides nothing either.** Its views show each report's decision as its narrative wrote it, compare setups only with the reference on the same model, never rank reports by result, and open every report in full with its own evidence.
@@ -638,7 +651,7 @@ Register before the report renders: in an assembled file, a script placed after 
 ## What is not offered
 
 - Verdicts, invented scores or weights, composite rankings, significance tests or p-values: the statistics are those named here (for trials, pass rates with Wilson intervals, differences between rates with Newcombe intervals, medians and quartiles, plus the trial's own percent differences; for comparisons, the [methods](#metric-kinds) each view names), and a weighted total appears only from the author's own weights with its arithmetic shown.
-- Raw HTML, Markdown blocks or scripts inside a specification: a new kind of view is a registered block.
+- Executable HTML, custom scripts or arbitrary markup in the input data. Use a [registered view](#new-block-types) to add a new component.
 - Totals that hide per-run or per-case values.
 - Adjustments the data's design might call for: comparison intervals treat observations as independent (apart from paired rank differences) and are not adjusted for several comparisons, and pooled values are not restricted to the shared cases, which the views flag instead.
 - Network access, remote fonts, analytics, annotations, accounts or saved reader state beyond the theme choice: filters and links live in the address, and exports are files the reader saves.

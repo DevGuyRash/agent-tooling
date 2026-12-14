@@ -16,15 +16,6 @@ function noRawMarkup(name, html) {
   H.excludes(html, "<x-hostile", "a raw hostile element");
 }
 
-function drawers(label, reportSpec) {
-  const open = H.drawerOpener(V, reportSpec);
-  return reportSpec.trial.runs.map((_, i) => {
-    const html = open(i);
-    H.ok(html.includes("av-drawer-head"), `${label}: run ${i} opened no drawer`);
-    return html;
-  }).join("\n");
-}
-
 test("trial data alone renders every field as text", () => {
   noRawMarkup("bare", V.renderReport(V.trialReport(trial)));
 });
@@ -33,19 +24,15 @@ test("trial data with a narrative renders every field as text", () => {
   noRawMarkup("narrated", V.renderReport(V.trialReport(trial, narrative)));
 });
 
-test("the run drawer renders checks, judge reasons, excerpts and paths as text", () => {
-  noRawMarkup("drawer-bare", drawers("bare", V.trialReport(trial)));
-  noRawMarkup("drawer-narrated", drawers("narrated", V.trialReport(trial, narrative)));
-});
-
 test("a report specification renders every field as text", () => {
   noRawMarkup("spec", V.renderReport(spec));
 });
 
 test("every hostile field stays visible as escaped text", () => {
-  for (const name of ["bare", "narrated", "drawer-bare", "drawer-narrated", "spec"]) H.ok(outputs[name], `the ${name} case did not run`);
+  for (const name of ["bare", "narrated", "spec"]) H.ok(outputs[name], `the ${name} case did not run`);
   const all = Object.values(outputs).join("\n");
-  const fields = F.hostileFields([trial, narrative, spec]);
+  // test_records.py checks the run fields after opening each record.
+  const fields = F.hostileFields([{ ...trial, runs: [] }, narrative, spec]);
   H.ok(fields.size > 80, `expected many hostile fields, found ${fields.size}`);
   const hidden = [...fields].filter(field => !all.includes(F.escapedHostile(field)));
   if (hidden.length) H.fail(`these fields are not visible anywhere: ${hidden.join(", ")}`);
@@ -60,14 +47,14 @@ test("escapeText escapes the five HTML-significant characters and rejects non-fi
 
 test("inline emphasis applies only after escaping", () => {
   const html = V.renderBlock({ type: "text", text: "`<b>code</b>` and **<i>strong</i>**" }, V.createContext({}));
-  H.includes(html, "<code>&lt;b&gt;code&lt;/b&gt;</code>", "escaped code");
+  H.ok(/<code\b[^>]*>&lt;b&gt;code&lt;\/b&gt;<\/code>/.test(html), "escaped code");
   H.includes(html, "<strong>&lt;i&gt;strong&lt;/i&gt;</strong>", "escaped strong text");
 });
 
 test("an unknown block type is escaped in its notice", () => {
   const html = V.renderBlock({ type: F.hostile("block-type") }, V.createContext({}));
   H.equal(F.rawHostileFields(html), [], "raw fields");
-  H.includes(html, F.escapedHostile("block-type"), "the escaped type name");
+  H.includes(H.text(html), JSON.stringify(F.hostile("block-type")), "the quoted type name");
 });
 
 test("a renderer's error message is escaped in its notice", () => {

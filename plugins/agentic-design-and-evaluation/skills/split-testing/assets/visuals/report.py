@@ -1312,13 +1312,17 @@ def variant_pairs(trial: dict, runs: list[dict], narrative: dict) -> bool:
 
 def case_pairs(scenarios: list[dict], runs: list[dict]) -> list[tuple]:
     """Case variants found in the plan by content, as src/trial-model.ts casePairs finds them: scenarios that ran and share
-    prompt, judge, judge role, required checks and artifact, where the variant repeats its base's follow-up turns and adds
-    more. The closest base wins; a tie means no single base."""
+    a prompt and scoring conditions, where the variant repeats its base's follow-up turns and adds more.
+    The closest base wins. A tie means no single base."""
     ran = {r.get("scenario") for r in runs}
     ran_scenarios = [x for x in scenarios if isinstance(x.get("name"), str) and x["name"] in ran and isinstance(x.get("prompt"), str) and x["prompt"]]
 
     def turns(x: dict) -> list:
         return [js_text(t) for t in x["followups"]] if isinstance(x.get("followups"), list) else []
+
+    def scoring(x: dict) -> tuple:
+        required = bool(x.get("judge")) and x.get("judge_required") is not False
+        return required, required and x.get("unclear_fails") is True, x.get("timeout_fails") is True, x.get("requires_exposure") is True
 
     def same(a, b) -> bool:
         return js_json(a) == js_json(b)
@@ -1330,6 +1334,7 @@ def case_pairs(scenarios: list[dict], runs: list[dict]) -> list[tuple]:
         vt = turns(variant)
         bases = [b for b in ran_scenarios if b is not variant and b["name"] not in used and b["prompt"] == variant["prompt"]
                  and all(same(b.get(k), variant.get(k)) for k in ("judge", "judge_role", "required", "artifact"))
+                 and scoring(b) == scoring(variant)
                  and len(turns(b)) < len(vt) and turns(b) == vt[:len(turns(b))]]
         most = max([-1, *(len(turns(b)) for b in bases)])
         closest = [b for b in bases if len(turns(b)) == most]

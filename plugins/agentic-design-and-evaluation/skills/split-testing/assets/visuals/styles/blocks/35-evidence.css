@@ -1,0 +1,18 @@
+/* Evidence the trial views draw (setup, cases, contrast, failures): warning flags, overlap and denominator lines,
+ * per-arm splits and on-demand quotes. Only the pieces these views introduced; layout and look stay with the theme. */
+.av-flag--warn{background:var(--av-warn-soft);color:var(--av-warn);}
+.av-dword--warn{color:var(--av-warn);font-size:var(--av-text-xs);font-weight:600;}
+.av-dpasses,.av-dos-passes{color:var(--av-ink-2);font-size:var(--av-text-xs);white-space:nowrap;}
+.av-fail-meta,.av-fail-states,.av-fail-overlap,.av-fail-invalid{color:var(--av-ink-3);font-size:var(--av-text-sm);}
+.av-fail-overlap{display:flex;gap:var(--av-s-2);align-items:baseline;}
+.av-fail-code{white-space:nowrap;}
+.av-fail-toc{display:flex;flex-wrap:wrap;gap:var(--av-s-2) var(--av-s-4);margin:0 0 var(--av-s-3);padding:0;list-style:none;font-size:var(--av-text-sm);}
+.av-fail-arms{display:flex;flex-wrap:wrap;gap:var(--av-s-2) var(--av-s-4);margin:var(--av-s-2) 0;padding:0;list-style:none;}
+.av-fail-arm{display:inline-flex;align-items:center;gap:var(--av-s-2);font-size:var(--av-text-sm);}
+.av-fail-more > summary{cursor:pointer;color:var(--av-accent-ink);font-size:var(--av-text-sm);}
+.av-fail-ex,.av-cause-varied{margin:var(--av-s-2) 0;padding:0;list-style:none;}
+.av-fail-ex > li,.av-cause-said{display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2);}
+.av-fail-ex-runs,.av-cause-runs{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;}
+.av-cause-arms{display:inline-flex;flex-wrap:wrap;gap:var(--av-s-3);color:var(--av-ink-3);font-size:var(--av-text-xs);}
+.av-cases-group-note,.av-dos-group-note{display:block;color:var(--av-ink-3);font-size:var(--av-text-xs);font-weight:400;}
+.av-armcard-runs{color:var(--av-ink-3);font-size:var(--av-text-xs);}

@@ -8,4 +8,6 @@ When local file opening or another native capability is administratively unavail
 
 Check inside each view. Compare marks with their axis on a narrow screen. Equal shares on a percentage axis should span equal distances even when the totals or labels differ. Reach the last column of wide tables and tapestries by keyboard while the rest of the page stays in place. Check that labels stay intact, the section index stays reachable and the run drawer fits a phone.
 
+For a collection, open detail on one report and check that neighboring reports stay put. Pin views from different members, including ones with the same title or local identifier. Open the pair in a fresh browser. Match each side to its source and check that following a control reaches the right member. Try closing the detail with the keyboard and resuming where you left off.
+
 For diagrams, inspect complete graphical extents, including lines, arrowheads and labels inside their boxes, at natural size and in a narrow container. Check text directly against the supplied source. For a reusable fix, rebuild from the maintained sources and inspect the assembled file.

@@ -2,6 +2,7 @@
  * of sections, each a list of blocks; a block names its type and carries its
  * own data, so reports are composed from data rather than written per trial. */
 import { attrs, esc, slug } from "./core";
+import { shapeSvg, SHAPES } from "./ui";
 import type { TrialReport, TrialRun } from "./trial-model";
 import type { Comparison } from "./comparison-model";
 import type { Problem } from "./validate";
@@ -46,9 +47,9 @@ export interface ReportSpec {
   problems?: Problem[];
 }
 
-const SHAPES = ["circle", "square", "diamond", "triangle", "hexagon", "triangle-down", "star", "cross"];
-
-/** Stable identity per arm: one color and one shape, the same in every view. */
+/** Stable identity per arm: one color, one shape and one fill, the same in every view. Eight hues, eight shapes and two
+ * fills give 128 distinct identities; the shape steps once per eight so neighbours never share both hue and shape, and
+ * every identity is shown with its label too. */
 export class ArmRegistry {
   private order: string[] = [];
   private info = new Map<string, ArmSpec>();
@@ -61,13 +62,15 @@ export class ArmRegistry {
   index(id: string): number { if (!this.info.has(id)) this.add(id); return this.order.indexOf(id); }
   label(id: string): string { return this.info.get(id)?.label || id; }
   note(id: string): string | undefined { return this.info.get(id)?.note; }
-  color(id: string): string { return `var(--av-arm-${this.index(id) % 8})`; }
+  color(id: string): string { return `var(--av-id-${this.index(id) % 8})`; }
   shape(id: string): string { const i = this.index(id); return SHAPES[(i + Math.floor(i / 8)) % SHAPES.length]; }
+  /** The second set of 64 identities is drawn hollow. */
+  hollow(id: string): boolean { return Math.floor(this.index(id) / 64) % 2 === 1; }
   /** The arm's shape and color, for a hover card's mark. */
   mark(id: string): { shape: string; color: string } { return { shape: this.shape(id), color: this.color(id) }; }
   /** A small colored shape that identifies an arm without relying on color. */
   glyph(id: string, extra = ""): string {
-    return `<span class="av-glyph${extra ? " " + extra : ""}" data-shape="${this.shape(id)}" style="--c:${this.color(id)}" aria-hidden="true"></span>`;
+    return `<span class="av-mark${extra ? " " + extra : ""}" data-shape="${this.shape(id)}" style="--c:${this.color(id)}" aria-hidden="true">${shapeSvg(this.shape(id), this.hollow(id))}</span>`;
   }
   /** Glyph and label; the raw id stays visible when a label replaces it. */
   tag(id: string, opts: { id?: boolean } = {}): string {
