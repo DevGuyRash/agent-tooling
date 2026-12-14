@@ -439,9 +439,12 @@ table.av-sr :is(th,td){padding:0 !important;border:0 !important;}
 .av-table{width:100%;font-size:var(--av-text-md);}
 .av-table th,.av-table td{padding:.6rem .75rem;text-align:start;vertical-align:top;border-bottom:1px solid var(--av-line);}
 .av-table thead th{position:sticky;top:0;z-index:1;padding-block:.5rem;background:var(--av-surface);font-size:var(--av-text-xs);font-weight:640;letter-spacing:.01em;color:var(--av-ink-3);border-bottom:1px solid var(--av-line-2);white-space:nowrap;}
-/* A small table's headings wrap between words, so a long setup name takes a second line rather than being cut off. */
+/* A small table's headings wrap between words, so a long setup name takes a second line rather than being cut off. A
+   name keeps its own width up to 10em and wraps there, so however many setups share the table none is squeezed to a
+   word per line: a table that cannot fit scrolls instead, and its columns do not hinge on a pixel of rounding. */
 .av-table--mini thead th{white-space:normal;}
 .av-table--mini .av-arm{grid-template-columns:auto minmax(min-content,auto);}
+.av-table--mini thead .av-arm-label{inline-size:max-content;max-inline-size:10em;}
 .av-table tbody th{font-weight:560;}
 .av-table .is-num,.av-datatable .is-num{text-align:end;font-variant-numeric:tabular-nums;}
 .av-table tbody tr:last-child > *{border-bottom:0;}
