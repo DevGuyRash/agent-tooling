@@ -923,21 +923,40 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
 # --------------------------------------------------------------------------- Claude npm acquisition
 
 NPM_SHIM = r'''"""Hand Claude Code's registry tarball fetch to npm as the equivalent registry spec."""
-import os, re, shutil, subprocess, sys
+import os, re, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 path = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep) if p and os.path.abspath(p) != here)
 os.environ["PATH"] = path
-real = shutil.which("npm", path=path)
-if real is None:
-    sys.exit("npm is unavailable")
+if os.name == "nt":
+    # npm.cmd prefers a user-upgraded npm over the bundled CLI.
+    prefix_js = os.path.join(os.path.dirname(command[1]), "npm-prefix.js")
+    if os.path.isfile(prefix_js):
+        prefix = subprocess.run([command[0], prefix_js], capture_output=True, encoding="utf-8").stdout.strip()
+        preferred = os.path.join(prefix, "node_modules", "npm", "bin", "npm-cli.js")
+        if os.path.isabs(prefix) and os.path.isfile(preferred):
+            command[1] = preferred
+
+def configured(key, flags):
+    result = subprocess.run([*command, "config", "get", key, *flags], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
 args = sys.argv[1:]
-if "pack" in args and "--" in args and args.index("--") == len(args) - 2 and args[-1].startswith("https://"):
-    registry = subprocess.run([real, "config", "get", "registry"], capture_output=True, text=True).stdout.strip().rstrip("/") + "/"
+if args.count("pack") == 1 and "--" in args and args.index("--") == len(args) - 2 and args[-1].startswith("https://"):
+    flags = args[:-2]
+    flags.remove("pack")
+    registry = configured("registry", flags)
+    scope = re.search(r"/(@[a-z0-9][a-z0-9._~-]*)/", args[-1])
+    if scope:
+        override = configured(scope.group(1) + ":registry", flags)
+        if override != "undefined":
+            registry = override
     name = r"(?:@[a-z0-9][a-z0-9._~-]*/)?([a-z0-9][a-z0-9._~-]*)"
-    match = re.fullmatch(re.escape(registry) + "(" + name + r")/-/([a-z0-9][a-z0-9._~-]*)-([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]*)?)\.tgz", args[-1])
+    match = re.fullmatch(re.escape(registry.rstrip("/") + "/") + "(" + name + r")/-/([a-z0-9][a-z0-9._~-]*)-([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]*)?)\.tgz", args[-1])
     if match and match.group(2) == match.group(3):
         args[-1] = match.group(1) + "@" + match.group(4)
-os.execv(real, ["npm", *args])
+if os.name == "nt":
+    sys.exit(subprocess.call([*command, *args]))
+os.execv(command[0], ["npm", *args])
 '''
 
 
@@ -952,17 +971,37 @@ def claude_npm_environment(environment: Mapping[str, str]) -> Iterator[dict[str,
     every other npm invocation passes through unchanged.
     """
     real = shutil.which("npm", path=environment.get("PATH"))
-    if os.name == "nt" or real is None:
+    if real is None:
         yield dict(environment)
         return
+    command = [os.path.abspath(real)]
+    if os.name == "nt":
+        # Invoke npm through Node to avoid a second pass through cmd.exe.
+        root = Path(command[0]).parent
+        cli = root / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        node = str(root / "node.exe") if (root / "node.exe").is_file() else shutil.which("node.exe", path=environment.get("PATH"))
+        if (not cli.is_file() or not node or Path(real).name.lower() not in {"npm", "npm.cmd"}
+                or not (root / "npm.cmd").is_file()):
+            yield dict(environment)
+            return
+        command = [node, str(cli)]
     with tempfile.TemporaryDirectory(prefix="agent-plugins-npm-") as raw:
         program = Path(raw) / "npm.py"
-        program.write_text(NPM_SHIM, encoding="utf-8")
-        shim = Path(raw) / "npm"
-        quote = lambda value: "'" + str(value).replace("'", "'\\''") + "'"
-        shim.write_text(f"#!/bin/sh\nexec {quote(sys.executable)} -I {quote(program)} \"$@\"\n", encoding="utf-8")
-        shim.chmod(0o700)
+        program.write_text(f"command = {command!r}\n" + NPM_SHIM, encoding="utf-8")
+        if os.name == "nt":
+            shim = Path(raw) / "npm.cmd"
+            shim.write_text(
+                '@echo off\nsetlocal DisableDelayedExpansion\n"%AGENT_PLUGINS_PYTHON%" -I "%~dp0npm.py" %*\nexit /b %errorlevel%\n',
+                encoding="ascii",
+            )
+        else:
+            shim = Path(raw) / "npm"
+            quote = lambda value: "'" + str(value).replace("'", "'\\''") + "'"
+            shim.write_text(f"#!/bin/sh\nexec {quote(sys.executable)} -I {quote(program)} \"$@\"\n", encoding="utf-8")
+            shim.chmod(0o700)
         result = dict(environment)
+        if os.name == "nt":
+            result["AGENT_PLUGINS_PYTHON"] = sys.executable
         result["PATH"] = raw + os.pathsep + environment.get("PATH", os.defpath)
         yield result
 
