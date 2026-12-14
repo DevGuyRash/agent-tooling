@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -554,31 +555,68 @@ class UnitTests(unittest.TestCase):
 
     def test_npm_shim_rewrites_only_the_registry_tarball_of_the_resolved_package(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
-            real = Path(raw) / "real"
+            real = Path(raw) / "node tools"
             real.mkdir()
-            (real / "npm").write_text(textwrap.dedent(f"""\
-                #!{sys.executable}
-                import sys
-                if sys.argv[1:] == ["config", "get", "registry"]:
-                    print("https://registry.npmjs.org/")
-                else:
-                    print(" ".join(sys.argv[1:]))
-                """))
-            (real / "npm").chmod(0o755)
-            with agent_plugins.claude_npm_environment({"PATH": str(real)}) as environment:
+            if os.name == "nt":
+                if not shutil.which("node.exe"):
+                    self.skipTest("Node.js required for Windows npm launcher")
+                (real / "npm.cmd").write_text("@exit /b 97\n", encoding="ascii")
+                cli = real / "node_modules" / "npm" / "bin" / "npm-cli.js"
+                cli.parent.mkdir(parents=True)
+                cli.write_text(
+                    'const args = process.argv.slice(2);\n'
+                    'if (args[0] !== "config") console.log(JSON.stringify(args));\n'
+                    'else if (args[2] === "@scope:registry") console.log("https://scoped.example/");\n'
+                    'else if (args[2] !== "registry") console.log("undefined");\n'
+                    'else console.log(args.includes("--registry=https://other.example") ? "https://other.example/" : "https://registry.npmjs.org/");\n',
+                    encoding="utf-8",
+                )
+            else:
+                (real / "npm").write_text(textwrap.dedent(f"""\
+                    #!{sys.executable}
+                    import json, sys
+                    if sys.argv[1:4] == ["config", "get", "registry"]:
+                        print("https://other.example/" if "--registry=https://other.example" in sys.argv else "https://registry.npmjs.org/")
+                    elif sys.argv[1:3] == ["config", "get"]:
+                        print("https://scoped.example/" if sys.argv[3] == "@scope:registry" else "undefined")
+                    else:
+                        print(json.dumps(sys.argv[1:]))
+                    """))
+                (real / "npm").chmod(0o755)
+            base = {**os.environ, "PATH": str(real) + os.pathsep + os.environ.get("PATH", os.defpath)}
+            with agent_plugins.claude_npm_environment(base) as environment:
                 # The shim directory leads PATH twice to prove it never resolves itself.
                 shim_dir = environment["PATH"].split(os.pathsep)[0]
                 environment = {**environment, "PATH": os.pathsep.join([shim_dir, environment["PATH"]])}
 
-                def npm(*arguments: str) -> str:
-                    return subprocess.run(["npm", *arguments], env=environment, capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+                def npm(*arguments: str) -> list[str]:
+                    launcher = Path(shim_dir) / ("npm.cmd" if os.name == "nt" else "npm")
+                    result = subprocess.run([str(launcher), *arguments], env=environment, capture_output=True,
+                                            text=True, timeout=30, check=True)
+                    return json.loads(result.stdout)
 
-                self.assertEqual(npm("pack", "--ignore-scripts", "--", "https://registry.npmjs.org/rea-agents/-/rea-agents-6.10.1.tgz"),
-                                 "pack --ignore-scripts -- rea-agents@6.10.1")
-                self.assertEqual(npm("pack", "--", "https://registry.npmjs.org/@scope/tool/-/tool-1.2.3-beta.1.tgz"), "pack -- @scope/tool@1.2.3-beta.1")
-                for untouched in ("https://example.com/rea-agents/-/rea-agents-6.10.1.tgz", "https://registry.npmjs.org/a/-/b-1.0.0.tgz"):
-                    self.assertEqual(npm("pack", "--", untouched), f"pack -- {untouched}")
-                self.assertEqual(npm("view", "--json", "--", "rea-agents@6.10.1"), "view --json -- rea-agents@6.10.1")
+                url = "https://registry.npmjs.org/example/-/example-1.2.3.tgz"
+                flags = ("--cache", "cache with spaces", "pack", "--ignore-scripts", "--loglevel=error", "--")
+                self.assertEqual(npm(*flags, url), [*flags, "example@1.2.3"])
+                scoped = "https://registry.npmjs.org/@scope/tool/-/tool-1.2.3-beta.1.tgz"
+                self.assertEqual(npm("pack", "--", scoped), ["pack", "--", scoped])
+                scoped_url = scoped.replace("registry.npmjs.org", "scoped.example")
+                self.assertEqual(npm("pack", "--", scoped_url), ["pack", "--", "@scope/tool@1.2.3-beta.1"])
+                self.assertEqual(npm("pack", "--", scoped.replace("@scope", "@other")),
+                                 ["pack", "--", "@other/tool@1.2.3-beta.1"])
+                override = ["--registry=https://other.example", "pack", "--"]
+                self.assertEqual(npm(*override, url), [*override, url])
+                for untouched in ("https://example.com/example/-/example-1.2.3.tgz", "https://registry.npmjs.org/a/-/b-1.0.0.tgz"):
+                    self.assertEqual(npm("pack", "--", untouched), ["pack", "--", untouched])
+                self.assertEqual(npm("view", "--json", "--", "example@1.2.3"), ["view", "--json", "--", "example@1.2.3"])
+                if os.name == "nt":
+                    prefix = Path(raw) / "global prefix"
+                    cli.with_name("npm-prefix.js").write_text(f"console.log({json.dumps(str(prefix))});", encoding="utf-8")
+                    upgraded = prefix / cli.relative_to(real)
+                    upgraded.parent.mkdir(parents=True)
+                    upgraded.write_text('console.log(JSON.stringify(["upgraded"]));', encoding="utf-8")
+                    self.assertEqual(npm("--version"), ["upgraded"])
+            self.assertFalse(Path(shim_dir).exists())
 
 
 class FailureContainmentTests(unittest.TestCase):
