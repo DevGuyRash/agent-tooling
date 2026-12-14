@@ -1,6 +1,6 @@
 """Every report tells its whole story: the checkers refuse a trial, comparison,
 specification or collection missing what a reader new to the work needs, and
-the page opens with the story and reads each view (story.cjs). report.py
+the page tells the story and reads each view (story.cjs). report.py
 --check refuses the same input, as the page lists it."""
 from __future__ import annotations
 

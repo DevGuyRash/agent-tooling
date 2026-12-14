@@ -1,6 +1,4 @@
-"""Theme tokens in the shipped stylesheet: both themes define the same colors,
-text and a label on any arm's or state's fill meet WCAG contrast in both, and
-check shading keeps measures neutral."""
+"""Contrast on the surfaces, tints and meters the shipped stylesheet uses."""
 from __future__ import annotations
 
 import re
@@ -10,21 +8,6 @@ from visual_harness import VISUALS
 
 STYLESHEET = VISUALS / "styles" / "agentic-visuals.css"
 COMPONENTS = VISUALS / "styles" / "components.css"
-# Tokens that do not change with the theme; only :root defines them.
-THEME_INDEPENDENT = {"font-display", "font-text", "font-mono", "radius", "radius-sm", "measure", "page", "gutter", "bar-h", "light-fill"}
-# The tints a row, cell or chip is shaded with to show a state.
-TINTS = ("pass-soft", "fail-soft", "warn-soft", "accent-soft", "invalid-soft")
-# (theme, foreground, background): minimum contrast ratio. A state's color is text on the page and on its own tint (a
-# count in a short cell, a diff's sign); the quietest ink is text on every ground and tint (line numbers, captions).
-REQUIRED_CONTRAST = {
-    **{(theme, "ink", ground): 7.0 for theme in ("light", "dark") for ground in ("bg", "surface", "raised")},
-    **{(theme, "ink-3", ground): 4.5 for theme in ("light", "dark") for ground in ("bg", "surface", "raised", "sunken", *TINTS)},
-    **{(theme, "ink-2", ground): 4.5 for theme in ("light", "dark") for ground in ("bg", "surface", "raised")},
-    **{(theme, state, ground): 4.5 for theme in ("light", "dark") for state in ("pass", "fail", "warn", "accent") for ground in ("bg", "surface", "raised", f"{state}-soft")},
-}
-# Known library defects: pairs below their minimum. Each is skipped while it
-# reproduces and fails once fixed, so it is removed from this set.
-KNOWN_CONTRAST_DEFECTS: set = set()
 
 
 def declarations(css: str, opener: str) -> dict[str, str]:
@@ -63,14 +46,15 @@ class ThemeTokensTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.css = STYLESHEET.read_text(encoding="utf-8")
-        cls.light = declarations(cls.css, ":root{")
+        cls.light = declarations(cls.css, ':root[data-theme="light"]{')
         cls.dark = declarations(cls.css, ':root[data-theme="dark"]{')
         cls.system_dark = declarations(cls.css, '@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){')
 
     def test_light_and_dark_define_the_same_tokens(self) -> None:
         self.assertGreater(len(self.dark), 30)
-        self.assertEqual(set(self.light) - THEME_INDEPENDENT, set(self.dark))
-        self.assertFalse(THEME_INDEPENDENT & set(self.dark), "a theme-independent token is redefined by the dark theme")
+        self.assertEqual(self.light.keys(), self.dark.keys())
+        initial = declarations(self.css, ":root{")
+        self.assertEqual({k: initial[k] for k in self.light}, self.light)
 
     def test_system_dark_matches_the_explicit_dark_theme(self) -> None:
         self.assertEqual(self.system_dark, self.dark)
@@ -78,65 +62,62 @@ class ThemeTokensTest(unittest.TestCase):
     def test_eight_arm_identities_per_theme(self) -> None:
         for name, palette in (("light", self.light), ("dark", self.dark)):
             with self.subTest(theme=name):
-                arms = sorted(k for k in palette if k.startswith("arm-"))
-                self.assertEqual(arms, [f"arm-{i}" for i in range(8)])
+                arms = sorted(k for k in palette if k.startswith("id-"))
+                self.assertEqual(arms, [f"id-{i}" for i in range(8)])
                 self.assertEqual(len({palette[a].lower() for a in arms}), 8, "arm colors repeat")
 
     def test_every_referenced_token_is_defined(self) -> None:
         defined = set(re.findall(r"(--av-[\w-]+)\s*:", self.css))
         used = set(re.findall(r"var\((--av-[\w-]+)", self.css))
         self.assertGreater(len(used), 10)
-        self.assertEqual(used - defined, set())
+        script = (VISUALS / "dist/agentic-visuals.js").read_text(encoding="utf-8")
+        measured = set(re.findall(r"""setProperty\(\s*["'](--av-[\w-]+)["']""", script))
+        self.assertEqual(used - defined - measured, set())
+        for name in (used - defined) & measured:
+            self.assertRegex(self.css, rf"var\({name},\s*[^)]+\)", "a measured property needs a fallback before mount")
 
     def test_text_contrast_meets_wcag(self) -> None:
-        palettes = {"light": self.light, "dark": self.dark}
-        for (theme, fg, ground), minimum in sorted(REQUIRED_CONTRAST.items()):
-            with self.subTest(theme=theme, text=fg, ground=ground):
-                ratio = contrast(palettes[theme][fg], palettes[theme][ground])
-                known = (theme, fg, ground) in KNOWN_CONTRAST_DEFECTS
-                if known and ratio < minimum:
-                    self.skipTest(f"known library defect: {theme} --av-{fg} on --av-{ground} is {ratio:.2f}:1, below {minimum}:1")
-                if known:
-                    self.fail(f"{theme} --av-{fg} on --av-{ground} now meets {minimum}:1; remove it from KNOWN_CONTRAST_DEFECTS")
-                self.assertGreaterEqual(ratio, minimum, f"{theme} --av-{fg} on --av-{ground} is {ratio:.2f}:1")
+        for theme, colors in (("light", self.light), ("dark", self.dark)):
+            for ground in ("canvas", "surface", "surface-2", "surface-3"):
+                for token in ("ink", "ink-2", "ink-3", "ink-4", "accent", "accent-ink", "pass", "fail", "warn", "invalid"):
+                    with self.subTest(theme=theme, foreground=token, ground=ground):
+                        self.assertGreaterEqual(contrast(colors[token], colors[ground]), 7.0 if token == "ink" else 4.5)
 
-    def test_a_label_on_a_fill_meets_wcag_whatever_the_fill(self) -> None:
-        # .av-on-fill gives a label black on a fill whose relative luminance passes this split and white below it,
-        # blending the two over the hundred-thousandth under it. Black and white read alike at the split, so the
-        # better of the two reads at 4.58:1 or better on any fill: checked on every shade of gray and on each arm and
-        # state fill (a bar's segment in any tone, the neutral one in the strong line color).
-        split = float(self.light["light-fill"])
-        self.assertAlmostEqual((split + 0.05) / 0.05, 1.05 / (split + 0.05), delta=0.01, msg="black and white do not read alike at the split")
-        grays = [f"#{v:02x}{v:02x}{v:02x}" for v in range(256)]
-        fills = {f"gray {g}": g for g in grays} | {f"{theme} --av-{token}": palette[token] for theme, palette in (("light", self.light), ("dark", self.dark))
-                                                    for token in [f"arm-{i}" for i in range(8)] + ["pass", "fail", "warn", "invalid", "accent", "line-strong"]}
-        for name, fill in fills.items():
-            with self.subTest(fill=name):
-                level = luminance(fill)
-                label = "#000000" if level > split else "#ffffff"
-                self.assertGreaterEqual(abs(level - split), 1e-4, f"{name} {fill} sits at luminance {level:.5f}, where its label would be gray")
-                ratio = contrast(label, fill)
-                self.assertGreaterEqual(ratio, 4.5, f"{label} on {name} {fill} is {ratio:.2f}:1")
+    def test_tints_keep_labels_and_secondary_text_legible(self) -> None:
+        for theme, colors in (("light", self.light), ("dark", self.dark)):
+            for state in ("pass", "fail", "warn", "accent", "invalid"):
+                rgb, opacity = colors[state + "-soft"].removeprefix("rgb(").removesuffix(")").split("/")
+                alpha = float(opacity)
+                for ground in ("canvas", "surface"):
+                    with self.subTest(theme=theme, state=state, ground=ground):
+                        base = bytes.fromhex(colors[ground].lstrip("#"))
+                        tinted = bytes(round(int(c) * alpha + b * (1 - alpha)) for c, b in zip(rgb.split(), base))
+                        for token in (state, "ink-3"):
+                            self.assertGreaterEqual(contrast(colors[token], tinted.hex()), 4.5, token)
+
+    def test_chart_marks_stand_out_on_the_plot(self) -> None:
+        for theme, colors in (("light", self.light), ("dark", self.dark)):
+            for token in ("pass-mark", "fail-mark", "invalid-mark", "warn-mark", "accent", "axis"):
+                with self.subTest(theme=theme, mark=token):
+                    self.assertGreaterEqual(contrast(colors[token], colors["surface"]), 3)
+            for token in ("pass-mark", "accent"):
+                with self.subTest(theme=theme, meter=token):
+                    self.assertGreaterEqual(contrast(colors[token], colors["track"]), 3)
 
 
 class CheckShadingStyleTest(unittest.TestCase):
-    """Required checks shade between pass and fail; measures shade neutrally."""
+    def test_each_outcome_uses_its_checked_text_color(self) -> None:
+        css = COMPONENTS.read_text(encoding="utf-8")
+        for outcome in ("pass", "fail", "invalid"):
+            with self.subTest(outcome=outcome):
+                self.assertIn(f"var(--av-{outcome})", rule(css, ".av-ob--" + outcome))
 
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.css = COMPONENTS.read_text(encoding="utf-8")
-
-    def test_required_check_cells_shade_between_pass_and_fail(self) -> None:
-        body = rule(self.css, ".av-heat")
-        self.assertIn("--av-pass", body)
-        self.assertIn("--av-fail", body)
-
-    def test_measure_cells_shade_without_pass_or_fail_colors(self) -> None:
-        for selector in (".av-heat--measure", ".av-heat--measure .av-heat-bar span"):
-            with self.subTest(selector=selector):
-                body = rule(self.css, selector)
-                self.assertNotRegex(body, r"--av-(pass|fail)")
-                self.assertIn("--av-accent", body)
+    def test_an_outcome_uses_a_pass_mark_and_a_measure_is_neutral(self) -> None:
+        css = COMPONENTS.read_text(encoding="utf-8")
+        self.assertIn("--av-pass-mark", rule(css, ".av-meter--pass > span"))
+        measure = rule(css, ".av-meter > span")
+        self.assertNotRegex(measure, r"--av-(pass|fail)")
+        self.assertIn("--av-accent", measure)
 
 
 if __name__ == "__main__":

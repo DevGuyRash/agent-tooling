@@ -1,264 +1,274 @@
-/** The collection's reader: #report/ID opens a member's full report in the
- * page, #compare/A/B two members side by side, and any other address returns to
- * the collection. The report index's filters and its compare picker live here
- * too. A member is rendered only while it is open, with its own address space
- * (#report/ID/run-3, #report/ID/runs?outcome=fail), so its drawer, ledger and
- * links behave as in its standalone file. Back, Escape and the reader bar's
- * link return to the collection where the reader left it. */
-import { esc } from "./core";
-import { collectionModel, compareReport, memberReport, MEMBER_ID } from "./collection";
-import type { Collection, MemberSummary } from "./collection";
+/** The collection reader: any report of a collection opens in place, exactly as its own file would show it, with
+ * an address for every place in it, the previous and next report a step away, and the way back landing where the reader
+ * left the collection. Two reports open side by side the same way. */
+import type { Collection } from "./collection";
+import { collectionModel, compareReport, memberReport } from "./collection";
 import type { ReportSpec } from "./model";
-import { composed } from "./validate";
-
-/** The page's scroll reserve under its top bar (html scroll-padding-top reads --av-bar-h): the height of whichever
- * report's top bar is showing. Taken whenever a bar changes size, appears or is hidden, and by the reader just before it
- * scrolls, since it can scroll in the same moment it shows the collection again. */
-export function fitScrollReserve(doc: Document): void {
-  const bar = Array.from(doc.querySelectorAll<HTMLElement>(".av-topbar")).find(b => b.getClientRects().length);
-  if (bar) doc.documentElement.style.setProperty("--av-bar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-}
+import { announce, esc, isTyping, listen, motionOK, qs } from "./behave/dom";
+import { dockFor, memberBase } from "./behave/dock";
 
 type MountInner = (host: HTMLElement, spec: ReportSpec, hashBase: string) => { cleanup(): void };
 type Route = { kind: "report"; id: string; base: string } | { kind: "compare"; a: string; b: string; base: string };
-const FIELDS = "input, select, textarea, [contenteditable=''], [contenteditable='true']";
-/** The element with an id inside one report: a member and the collection both have ids such as av-top. */
-function byId(root: ParentNode | null, id: string): HTMLElement | null {
-  if (!root || !id) return null;
-  try { return root.querySelector<HTMLElement>(`[id="${id.replace(/["\\]/g, "\\$&")}"]`); } catch { return null; }
-}
 
-/** A reader address, or null for any other address. */
+const ID = "[A-Za-z][\\w.-]*";
+const REPORT = new RegExp("^#report/(" + ID + ")(?:/|$)");
+const COMPARE = new RegExp("^#compare/(" + ID + ")/(" + ID + ")(?:/|$)");
+
+/** The report or pair an address opens, with the base its own places sit under; null for the collection's own places. */
 export function readerRoute(raw: string): Route | null {
-  const h = raw.replace(/^#/, "");
-  const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-  const r = /^report\/([^/?#]+)(?:\/.*)?$/.exec(h);
-  if (r && MEMBER_ID.test(decode(r[1]))) return { kind: "report", id: decode(r[1]), base: `#report/${r[1]}` };
-  const c = /^compare\/([^/?#]+)\/([^/?#]+)(?:\/.*)?$/.exec(h);
-  if (c && MEMBER_ID.test(decode(c[1])) && MEMBER_ID.test(decode(c[2]))) return { kind: "compare", a: decode(c[1]), b: decode(c[2]), base: `#compare/${c[1]}/${c[2]}` };
+  let h = String(raw || "");
+  if (!h.startsWith("#")) h = "#" + h;
+  try { h = decodeURI(h); } catch { /* keep it as written */ }
+  const r = REPORT.exec(h);
+  if (r) return { kind: "report", id: r[1], base: "#report/" + r[1] };
+  const c = COMPARE.exec(h);
+  if (c) return { kind: "compare", a: c[1], b: c[2], base: "#compare/" + c[1] + "/" + c[2] };
   return null;
 }
 
-export function attachReader(target: HTMLElement, data: Collection, mountInner: MountInner): { start(): void; cleanup(): void } {
-  const doc = target.ownerDocument, win = doc.defaultView!;
-  const loc = win.location, hist = win.history;
-  const home = target.querySelector<HTMLElement>("[data-av-report]");
-  const model = collectionModel(data);
-  // The collection's own listeners live as long as it does; each open view keeps its own and removes them when it closes.
-  const offs: Array<() => void> = [];
-  const listen = (into: Array<() => void>) => (el: EventTarget | null | undefined, type: string, fn: (e: any) => void) => {
-    if (!el || typeof el.addEventListener !== "function") return;
-    el.addEventListener(type, fn); into.push(() => el.removeEventListener(type, fn));
-  };
-  const on = listen(offs);
-  const titleBefore = doc.title;
-  let view: { key: string; base: string; host: HTMLElement; inner: { cleanup(): void }; offs: Array<() => void> } | null = null;
-  let back = { hash: "#av-top", scroll: 0, focus: null as Element | null };
-  // The collection address the reader last saw, where Back and Escape return.
-  let currentHomeHash = "";
-  // A return's second scroll restore, waiting for the collection's own handling of the address; any later address cancels it.
-  let restoreLater: ReturnType<typeof setTimeout> | null = null;
-  const cancelRestore = () => { if (restoreLater !== null) { win.clearTimeout?.(restoreLater); restoreLater = null; } };
+/** An address split into the reader's route and the place under it, still encoded as written (each place decodes its own
+ * parts exactly once); with no route, the rest is the page's own place. */
+export function splitAddress(raw: string): { route: Route | null; rest: string } {
+  const h = "#" + String(raw || "").replace(/^#/, "");
+  const route = readerRoute(h);
+  return { route, rest: route ? h.slice(1).split("/").slice(route.kind === "report" ? 2 : 3).join("/") : h.slice(1) };
+}
 
-  // ---------------------------------------------------------------- the index's filters and picker
-  for (const rx of home ? Array.from(home.querySelectorAll<HTMLElement>("[data-av-rx]")) : []) {
-    const tools = rx.querySelector<HTMLElement>("[data-av-rx-tools]"), tray = rx.querySelector<HTMLElement>("[data-av-rx-tray]");
-    const cards = Array.from(rx.querySelectorAll<HTMLElement>("[data-av-rx-card]"));
-    const groups = Array.from(rx.querySelectorAll<HTMLElement>("[data-av-rx-group]"));
-    const count = rx.querySelector<HTMLElement>("[data-av-rx-count]"), none = rx.querySelector<HTMLElement>("[data-av-rx-none]");
-    const clear = rx.querySelector<HTMLButtonElement>("[data-av-rx-clear]");
-    const theme = rx.querySelector<HTMLSelectElement>("[data-av-rx-theme]"), modelSel = rx.querySelector<HTMLSelectElement>("[data-av-rx-model]"), q = rx.querySelector<HTMLInputElement>("[data-av-rx-q]");
-    const chips = Array.from(rx.querySelectorAll<HTMLButtonElement>("[data-av-rx-verdict]"));
-    let verdict = "";
-    if (tools) tools.hidden = false;
-    // Every index design lists the same reports, so one filter narrows them all; counts are of reports, not entries.
-    const total = new Set(cards.map(c => c.dataset.member)).size;
-    const apply = () => {
-      const text = (q?.value || "").trim().toLowerCase(), words = text.split(/\s+/).filter(Boolean);
-      const kept = new Set<string>();
-      for (const c of cards) {
-        const ok = (!verdict || c.dataset.verdict === verdict) && (!theme?.value || c.dataset.theme === theme.value)
-          && (!modelSel?.value || (c.dataset.models || "").split("\n").includes(modelSel.value)) && words.every(w => (c.dataset.search || "").includes(w));
-        c.hidden = !ok; if (ok) kept.add(c.dataset.member || "");
-      }
-      const shown = kept.size;
-      for (const g of groups) g.hidden = !g.querySelector("[data-av-rx-card]:not([hidden])");
-      for (const chip of chips) chip.setAttribute("aria-pressed", String(chip.dataset.avRxVerdict === verdict));
-      const filtered = !!(verdict || theme?.value || modelSel?.value || text);
-      if (count) count.textContent = filtered ? `${shown} of ${total} reports` : `${total} reports`;
-      if (none) none.hidden = shown > 0;
-      if (clear) clear.hidden = !filtered;
-    };
-    for (const chip of chips) on(chip, "click", () => { verdict = chip.dataset.avRxVerdict || ""; apply(); });
-    on(theme, "change", apply); on(modelSel, "change", apply); on(q, "input", apply);
-    on(clear, "click", () => { verdict = ""; if (theme) theme.value = ""; if (modelSel) modelSel.value = ""; if (q) q.value = ""; apply(); (chips[0] || q)?.focus(); });
-    // Picking two reports to compare: a third pick replaces the older one.
-    const picks: string[] = [];
-    const pickButtons = Array.from(rx.querySelectorAll<HTMLButtonElement>("[data-av-rx-pick]"));
-    const go = rx.querySelector<HTMLAnchorElement>("[data-av-rx-go]"), said = rx.querySelector<HTMLElement>("[data-av-rx-picked]");
-    const name = (id: string) => model.byId.get(id)?.short || id;
-    const sync = () => {
-      for (const b of pickButtons) b.setAttribute("aria-pressed", String(picks.includes(b.dataset.avRxPick || "")));
-      if (tray) tray.hidden = !picks.length;
-      if (said) said.textContent = picks.length === 2 ? `A: ${name(picks[0])} · B: ${name(picks[1])}` : picks.length ? `A: ${name(picks[0])}. Pick one more report to compare with it.` : "";
-      if (go) {
-        if (picks.length === 2) { go.href = `#compare/${encodeURIComponent(picks[0])}/${encodeURIComponent(picks[1])}`; go.removeAttribute("aria-disabled"); }
-        else { go.href = "#"; go.setAttribute("aria-disabled", "true"); }
-      }
-    };
-    for (const b of pickButtons) {
-      b.hidden = false;
-      on(b, "click", () => {
-        const id = b.dataset.avRxPick || "", at = picks.indexOf(id);
-        if (at >= 0) picks.splice(at, 1); else { picks.push(id); if (picks.length > 2) picks.shift(); }
-        sync();
-      });
+const reserved = new WeakSet<Document>();
+/** Measure the page's scrollbar once and keep --av-scrollbar current, so locking the page never shifts it. */
+export function fitScrollReserve(doc: Document): void {
+  const win = doc.defaultView;
+  if (!win) return;
+  const fit = () => { if (doc.documentElement.classList.contains("av-locked")) return; doc.documentElement.style.setProperty("--av-scrollbar", Math.max(0, win.innerWidth - doc.documentElement.clientWidth) + "px"); };
+  fit();
+  if (!reserved.has(doc)) { reserved.add(doc); win.addEventListener("resize", fit, { passive: true }); }
+}
+
+interface Mounted { key: string; host: HTMLElement; cleanup: () => void; title: string }
+
+export function attachReader(target: HTMLElement, data: Collection, mountInner: MountInner): { start(): void; cleanup(): void } {
+  const doc = target.ownerDocument, win = doc.defaultView as Window & typeof globalThis;
+  const model = collectionModel(data);
+  const members = model.members;
+  const home = target.querySelector<HTMLElement>(".av-app") || target;
+  const collTitle = data.title || "All reports";
+  const pageTitle = doc.title;
+  const layer = doc.createElement("div");
+  layer.className = "av-reader";
+  layer.hidden = true;
+  layer.setAttribute("data-av-reader", "");
+  layer.innerHTML = '<nav class="av-reader-bar" aria-label="' + esc(collTitle) + '"><div class="av-reader-inner">' +
+    '<a class="av-reader-back" data-av-reader-back href="#"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span class="av-reader-back-text">' + esc(collTitle) + '</span></a>' +
+    '<span class="av-reader-here" aria-live="off"></span>' +
+    '<span class="av-reader-gap"></span>' +
+    '<label class="av-reader-cmp"><span class="av-reader-cmp-text">Compare with</span><select data-av-reader-compare></select></label>' +
+    '<span class="av-reader-step"><a class="av-iconbtn" data-av-reader-prev href="#"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a><span class="av-reader-pos av-num"></span><a class="av-iconbtn" data-av-reader-next href="#"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></span>' +
+    '</div></nav><div class="av-reader-hosts"></div>';
+  target.appendChild(layer);
+  const hosts = qs<HTMLElement>(layer, ".av-reader-hosts")!;
+  const cache = new Map<string, Mounted>();
+  const positions = new Map<string, number>();
+  // The address the collection showed when a report was opened from it, so Back to exactly there restores the spot read.
+  let seen = win.location.hash, homeHash = "";
+  let current = "", opener: HTMLElement | null = null, clicked = "", clickedAt = 0, entered = false, unwinding = 0, unwindTimer = 0;
+  const offs: Array<() => void> = [];
+  const dock = dockFor(doc);
+
+  const keyOf = (r: Route | null) => (r ? r.base.slice(1) : "");
+  const restOf = (h: string) => splitAddress(h).rest;
+  const label = (id: string) => model.byId.get(id)?.short || id;
+
+  function mounted(r: Route): Mounted {
+    const key = keyOf(r);
+    let m = cache.get(key);
+    if (!m) {
+      const host = doc.createElement("div");
+      host.className = "av-reader-host";
+      host.hidden = true;
+      host.setAttribute("data-av-reader-host", key);
+      hosts.appendChild(host);
+      const problem = missing(r);
+      const spec = problem ? null : r.kind === "report" ? memberReport(data, r.id) : compareReport(data, r.a, r.b);
+      let cleanup = () => undefined as void, title = "";
+      if (spec) { const done = mountInner(host, spec, r.base); cleanup = () => done.cleanup(); title = typeof spec.title === "string" ? spec.title : ""; }
+      else host.innerHTML = '<div class="av-app av-reader-missing"><main class="av-main"><h1 class="av-title">' + (problem || "This report could not be opened") + '</h1><p>' +
+        (r.kind === "compare" && r.a === r.b && model.byId.has(r.a) ? '<a href="#report/' + esc(r.a) + '">Read ' + esc(label(r.a)) + ' on its own</a> · ' : "") + '<a href="#">Back to ' + esc(collTitle) + "</a></p></main></div>";
+      m = { key, host, cleanup, title: title || (r.kind === "report" ? label(r.id) : label(r.a) + " and " + label(r.b)) };
+      cache.set(key, m);
     }
-    on(go, "click", (e: MouseEvent) => { if (picks.length < 2) e.preventDefault(); });
-    on(rx.querySelector("[data-av-rx-unpick]"), "click", () => { picks.splice(0); sync(); pickButtons.find(b => b.offsetParent !== null)?.focus(); });
-    // Index designs: one shows at a time.
-    const layoutButtons = Array.from(rx.querySelectorAll<HTMLButtonElement>("[data-av-rx-layout]"));
-    for (const b of layoutButtons) on(b, "click", () => {
-      for (const x of layoutButtons) x.setAttribute("aria-pressed", String(x === b));
-      for (const v of Array.from(rx.querySelectorAll<HTMLElement>("[data-av-rx-view]"))) v.hidden = v.dataset.avRxView !== b.dataset.avRxLayout;
-    });
-    // The table sorts by any column; a second press reverses it.
-    for (const table of Array.from(rx.querySelectorAll<HTMLTableElement>("table.av-rx-table"))) {
-      const heads = Array.from(table.querySelectorAll<HTMLTableCellElement>("th[data-av-rx-sortable]"));
-      heads.forEach((th, col) => on(th.querySelector("button"), "click", () => {
-        const dir = th.getAttribute("aria-sort") === "ascending" ? -1 : 1, numeric = th.dataset.avRxSortable === "number";
-        for (const h of heads) h.removeAttribute("aria-sort");
-        th.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
-        const body = table.tBodies[0], rows = Array.from(body.rows);
-        const value = (r: HTMLTableRowElement) => r.cells[col]?.dataset.v ?? "";
-        // A cell's group (its measure) sorts first, so values in different units are never ranked against each other; a
-        // column with groups puts cells without one (no value) last.
-        const group = (r: HTMLTableRowElement) => r.cells[col]?.dataset.g ?? "\uffff";
-        rows.sort((a, b) => { const g = group(a), h = group(b); if (g !== h) return g < h ? -1 : 1; const x = value(a), y = value(b); return dir * (numeric ? Number(x) - Number(y) : x < y ? -1 : x > y ? 1 : 0); });
-        for (const r of rows) body.appendChild(r);
-      }));
-    }
-    apply();
+    return m;
+  }
+  /** Why an address names nothing this collection can show, as HTML; empty when it can be shown. */
+  function missing(r: Route): string {
+    const none = (id: string) => "No report called <code>" + esc(id) + "</code> in this collection";
+    if (r.kind === "report") return model.byId.has(r.id) ? "" : none(r.id);
+    const gone = [r.a, r.b].filter(id => !model.byId.has(id));
+    if (gone.length) return none(gone[0]);
+    return r.a === r.b ? "A comparison needs two different reports: both sides name <code>" + esc(r.a) + "</code>" : "";
+  }
+  /** Take down every drawn view but the one kept and those an open pair reads: a hidden report keeps no listeners and
+   * never reacts. */
+  function release(keep: string | null): void {
+    for (const m of Array.from(cache.values())) if (m.key !== keep && !dock.holds(m.host)) { m.cleanup(); m.host.remove(); cache.delete(m.key); }
   }
 
-  // ---------------------------------------------------------------- the reader
-  const where = (s: MemberSummary) => model.themes.find(t => t.members.includes(s))?.label || "";
-  const options = (current: string) => model.themes.map(t => `<optgroup label="${esc(t.label)}">${t.members.filter(s => s.id !== current).map(s => `<option value="${esc(s.id)}">${esc(s.short)}</option>`).join("")}</optgroup>`).join("");
-  const bar = (r: Route): string => {
-    const backLink = `<a class="av-reader-back" href="${esc(back.hash)}" data-av-reader-back><span aria-hidden="true">←</span> All reports</a>`;
-    if (r.kind === "compare") {
-      const a = model.byId.get(r.a), b = model.byId.get(r.b);
-      return `<nav class="av-reader-bar" aria-label="Collection">${backLink}<span class="av-reader-where">Side by side</span><span class="av-reader-actions">${a && b ? `<a class="av-btn av-btn--small" href="#compare/${encodeURIComponent(r.b)}/${encodeURIComponent(r.a)}">Swap A and B</a>` : ""}${a ? `<a class="av-btn av-btn--small" href="#report/${encodeURIComponent(r.a)}">Read A</a>` : ""}${b ? `<a class="av-btn av-btn--small" href="#report/${encodeURIComponent(r.b)}">Read B</a>` : ""}</span></nav>`;
+  function paintBar(r: Route): void {
+    const here = qs<HTMLElement>(layer, ".av-reader-here")!;
+    const prev = qs<HTMLAnchorElement>(layer, "[data-av-reader-prev]")!, next = qs<HTMLAnchorElement>(layer, "[data-av-reader-next]")!;
+    const pos = qs<HTMLElement>(layer, ".av-reader-pos")!, step = qs<HTMLElement>(layer, ".av-reader-step")!;
+    const cmp = qs<HTMLSelectElement>(layer, "[data-av-reader-compare]")!;
+    if (r.kind === "report") {
+      const i = members.findIndex(s => s.id === r.id);
+      here.textContent = label(r.id);
+      step.hidden = i < 0 || members.length < 2;
+      if (i >= 0) {
+        const p = members[(i - 1 + members.length) % members.length], n = members[(i + 1) % members.length];
+        prev.href = "#report/" + p.id; prev.setAttribute("aria-label", "Previous report: " + p.short);
+        next.href = "#report/" + n.id; next.setAttribute("aria-label", "Next report: " + n.short);
+        prev.title = p.short; next.title = n.short;
+        pos.textContent = (i + 1) + " of " + members.length;
+      }
+      const others = members.filter(s => s.id !== r.id);
+      cmp.parentElement!.hidden = !others.length;
+      cmp.innerHTML = '<option value="">Choose a report</option>' + others.map(s => '<option value="' + esc(s.id) + '">' + esc(s.short) + "</option>").join("");
+      cmp.value = "";
+      cmp.dataset.from = r.id;
+    } else {
+      here.textContent = label(r.a) + " and " + label(r.b);
+      step.hidden = true;
+      cmp.parentElement!.hidden = true;
     }
-    const s = model.byId.get(r.id);
-    // A stale or mistyped address: the notice below says so, and the bar keeps the way back.
-    if (!s) return `<nav class="av-reader-bar" aria-label="Collection">${backLink}<span class="av-reader-where">Not in this collection</span></nav>`;
-    const list = model.themes.flatMap(t => t.members), at = list.indexOf(s);
-    const prev = list[at - 1], next = list[at + 1];
-    return `<nav class="av-reader-bar" aria-label="Collection">${backLink}<span class="av-reader-where">${esc(where(s))}<span class="av-muted"> · report ${at + 1} of ${list.length}</span></span><span class="av-reader-actions">${prev ? `<a class="av-btn av-btn--small" rel="prev" href="#report/${encodeURIComponent(prev.id)}" title="${esc(prev.short)}"><span aria-hidden="true">← </span>Previous</a>` : ""}${next ? `<a class="av-btn av-btn--small" rel="next" href="#report/${encodeURIComponent(next.id)}" title="${esc(next.short)}">Next<span aria-hidden="true"> →</span></a>` : ""}${list.length > 1 ? `<label class="av-reader-compare"><span>Compare with</span><select data-av-reader-compare><option value="">another report…</option>${options(s.id)}</select></label>` : ""}</span></nav>`;
-  };
-  // A notice the library writes itself: it has no story to tell, and nothing in it needs checking.
-  const notice = (title: string, heading: string, said: string): ReportSpec => composed({
-    title, kicker: "Collection",
-    sections: [{ id: "missing", title: heading, blocks: [{ type: "text", text: `${said} Its reports: ${model.members.map(s => `\`${s.id}\``).join(", ") || "none"}.` }] }],
-  }, []);
-  const missing = (ids: string[]): ReportSpec => notice("Not in this collection", "No such report", `This collection has no report with the id ${ids.map(id => `\`${id}\``).join(" or ")}.`);
-  const closeView = () => {
-    if (!view) return;
-    view.offs.splice(0).forEach(f => f()); view.inner.cleanup(); view.host.remove(); view = null;
-    if (home) home.hidden = false;
-    doc.title = titleBefore;
-  };
-  const show = (key: string, r: Route, spec: ReportSpec, title: string, inner: boolean) => {
-    if (view?.key === key) return;
-    if (!view) back = { hash: currentHomeHash || "#av-top", scroll: win.scrollY || 0, focus: doc.activeElement };
-    closeView();
-    const host = doc.createElement("div");
-    host.className = "av-reader"; host.setAttribute("data-av-reader", key);
-    host.innerHTML = bar(r);
-    const body = doc.createElement("div");
-    body.className = "av-reader-body"; host.appendChild(body);
-    target.appendChild(host);
-    if (home) home.hidden = true;
-    const viewOffs: Array<() => void> = [], onView = listen(viewOffs);
-    view = { key, base: r.base, host, inner: mountInner(body, spec, r.base), offs: viewOffs };
-    doc.title = title;
-    // A back link in the report's own sticky bar keeps the way home in reach while reading.
-    const topbar = body.querySelector(".av-topbar-inner");
-    if (topbar) topbar.insertAdjacentHTML("afterbegin", `<a class="av-reader-topback" href="${esc(back.hash)}" aria-label="All reports" data-av-reader-back><span aria-hidden="true">←</span></a>`);
-    // A link inside the open report (its section index, its brand, an alert's link) stays inside it: it is followed under
-    // the report's own address, even when the collection behind it has an element with the same id (both have av-top).
-    onView(host, "click", (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href^='#']");
-      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hasAttribute("data-av-reader-back")) return;
-      const href = a.getAttribute("href") || "";
-      if (readerRoute(href)) return;
-      let id = href.slice(1).split("?")[0];
-      try { id = decodeURIComponent(id); } catch { /* keep it raw */ }
-      const inside = byId(body, id);
-      if (!inside) return;
-      e.preventDefault();
-      loc.hash = `${r.base}/${href.slice(1)}`;
-      inside.scrollIntoView?.({ block: "start" });
-    });
-    onView(host.querySelector("[data-av-reader-compare]"), "change", (e: Event) => {
-      const v = (e.target as HTMLSelectElement).value;
-      if (v && r.kind === "report") loc.hash = `#compare/${encodeURIComponent(r.id)}/${encodeURIComponent(v)}`;
-    });
-    if (!inner) {
-      win.scrollTo?.({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
-      const h1 = body.querySelector<HTMLElement>(".av-title");
-      if (h1) { h1.setAttribute("tabindex", "-1"); try { h1.focus({ preventScroll: true }); } catch { h1.focus(); } }
+  }
+
+  function show(r: Route | null, how: "click" | "pop" | "initial"): void {
+    const key = keyOf(r);
+    const from = current;
+    if (from === key && r) { route(r, how); return; }
+    // Leaving: remember where this view was read.
+    positions.set(from, win.scrollY);
+    if (!from && r) homeHash = seen;
+    const swap = () => {
+      if (!r) {
+        release(null);
+        layer.hidden = true;
+        home.hidden = false;
+        doc.documentElement.classList.remove("av-reading");
+        doc.title = pageTitle;
+        current = "";
+        // A place of the collection's own that is not where it was left (a link, a typed address) is shown; Back to
+        // where it was left restores the spot.
+        const rest = restOf(win.location.hash);
+        const homeApp = home.matches(".av-app") ? home : home.querySelector<HTMLElement>(".av-app");
+        if (rest && homeApp && !(how === "pop" && win.location.hash === homeHash)) homeApp.dispatchEvent(new CustomEvent("av-route", { detail: { path: rest, how: "reveal" } }));
+        else {
+          const y = positions.get("") || 0;
+          win.scrollTo(0, y);
+          win.requestAnimationFrame(() => { if (Math.abs(win.scrollY - y) > 2) win.scrollTo(0, y); });
+        }
+        if (opener && opener.isConnected && home.contains(opener)) opener.focus({ preventScroll: true });
+        announce(home, "Back to " + collTitle);
+        return;
+      }
+      const m = mounted(r);
+      release(m.key);
+      home.hidden = true;
+      layer.hidden = false;
+      m.host.hidden = false;
+      paintBar(r);
+      doc.documentElement.classList.add("av-reading");
+      doc.title = m.title + " · " + collTitle;
+      current = key;
+      const rest = restOf(win.location.hash);
+      if (how === "pop" && positions.has(key)) win.scrollTo(0, positions.get(key)!);
+      else if (!rest) win.scrollTo(0, 0);
+      const app = m.host.querySelector<HTMLElement>(".av-app");
+      if (rest && app) app.dispatchEvent(new CustomEvent("av-route", { detail: { path: rest, how: how === "pop" ? "pop" : "initial" } }));
+      else if (how !== "pop") { const t = m.host.querySelector<HTMLElement>(".av-title"); if (t) { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); } }
+      const i = r.kind === "report" ? members.findIndex(s => s.id === r.id) : -1;
+      announce(layer, (i >= 0 ? "Report " + (i + 1) + " of " + members.length + ": " : "") + m.title);
+    };
+    const vt = (doc as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }).startViewTransition;
+    const morphFrom = how === "click" && r && !from ? opener?.closest<HTMLElement>("[data-av-member]") || null : null;
+    if (vt && motionOK(doc) && how !== "initial") {
+      if (morphFrom) morphFrom.style.setProperty("view-transition-name", "av-morph");
+      doc.documentElement.classList.add(r ? "av-vt-open" : "av-vt-close");
+      let named: HTMLElement | null = null;
+      const t = vt.call(doc, () => { if (morphFrom) morphFrom.style.removeProperty("view-transition-name"); swap(); if (morphFrom && r) { named = cache.get(key)?.host.querySelector<HTMLElement>(".av-hero") || null; named?.style.setProperty("view-transition-name", "av-morph"); } });
+      void t.finished.finally(() => { named?.style.removeProperty("view-transition-name"); doc.documentElement.classList.remove("av-vt-open", "av-vt-close"); });
+    } else swap();
+  }
+
+  function route(r: Route, how: "click" | "pop" | "initial"): void {
+    const m = cache.get(keyOf(r));
+    const app = m?.host.querySelector<HTMLElement>(".av-app");
+    if (app) app.dispatchEvent(new CustomEvent("av-route", { detail: { path: restOf(win.location.hash), how } }));
+  }
+
+  function sync(how: "click" | "pop" | "initial"): void {
+    const r = readerRoute(win.location.hash);
+    if (unwinding) {
+      if (r && unwinding < 60) { unwinding++; win.clearTimeout(unwindTimer); unwindTimer = win.setTimeout(giveUp, 400); win.history.back(); return; }
+      unwinding = 0; win.clearTimeout(unwindTimer); how = "pop";
     }
-  };
-  const route = () => {
-    cancelRestore();
-    const raw = loc.hash || "";
-    const r = readerRoute(raw);
-    const inner = !!r && raw.length > r.base.length;
-    if (r?.kind === "report") {
-      const spec = model.byId.has(r.id) ? memberReport(data, r.id) : null;
-      show(`report:${r.id}`, r, spec || missing([r.id]), spec ? `${model.byId.get(r.id)!.short} · ${titleBefore}` : titleBefore, inner);
+    if (r && !current) entered = entered || how === "click";
+    show(r, how);
+    seen = win.location.hash;
+  }
+  function giveUp(): void {
+    if (!unwinding) return;
+    unwinding = 0;
+    try { win.history.pushState(null, "", win.location.pathname + win.location.search); } catch { /* sandboxed */ }
+    show(null, "pop");
+  }
+
+  // Remember the link that opened a report, so the way back can land on it.
+  offs.push(listen(doc, "click", ev => {
+    const a = (ev.target as Element).closest?.("a[href^='#']") as HTMLAnchorElement | null;
+    if (!a || !target.contains(a)) return;
+    const h = a.getAttribute("href") || "";
+    if (a.hasAttribute("data-av-reader-back")) {
+      ev.preventDefault();
+      if (entered) { unwinding = 1; unwindTimer = win.setTimeout(giveUp, 400); win.history.back(); }
+      else { try { win.history.pushState(null, "", win.location.pathname + win.location.search); } catch { /* sandboxed */ } show(null, "click"); }
       return;
     }
-    if (r?.kind === "compare") {
-      const unknown = [r.a, r.b].filter((id, i, all) => !model.byId.has(id) && all.indexOf(id) === i), ok = !unknown.length && r.a !== r.b;
-      const spec = ok ? compareReport(data, r.a, r.b) : unknown.length ? missing(unknown)
-        : notice("Two different reports needed", "Not a comparison", `Side by side needs two different reports; \`${r.a}\` was named twice.`);
-      show(`compare:${r.a}/${r.b}`, r, spec, ok ? `${model.byId.get(r.a)!.short} and ${model.byId.get(r.b)!.short} · ${titleBefore}` : titleBefore, inner);
-      return;
-    }
-    let id = raw.replace(/^#/, "").split("?")[0];
-    try { id = decodeURIComponent(id); } catch { /* keep it raw */ }
-    const el = byId(home, id);
-    if (view) {
-      // Links inside the open report were rewritten to its own address when followed, so any other address leaves it.
-      const returning = raw === back.hash || !el;
-      closeView();
-      if (returning) {
-        // Again after the collection's own handling of the address (which marks a section it names), so the reader
-        // lands where it left, on what opened the report.
-        const { scroll, focus } = back;
-        const restore = () => {
-          win.scrollTo?.({ top: scroll, left: 0, behavior: "instant" as ScrollBehavior });
-          const f = focus as HTMLElement | null;
-          if (f && f.isConnected && typeof f.focus === "function") { try { f.focus({ preventScroll: true }); } catch { f.focus(); } }
-        };
-        restore();
-        if (typeof win.setTimeout === "function") restoreLater = win.setTimeout(() => { restoreLater = null; if (!view) restore(); }, 0);
-      } else if (el) { fitScrollReserve(doc); el.scrollIntoView?.({ block: "start", behavior: "instant" as ScrollBehavior }); }
-    }
-    currentHomeHash = raw;
-  };
-  on(win, "hashchange", route);
-  on(doc, "keydown", (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !view || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (doc.querySelector("dialog[open]") || (e.target as Element | null)?.closest?.(FIELDS)) return;
+    if (readerRoute(h)) { clicked = h; clickedAt = Date.now(); if (!current) opener = a; }
+  }, true));
+  // A pair link opened cold names views in reports nobody has opened: draw that report, unseen, so the pair can read it.
+  const exists = (r: Route) => (r.kind === "report" ? model.byId.has(r.id) : r.a !== r.b && model.byId.has(r.a) && model.byId.has(r.b));
+  offs.push(dock.addLoader(member => { const r = readerRoute(memberBase(member)); if (!r || !exists(r)) return false; mounted(r); return true; }));
+  // A closed pair lets go of the reports kept for it, once the address it left (a view followed out of it) is set.
+  offs.push(listen(doc, "av-pair-closed", () => { void Promise.resolve().then(() => release(keyOf(readerRoute(win.location.hash)) || current)); }));
+  // A view followed out of a pair is a reader's own step, like a click.
+  offs.push(listen(doc, "av-follow", ev => { const h = String((ev as CustomEvent).detail || ""); if (readerRoute(h) || current) { clicked = h; clickedAt = Date.now(); } }));
+  // Escape, outside a field or an open dialog, returns to the collection.
+  offs.push(listen(doc, "keydown", ev => {
+    const e = ev as KeyboardEvent;
+    if (e.key !== "Escape" || e.defaultPrevented || !current || isTyping(doc.activeElement)) return;
+    let popped = false;
+    try { popped = !!doc.querySelector(":popover-open"); } catch { /* no popovers in this browser */ }
+    if (popped || target.querySelector(".av-insp:not([hidden]),.av-jux,.av-palette")) return;
     e.preventDefault();
-    loc.hash = back.hash;
-  });
+    qs<HTMLElement>(layer, "[data-av-reader-back]")?.click();
+  }));
+  offs.push(listen(win, "hashchange", () => {
+    let now = win.location.hash;
+    try { now = decodeURI(now); } catch { /* as written */ }
+    const fresh = clicked && Date.now() - clickedAt < 1500 && (win.location.hash === clicked || now === clicked);
+    clicked = "";
+    sync(fresh ? "click" : "pop");
+  }));
+  offs.push(listen(layer, "change", ev => {
+    const s = ev.target as HTMLSelectElement;
+    if (!s.matches("[data-av-reader-compare]") || !s.value) return;
+    clicked = "#compare/" + s.dataset.from + "/" + s.value; clickedAt = Date.now();
+    win.location.hash = clicked;
+  }));
+  const keepPos = () => { if (current || !home.hidden) positions.set(current, win.scrollY); };
+  offs.push(listen(win, "scroll", keepPos, { passive: true }));
+
   return {
-    start() { route(); },
-    cleanup() { cancelRestore(); offs.splice(0).forEach(f => f()); closeView(); },
+    start() { const r = readerRoute(win.location.hash); if (r) show(r, "initial"); },
+    cleanup() { for (const off of offs.splice(0)) off(); win.clearTimeout(unwindTimer); for (const m of cache.values()) m.cleanup(); cache.clear(); layer.remove(); home.hidden = false; doc.documentElement.classList.remove("av-reading"); doc.title = pageTitle; },
   };
 }

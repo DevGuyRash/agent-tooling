@@ -10,19 +10,19 @@ const { test } = H;
 
 const V = H.loadVisuals();
 const section = (spec, id) => spec.sections.find(s => s.id === id);
-const ladderRow = (html, arm) => H.element(H.element(html, 'class="av-block av-block--ladder"'), `class="av-ladder-row" role="row" data-arm="${arm}"`);
+const ladderRow = (html, arm) => H.element(H.frame(html, "ladder"), `data-arm="${arm}"`);
 const near = (x, want, what) => H.ok(Math.abs(x - want) < 5e-4, `${what}: ${x} against ${want}`);
 
 test("an arm's runs across two cases are counted, not given a pooled interval", () => {
   const html = V.renderReport(V.trialReport(F.gridTrial({ a: { c1: "PPP", c2: "FFF" }, b: { c1: "PPP", c2: "PPP" } })));
   const row = ladderRow(html, "a");
-  H.includes(row, '<span class="av-frac"><b>3</b>/6</span>', "the pooled count");
-  H.includes(row, "across 2 cases", "how many cases it pools");
-  H.includes(row, "3 of 6 valid runs passed across 2 cases, pooled counts with no interval", "the row's words");
-  H.includes(row, 'class="av-share"', "a share bar in place of an estimate");
-  for (const bad of ["av-ci-text", 'class="av-ci"', "50%", "19%–81%"]) H.excludes(row, bad, `a pooled rate or interval (${bad})`);
+  H.includes(H.text(row), "3 of 6", "the pooled count");
+  H.includes(row, "3 of 6 valid runs passed across 2 cases", "what it pools");
+  H.includes(row, "no interval", "the row explains why no interval is given");
+  H.excludes(row, 'class="av-iv', "an interval band");
+  H.excludes(row, "19%–81%", "pooled Wilson bounds");
   H.excludes(html, "19%–81%", "the pooled interval anywhere in the report");
-  const cases = H.element(html, 'class="av-block av-block--cases"');
+  const cases = H.frame(html, "cases");
   H.includes(cases, "44%–100%", "3 of 3 on one case, with its own interval");
   H.includes(cases, "0%–56%", "0 of 3 on the other, with its own interval");
 });
@@ -50,7 +50,7 @@ test("one arm over two cases reports 3 of 6 runs, not 50% (19%–81%)", () => {
   H.ok(!items.some(i => i.label === "Pass rate"), "a pooled pass rate figure");
   const runs = items.find(i => i.label === "Runs passed");
   H.ok(runs && runs.value === "3 of 6" && /across 2 cases/.test(runs.note), `the counts figure ${JSON.stringify(runs)}`);
-  const verdict = H.element(V.renderReport(spec), 'class="av-block av-block--figures"');
+  const verdict = H.frame(V.renderReport(spec), "figures");
   H.excludes(verdict, "19%–81%", "the pooled interval");
   const one = V.trialReport(F.gridTrial({ only: { c: "PPF" } }));
   const rate = section(one, "verdict").blocks[1].items.find(i => i.label === "Pass rate");
@@ -61,14 +61,13 @@ test("a difference pooled over cases has no interval, and each case's has one", 
   const spec = V.trialReport(F.gridTrial({ a: { c1: "FFF", c2: "PPP" }, b: { c1: "PPP", c2: "PPP" } }), { baseline: "a" });
   const block = section(spec, "arms").blocks.find(b => b.type === "contrast");
   H.equal(block.by, "case", "the composition asks for the per-case rows");
-  const html = H.element(V.renderReport(spec), 'class="av-block av-block--contrast"');
-  H.includes(html, "+50<span class=\"av-contrast-unit\">pts</span>", "6 of 6 minus 3 of 6, pooled");
-  H.includes(html, "across 2 cases, no interval", "the pooled row says it has no interval");
-  H.includes(html, "Pooled over 2 cases, so no interval", "and why");
-  H.includes(html, "av-contrast-pt--pooled", "a hollow mark for the pooled difference");
-  H.includes(html, "+21 to +100", "3 of 3 minus 0 of 3 on the first case");
-  H.includes(html, "−56 to +56", "3 of 3 minus 3 of 3 on the second");
-  H.equal(H.count(html, 'class="av-contrast-ci"'), 2, "an interval on each case row and none on the pooled row");
+  const html = H.frame(V.renderReport(spec), "contrast");
+  const words = H.text(html);
+  H.includes(words, "+50 pts", "6 of 6 minus 3 of 6, pooled");
+  H.ok(/no interval.{0,24}2 cases|2 cases.{0,24}no interval/i.test(words), "the pooled change explains its missing interval");
+  H.includes(words, "+21 pts to +100 pts", "3 of 3 minus 0 of 3 on the first case");
+  H.includes(words, "−56 pts to +56 pts", "3 of 3 minus 3 of 3 on the second");
+  H.equal(H.count(html, 'class="av-iv'), 2, "an interval on each case row and none on the pooled row");
 });
 
 test("a collection member's setups pooled over cases carry counts, and each case its interval", () => {
@@ -103,8 +102,9 @@ test("the all-cases row of a pairwise judgment counts decisive pairs, with no po
   const data = F.gridTrial({ a: { c1: "PP", c2: "PP" }, b: { c1: "PP", c2: "PP" } });
   const st = (aw, bw, rate, iv) => ({ a_wins: aw, b_wins: bw, tie: 0, inconsistent: 0, invalid: 0, pairs: aw + bw, decisive: aw + bw, a_win_rate: rate, a_win_rate_interval: iv });
   data.pairwise = { a__b: { arms: ["a", "b"], overall: st(3, 1, 0.75, [0.3, 0.95]), scenarios: { c1: st(2, 0, 1, [0.34, 1]), c2: st(1, 1, 0.5, [0.09, 0.91]) } } };
-  const html = H.element(V.renderReport(V.trialReport(data)), 'class="av-block av-block--pairwise"');
-  H.includes(html, "decisive pairs won, across 2 cases", "the pooled row's counts");
+  const html = H.frame(V.renderReport(V.trialReport(data)), "pairwise");
+  H.ok(/3 (of|\/) 4|3\/4/.test(H.text(html)), "the pooled row identifies 3 of 4 decisive pairs");
+  H.includes(html, "2 cases", "the number of pooled cases");
   H.excludes(html, "30%–95%", "the pooled interval");
   H.includes(html, "34%–100%", "the first case's own interval");
 });
@@ -114,7 +114,7 @@ test("a ladder restricted to some arms shows only those arms", () => {
   const data = F.gridTrial({ a: { c: "PPF" }, b: { c: "PFF" } });
   const html = V.renderReport({ title: "Arms", trial: data, sections: [{ title: "One arm", blocks: [{ type: "ladder", arms: ["a"], read: { says: "Arm a alone." } }] }] });
   H.includes(html, 'data-arm="a"', "the arm asked for");
-  H.excludes(H.element(html, 'class="av-block av-block--ladder"'), 'data-arm="b"', "an arm left out of the ladder");
+  H.excludes(H.frame(html, "ladder"), 'data-arm="b"', "an arm left out of the ladder");
 });
 
 test("the general comparison of a trial pools runs over cases without an interval, and keeps each case's", () => {
@@ -155,7 +155,7 @@ test("head-to-head judgments that repeat their cases give win rates and first pl
   // x beats y three times in case u; y beats x twice in case v: x wins 3 of 5 and y 2 of 5, pooled over 2 cases.
   // Pooled, Wilson for 3 of 5 would be 23.1%–88.2% ("23%–88%") and for 2 of 5 11.8%–76.9% ("12%–77%"); neither may appear.
   const duel = (c, winner) => ({ a: "x", b: "y", winner, case: c });
-  const view = data => H.element(V.renderReport({ title: "J", comparison: data, sections: [{ title: "J", blocks: [{ type: "preferences" }] }] }), 'class="av-block av-block--preferences"');
+  const view = data => H.frame(V.renderReport({ title: "J", comparison: data, sections: [{ title: "J", blocks: [{ type: "preferences" }] }] }), "preferences");
   const base = { alternatives: [{ id: "x" }, { id: "y" }], metrics: [] };
   const repeated = view({ ...base, preferences: [duel("u", "x"), duel("u", "x"), duel("u", "x"), duel("v", "y"), duel("v", "y")] });
   H.includes(repeated, "5 decisive across 2 cases, no interval", "the count and why it has no interval");
@@ -176,17 +176,17 @@ test("counts written by hand carry an interval only when how they were sampled a
   // Pooled, Wilson for 3 of 6 would be 18.8%–81.2% ("19%–81%"); for b's 3 of 3 on one case it is 43.9%–100% ("44%–100%").
   const trial = F.gridTrial({ a: { u: "PPP", v: "FFF" }, b: { u: "PPP" } });
   const view = (block, data = trial) => V.renderReport({ title: "Hand", ...(data ? { trial: data } : {}), sections: [{ title: "Counts", reading: "Totals across two repeated cases.", blocks: [block] }] });
-  const ivs = (rows, extra = {}, data) => H.element(view({ type: "intervals", rows, ...extra }, data), 'class="av-block av-block--ladder"');
+  const ivs = (rows, extra = {}, data) => H.frame(view({ type: "intervals", rows, ...extra }, data), "intervals");
   // A row naming an arm of the attached trial takes that arm's cases.
   const pooled = ivs([{ arm: "a", k: 3, n: 6 }]);
   H.excludes(pooled, "19%–81%", "a pooled interval for arm a");
   H.excludes(pooled, 'class="av-ci"', "an interval band");
-  H.includes(pooled, "across 2 cases", "says it pools two cases");
+  H.includes(pooled, "over 2 cases", "says it pools two cases");
   H.includes(ivs([{ arm: "b", k: 3, n: 3 }]), "44%–100%", "arm b ran one case, so its count keeps its interval");
   // The reviewer's trend: the same count as a point, with no whisker.
-  const trend = H.element(view({ type: "trend", stages: ["now"], series: [{ arm: "a", label: "Original", points: [{ stage: "now", k: 3, n: 6 }] }] }), 'class="av-block av-block--trend"');
-  H.excludes(trend, "av-svg-whisker", "a pooled whisker");
-  H.includes(trend, "across 2 cases", "the point says it pools two cases");
+  const trend = H.frame(view({ type: "trend", stages: ["now"], series: [{ arm: "a", label: "Original", points: [{ stage: "now", k: 3, n: 6 }] }] }), "trend");
+  H.excludes(trend, "av-tr-iv", "a pooled whisker");
+  H.includes(trend, "2 cases", "the point says it pools two cases");
   // With no trial, the author says how the counts were sampled; saying nothing gives none.
   const silent = ivs([{ label: "Observed", k: 3, n: 6 }], {}, null);
   H.excludes(silent, "19%–81%", "an interval with no sampling stated");
@@ -196,25 +196,25 @@ test("counts written by hand carry an interval only when how they were sampled a
   const two = ivs([{ label: "Observed", k: 3, n: 6, cases: 2 }], { independent: true }, null);
   H.excludes(two, "19%–81%", "a count the row says pools two cases");
   H.includes(two, "across 2 cases", "says so");
-  const silentTrend = H.element(view({ type: "trend", stages: ["now"], series: [{ label: "Observed", points: [{ stage: "now", k: 3, n: 6 }] }] }, null), 'class="av-block av-block--trend"');
-  H.excludes(silentTrend, "av-svg-whisker", "a whisker with no sampling stated");
-  H.includes(H.element(view({ type: "trend", independent: true, stages: ["now"], series: [{ label: "Observed", points: [{ stage: "now", k: 3, n: 6 }] }] }, null), 'class="av-block av-block--trend"'), "av-svg-whisker", "independent counts keep their whisker");
+  const silentTrend = H.frame(view({ type: "trend", stages: ["now"], series: [{ label: "Observed", points: [{ stage: "now", k: 3, n: 6 }] }] }, null), "trend");
+  H.excludes(silentTrend, "av-tr-iv", "a whisker with no sampling stated");
+  H.includes(H.frame(view({ type: "trend", independent: true, stages: ["now"], series: [{ label: "Observed", points: [{ stage: "now", k: 3, n: 6 }] }] }, null), "trend"), "av-tr-iv", "independent counts keep their whisker");
   // Ladder and contrast rows written by hand follow the same rule.
-  const ladder = H.element(view({ type: "ladder", rows: [{ arm: "x", k: 3, n: 6 }] }, null), 'class="av-block av-block--ladder"');
+  const ladder = H.frame(view({ type: "ladder", rows: [{ arm: "x", k: 3, n: 6 }] }, null), "ladder");
   H.excludes(ladder, "19%–81%", "a hand-written ladder row with no sampling stated");
-  H.includes(H.element(view({ type: "ladder", independent: true, rows: [{ arm: "x", k: 3, n: 6 }] }, null), 'class="av-block av-block--ladder"'), "19%–81%", "an independent ladder row");
+  H.includes(H.frame(view({ type: "ladder", independent: true, rows: [{ arm: "x", k: 3, n: 6 }] }, null), "ladder"), "19%–81%", "an independent ladder row");
   // 3 of 6 minus 0 of 6: the difference keeps its Newcombe interval only when the counts are said to be independent.
-  const contrast = H.element(view({ type: "contrast", rows: [{ arm: "x", vs: "y", k1: 3, n1: 6, k2: 0, n2: 6 }] }, null), 'class="av-block av-block--contrast"');
-  H.excludes(contrast, 'class="av-contrast-ci"', "a hand-written difference with no sampling stated");
+  const contrast = H.frame(view({ type: "contrast", rows: [{ arm: "x", vs: "y", k1: 3, n1: 6, k2: 0, n2: 6 }] }, null), "contrast");
+  H.excludes(contrast, 'class="av-iv', "a hand-written difference with no sampling stated");
   H.includes(contrast, "no interval", "says so");
-  H.includes(H.element(view({ type: "contrast", independent: true, rows: [{ arm: "x", vs: "y", k1: 3, n1: 6, k2: 0, n2: 6 }] }, null), 'class="av-block av-block--contrast"'), 'class="av-contrast-ci"', "an independent difference keeps its interval");
+  H.includes(H.frame(view({ type: "contrast", independent: true, rows: [{ arm: "x", vs: "y", k1: 3, n1: 6, k2: 0, n2: 6 }] }, null), "contrast"), 'class="av-iv', "an independent difference keeps its interval");
 });
 
 test("a count's case total is compared, never spelled out one case at a time", () => {
   // The reviewer's row: a case total the checker accepts but no array can hold. It pools more than one case, so no interval.
-  const html = H.element(V.renderReport({ title: "Big", sections: [{ title: "C", blocks: [{ type: "intervals", rows: [{ label: "Huge", k: 2147483648, n: 4294967296, cases: 4294967296 }] }] }] }), 'class="av-block av-block--ladder"');
+  const html = H.frame(V.renderReport({ title: "Big", sections: [{ title: "C", blocks: [{ type: "intervals", rows: [{ label: "Huge", k: 2147483648, n: 4294967296, cases: 4294967296 }] }] }] }), "intervals");
   H.excludes(html, "could not render", "the block renders");
-  H.includes(html, "across 4,294,967,296 cases, no interval", "a pooled count with no interval");
+  H.includes(html, "over 4,294,967,296 cases, no interval", "a pooled count with no interval");
 });
 
 H.report();

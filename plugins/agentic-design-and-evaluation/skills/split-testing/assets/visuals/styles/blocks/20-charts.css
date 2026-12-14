@@ -1,0 +1,105 @@
+/* Charts: one grid per chart with label, track and value columns; rows share the columns through subgrid. The label
+   and value columns grow to their content (a label to 15rem) before the track takes the rest, and neither can starve
+   the other: when room is short a value's note wraps inside its column, a whole fact to a line, rather than run past
+   the chart's edge. */
+.av-chart{display:grid;grid-template-columns:fit-content(15rem) minmax(10rem,1fr) minmax(7.5rem,max-content);column-gap:var(--av-s-4);row-gap:2px;align-items:center;}
+.av-chart > *{grid-column:1/-1;}
+.av-chart-head{display:grid;grid-template-columns:subgrid;padding:0 var(--av-s-2) var(--av-s-2);font-size:var(--av-text-xs);font-weight:640;letter-spacing:.05em;text-transform:uppercase;color:var(--av-ink-3);}
+.av-chart-head-value{text-align:end;}
+.av-lrow,.av-crow,.av-drow{display:grid;grid-template-columns:subgrid;align-items:center;min-height:52px;padding:var(--av-s-2);border-radius:var(--av-r-2);transition:background var(--av-t-1);}
+.av-lrow.is-traceable{cursor:pointer;}
+.av-lrow.is-traceable:hover,.av-lrow.is-traceable:focus-visible,.av-drow.is-traceable:hover{background:var(--av-surface-2);}
+.av-lrow.is-baseline{background:linear-gradient(90deg,var(--av-accent-soft),transparent 60%);}
+.av-lrow--axis,.av-crow--axis,.av-drow--axis{min-height:28px;padding-block:0;}
+.av-lrow-label,.av-crow-label,.av-drow-label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;}
+.av-lrow-note{flex-basis:100%;font-size:var(--av-text-xs);color:var(--av-ink-3);}
+.av-lrow-value,.av-crow-value,.av-drow-value{text-align:end;min-width:0;}
+.av-track{position:relative;height:30px;background-image:var(--grid);background-repeat:no-repeat;}
+.av-chart .av-track::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--av-line);}
+.av-track-empty{position:absolute;inset:0;display:grid;place-items:center start;font-size:var(--av-text-xs);color:var(--av-ink-3);padding-left:var(--av-s-2);}
+/* An interval's edge and a case's dot use the arm's color whole, which reaches 3:1 on every surface; only the
+   interval's fill is a tint. */
+.av-iv{position:absolute;top:50%;height:10px;margin-top:-5px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--av-accent)) 30%,transparent);box-shadow:inset 0 0 0 1.5px var(--c,var(--av-accent));}
+.av-est{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;display:grid;place-items:center;z-index:2;color:var(--c,var(--av-accent));filter:drop-shadow(0 0 0 var(--av-surface)) drop-shadow(0 1px 1px rgb(0 0 0 / .18));}
+.av-est .av-mark{width:18px;height:18px;}
+.av-est .av-glyph{stroke:var(--av-surface);stroke-width:1.2;paint-order:stroke;}
+.av-est.is-hollow .av-glyph{fill:var(--av-surface);stroke:currentColor;stroke-width:2.2;}
+.av-dot{display:block;width:12px;height:12px;border-radius:50%;background:var(--c,var(--av-ink));box-shadow:0 0 0 2px var(--av-surface);}
+.av-est.is-hollow .av-dot{background:var(--av-surface);box-shadow:inset 0 0 0 2.5px var(--c,var(--av-ink)),0 0 0 2px var(--av-surface);}
+.av-ref{position:absolute;top:-4px;bottom:-4px;width:0;border-left:1.5px dashed var(--av-ink-3);z-index:1;}
+.av-ref--base{border-left-color:var(--av-accent);}
+.av-ref--author{border-left-style:dotted;border-left-color:var(--av-warn-mark);}
+.av-ref--zero{border-left:1.5px solid var(--av-ink-3);border-left-style:solid;}
+.av-ref--threshold{border-left:2px dashed var(--av-warn-mark);}
+.av-ref--even{border-left-color:var(--av-ink-4);}
+.av-band{position:absolute;top:2px;bottom:2px;border-radius:4px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--av-warn-mark) 22%,transparent) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--av-warn-mark) 35%,transparent);}
+/* Translucent so coincident cases darken; at 65% a lone tick still reaches 3:1. */
+.av-casetick{position:absolute;top:50%;width:2px;height:12px;margin:-6px 0 0 -1px;border-radius:2px;background:color-mix(in srgb,var(--av-ink-3) 65%,transparent);}
+.av-axis{position:relative;height:22px;font-size:var(--av-text-xs);color:var(--av-axis);}
+/* Crowded axes: a tick gives way on an axis narrower than its --h, in ems of the axis font (axisRow in src/ui.ts
+   works it out per tick, finest ticks first, so zero and the coarser ticks stay). The axis is the size container, so
+   this follows the chart's own width, not the window's: below --h the tick's width collapses to nothing. */
+.av-axis{container-type:inline-size;}
+.av-tick{max-width:calc((100cqi - var(--h, 0) * 1em) * 1000);overflow-x:clip;}
+
+.av-tick{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.av-tick.is-start{transform:none;}
+.av-tick.is-end{transform:translateX(-100%);}
+.av-axis.has-unit{margin-bottom:1.15rem;}
+.av-axis-caption{position:absolute;right:0;top:100%;font-size:var(--av-text-xs);color:var(--av-ink-3);white-space:nowrap;}
+.av-rate{display:inline-flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.2;}
+.av-rate-main{font-size:var(--av-text-lg);font-weight:660;letter-spacing:-0.01em;color:var(--av-ink);}
+.av-rate-of{font-size:.75em;font-weight:500;color:var(--av-ink-3);}
+.av-rate-sub{font-size:var(--av-text-xs);color:var(--av-ink-3);white-space:nowrap;}
+.av-chart .av-rate-sub{white-space:normal;text-align:end;}
+/* a note breaks between its facts first, and inside one only when a fact alone is wider than its column */
+.av-rate-fact{display:inline-block;}
+.av-rate.is-pooled .av-rate-main{font-size:var(--av-text-md);}
+.av-rate .av-units{justify-content:flex-end;}
+.av-ci{color:var(--av-ink-3);}
+.av-legend{display:flex;flex-wrap:wrap;gap:var(--av-s-2) var(--av-s-4);margin-top:var(--av-s-3);padding-top:var(--av-s-3);border-top:1px solid var(--av-line);font-size:var(--av-text-xs);color:var(--av-ink-3);}
+.av-lg{display:inline-flex;align-items:center;gap:6px;}
+.av-lg .av-icon{width:13px;height:13px;}
+.av-lg-iv{display:inline-block;width:22px;height:8px;border-radius:8px;background:color-mix(in srgb,var(--av-ink-3) 25%,transparent);box-shadow:inset 0 0 0 1.5px var(--av-ink-3);}
+.av-lg-ring{display:inline-block;width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2.5px var(--av-ink-2);}
+.av-lg-tick{display:inline-block;width:2px;height:11px;border-radius:2px;background:var(--av-ink-3);}
+.av-lg-base{display:inline-block;width:0;height:13px;border-left:1.5px dashed var(--av-accent);}
+.av-lg-ref{display:inline-block;width:0;height:13px;border-left:2px dotted var(--av-warn-mark);}
+.av-lg-thr{display:inline-block;width:0;height:13px;border-left:2px dashed var(--av-warn-mark);}
+.av-lg-band{display:inline-block;width:20px;height:11px;border-radius:3px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--av-warn-mark) 35%,transparent) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--av-warn-mark) 45%,transparent);}
+.av-lg-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--av-ink-3);}
+.av-lg-med{display:inline-block;width:3px;height:14px;border-radius:2px;background:var(--av-ink-2);}
+.av-lg .av-om{width:13px;height:13px;}
+.av-lg--note{margin-inline-start:auto;}
+.av-chart-note{margin-top:var(--av-s-3);font-size:var(--av-text-sm);color:var(--av-ink-3);max-width:var(--av-measure);}
+/* Narrow charts: the label and its value share a line and the track takes the full width under them. The chart's
+   parent is the size container, so this follows the space the chart is given (a phone, a side-by-side pane, a dock),
+   not the window. A value may wrap, never widen its row past the axis, so every track keeps the axis's exact span. */
+:where(:has(> .av-chart, > .av-bars, > .av-units-view, > .av-pw-cases)){container-type:inline-size;}
+@container (width < 38rem){
+  .av-chart{grid-template-columns:minmax(0,1fr) fit-content(42%);column-gap:var(--av-s-3);}
+  .av-chart-head{display:none;}
+  .av-lrow,.av-crow,.av-drow{grid-template-columns:subgrid;row-gap:6px;}
+  .av-lrow-label,.av-crow-label,.av-drow-label{grid-column:1;grid-row:1;}
+  .av-lrow-value,.av-crow-value,.av-drow-value{grid-column:2;grid-row:1;}
+  .av-lrow-track,.av-crow-track,.av-drow-track{grid-column:1/-1;grid-row:2;}
+  .av-lrow--axis,.av-crow--axis,.av-drow--axis{grid-template-columns:subgrid;}
+  .av-lrow--axis > span:empty,.av-crow--axis > span:empty,.av-drow--axis > span:empty{display:none;}
+  .av-lrow--axis .av-axis,.av-crow--axis .av-axis,.av-drow--axis .av-axis{grid-column:1/-1;}
+  /* a value with its unit ("6.57 points of 10") breaks between words on a phone; the number itself never breaks */
+  .av-chart .av-rate-main{white-space:normal;text-wrap:balance;}
+  .av-rate .av-units{display:none;}
+  /* a cost strip's range and run counts read as a caption under the strip; the median stays beside its label */
+  .av-costchart .av-crow-value:has(> .av-rate),.av-costchart .av-crow-value > .av-rate{display:contents;}
+  .av-costchart .av-crow-value > .av-rate > .av-rate-main{grid-column:2;grid-row:1;justify-self:end;text-align:end;}
+  .av-costchart .av-crow-value > .av-rate > .av-rate-sub{grid-column:1/-1;grid-row:3;justify-self:start;text-align:start;}
+}
+
+/* cost strips */
+.av-cost-measure + .av-cost-measure{margin-top:var(--av-s-6);}
+.av-costchart .av-crow{min-height:64px;}
+.av-crow-track{height:44px;}
+.av-cdot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;padding:0;border:0;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px var(--av-surface);cursor:pointer;transition:transform var(--av-t-1);}
+.av-cdot:hover,.av-cdot:focus-visible{transform:scale(1.6);z-index:3;}
+.av-cdot--fail{background:var(--av-surface);box-shadow:inset 0 0 0 1.8px var(--c);}
+.av-cmed{position:absolute;top:4px;bottom:4px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--av-ink);box-shadow:0 0 0 2px var(--av-surface);z-index:2;}

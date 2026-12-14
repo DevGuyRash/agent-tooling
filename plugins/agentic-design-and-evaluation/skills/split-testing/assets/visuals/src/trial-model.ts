@@ -20,6 +20,9 @@ export interface TrialScenario {
   judge_role?: string | null; required?: string[]; artifact?: string | null;
   /** scenario.json's free text, cut to the report's text bound (24,000 characters). */
   description?: string; description_truncated?: boolean; judge_required?: boolean;
+  /** How the scenario decides runs the scorer could not fully observe, as trial.py scores them: a timeout or unfinished run fails,
+   * an unclear verdict fails, and runs its arm's resources did not reach are invalid. Each is false when absent. */
+  timeout_fails?: boolean; unclear_fails?: boolean; requires_exposure?: boolean;
 }
 /** An arm's (or the judge's) entry in the plan: its recorded settings and digests, and the bounded text
  * (24,000 characters) those digests name while the run directory still holds that content. */
@@ -93,6 +96,21 @@ export function armCases(data: TrialReport | undefined, arm: unknown): Map<strin
 export function countsText(t: Tally): string {
   if (!t.valid) return "no valid runs";
   return t.cases > 1 ? `${t.pass} of ${t.valid} runs passed across ${t.over}` : `${t.pass} of ${t.valid} runs passed`;
+}
+
+/** The change in passes from the second side to the first when both have the same number of valid runs, else null: over
+ * unequal denominators a count of passes compares different amounts of evidence, so only the rates compare. */
+export function passDifference(k1: number, n1: number, k2: number, n2: number): number | null {
+  return [k1, n1, k2, n2].every(x => Number.isInteger(x) && x >= 0) && n1 > 0 && n1 === n2 && k1 <= n1 && k2 <= n2 ? k1 - k2 : null;
+}
+
+/** What a view's filter selects among known ids: the named ones it knows, in the order given, and the names it does not
+ * know. A filter that names nothing it knows selects nothing (`ids` empty, `asked` true), never every record; only an
+ * absent or empty filter selects them all. */
+export function selection(asked: unknown, known: string[]): { ids: string[]; unknown: string[]; asked: boolean } {
+  const names = Array.isArray(asked) ? [...new Set(asked.filter((x): x is string => typeof x === "string"))] : [];
+  if (!names.length) return { ids: known.slice(), unknown: [], asked: false };
+  return { ids: names.filter(n => known.includes(n)), unknown: names.filter(n => !known.includes(n)), asked: true };
 }
 
 /** Arms and cases in a reading order: the plan's order where it has one. */
@@ -185,6 +203,16 @@ export function judgeFor(data: TrialReport | undefined, arm: string): TrialArm |
   const entry = (v: unknown): v is TrialArm => !!v && typeof v === "object" && !Array.isArray(v);
   const own = data?.plan?.arms?.[arm]?.judge, shared = data?.plan?.judge;
   return entry(own) ? own : entry(shared) ? shared : null;
+}
+
+/** What a scenario's judge does for its runs, as trial.py scores them and report.py pairs them: "decides" when the
+ * scenario asks a judge question and does not set judge_required to false, "advisory" when it asks one with
+ * judge_required: false, and "none" when it asks none. Both read the judge by its truth value, so an empty judge
+ * ({}, "", []) asks nothing. Every reading of whether a judge was asked goes through here. */
+export function judgeRole(s: TrialScenario | undefined): "decides" | "advisory" | "none" {
+  const j: unknown = s?.judge;
+  const asked = typeof j === "string" || Array.isArray(j) ? j.length > 0 : j && typeof j === "object" ? Object.keys(j).length > 0 : !!j;
+  return !asked ? "none" : s!.judge_required === false ? "advisory" : "decides";
 }
 
 export function judgeQuestion(s: TrialScenario | undefined): string | undefined {
@@ -288,26 +316,49 @@ export function invalidReason(code: string | null | undefined): InvalidReason {
 export interface CasePair { base: string; variant: string; label: string; note?: string }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const turnsOf = (s: TrialScenario | undefined): string[] => Array.isArray(s?.followups) ? s!.followups.map(String) : [];
+
+/** How a scenario decides its runs, as trial.py reads it and report.py case_pairs compares it: whether
+ * its judge decides, whether an unclear verdict then fails, whether a timeout fails, and whether runs its resources did
+ * not reach are invalid. Two scenarios that differ here score the same replies differently. */
+export function scoringConditions(s: TrialScenario | undefined): [boolean, boolean, boolean, boolean] {
+  const judged = judgeRole(s) === "decides";
+  return [judged, judged && s!.unclear_fails === true, s?.timeout_fails === true, s?.requires_exposure === true];
+}
+
+/** The follow-up turns a variant adds to its base: what follows the base's own turns when the variant repeats them
+ * first, else null (the variant changes a turn rather than adding one). */
+export function addedTurns(base: TrialScenario | undefined, variant: TrialScenario | undefined): string[] | null {
+  const bt = turnsOf(base), vt = turnsOf(variant);
+  return bt.length <= vt.length && bt.every((t, i) => t === vt[i]) ? vt.slice(bt.length) : null;
+}
+
+/** A pair's label from the turns it adds. */
+export function addedTurnsLabel(extra: string[]): string {
+  return `+ ${extra.length} follow-up turn${extra.length === 1 ? "" : "s"}`;
+}
 
 /** Case variants found in the plan by content, never by name: scenarios that
- * ran and share prompt, judge, judge role, required checks and artifact, where
- * one (the base) has fewer follow-up turns and the other repeats them and adds
- * more. Each variant pairs with exactly one base, the closest one. */
+ * ran and share prompt, judge, judge role, required checks, artifact and scoring
+ * conditions (scoringConditions), where one (the base) has fewer follow-up turns
+ * and the other repeats them and adds more. Each variant pairs with exactly one
+ * base, the closest one. report.py case_pairs applies the same rule. */
 export function casePairs(data: TrialReport): CasePair[] {
   const ran = new Set((data.runs || []).map(r => r.scenario));
   const scenarios = (data.plan?.scenarios || []).filter(s => s && typeof s.name === "string" && ran.has(s.name) && typeof s.prompt === "string" && s.prompt);
   const pairs: CasePair[] = [], used = new Set<string>();
-  const turns = (s: TrialScenario) => Array.isArray(s.followups) ? s.followups.map(String) : [];
+  const turns = turnsOf;
   for (const variant of scenarios) {
     if (used.has(variant.name)) continue;
     const vt = turns(variant);
     const bases = scenarios.filter(b => b !== variant && !used.has(b.name) && b.prompt === variant.prompt && same(b.judge, variant.judge) && same(b.judge_role, variant.judge_role)
-      && same(b.required, variant.required) && same(b.artifact, variant.artifact) && turns(b).length < vt.length && turns(b).every((t, i) => t === vt[i]));
+      && same(b.required, variant.required) && same(b.artifact, variant.artifact) && same(scoringConditions(b), scoringConditions(variant))
+      && turns(b).length < vt.length && turns(b).every((t, i) => t === vt[i]));
     // The closest base wins (the one whose turns it extends the least); a tie means no single base.
     const most = Math.max(-1, ...bases.map(b => turns(b).length)), closest = bases.filter(b => turns(b).length === most);
     if (closest.length !== 1) continue;
     const base = closest[0], extra = vt.slice(turns(base).length);
-    pairs.push({ base: base.name, variant: variant.name, label: `+ ${extra.length} follow-up turn${extra.length === 1 ? "" : "s"}`, note: extra.join("\n\n").slice(0, 600) });
+    pairs.push({ base: base.name, variant: variant.name, label: addedTurnsLabel(extra), note: extra.join("\n\n").slice(0, 600) });
     used.add(variant.name);
   }
   return pairs;
@@ -373,7 +424,7 @@ export function caseChecks(data: TrialReport, scenario: string, arms: string[]):
   const req = required.map(name => ({ name, cells: Object.fromEntries(arms.map(a => { const vs = valid.filter(r => r.arm === a); return [a, { k: vs.filter(r => r.checks?.[name] === true).length, n: vs.length }]; })) }));
   const judged = valid.filter(r => r.judge?.verdict === "pass" || r.judge?.verdict === "fail");
   // The judge is a pass condition only where it decides: a question the plan asks without judge_required: false.
-  const decides = plan ? !!plan.judge && plan.judge_required !== false : judged.length > 0;
+  const decides = plan ? judgeRole(plan) === "decides" : judged.length > 0;
   const judge = decides ? Object.fromEntries(arms.map(a => { const js = judged.filter(r => r.arm === a); return [a, { k: js.filter(r => r.judge!.verdict === "pass").length, n: js.length }]; })) : null;
   const kinds = new Map<string, "boolean" | "number" | "other">();
   for (const r of valid) for (const [k, v] of entriesOf(r.checks || {})) {

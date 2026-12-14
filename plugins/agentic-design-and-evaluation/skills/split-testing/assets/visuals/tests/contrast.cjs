@@ -12,7 +12,7 @@ const near = (actual, expected, what, digits = 4) => {
   const a = actual.map(x => x.toFixed(digits)), e = expected.map(x => x.toFixed(digits));
   H.equal(a, e, what);
 };
-// Four arms on four cases, six repeats: the fictional example's shape.
+// Three arms on four cases, six repeats: the fictional example's shape.
 const grid = F.gridTrial({
   current: { photo: "PPPPFF", minutes: "PPFFFF", complaint: "PPPPFF", chart: "PPPPFF" },
   "current-copy": { photo: "PPFFFF", minutes: "PPFFFF", complaint: "PPPPPF", chart: "PPPFFF" },
@@ -50,158 +50,166 @@ test("newcombe handles zero and full counts on either side and refuses unusable 
 
 // ------------------------------------------------------------------ explicit counts
 
-test("explicit rows need no trial and show the difference, its interval and both sides' counts", () => {
-  // Counts written by hand carry an interval only when they are said to be independent samples (or one case's repeats).
-  const html = block({ independent: true, rows: [{ label: "Pooled", k1: 20, n1: 23, k2: 14, n2: 24 }], a: { label: "Checklist" }, b: { label: "Current" } });
-  H.includes(html, 'av-block--contrast');
-  H.includes(html, '+29<span class="av-contrast-unit">pts</span>', "the difference in points");
-  H.includes(html, "+3 to +50", "the 95% interval in points");
-  H.includes(html, "<b>20</b>/23", "the first side's counts");
-  H.includes(html, "<b>14</b>/24", "the second side's counts");
-  H.includes(html, "Checklist minus Current (Pooled): +29 points, 95% interval +3 to +50.", "the accessible reading");
-  H.includes(html, "The 95% interval lies above zero:", "the plain reading");
-  H.includes(html, "--z:50.000%", "an axis centred on zero");
+const comparisons = html => [...html.matchAll(/<tr\b[^>]*>\s*<t[hd]\b[^>]*>(.*?)<\/t[hd]>/g)].slice(1).map(m => H.text(m[1]));
+const words = html => H.text(H.frame(html, "contrast"));
+
+test("explicit rows show the difference, its interval, both counts and a zero reference without a trial", () => {
+  const html = block({ independent: true, rows: [{ label: "Pooled", k1: 20, n1: 23, k2: 14, n2: 24 }] });
+  H.includes(words(html), "+29 pts");
+  H.includes(words(html), "95% +3 pts to +50 pts");
+  H.includes(words(html), "20/23 vs 14/24");
+  H.includes(H.text(H.row(html, "Pooled")), "Pooled 20 23 14 24 +29 pts +3 pts to +50 pts", "the accessible reading");
+  H.ok(/>0<\//.test(html), "zero labelled on the axis");
 });
 
-test("the reading names where the interval lies and never claims significance", () => {
-  const html = block({ independent: true, rows: [
+test("explicit rows preserve the names and direction of the comparison", () => {
+  const html = block({ independent: true, rows: [{ label: "Pooled", k1: 20, n1: 23, k2: 14, n2: 24 }], a: { label: "Checklist" }, b: { label: "Current" } });
+  H.ok(/Checklist.*(?:minus|vs).*Current/.test(words(html)), "identify Checklist minus Current beside the pooled result");
+});
+
+test("the reading names where each interval lies and never claims significance", () => {
+  const out = words(block({ independent: true, rows: [
     { label: "up", k1: 9, n1: 10, k2: 3, n2: 10 },
     { label: "down", k1: 0, n1: 5, k2: 5, n2: 5 },
     { label: "unclear", k1: 4, n1: 12, k2: 3, n2: 12 },
-  ] });
-  H.includes(html, "lies above zero");
-  H.includes(html, "lies below zero");
-  H.includes(html, "includes zero:</strong> these runs cannot tell");
-  H.ok(!/significan|p-value|p =|winner/i.test(html.replace(/no p-values and no winners/, "")), "the view must not call a difference significant or name a winner");
+  ] }));
+  H.includes(out, "up +60 pts better");
+  H.includes(out, "down −100 pts worse");
+  H.includes(out, "unclear +8 pts includes 0");
+  H.includes(out, "cannot be told apart from no difference");
+  H.ok(!/significan|p-value|p =|winner/i.test(out.replace(/no p-values and no winners/, "")), "the view must not call a difference significant or name a winner");
 });
 
 test("a pass difference appears only when both sides have the same number of valid runs", () => {
-  const same = block({ rows: [{ k1: 11, n1: 15, k2: 9, n2: 15 }] });
-  H.includes(same, "+2 passes", "the difference in passes");
-  const differ = block({ rows: [{ k1: 20, n1: 23, k2: 14, n2: 24 }] });
-  H.excludes(differ, "av-contrast-passes", "a pass difference over unequal denominators");
+  const differ = words(block({ rows: [{ k1: 20, n1: 23, k2: 14, n2: 24 }] }));
+  H.ok(!/[+−]\d+ passes/.test(differ), "a pass difference over unequal denominators");
+  H.includes(words(block({ rows: [{ k1: 11, n1: 15, k2: 9, n2: 15 }] })), "+2 passes");
 });
 
-test("invalid runs are counted beside each side and never as failures", () => {
+test("invalid runs are counted beside their side and excluded from its valid denominator", () => {
   const html = block({ rows: [{ arm: "x", vs: "y", k1: 5, n1: 5, k2: 4, n2: 6, invalid1: 1 }] });
-  H.includes(html, "<b>5</b>/5", "the valid count is unchanged by the invalid run");
-  H.includes(html, "1 invalid", "the invalid count");
-  H.includes(html, "never counted as failures");
-  H.includes(html, "+33<span", "the difference over valid runs only (5/5 − 4/6)");
+  H.includes(words(html), "5/5 vs 4/6");
+  H.includes(words(html), "+33 pts");
+  H.ok(H.cards(html).some(c => /5 of 5 valid passed, 1 invalid run.*4 of 6/.test(c.title)), "one invalid beside the first side only");
 });
 
-test("impossible counts are shown as given, not clamped, and get no interval", () => {
-  const html = block({ rows: [{ label: "bad", k1: 12, n1: 5, k2: 1, n2: 5 }] });
-  H.includes(html, "<b>12</b>/5", "the counts as given");
-  H.includes(html, "12 passed of 5 valid runs, which cannot be");
-  H.excludes(html, "av-contrast-ci\"", "an interval for impossible counts");
-  H.excludes(html, "100%", "a clamped rate");
+test("impossible counts remain identifiable, with no clamping or interval", () => {
+  const out = words(block({ independent: true, rows: [{ label: "bad", k1: 12, n1: 5, k2: 1, n2: 5 }] }));
+  H.includes(out, "bad");
+  H.ok(!/95% [−+]?\d|100%/.test(out), "no interval or clamped rate");
+  H.ok(/12(?:\/| passed of )5/.test(out), "identify the impossible 12 passes out of 5");
 });
 
-test("missing counts and empty sides are visible, never blank", () => {
-  const html = block({ rows: [{ label: "absent", k1: 3, n1: 5, n2: 5 }, { label: "empty", k1: 0, n1: 0, k2: 2, n2: 4 }] });
-  H.includes(html, '<span class="av-missing">missing</span>', "a missing count");
-  H.includes(html, "counts are missing");
-  H.includes(html, "has no valid runs");
-  H.includes(html, "no valid runs</span>", "the empty side's chip");
-  H.includes(html, '<span class="av-contrast-d av-contrast-d--none">—</span>', "a dash for the missing difference");
+test("missing counts and empty sides are distinguished and have no difference", () => {
+  const out = words(block({ independent: true, rows: [{ label: "absent", k1: 3, n1: 5, n2: 5 }, { label: "empty", k1: 0, n1: 0, k2: 2, n2: 4 }] }));
+  H.includes(out, "absent");
+  H.includes(out, "empty");
+  H.ok(!/\d pts/.test(out), "no estimate or interval");
+  H.ok(/missing/i.test(out) && /no valid runs?/i.test(out), "distinguish missing counts from zero valid runs");
 });
 
 test("a threshold is drawn and read against the whole interval", () => {
   const html = block({ rows: [{ k1: 20, n1: 23, k2: 14, n2: 24, cases: 1 }, { k1: 6, n1: 6, k2: 0, n2: 6, cases: 1 }], threshold: { value: 0.15, label: "rule: +15 points" } });
-  H.includes(html, "rule: +15 points", "the threshold's label");
-  H.includes(html, "av-contrast-bar", "the threshold line");
-  H.includes(html, "The observed +29 meets the +15-point bar, but the interval reaches down to +3.");
-  H.includes(html, "All of it is above the +15-point bar.");
-  H.includes(block({ rows: [{ k1: 1, n1: 2, k2: 1, n2: 2 }], threshold: 7 }), "outside −1 to 1", "a threshold written in points");
+  H.includes(words(html), "rule: +15 points");
+  H.equal(H.cards(html).filter(c => c.title === "rule: +15 points").length, 2, "a labelled threshold on both tracks");
+  H.includes(words(html), "+29 pts better straddles +15 pts 95% +3 pts to +50 pts");
+  H.includes(words(html), "+100 pts better clears +15 pts");
+});
+
+test("a threshold outside the share range is reported instead of silently rescaled", () => {
+  const out = words(block({ rows: [{ k1: 1, n1: 2, k2: 1, n2: 2 }], threshold: 7 }));
+  H.ok(/[−-]1 (?:to|and) \+?1/i.test(out), "explain that thresholds must be between −1 and 1");
 });
 
 // ------------------------------------------------------------------ trial data
 
-test("a baseline gives one row per other arm; identical copies become the chance-alone reference", () => {
-  const html = block({ baseline: "current", identical: [["current", "current-copy"]] }, trialSpec);
-  H.equal(H.count(html, "av-contrast-row--main"), 1, "comparison rows (the copy is not a candidate)");
-  H.includes(html, "Checklist minus Current guidance:", "the checklist row");
-  H.includes(html, "Chance alone", "the noise reference heading");
-  H.equal(H.count(html, "av-contrast-row--noise"), 1, "noise rows");
-  H.includes(html, "Current (copy) minus Current guidance:", "the copy against the original");
-  H.includes(html, "av-contrast-band", "the identical-arm gap drawn on comparison rows");
-  H.includes(html, "<b>20</b>/23", "valid runs only: the invalid checklist run is left out");
+test("a baseline compares candidates and distinguishes the chance-alone reference", () => {
+  const html = block({ baseline: "current", identical: [["current", "current-copy"]], by: "none" }, trialSpec);
+  H.equal(comparisons(html).sort(), ["Checklist vs Current guidance", "Current (copy) vs Current guidance"], "one candidate and one copy");
+  H.includes(H.text(H.row(html, "Current (copy)")), "12 24 14 24 −8 pts none identical copies");
+  H.includes(H.text(H.row(html, "Checklist")), "20 23 14 24 +29 pts none");
+  H.ok(H.cards(html).some(c => /identical copies.*8 pts.*chance alone/i.test(c.title)), "the observed gap marked as chance on the candidate");
 });
 
-test("several baselines give one row per baseline, and by case adds a row per case", () => {
+test("several baselines give one row per baseline, with each case under it", () => {
   const html = block({ baseline: ["current", "current-copy"], arms: ["checklist"], by: "case" }, trialSpec);
-  H.equal(H.count(html, "av-contrast-row--main"), 2, "one comparison per baseline");
-  H.equal(H.count(html, "av-contrast-row--case"), 8, "four cases under each comparison");
-  H.includes(html, "By case");
-  H.includes(html, "includes 0", "a placement chip on case rows");
+  const expected = ["Current guidance", "Current (copy)"].flatMap(base =>
+    ["", " · photo", " · minutes", " · complaint", " · chart"].map(suffix => "Checklist vs " + base + suffix));
+  H.equal(comparisons(html), expected, "four cases under each comparison");
+  H.includes(words(html), "photo 0 pts includes 0");
 });
 
 test("without a baseline every pair of arms is compared, later minus earlier", () => {
-  const html = block({}, trialSpec);
-  H.equal(H.count(html, "av-contrast-row--main"), 3, "three pairs of three arms");
+  H.equal(comparisons(block({ by: "none" }, trialSpec)), ["Current (copy) vs Current guidance", "Checklist vs Current guidance", "Checklist vs Current (copy)"], "three directed pairs");
 });
 
-test("case variants pair by suffix, and a one-arm trial finds the suffix itself", () => {
+test("case variants pair by suffix even with side labels", () => {
   const variants = F.gridTrial({ only: { a: "PPPP", "a-v2": "PFFF", b: "PPFF", "b-v2": "PPPF" } });
-  const spec = { trial: variants };
-  const html = block({ pair: { suffix: "-v2" }, by: "case", a: { label: "With v2" }, b: { label: "Without" } }, spec);
-  H.includes(html, "With v2 minus Without: −25 points", "pooled: 4/8 against 6/8");
-  H.equal(H.count(html, "av-contrast-row--case"), 2, "one row per pair");
-  const auto = block({}, spec);
-  H.includes(auto, "“-v2” variants minus base cases:", "the suffix found without being named");
-  const one = block({}, { trial: F.gridTrial({ only: { c: "PPPPPP", "c-review2": "PPFFFF" } }) });
-  H.includes(one, "c-review2 minus c:", "a single pair is named by its cases");
+  const html = block({ pair: { suffix: "-v2" }, by: "case", a: { label: "With v2" }, b: { label: "Without" } }, { trial: variants });
+  H.includes(words(html), "With v2 minus Without");
+  H.includes(H.text(H.row(html, "With v2")), "4 8 6 8 −25 pts", "variants against the base cases");
+  H.equal(comparisons(html).slice(1), ["a-v2 vs a", "b-v2 vs b"], "one row per pair");
 });
 
-test("two named sets compare any runs, and overlapping sets get no interval", () => {
+test("a one-arm trial can detect a suffix and name a single pair", () => {
+  const variants = F.gridTrial({ only: { a: "PPPP", "a-v2": "PFFF", b: "PPFF", "b-v2": "PPPF" } });
+  const auto = words(block({}, { trial: variants }));
+  H.includes(auto, "-v2");
+  H.includes(auto, "−25 pts");
+  const one = words(block({}, { trial: F.gridTrial({ only: { c: "PPPPPP", "c-review2": "PPFFFF" } }) }));
+  H.ok(/c-review2 (?:minus|vs) c/.test(one), "a single pair is named by its cases");
+});
+
+test("two named sets can pool several arms on one side", () => {
   const html = block({ a: { arms: ["checklist"] }, b: { arms: ["current", "current-copy"] } }, trialSpec);
-  H.includes(html, "Checklist minus Current guidance + Current (copy):", "sides described from their arms");
-  H.includes(html, "<b>26</b>/48", "both copies pooled on the second side");
+  H.includes(words(html), "Checklist minus Current guidance and Current (copy)");
+  H.includes(words(html), "20/23 vs 26/48");
+});
+
+test("overlapping sets identify shared runs", () => {
   const overlap = block({ a: { arms: ["checklist"] }, b: { cases: ["photo"] } }, trialSpec);
-  H.includes(overlap, "share 6 runs", "the overlap named");
-  H.excludes(overlap, 'class="av-contrast-ci"', "an interval for overlapping sets");
+  H.ok(/share.*6 runs|6 (?:shared|overlapping) runs/i.test(words(overlap)), "name the six runs in common");
+});
+
+test("overlap alone rules out an interval even on one case", () => {
+  const single = block({ cases: ["photo"], a: { arm: "checklist" }, b: { arms: ["current", "checklist"] } }, trialSpec);
+  H.includes(H.text(H.row(single, "Checklist")), "4 6 8 12 0 pts none", "no interval for overlapping samples");
 });
 
 test("by arm splits a two-set comparison per arm, and sort orders comparisons by difference", () => {
   const variants = F.gridTrial({ x: { a: "PPPP", "a-v2": "PPFF" }, y: { a: "PPFF", "a-v2": "PPPP" } });
   const html = block({ pair: "-v2", by: "arm" }, { trial: variants });
-  H.equal(H.count(html, "av-contrast-row--case"), 2, "one row per arm");
-  H.includes(html, "By arm");
-  const sorted = block({ baseline: "current", arms: ["current-copy", "checklist"], sort: "difference" }, trialSpec);
-  H.ok(sorted.indexOf("Checklist minus") < sorted.indexOf("Current (copy) minus"), "the larger difference comes first");
+  H.equal(comparisons(html).slice(1), ["x", "y"], "one row per arm");
+  H.includes(words(html), "x −50 pts");
+  H.includes(words(html), "y +50 pts");
+  const sorted = block({ baseline: "current", arms: ["current-copy", "checklist"], sort: "difference", by: "none" }, trialSpec);
+  H.equal(comparisons(sorted), ["Checklist vs Current guidance", "Current (copy) vs Current guidance"], "the larger difference first");
 });
 
 test("rows whose sides weight the cases very differently are marked, with the reason on hand", () => {
   const lopsided = F.gridTrial({ base: { p: "PPPPPP", q: "FFFFFF" }, alt: { p: "PPPPPP", q: "F-----" } });
   const html = block({ baseline: "base" }, { trial: lopsided });
-  H.includes(html, "uneven case mix");
-  H.includes(html, "weight the cases differently");
-  H.excludes(block({ baseline: "current" }, trialSpec), "uneven case mix</span>", "a mark for one invalid run in 24");
+  H.excludes(words(block({ baseline: "current" }, trialSpec)).toLowerCase(), "uneven case mix", "a mark for one invalid run in 24");
+  H.includes(words(html).toLowerCase(), "uneven case mix");
+  H.ok(/weight.*cases|case.*share/i.test(words(html) + H.cards(html).map(c => c.title).join(" ")), "explain the difference in case weights");
 });
 
 test("unknown arms, cases and options are named visibly and add no phantom arm", () => {
   const ctx = V.createContext(trialSpec);
   const html = V.renderBlock({ type: "contrast", baseline: "curent", arms: ["checklist", "ghost"], cases: ["nope"], by: "sideways" }, ctx);
-  H.includes(html, "av-contrast-problems");
-  H.includes(html, "“curent” is not an arm with runs in this trial");
-  H.includes(html, "“ghost” is not an arm");
-  H.includes(html, "“nope” is not a case");
-  H.includes(html, "use &quot;arm&quot;, &quot;case&quot; or &quot;none&quot;");
   H.ok(!H.plain(ctx.arms.ids()).includes("ghost") && !H.plain(ctx.arms.ids()).includes("curent"), "a misspelled arm joined the identity order");
+  for (const term of ["curent", "ghost", "nope", "arm", "case", "none"]) H.includes(words(html), term, "a diagnostic naming " + term);
 });
 
 test("without rows or trial data the block renders a visible notice, not a crash", () => {
-  const html = block({ baseline: "x" });
-  H.includes(html, "av-block-error");
-  H.includes(html, "needs");
+  H.includes(words(block({ baseline: "x" })), "needs the trial's runs, or rows of counts");
 });
 
 test("a contrast block composes into a full report through a narrative section", () => {
   const spec = V.trialReport(grid, { arms: trialSpec.arms, sections: [{ id: "differences", title: "Difference from baseline", after: "arms", blocks: [{ type: "contrast", baseline: "current", identical: [["current", "current-copy"]] }] }] });
   const html = V.renderReport(spec);
   H.ok(H.sectionIds(html).includes("differences"), "the differences section");
-  H.includes(html, "av-block--contrast");
+  H.includes(words(H.element(html, 'id="differences"')), "20/23 vs 14/24");
 });
 
 // ------------------------------------------------------------------ escaping
@@ -214,6 +222,7 @@ test("every text field of a contrast block renders as escaped text", () => {
     block({ title: h("c-title"), description: h("c-description"), note: h("c-note"), a: { label: h("c-a-label") }, b: { label: h("c-b-label") },
       threshold: { value: 0.1, label: h("c-threshold-label") },
       rows: [{ label: h("c-row-label"), note: h("c-row-note"), k1: 1, n1: 2, k2: 0, n2: 2 }, { label: "Arms", arm: h("c-row-arm"), vs: h("c-row-vs"), k1: 1, n1: 2, k2: 1, n2: 2, identical: true }] }),
+    block({ rows: [{ arm: h("c-row-arm"), vs: h("c-row-vs"), k1: 1, n1: 2, k2: 1, n2: 2 }] }),
     block({ baseline: A, by: "case", identical: [[A, B]], threshold: 0.1 }, spec),
     block({ baseline: h("c-unknown-baseline"), cases: [h("c-unknown-case")] }, spec),
     block({ pair: { suffix: h("c-suffix") } }, spec),
@@ -235,7 +244,8 @@ test("numbers reach markup and style attributes only as coerced numbers", () => 
   H.excludes(html, "Infinity");
   H.excludes(html, "NaN");
   for (const m of html.matchAll(/style="([^"]*)"/g)) if (/[<>]|url\(|expression/i.test(m[1])) H.fail(`unexpected style text: ${m[1]}`);
-  H.includes(html, "<b>1</b>/4", "fractional counts floor to whole runs");
+  H.includes(words(html), "1/4 vs 1/4", "floor fractional counts to whole runs");
+  H.includes(H.text(H.row(html, "y")), "1 4 1 4 0 pts", "the same whole counts determine the estimate");
 });
 
 H.report();

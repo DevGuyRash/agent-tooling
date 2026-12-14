@@ -1,705 +1,410 @@
-/** Views of what was compared and how it was judged, for a comparison of any
- * alternatives: the alternatives themselves (nesting, attributes, texts with
- * diffs), head-to-head judgments and rankings, a decision matrix for
- * qualitative or mixed decisions, and every observation in one table. Each
- * block reads ctx.comparison unless it is given its own data. Nothing here
- * assumes what an alternative is: a sandwich, an ad, a prompt, a research
- * direction. Values the author did not supply are shown as missing, never
- * filled in, and totals appear only when the author supplied the weights. */
-import { attrs, count as whole, esc, fmtInt, fmtPct, inline, isNum, num, prose, wilson, entriesOf, keysIn, stripText, ticksHtml, tipAttr } from "../core";
-import { diffStats, lineDiff, splitLines } from "../diff";
-import { diffBody } from "./diff-view";
-import { fingerprint } from "../identity";
-import type { Alternative, Comparison, Metric, MetricSummary, Observation } from "../comparison-model";
-import { evidenceAs, groupPath, judgmentMetric, metricOf, observationStatus, ordinalLevels, summarize, winMatrix } from "../comparison-stats";
-import { caseKey, caseSplit, casesWords, NO_CASE, pooledCases } from "../stats";
+/** The comparison's alternatives and judgments: what was compared, who preferred what head to head, the author's
+ * decision matrix with its arithmetic in view, and every observation, filterable. */
 import type { RenderContext } from "../model";
-import { empty, frame, FrameInput, innerHeading, pos } from "./frame";
+import type { Comparison, ComparisonFilter, Metric, Observation } from "../comparison-model";
+import { alternativeIds, caseKey, caseSplit, casesWords, evidenceAs, invalidJudgments, judgmentIn, judgmentMetric, metricOf, NO_CASE, observationStatus, ordinalLevels, pooledWords, summarize, winMatrix } from "../comparison-stats";
+import { pooledCases } from "../stats";
+import { esc, fmtInt, fmtNum, isNum, wilson } from "../core";
+import { frame, empty } from "./frame";
+import type { FrameInput } from "./frame";
+import { axisRow, copyButton, dataTable, gridStyle, icon, inline, intervalMark, listWords, message, plural, prose, refLine, scale, tipAttr, traceObs } from "../ui";
+import { isObject, strings, text, uniq } from "./common";
+import { altOrder, caseLabel, cmpOf, filterOf, fmtRate, fmtVal, headline, identicalGroups, isRate, metricName, selectionNotes } from "./cmp";
+import { fmtShare } from "./compare";
+import { canon, identicalCheck, identicalFlags, printed, settingsCompare, textCompare } from "./setup";
 
-interface DataInput extends FrameInput {
-  /** Comparison data in place of the report's (ReportSpec.comparison). */
-  data?: Comparison;
-}
-
-// ------------------------------------------------------------------ shared
-
-const plural = (n: number, one: string, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`;
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string | undefined => typeof v === "string" && stripText(v) !== "" ? v : undefined;
-const sr = (t: string) => `<span class="av-sr">${esc(t)}</span>`;
-const missing = (t: string, why: string) => `<span class="av-missing" title="${esc(why)}">${esc(t)}</span>`;
-const letterOf = (i: number): string => i < 26 ? String.fromCharCode(65 + i) : letterOf(Math.floor(i / 26) - 1) + letterOf(i % 26);
-const chars = (t: string) => Array.from(t).length;
-const joinWords = (words: string[]): string => words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-/** A number as written: whole numbers grouped, others to six significant digits. */
-const shown = (n: number): string => Number.isInteger(n) ? n.toLocaleString("en-US") : String(Number(n.toPrecision(6)));
-const byIdentity = (ctx: RenderContext) => (x: string, y: string) => ctx.arms.index(x) - ctx.arms.index(y);
-const list = <T,>(v: T[] | undefined): T[] => Array.isArray(v) ? v : [];
-
-/** The comparison a block reads; explicit data registers its alternatives with the arm identities. */
-function comparisonOf(input: DataInput, ctx: RenderContext, block: string): Comparison {
-  const data = input.data ?? ctx.comparison;
-  if (!isObject(data) || !Array.isArray((data as Comparison).alternatives)) {
-    throw new TypeError(`A ${block} block needs comparison data (the report spec's "comparison" field, which comparisonReport() sets) or its own "data" with an alternatives list.`);
-  }
-  if (input.data) for (const a of input.data.alternatives) if (isObject(a) && typeof a.id === "string") ctx.arms.add(a.id, { label: str(a.label), note: str(a.note) });
-  return data as Comparison;
-}
-/** The comparison's alternatives that have an id, once each, narrowed to a requested subset or group-path prefix, in identity order. */
-function altsOf(data: Comparison, ctx: RenderContext, only?: string[], groups?: string[]): Alternative[] {
-  const seen = new Set<string>(), out: Alternative[] = [];
-  for (const a of data.alternatives) {
-    if (!isObject(a) || typeof a.id !== "string" || !a.id || seen.has(a.id)) continue;
-    if (Array.isArray(only) && !only.includes(a.id)) continue;
-    if (Array.isArray(groups) && groups.length && !groups.every((g, i) => groupPath(a.group)[i] === String(g))) continue;
-    seen.add(a.id); out.push(a);
-  }
-  return out.sort((x, y) => ctx.arms.index(x.id) - ctx.arms.index(y.id));
-}
-const caseLabel = (data: Comparison, ctx: RenderContext, id: string): string => str(list(data.cases).find(c => c?.id === id)?.label) || ctx.caseLabels[id] || id;
-const metricLabel = (data: Comparison, id: string): string => str(metricOf(data, id)?.label) || id;
-const subhead = (hx: string, title: string, note = "") => `<${hx} class="av-jv-subhead"><span class="av-eyebrow">${esc(title)}</span>${note ? `<span class="av-jv-subnote">${esc(note)}</span>` : ""}</${hx}>`;
+interface DataInput extends FrameInput { data?: Comparison }
+export interface AlternativesInput extends DataInput { alternatives?: string[]; baseline?: string; hide?: string[]; identical?: string[][] }
+export interface PreferencesInput extends DataInput { metric?: string; alternatives?: string[]; cases?: string[]; groups?: string[] }
+export interface DecisionCriterion { id: string; label?: string; weight?: number; better?: "higher" | "lower" | "none"; description?: string; note?: string; metric?: string; scores?: Record<string, string | boolean | null> }
+export interface DecisionCell { criterion: string; alternative: string; rating?: number | string | null; text?: string; evidence?: string | string[] }
+export interface DecisionScale { min?: number; max?: number; levels?: string[]; labels?: Record<string, string>; note?: string }
+export interface DecisionMatrixInput extends DataInput { criteria: DecisionCriterion[]; cells: DecisionCell[]; alternatives?: Array<string | { id: string; label?: string }>; scale?: DecisionScale }
+export interface ObservationsInput extends DataInput { alternatives?: string[]; cases?: string[]; metrics?: string[]; metric?: string; groups?: string[] }
 
 // ------------------------------------------------------------------ alternatives
 
-export interface AlternativesInput extends DataInput {
-  /** Alternatives to show, a subset of the comparison's. */
-  alternatives?: string[];
-  /** The alternative whose text is the reference for diffs; defaults to the comparison's baseline. */
-  baseline?: string;
-  /** Attribute names to leave out. */
-  hide?: string[];
-  /** Groups of alternatives meant to receive identical material, in place of the comparison's. */
-  identical?: string[][];
-}
-
-const canon = (v: unknown): string => v === undefined ? "∅ unrecorded" : (JSON.stringify(v) ?? "∅");
-const LONG = 320;
-
-/** A long or multi-line value folds to its first lines with a control that shows all of it. */
-function clamp(value: string, what: string): string {
-  const lines = splitLines(value).length;
-  if (value.length <= LONG && lines <= 3) return `<code class="av-alt-code${value.length > 32 || lines > 1 ? " av-alt-code--long" : ""}">${esc(value)}</code>`;
-  return `<details class="av-alt-clamp"><summary><code class="av-alt-code av-alt-preview" aria-hidden="true">${esc(value)}</code><span class="av-alt-toggle"><span class="av-alt-more">Show all${lines > 1 ? ` ${fmtInt(lines)} lines` : ""}</span><span class="av-alt-less">Show less</span>${sr(` of ${what}`)}</span></summary><code class="av-alt-code av-alt-full">${esc(value)}</code></details>`;
-}
-
-function attributeValue(v: unknown, what: string): string {
-  if (v === undefined) return missing("not recorded", "This alternative records no value for it.");
-  if (v === null) return missing("none", "Recorded as no value.");
-  if (typeof v === "number") return Number.isFinite(v) ? `<code class="av-alt-code">${esc(v)}</code>` : missing("not a number", "The recorded value is not a finite number.");
-  if (typeof v === "boolean") return `<code class="av-alt-code">${v ? "true" : "false"}</code>`;
-  if (typeof v === "string") return v === "" ? missing("empty", "An empty value.") : clamp(v, what);
-  return clamp(canon(v), what);
-}
-
-interface Material { letter: string; key: string; text: string; alts: string[]; anchor: string }
-
-function diffView(ref: Material, m: Material, refName: string): { html: string; added: number; removed: number; rows: number } {
-  const lines = lineDiff(ref.text, m.text), stats = diffStats(lines), { html: body, rows } = diffBody(lines);
-  const title = `Changes from ${refName}`;
-  const note = !stats.added && !stats.removed ? `<p class="av-alt-textnote">The two texts differ only in line endings or a final line break.</p>` : "";
-  return {
-    added: stats.added, removed: stats.removed, rows,
-    html: `<div class="av-alt-diffhead"><span class="av-eyebrow">${esc(title)}</span><span class="av-alt-legend"><span class="av-alt-legend-add">${esc(`+ ${plural(stats.added, "line")} added`)}</span><span class="av-alt-legend-del">${esc(`− ${plural(stats.removed, "line")} removed`)}</span></span></div>${note}${stats.added || stats.removed ? `<div class="av-diff" role="group" aria-label="${esc(`${title} to Text ${m.letter}`)}">${body}</div>` : ""}`,
-  };
-}
-
-interface GroupNode { name: string; alts: Alternative[]; kids: Map<string, GroupNode>; total: number }
-const newNode = (name: string): GroupNode => ({ name, alts: [], kids: new Map(), total: 0 });
-function tally(node: GroupNode): number { node.total = node.alts.length + [...node.kids.values()].reduce((n, k) => n + tally(k), 0); return node.total; }
-function depthOf(node: GroupNode): number { return node.kids.size ? 1 + Math.max(...[...node.kids.values()].map(depthOf)) : 0; }
-
 export function alternatives(input: AlternativesInput, ctx: RenderContext): string {
-  const data = comparisonOf(input, ctx, "alternatives");
-  const hx = innerHeading(input);
-  const alts = altsOf(data, ctx, input.alternatives);
-  if (!alts.length) return frame("alternatives", input, empty("No alternatives to show."));
-  const ids = alts.map(a => a.id), n = alts.length;
-  const hide = new Set(list(input.hide).filter(h => typeof h === "string"));
-  const baseline = [input.baseline, data.baseline].find((b): b is string => typeof b === "string" && ids.includes(b));
-
-  // Attributes: those every alternative records identically are one line; the rest are a table.
-  const keys: string[] = [];
-  for (const a of alts) if (isObject(a.attributes)) for (const k of keysIn(a.attributes)) if (!hide.has(k) && !keys.includes(k)) keys.push(k);
-  const valueOf = (a: Alternative, k: string): unknown => isObject(a.attributes) && k in a.attributes ? a.attributes[k] : undefined;
-  const differs = n > 1 ? keys.filter(k => new Set(alts.map(a => canon(valueOf(a, k)))).size > 1) : [];
-  const shared = keys.filter(k => !differs.includes(k));
-
-  // Texts: identical texts share a letter.
-  const mats: Material[] = [], matOf = new Map<string, Material | null>();
-  for (const a of alts) {
-    if (typeof a.content !== "string" || a.content === "") { matOf.set(a.id, null); continue; }
-    const key = fingerprint(a.content);
-    let m = mats.find(x => x.key === key);
-    if (!m) { m = { letter: letterOf(mats.length), key, text: a.content, alts: [], anchor: ctx.uid(`alt-text-${key}`) }; mats.push(m); }
-    m.alts.push(a.id); matOf.set(a.id, m);
-  }
-  const withText = alts.filter(a => matOf.get(a.id)).length, textVaries = mats.length > 1 || (mats.length === 1 && withText < n);
-  const matChip = (m: Material) => `<a class="av-alt-mat" href="#${esc(m.anchor)}"><span class="av-alt-letter" aria-hidden="true">${esc(m.letter)}</span>${esc(`Text ${m.letter}`)}</a>`;
-
-  // Identical material: groups the author listed, and alternatives whose every recorded attribute and text match.
-  const listed = list(input.identical ?? data.identical).filter(Array.isArray).map(g => g.filter((x): x is string => typeof x === "string" && ids.includes(x))).filter(g => g.length > 1);
-  const whole1 = (a: Alternative) => [...keys.map(k => `${k}=${canon(valueOf(a, k))}`), `text=${matOf.get(a.id)?.key ?? "∅"}`].join("\n");
-  const recorded = (a: Alternative) => keys.some(k => valueOf(a, k) !== undefined) || !!matOf.get(a.id);
-  const names = (xs: string[]) => xs.length <= 2 ? joinWords(xs.map(id => ctx.arms.label(id))) : `${xs.length} other alternatives`;
-  const chips = new Map<string, string>();
-  for (const a of alts) {
-    const group = listed.find(g => g.includes(a.id));
-    const others = group ? group.filter(b => b !== a.id) : alts.filter(b => b.id !== a.id && recorded(a) && whole1(b) === whole1(a)).map(b => b.id);
-    if (!others.length) continue;
-    const apart = group ? [...keys.filter(k => others.some(b => canon(valueOf(alts.find(x => x.id === b)!, k)) !== canon(valueOf(a, k)))), ...(others.some(b => (matOf.get(b)?.key ?? "") !== (matOf.get(a.id)?.key ?? "")) ? ["text"] : [])] : [];
-    chips.set(a.id, apart.length || (group && !recorded(a))
-      ? `<span class="av-alt-ident av-alt-ident--warn"><span class="av-chip av-chip--warn">listed as identical</span><span class="av-alt-ident-text">${esc(apart.length ? `but differs from ${names(others)} in ${joinWords(apart)}` : "but records nothing to confirm it")}</span></span>`
-      : `<span class="av-alt-ident"><span class="av-chip">identical material</span><span class="av-alt-ident-text">${esc(`with ${names(others)}`)}</span></span>`);
-  }
-
-  // The nesting.
-  const root = newNode("");
-  for (const a of alts) { let at = root; for (const g of groupPath(a.group)) { let k = at.kids.get(g); if (!k) { k = newNode(g); at.kids.set(g, k); } at = k; } at.alts.push(a); }
-  tally(root);
-  const levels = depthOf(root);
-  const card = (a: Alternative): string => {
-    const mat = matOf.get(a.id), note = str(a.note);
-    const flags = [a.id === baseline ? '<span class="av-chip av-chip--base">baseline</span>' : "", chips.get(a.id) || "", mat && (mats.length > 1 || withText < n) ? matChip(mat) : ""].filter(Boolean).join("");
-    return `<li class="av-alt-card" data-arm="${esc(a.id)}" style="--c:${ctx.arms.color(a.id)}"><div class="av-alt-card-head">${ctx.arms.tag(a.id)}</div>${prose(str(a.description), "av-alt-desc")}${note ? `<p class="av-alt-note">${inline(note)}</p>` : ""}${flags ? `<div class="av-alt-flags">${flags}</div>` : ""}</li>`;
-  };
-  const renderNode = (node: GroupNode): string => node.alts.map(card).join("") + [...node.kids.values()].map(k =>
-    `<li class="av-alt-group"><div class="av-alt-group-head"><span class="av-alt-group-name">${esc(k.name || "unnamed group")}</span><span class="av-alt-group-count">${esc(plural(k.total, "alternative"))}</span></div><ul class="av-alt-list">${renderNode(k)}</ul></li>`).join("");
-  const tree = `<ul class="av-alt-list av-alt-list--root${levels ? " av-alt-list--nested" : ""}">${renderNode(root)}</ul>`;
-
-  // One sentence on how they differ.
-  const phrase = (k: string) => `<strong>${esc(k)}</strong>`;
-  const parts = [...differs.map(phrase), ...(textVaries ? [`<strong>the text</strong>${mats.length > 1 ? ` (${esc(plural(mats.length, "distinct text"))})` : ""}`] : [])];
-  const topGroups = root.kids.size;
-  const groupNote = topGroups ? `, in ${esc(plural(topGroups, "group"))}${levels > 1 ? ` nested ${esc(fmtInt(levels))} deep` : ""}` : "";
-  const lede = n === 1
-    ? `One alternative is recorded, so nothing is compared here.`
-    : parts.length
-      ? `${esc(plural(n, "alternative"))}${groupNote}. They differ in ${joinWords(parts)}${shared.length || (mats.length && !textVaries) ? "; every other recorded attribute is the same" : ""}.`
-      : keys.length || mats.length
-        ? `${esc(plural(n, "alternative"))}${groupNote}. Every recorded attribute${mats.length ? " and text" : ""} is the same, so any difference in their results is chance.`
-        : `${esc(plural(n, "alternative"))}${groupNote}. No attributes or texts were recorded, so only their descriptions set them apart.`;
-
-  const pairs = (ks: string[]) => `<dl class="av-alt-pairs">${ks.map(k => `<div><dt>${esc(k)}</dt><dd>${attributeValue(valueOf(alts[0], k), k)}</dd></div>`).join("")}${mats.length === 1 && withText === n ? `<div><dt>Text</dt><dd>${matChip(mats[0])}</dd></div>` : ""}</dl>`;
-  const sharedHtml = (shared.length || (mats.length === 1 && withText === n)) && n > 0
-    ? `<div class="av-alt-shared"><span class="av-eyebrow">${n === 1 ? "Attributes" : "Same for every alternative"}</span>${pairs(shared)}</div>` : "";
-  const cols = [...differs, ...(textVaries ? ["\u0000text"] : [])];
-  const table = n > 1 && cols.length
-    ? `<div class="av-alt-differs"><span class="av-eyebrow">Differs between alternatives</span><div class="av-scroll-x av-alt-scroll"><table class="av-table av-alt-table"><thead><tr><th scope="col">Alternative</th>${cols.map(k => `<th scope="col">${esc(k === "\u0000text" ? "Text" : k)}</th>`).join("")}</tr></thead><tbody>${alts.map(a => `<tr data-arm="${esc(a.id)}"><th scope="row">${ctx.arms.tag(a.id, { id: false })}</th>${cols.map(k => {
-      const label = k === "\u0000text" ? "Text" : k;
-      const cell = k === "\u0000text" ? (matOf.get(a.id) ? matChip(matOf.get(a.id)!) : missing("none", "This alternative records no text.")) : attributeValue(valueOf(a, k), k);
-      return `<td data-label="${esc(label)}"><div class="av-alt-val">${cell}</div></td>`;
-    }).join("")}</tr>`).join("")}</tbody></table></div></div>` : "";
-
-  // The texts, lettered, each with its changes from the reference text.
-  let texts = "";
-  if (mats.length) {
-    const fromBase = baseline ? mats.find(m => m.alts.includes(baseline)) : undefined;
-    const ref = fromBase ?? mats[0], refName = `Text ${ref.letter}${fromBase ? " (the baseline’s text)" : ""}`;
-    const items = mats.map(m => {
-      const name = `Text ${m.letter}`, lines = splitLines(m.text).length;
-      const diff = mats.length > 1 && m !== ref ? diffView(ref, m, refName) : null;
-      const full = `<pre class="av-pre av-alt-pre">${esc(m.text)}</pre>`;
-      const users = m.alts.length === n && n > 1 ? '<span class="av-alt-users-all">every alternative</span>' : m.alts.map(a => ctx.arms.tag(a, { id: false })).join("");
-      const delta = diff && (diff.added || diff.removed) ? `<span class="av-alt-delta" title="${esc(`Lines added and removed, compared with ${refName}`)}">${diff.added ? `<span class="av-alt-delta-add">+${fmtInt(diff.added)}</span>` : ""}${diff.removed ? `<span class="av-alt-delta-del">−${fmtInt(diff.removed)}</span>` : ""}${sr(` lines compared with ${refName}`)}</span>` : "";
-      const flag = mats.length > 1 && m === ref ? '<span class="av-chip">reference</span>' : "";
-      const open = diff ? diff.rows <= 40 && mats.length <= 6 : lines <= 40 && mats.length <= 6;
-      const body = diff ? `${diff.html}<details class="av-alt-fulltext"><summary>${esc(`Full text of ${name}`)}</summary>${full}</details>` : full;
-      return `<details class="av-alt-text"${open ? " open" : ""}><summary><span class="av-alt-letter av-alt-letter--big" aria-hidden="true">${esc(m.letter)}</span><span class="av-alt-text-head"><span class="av-alt-text-name">${esc(name)}</span><span class="av-alt-text-meta">${esc(`${plural(lines, "line")}, ${plural(chars(m.text), "character")}`)}</span></span><span class="av-alt-users"><span class="av-alt-users-label">used by</span>${users}</span><span class="av-alt-text-flags">${delta}${flag}</span></summary><div class="av-alt-text-body" id="${esc(m.anchor)}">${body}</div></details>`;
-    }).join("");
-    const none = alts.filter(a => !matOf.get(a.id));
-    const count = mats.length === 1 ? (none.length ? "one text" : n > 1 ? "one text, given to every alternative" : "one text") : `${mats.length} distinct texts; each other text shows its changes from ${refName}`;
-    texts = `<div class="av-alt-texts-wrap"><${hx} class="av-alt-subhead"><span class="av-eyebrow">Texts</span><span class="av-alt-subnote">${esc(count + (none.length ? `; ${plural(none.length, "alternative")} recorded none` : ""))}</span></${hx}><div class="av-alt-texts">${items}</div></div>`;
-  }
-
-  const hidden = hide.size ? `<p class="av-alt-foot">${esc(`Left out of this view: ${[...hide].join(", ")}.`)}</p>` : "";
-  return frame("alternatives", input, `<p class="av-alt-lede">${lede}</p>${tree}${sharedHtml}${table}${texts}${hidden}`);
+  input = input || ({} as AlternativesInput);
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("alternatives", input, empty("This view needs a comparison."));
+  const all = (Array.isArray(data.alternatives) ? data.alternatives : []).filter(a => a && typeof a.id === "string");
+  const named = strings(input.alternatives);
+  const asked = named.filter(id => all.some(a => a.id === id));
+  const unknown = named.filter(id => !all.some(a => a.id === id));
+  const unknownNote = unknown.length ? '<p class="av-chart-note">' + icon("alert") + 'Not alternatives of this comparison, so left out: ' + listWords(unknown.map(a => '<code>' + esc(a) + '</code>')) + '.</p>' : "";
+  if (named.length && !asked.length) return frame("alternatives", input, empty("None of the alternatives this view names are in the comparison.") + unknownNote);
+  const list = asked.length ? uniq(asked).map(id => all.find(a => a.id === id)!) : all;
+  if (!list.length) return frame("alternatives", input, empty("The comparison lists no alternatives."));
+  const ids = list.map(a => a.id);
+  const baseline = text(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+  const ref = ids.includes(baseline) ? baseline : ids[0];
+  const hide = new Set(strings(input.hide));
+  const groupWords = (g: unknown) => (Array.isArray(g) ? g.map(String) : typeof g === "string" && g ? [g] : []).join(" › ");
+  // Attributes and content are compared whether shown or hidden: hiding one never makes alternatives look alike.
+  const values: Record<string, Record<string, unknown>> = {};
+  for (const a of list) values[a.id] = isObject(a.attributes) ? Object.fromEntries(Object.entries(a.attributes).filter(([k]) => !k.startsWith("$"))) : {};
+  const content = (id: string) => { const c = list.find(a => a.id === id)?.content; return typeof c === "string" && c ? c : undefined; };
+  const keys = uniq(list.flatMap(a => Object.keys(values[a.id])));
+  const ident = identicalCheck(ctx, {
+    ids, listed: identicalGroups(data, input.identical), fields: [...keys, "content"],
+    read: (id, k) => (k === "content" ? content(id) : values[id][k]),
+    material: id => (Object.keys(values[id]).length || content(id) !== undefined ? canon([values[id], content(id) ?? null]) : ""),
+    label: k => k, noun: "attributes and content",
+  });
+  const cards = '<div class="av-armcards">' + list.map(a =>
+    '<div class="av-armcard" data-arm="' + esc(a.id) + '" style="--c:' + ctx.arms.color(a.id) + '"><div class="av-armcard-head">' + ctx.arms.tag(a.id) + '</div>' +
+      (groupWords(a.group) && !hide.has("group") ? '<p class="av-armcard-group">' + icon("layers") + esc(groupWords(a.group)) + '</p>' : "") +
+      (text(a.description) && !hide.has("description") ? prose(a.description, "av-prose av-armcard-note") : "") +
+      (text(a.note) && !hide.has("note") ? '<p class="av-armcard-note av-muted">' + inline(a.note) + '</p>' : "") +
+      '<div class="av-armcard-flags">' + (a.id === baseline ? '<span class="av-flag av-flag--base">baseline</span>' : "") + identicalFlags(ctx, a.id, ident.confirmed, ident.disputed, "attributes or content") + '</div></div>').join("") + '</div>';
+  const valueWords = (_k: string, v: unknown) => (v === null ? "none" : typeof v === "boolean" ? (v ? "yes" : "no") : printed(v));
+  const attrs = keys.length ? settingsCompare(ctx, { ids, ref, values, noun: "alternative", what: "attribute", keyLabel: k => k, shown: valueWords, hide }, keys).html : "";
+  const texts = hide.has("content") ? (ids.some(id => content(id) !== undefined) ? '<p class="av-chart-note">Content is hidden here' + (ids.length > 1 ? ", though it is still compared." : ".") + '</p>' : "")
+    : textCompare(ctx, { ids, ref, texts: Object.fromEntries(ids.map(id => [id, content(id)])), label: "Content", noun: "alternative" });
+  return frame("alternatives", input, cards + attrs + texts + ident.html + unknownNote);
 }
 
 // ------------------------------------------------------------------ preferences
 
-export interface PreferencesInput extends DataInput {
-  /** The criterion to show, a preference metric's id; omitted shows the overall judgments (those naming no criterion), or the first criterion when only criteria were judged. */
-  metric?: string;
-  /** Alternatives to show, a subset of the comparison's. */
-  alternatives?: string[];
-  /** Cases to keep. */
-  cases?: string[];
-  /** Keep only alternatives inside this group path, outermost first. */
-  groups?: string[];
-}
-
-interface WinCounts { wins: number; losses: number; ties: number }
-
-function prefTrack(ctx: RenderContext, id: string, p: number, ci: [number, number] | null, what = "Win rate"): string {
-  const c = ctx.arms.color(id);
-  // Its own small axis (0, 50 and 100%) beneath it, since a table row has no shared one.
-  return `<span class="av-jv-track" role="img" aria-label="${esc(ci ? `${what} ${fmtPct(p)}, 95% interval ${fmtPct(ci[0])} to ${fmtPct(ci[1])}` : `${what} ${fmtPct(p)}`)}" style="--c:${c}"${tipAttr({ over: what, title: ctx.arms.label(id), mark: ctx.arms.mark(id), rows: [[what, fmtPct(p)], ["95% interval", ci ? `${fmtPct(ci[0])} to ${fmtPct(ci[1])}` : "none"]] })}>${ci ? `<span class="av-ci" style="--c:${c};--lo:${pos(ci[0])};--hi:${pos(ci[1])};--p:${pos(p)}"></span>` : ""}<span class="av-pt" style="--c:${c};--p:${pos(p)}" data-av-tip-at></span></span>${ticksHtml([0, .5, 1].map(x => ({ x, label: fmtPct(x) })))}`;
-}
+const ordinalWord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th");
+const fmtRank = (x: number | null | undefined) => (isNum(x) ? (Math.round(x * 100) / 100).toString() : "—");
 
 export function preferences(input: PreferencesInput, ctx: RenderContext): string {
-  const data = comparisonOf(input, ctx, "preferences");
-  const hx = innerHeading(input);
-  const alts = altsOf(data, ctx, input.alternatives, input.groups), known = new Set(list(data.alternatives).filter(a => isObject(a) && typeof a.id === "string").map(a => a.id));
-  const cases = Array.isArray(input.cases) ? input.cases.filter((c): c is string => typeof c === "string") : undefined;
-  const allPrefs = list(data.preferences).filter(isObject), allRanks = list(data.rankings).filter(isObject);
-  if (!allPrefs.length && !allRanks.length) return frame("preferences", input, empty("No head-to-head judgments or rankings were recorded."));
-
-  // Which judgments: one criterion, or the overall ones.
-  const criteria: string[] = [];
-  for (const p of [...allPrefs, ...allRanks]) { const m = str(p.metric); if (m && !criteria.includes(m)) criteria.push(m); }
-  const hasOverall = [...allPrefs, ...allRanks].some(p => !str(p.metric));
-  const metric = str(input.metric) ?? (hasOverall ? undefined : criteria.find(c => metricOf(data, c)?.primary) ?? criteria[0]);
-  const keepCase = (p: { case?: string }) => !cases || cases.map(caseKey).includes(caseKey(p.case));
-  // Judgments naming no criterion belong to the overall question, or to the one preference metric the comparison declares.
-  const belongs = (named: unknown, to: string | undefined): boolean => {
-    const own = str(named);
-    if (to === undefined) return own === undefined;
-    if (own !== undefined) return own === to;
-    const kind = metricOf(data, to)?.kind;
-    return (kind === "preference" || kind === "rank") && judgmentMetric(data, kind) === to;
-  };
-  const sel = <T extends { metric?: string; case?: string }>(xs: T[]): T[] => xs.filter(p => belongs(p.metric, metric) && keepCase(p));
-  // A subset of alternatives keeps only the judgments between its members, as the comparison's statistics do.
-  const subset = input.alternatives || input.groups?.length ? new Set(alts.map(a => a.id)) : null;
-  const filter = { cases, ...(subset ? { alternatives: [...subset] } : {}) };
-  const inSubset = (a: unknown, b: unknown) => !subset || (typeof a === "string" && subset.has(a) && typeof b === "string" && subset.has(b));
-  const prefs = sel(allPrefs).filter(p => inSubset(p.a, p.b)), ranks = sel(allRanks);
-  const what = metric === undefined ? "overall" : metricLabel(data, metric);
-  if (!prefs.length && !ranks.length) return frame("preferences", input, empty(`No judgments were recorded for ${metric === undefined ? "the overall question" : `“${what}”`}${cases ? " in the chosen cases" : ""}.`));
-
-  // Census of the judgments themselves: undecided and unreadable ones are counted, not dropped.
-  let decisive = 0, ties = 0, undecided = 0, unreadable = 0;
-  const judges = new Map<string, number>();
-  let unnamed = 0;
-  const noteJudge = (j: unknown) => { const name = str(j); if (name) judges.set(name, (judges.get(name) || 0) + 1); else unnamed++; };
-  for (const p of prefs) {
-    noteJudge(p.judge);
-    const a = str(p.a), b = str(p.b);
-    if (!a || !b || a === b || !known.has(a) || !known.has(b)) unreadable++;
-    else if (p.winner === null || p.winner === undefined) undecided++;
-    else if (p.winner === "tie") ties++;
-    else if (p.winner === a || p.winner === b) decisive++;
-    else unreadable++;
-  }
-  for (const r of ranks) noteJudge(r.judge);
-  const m = winMatrix(data, metric, filter);
-  const at = new Map(m.ids.map((id, i) => [id, i]));
-  const w = (x: string, y: string) => whole(m.wins[at.get(x) ?? -1]?.[at.get(y) ?? -1]);
-  const t = (x: string, y: string) => whole(m.ties[at.get(x) ?? -1]?.[at.get(y) ?? -1]);
-  const ids = alts.map(a => a.id).filter(id => at.has(id));
-  const counts = (id: string, among = ids): WinCounts => ({
-    wins: among.reduce((s, o) => s + (o === id ? 0 : w(id, o)), 0),
-    losses: among.reduce((s, o) => s + (o === id ? 0 : w(o, id)), 0),
-    ties: among.reduce((s, o) => s + (o === id ? 0 : t(id, o)), 0),
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("preferences", input, empty("This view needs a comparison."));
+  const f = filterOf(input), ev = evidenceAs(data, f);
+  const asked = text(input.metric);
+  const m: Metric | undefined = asked ? metricOf(data, asked) : undefined;
+  if (asked && !m) return frame("preferences", input, empty("The comparison names no metric “" + asked + "”."));
+  const mid = m ? m.id : undefined;
+  // Only alternatives the comparison lists can win or lose: a judgment naming another is counted and left out, never a
+  // win for the side the comparison knows.
+  const known = alternativeIds(data), restrict = known.length > 0;
+  const fR: ComparisonFilter = restrict ? { ...f, alternatives: (f.alternatives || known).filter(id => known.includes(id)) } : f;
+  // Judgments naming no metric belong to the comparison's one preference (or rank) metric when it has one.
+  const wm = winMatrix(ev, mid, fR);
+  const allowed = new Set(wm.ids);
+  const invalid = invalidJudgments(ev, mid, fR);
+  const sideOk = (id: unknown) => typeof id === "string" && (!restrict || known.includes(id));
+  const altFiltered = !!(f.alternatives || f.groups);
+  // Every judgment and ranking in view: on this metric and these cases, as the engine reads them (judgmentIn), with every
+  // listed side kept by the filter.
+  const judgedHere = judgmentIn(data, mid, { cases: f.cases, caseGroups: f.caseGroups });
+  const prefsHere = (Array.isArray(data.preferences) ? data.preferences : []).filter(p => isObject(p) && judgedHere(p)).filter(p => {
+    const sides = [p.a, p.b].filter(sideOk) as string[];
+    return sides.length ? sides.every(s => allowed.has(s)) : !altFiltered;
   });
-  const judged = ids.filter(id => { const c = counts(id); return c.wins + c.losses + c.ties > 0; });
-  const rate = (c: WinCounts) => c.wins + c.losses > 0 ? c.wins / (c.wins + c.losses) : null;
-  // Judgments pooled over cases that each were judged more than once repeat those cases: such a win rate has no interval.
-  const spread = (id: string) => pooledCases(m.perCase.get(id)?.values() || []);
-  /** What an alternative's judgments pool, in the shared words: its cases, and evidence naming no case beside them. */
-  const pooledOver = (id: string) => casesWords(...caseSplit(m.perCase.get(id)?.keys() || []));
+  const ranksHere = (Array.isArray(data.rankings) ? data.rankings : []).filter(r => isObject(r) && Array.isArray(r.order) && judgedHere(r)).filter(r => r.order.some(id => allowed.has(id)) || (!altFiltered && !r.order.some(sideOk)));
+  const selfPairs = prefsHere.filter(p => p.a === p.b).length;
+  const strangers = prefsHere.filter(p => p.a !== p.b && (!sideOk(p.a) || !sideOk(p.b)));
+  const strangerIds = uniq([...strangers.flatMap(p => [p.a, p.b]), ...ranksHere.flatMap(r => r.order)].filter(id => !sideOk(id)).map(String));
+  const order = altOrder(data, fR, wm.ids);
+  const at = new Map(wm.ids.map((id, i) => [id, i]));
+  const ids = order.filter(id => at.has(id));
+  const decisive = (i: number) => wm.wins[i].reduce((a, b) => a + b, 0) + wm.wins.reduce((a, row) => a + row[i], 0);
+  const anyJudged = ids.some(id => decisive(at.get(id)!) > 0 || wm.ties[at.get(id)!].some(t => t > 0));
+  const left = invalid + selfPairs + strangers.length;
+  const leftWords = [
+    invalid ? plural(invalid, "judgment") + " reached no valid winner" : "",
+    selfPairs ? plural(selfPairs, "judgment") + " set an alternative against itself" : "",
+    strangers.length ? plural(strangers.length, "judgment") + " named an alternative the comparison does not list" : "",
+  ].filter(Boolean);
+  const leftNote = !left ? "" : leftWords.length === 1 ? leftWords[0] + " and " + (left === 1 ? "is" : "are") + " left out." : plural(left, "judgment") + " are left out: " + leftWords.join("; ") + ".";
+  const strangerNote = strangerIds.length ? "Not alternatives of this comparison, so never counted as a win or a loss: " + listWords(strangerIds) + "." : "";
+  if (!anyJudged) return frame("preferences", input, empty((left ? leftNote + " " : "") + "No head-to-head judgments" + (m ? " on " + metricName(m) : "") + (left ? " were decisive." : ".")) + (strangerNote ? '<p class="av-chart-note">' + esc(strangerNote) + '</p>' : ""));
 
-  // Lede.
-  const named = judges.size;
-  const judgeParts = [named ? `by ${plural(named, "judge")}` : "", unnamed ? `${fmtInt(unnamed)} without a named judge` : ""].filter(Boolean);
-  const judgeText = judgeParts.length ? ` (${judgeParts.join("; ")})` : "";
-  const ranked = judged.map(id => ({ id, c: counts(id) })).filter(x => x.c.wins + x.c.losses > 0).map(x => ({ ...x, p: x.c.wins / (x.c.wins + x.c.losses), ci: spread(x.id) ? null : wilson(x.c.wins, x.c.wins + x.c.losses) })).sort((x, y) => y.p - x.p || ctx.arms.index(x.id) - ctx.arms.index(y.id));
-  let leader = "";
-  if (ranked.length > 1 && ranked[0].p > ranked[1].p) {
-    const overlap = ranked[0].ci && ranked[1].ci && ranked[0].ci[0] <= ranked[1].ci[1], pooled = !ranked[0].ci || !ranked[1].ci;
-    leader = ` ${esc(ctx.arms.label(ranked[0].id))} wins most often (${esc(fmtInt(ranked[0].c.wins))} of ${esc(fmtInt(ranked[0].c.wins + ranked[0].c.losses))} decisive judgments)${overlap ? `, but its interval overlaps ${esc(ctx.arms.label(ranked[1].id))}’s, so the gap between them may be chance` : pooled ? `; these judgments repeat cases, so no interval says whether the gap is chance` : ""}.`;
-  }
-  const ledeParts = [prefs.length ? `${plural(prefs.length, "head-to-head judgment")} on <strong>${esc(what)}</strong>${judgeText}: ${esc(plural(decisive, "decisive judgment"))}, ${esc(plural(ties, "tie"))}, ${esc(fmtInt(undecided))} undecided${unreadable ? `, ${esc(fmtInt(unreadable))} unreadable` : ""}.` : "", ranks.length ? `${prefs.length ? " " : ""}${plural(ranks.length, "ranking")} on <strong>${esc(what)}</strong>.` : ""];
-  const lede = `<p class="av-jv-lede">${ledeParts.join("")}${leader}</p>`;
-  const censusNote = (undecided || unreadable)
-    ? `<p class="av-jv-note">${[undecided ? `${plural(undecided, "judgment")} reached no decision and ${undecided === 1 ? "is" : "are"} left out of the wins and losses.` : "", unreadable ? `${plural(unreadable, "judgment")} could not be read (a winner that is not one of the pair, a pair that repeats an alternative, or an alternative that is not in this comparison) and ${unreadable === 1 ? "is" : "are"} left out.` : ""].filter(Boolean).map(esc).join(" ")}</p>` : "";
+  // Places in the rankings in view: first places, mean rank and how often each place was taken.
+  const RK = "\u0000ranked";
+  const placed = ranksHere.length ? summarize({ ...ev, metrics: [{ id: RK, kind: "rank" }], observations: [], aggregates: [], preferences: [], rankings: ranksHere.map(r => ({ ...r, metric: RK })) } as Comparison, RK, fR).filter(s => allowed.has(s.alternative)) : [];
+  const placeOf = (id: string) => placed.find(s => s.alternative === id);
+  const s = scale(0, 1);
+  const rows = ids.map(id => {
+    const i = at.get(id)!;
+    const w = wm.wins[i].reduce((a, b) => a + b, 0), l = wm.wins.reduce((a, row) => a + row[i], 0), t = wm.ties[i].reduce((a, b) => a + b, 0), n = w + l;
+    const perCase = wm.perCase.get(id) || new Map<string, number>();
+    const pooled = pooledCases(perCase.values()) > 1;
+    const iv = !pooled && n ? wilson(w, n) : null;
+    const share = n ? w / n : null;
+    const ps = placeOf(id), first = ps && ps.n ? (ps.values || []).filter(x => x === 1).length : null;
+    return { id, w, l, t, n, pooled, iv, share, first, ranked: ps ? ps.n : 0, over: casesWords(...caseSplit(perCase.keys())) };
+  });
+  const rowHtml = rows.map(r => {
+    const track = r.share === null ? '<span class="av-track-empty">no decisive judgment</span>' : refLine(s, 0.5, "Even: half the decisive judgments", "av-ref--even") + intervalMark(s, { lo: r.iv?.[0], hi: r.iv?.[1], est: r.share, mark: ctx.arms.glyph(r.id), hollow: r.pooled, style: "--c:" + ctx.arms.color(r.id), tip: fmtShare(r.share) + " of " + r.n + " decisive" });
+    const label = ctx.arms.label(r.id) + ": won " + r.w + " of " + r.n + " decisive judgments" + (r.t ? ", " + plural(r.t, "tie") : "") + (r.iv ? ", 95% " + fmtShare(r.iv[0]) + " to " + fmtShare(r.iv[1]) : r.pooled ? ", pooled over " + r.over + ", no interval" : "");
+    return '<div class="av-lrow is-traceable" data-arm="' + esc(r.id) + '"' + traceObs({ alt: r.id, metric: mid || "" }, "Judgments: " + ctx.arms.label(r.id)) + ' role="button" tabindex="0" aria-label="' + esc(label + ". Open the judgments.") + '"><div class="av-lrow-label">' + ctx.arms.tag(r.id) + '</div><div class="av-lrow-track av-track" dir="ltr">' + track + '</div>' +
+      '<div class="av-lrow-value"><span class="av-rate"><span class="av-rate-main">' + (r.share === null ? "—" : fmtShare(r.share)) + '</span><span class="av-rate-sub">' + r.w + ' won of ' + r.n + (r.t ? ' · ' + plural(r.t, "tie") : "") + '</span>' + (r.iv ? '<span class="av-rate-sub">95% ' + fmtShare(r.iv[0]) + '–' + fmtShare(r.iv[1]) + '</span>' : r.pooled ? '<span class="av-rate-sub">' + r.n + ' decisive across ' + esc(r.over) + ', no interval</span>' : "") + (r.first !== null ? '<span class="av-rate-sub">first in ' + r.first + ' of ' + r.ranked + ' rankings</span>' : "") + '</span></div></div>';
+  }).join("");
+  // The matrix: row beat column.
+  const matrix = ids.length >= 2 && ids.length <= 16 ? '<div class="av-subhead">' + icon("grid") + 'Head to head: how often the row beat the column</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Head-to-head matrix"><table class="av-table av-h2h"><thead><tr><th scope="col"><span class="av-sr">Row against column</span></th>' + ids.map(id => '<th scope="col" data-arm="' + esc(id) + '">' + ctx.arms.glyph(id) + '<span class="av-h2h-name">' + esc(ctx.arms.label(id)) + '</span></th>').join("") + '</tr></thead><tbody>' +
+    ids.map(a => { const i = at.get(a)!; return '<tr data-arm="' + esc(a) + '"><th scope="row">' + ctx.arms.tag(a, { id: false }) + '</th>' + ids.map(b => { const j = at.get(b)!; if (a === b) return '<td class="av-h2h-self" aria-label="itself"></td>'; const w = wm.wins[i][j], l = wm.wins[j][i], t = wm.ties[i][j], n = w + l; return '<td class="av-h2h-cell' + (n ? "" : " is-empty") + '" style="--share:' + (n ? (w / n * 100).toFixed(1) : 0) + '%"' + tipAttr(ctx.arms.label(a) + " vs " + ctx.arms.label(b) + ": " + w + " won, " + l + " lost" + (t ? ", " + plural(t, "tie") : "")) + '>' + (n || t ? '<b class="av-num">' + w + '–' + l + '</b>' + (t ? '<span class="av-h2h-tie av-num">' + t + 't</span>' : "") : '<span class="av-muted">—</span>') + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : "";
 
-  // The win matrix: the row alternative's wins and losses against each column.
-  let matrix = "";
-  if (judged.length > 1) {
-    const row = (a: string) => `<tr data-arm="${esc(a)}"><th scope="row">${ctx.arms.tag(a, { id: false })}</th>${judged.map(b => {
-      if (a === b) return `<td class="av-jv-self" aria-hidden="true">—</td>`;
-      const win = w(a, b), loss = w(b, a), tie = t(a, b), total = win + loss + tie;
-      const label = ctx.arms.label(b);
-      if (!total) return `<td data-label="${esc(label)}">${missing("no judgments", "No judgment compared this pair.")}</td>`;
-      const share = win + loss ? win / (win + loss) : 0.5;
-      return `<td class="av-jv-cell${win > loss ? " av-jv-cell--lead" : ""}" data-label="${esc(label)}" style="--share:${pos(share)}"><span class="av-jv-score"><b>${esc(fmtInt(win))}</b>–<b>${esc(fmtInt(loss))}</b></span>${tie ? `<span class="av-jv-tie">+${esc(fmtInt(tie))} ${tie === 1 ? "tie" : "ties"}</span>` : ""}${sr(` ${ctx.arms.label(a)} beat ${label} ${plural(win, "time")}, lost ${plural(loss, "time")}${tie ? ` and tied ${plural(tie, "time")}` : ""}`)}</td>`;
-    }).join("")}</tr>`;
-    const implied = ranks.reduce((sum, r) => { const k = Array.isArray(r.order) ? r.order.filter(x => typeof x === "string" && known.has(x) && (!subset || subset.has(x))).length : 0; return sum + k * (k - 1) / 2; }, 0);
-    matrix = `${subhead(hx, "Head to head", `each cell reads the row alternative’s wins–losses against the column alternative, ties beside it, shaded across by the row’s share of the decisive judgments${implied ? `; each ranking also counts as a win for the higher-placed alternative in every pair it lists (${fmtInt(implied)} pairs from ${plural(ranks.length, "ranking")})` : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-matrix"><thead><tr><th scope="col"><span class="av-sr">Row alternative against column alternative</span></th>${judged.map(b => `<th scope="col">${ctx.arms.tag(b, { id: false })}</th>`).join("")}</tr></thead><tbody>${judged.map(row).join("")}</tbody></table></div>`;
-  }
-  const absent = alts.map(a => a.id).filter(id => !judged.includes(id));
+  // A record per row of some other split (a case, a criterion): each alternative's share of the decisive judgments.
+  const shareCell = (who: string, w: number, l: number, t: number, interval: boolean) => { const n = w + l, iv = interval && n ? wilson(w, n) : null; return n || t ? '<b class="av-num"' + tipAttr(who + ": won " + w + " of " + n + " decisive" + (t ? ", " + plural(t, "tie") : "") + (iv ? "; 95% " + fmtShare(iv[0]) + " to " + fmtShare(iv[1]) : interval ? "" : "; pooled over cases, no interval")) + '>' + (n ? fmtShare(w / n) : "—") + '</b>' : '<span class="av-muted">—</span>'; };
+  const splitTable = (title: string, head: string, lines: Array<{ label: string; wm: ReturnType<typeof winMatrix>; interval: boolean; current?: boolean }>) => '<div class="av-subhead">' + icon("table") + esc(title) + '</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="' + esc(title) + '"><table class="av-table av-prefsplit"><thead><tr><th scope="col">' + esc(head) + '</th>' + ids.map(id => '<th scope="col" data-arm="' + esc(id) + '">' + ctx.arms.tag(id, { id: false }) + '</th>').join("") + '</tr></thead><tbody>' +
+    lines.map(x => { const pos = new Map(x.wm.ids.map((id, i) => [id, i])); const n = x.wm.wins.reduce((a, row) => a + row.reduce((p, q) => p + q, 0), 0), t = x.wm.ties.reduce((a, row) => a + row.reduce((p, q) => p + q, 0), 0) / 2;
+      return '<tr' + (x.current ? ' class="is-current"' : "") + '><th scope="row">' + esc(x.label) + '<span class="av-rate-sub av-num">' + plural(n, "decisive judgment") + (t ? " · " + plural(t, "tie") : "") + '</span></th>' + ids.map(id => { const i = pos.get(id); if (i === undefined) return '<td><span class="av-muted">—</span></td>'; const w = x.wm.wins[i].reduce((a, b) => a + b, 0), l = x.wm.wins.reduce((a, row) => a + row[i], 0), tt = x.wm.ties[i].reduce((a, b) => a + b, 0); return '<td data-arm="' + esc(id) + '">' + shareCell(ctx.arms.label(id), w, l, tt, x.interval) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>';
+  const casesHere = uniq([...prefsHere.map(p => caseKey(p.case)), ...ranksHere.map(r => caseKey(r.case))]);
+  // Only cases where some judgment counted: a case whose judgments were all left out has no record to show.
+  const caseLines = casesHere.map(c => ({ label: c === NO_CASE ? "No case named" : caseLabel(data, ctx, c), wm: winMatrix(ev, mid, { ...fR, cases: [c] }), interval: true })).filter(x => x.wm.wins.some(r => r.some(v => v > 0)) || x.wm.ties.some(r => r.some(v => v > 0)));
+  const byCase = caseLines.length > 1 ? splitTable("By case", "Case", caseLines) +
+    '<p class="av-chart-note">Each case carries its own 95% Wilson interval; the record above pools the cases.</p>' : "";
+  const criteria = (Array.isArray(data.metrics) ? data.metrics : []).filter(x => x && typeof x.id === "string" && (x.kind === "preference" || x.kind === "rank"));
+  const overallHas = (kind: "preference" | "rank") => !judgmentMetric(data, kind) && (kind === "preference" ? (data.preferences || []).some(p => isObject(p) && !text(p.metric)) : (data.rankings || []).some(r => isObject(r) && !text(r.metric)));
+  const criterionLines = [
+    ...(overallHas("preference") || overallHas("rank") ? [{ label: "Overall (no criterion named)", wm: winMatrix(ev, undefined, fR), current: !mid }] : []),
+    ...criteria.map(c => ({ label: metricName(c), wm: winMatrix(ev, c.id, fR), current: c.id === mid })),
+  ].filter(x => x.wm.wins.some(r => r.some(v => v > 0)) || x.wm.ties.some(r => r.some(v => v > 0)));
+  const byCriterion = criterionLines.length > 1 ? splitTable("By criterion", "Criterion", criterionLines.map(x => ({ ...x, interval: pooledCases([...x.wm.perCase.values()].flatMap(pc => [...pc.values()])) <= 1 && casesHere.length <= 1 }))) : "";
 
-  // Overall win rates, over decisive judgments only.
-  let rates = "";
-  if (judged.length) {
-    const order = judged.slice().sort((x, y) => (rate(counts(y)) ?? -1) - (rate(counts(x)) ?? -1) || ctx.arms.index(x) - ctx.arms.index(y));
-    rates = `${subhead(hx, "Win rate", "wins ÷ (wins + losses), ties left out; the bar shows a 95% Wilson interval, except where judgments pooled over several cases repeat them; 50% is an even record")}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col" class="av-num">Wins</th><th scope="col" class="av-num">Losses</th><th scope="col" class="av-num">Ties</th><th scope="col">Win rate</th></tr></thead><tbody>${order.map(id => {
-      const c = counts(id), n = c.wins + c.losses, p = rate(c), across = spread(id), ci = p === null || across ? null : wilson(c.wins, n);
-      return `<tr data-arm="${esc(id)}"><th scope="row">${ctx.arms.tag(id, { id: false })}</th><td class="av-num" data-label="Wins">${esc(fmtInt(c.wins))}</td><td class="av-num" data-label="Losses">${esc(fmtInt(c.losses))}</td><td class="av-num" data-label="Ties">${esc(fmtInt(c.ties))}</td><td data-label="Win rate">${p === null ? missing("no decisive judgments", "Every judgment of this alternative was a tie.") : `<div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, id, p, ci)}</span><span class="av-rate">${esc(fmtPct(p))}</span><span class="av-ci-text">${ci ? `${esc(fmtPct(ci[0]))}–${esc(fmtPct(ci[1]))} · ` : ""}${esc(fmtInt(n))} decisive${across ? ` across ${esc(pooledOver(id))}, no interval` : ""}</span></div>`}</td></tr>`;
-    }).join("")}</tbody></table></div>`;
-  }
+  // The lede: who leads, and whether anything says the lead is more than chance.
+  const decided = rows.filter(r => r.share !== null);
+  const top = decided.length ? Math.max(...decided.map(r => r.share as number)) : null;
+  const leaders = decided.filter(r => r.share === top);
+  const lede = top === null ? "" : leaders.length > 1 ? "No alternative leads: " + listWords(leaders.map(r => ctx.arms.label(r.id))) + " each won " + fmtShare(top) + " of their decisive judgments."
+    : (() => { const r = leaders[0]; const head = ctx.arms.label(r.id) + " won the largest share of its decisive judgments, " + fmtShare(r.share) + " (" + r.w + " of " + r.n + ")";
+      if (r.pooled || rows.some(x => x.pooled)) return head + ", but the judgments repeat their cases, so no interval says whether the gap is chance; each case is read on its own below.";
+      if (r.iv) return head + (r.iv[0] > 0.5 ? ", and its 95% interval, " + fmtShare(r.iv[0]) + "–" + fmtShare(r.iv[1]) + ", stays above an even split." : ", but its 95% interval, " + fmtShare(r.iv[0]) + "–" + fmtShare(r.iv[1]) + ", reaches an even split, so the lead may be chance.");
+      return head + "."; })();
+  const ledeHtml = lede ? '<p class="av-lede av-prefs-lede">' + esc(lede) + '</p>' : "";
 
-  // Rankings: first places and mean position.
-  let rankings = "";
-  if (ranks.length) {
-    const valid: string[][] = [], validCase: string[] = []; let bad = 0;
-    for (const r of ranks) {
-      const order = (Array.isArray(r.order) ? r.order : []).filter(x => !subset || (typeof x === "string" && subset.has(x)));
-      if (order.length > 1 && order.every(x => typeof x === "string" && known.has(x)) && new Set(order).size === order.length) { valid.push(order as string[]); validCase.push(caseKey(r.case)); } else bad++;
-    }
-    const spans = valid.map(o => o.length), partial = valid.some(o => o.length < known.size);
-    const stat = (id: string) => {
-      const positions = valid.map(o => o.indexOf(id) + 1).filter(p => p > 0), firsts = valid.filter(o => o[0] === id).length;
-      // Rankings of the same case repeat it: pooled over several such cases, the first-place share has no interval.
-      const perCase = new Map<string, number>();
-      valid.forEach((o, i) => { if (o.includes(id)) perCase.set(validCase[i], (perCase.get(validCase[i]) || 0) + 1); });
-      const across = pooledCases(perCase.values()), over = casesWords(...caseSplit(perCase.keys()));
-      return { id, over, n: positions.length, firsts, mean: positions.length ? positions.reduce((s, p) => s + p, 0) / positions.length : null, positions, across, ci: positions.length && !across ? wilson(firsts, positions.length) : null };
-    };
-    const rows = alts.map(a => stat(a.id)).filter(s => s.n > 0).sort((x, y) => (x.mean ?? 99) - (y.mean ?? 99) || ctx.arms.index(x.id) - ctx.arms.index(y.id));
-    const top = Math.max(1, ...spans);
-    if (rows.length) rankings = `${subhead(hx, "Rankings", `${plural(valid.length, "full ordering")}; mean rank counts 1 as first place${partial ? "; some rankings list only some alternatives, so each alternative is averaged over the rankings that include it" : ""}`)}<div class="av-scroll-x av-jv-scroll"><table class="av-jv-table"><thead><tr><th scope="col">Alternative</th><th scope="col">First places</th><th scope="col" class="av-num">Mean rank</th><th scope="col">Positions</th></tr></thead><tbody>${rows.map(s => {
-      const dist = Array.from({ length: top }, (_, i) => s.positions.filter(p => p === i + 1).length), peak = Math.max(1, ...dist);
-      return `<tr data-arm="${esc(s.id)}"><th scope="row">${ctx.arms.tag(s.id, { id: false })}</th><td data-label="First places"><div class="av-jv-rate"><span class="av-jv-track-wrap">${prefTrack(ctx, s.id, s.firsts / s.n, s.ci, "First-place share")}</span><span class="av-rate">${esc(fmtInt(s.firsts))} of ${esc(fmtInt(s.n))}</span><span class="av-ci-text">${esc(fmtPct(s.firsts / s.n))}${s.ci ? ` (${esc(fmtPct(s.ci[0]))}–${esc(fmtPct(s.ci[1]))})` : ""}${s.across ? ` · across ${esc(s.over)}, no interval` : ""}</span></div></td><td class="av-num" data-label="Mean rank">${s.mean === null ? "" : esc(s.mean.toFixed(2))}</td><td data-label="Positions"><span class="av-jv-dist" role="img" aria-label="${esc(`Times placed 1st to ${top}th: ${dist.join(", ")}`)}">${dist.map((c, i) => `<span class="av-jv-dist-cell" style="--h:${pos(c / peak)}" title="${esc(`${plural(c, "time")} in position ${i + 1}`)}"><i></i><b>${esc(fmtInt(c))}</b><small>${i + 1}</small></span>`).join("")}</span></td></tr>`;
-    }).join("")}</tbody></table></div>${bad ? `<p class="av-jv-note">${esc(`${plural(bad, "ranking")} could not be read (fewer than two alternatives, a repeat, or an alternative that is not in this comparison) and ${bad === 1 ? "is" : "are"} left out.`)}</p>` : ""}`;
-  }
+  // Rankings: where each alternative was placed.
+  const maxPlace = Math.max(0, ...placed.flatMap(p => p.values || []));
+  const places = placed.some(p => p.n) ? '<div class="av-subhead">' + icon("list") + 'Places in ' + plural(ranksHere.length, "ranking") + '</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Places in the rankings"><table class="av-table av-places"><thead><tr><th scope="col">Alternative</th><th scope="col">First place</th><th scope="col">Mean rank</th>' + (maxPlace <= 10 ? Array.from({ length: maxPlace }, (_, i) => '<th scope="col" class="is-num">' + ordinalWord(i + 1) + '</th>').join("") : "") + '</tr></thead><tbody>' +
+    ids.map(id => { const p = placeOf(id); if (!p || !p.n) return '<tr data-arm="' + esc(id) + '"><th scope="row">' + ctx.arms.tag(id, { id: false }) + '</th><td colspan="' + (2 + (maxPlace <= 10 ? maxPlace : 0)) + '"><span class="av-muted">not ranked</span></td></tr>'; const v = p.values || [], firsts = v.filter(x => x === 1).length;
+      const spread = p.cases || 0, fiv = spread > 1 ? null : wilson(firsts, p.n);
+      return '<tr data-arm="' + esc(id) + '"><th scope="row">' + ctx.arms.tag(id, { id: false }) + '</th><td class="av-num">' + firsts + ' of ' + p.n + ' <span class="av-muted">' + fmtShare(firsts / p.n) + (spread > 1 ? ' · across ' + esc(pooledWords(p)) + ', no interval' : fiv ? ' · 95% ' + fmtShare(fiv[0]) + '–' + fmtShare(fiv[1]) : "") + '</span></td><td class="av-num">' + fmtRank(p.meanRank) + (p.interval ? ' <span class="av-muted">95% ' + fmtRank(p.interval[0]) + '–' + fmtRank(p.interval[1]) + '</span>' : "") + '</td>' +
+        (maxPlace <= 10 ? Array.from({ length: maxPlace }, (_, i) => { const c = v.filter(x => x === i + 1).length; return '<td class="is-num av-num' + (c ? "" : " av-muted") + '">' + c + '</td>'; }).join("") : "") + '</tr>'; }).join("") + '</tbody></table></div>' +
+    '<p class="av-chart-note">A place is the position in the ranking as written, 1 first; the columns count how often each position was given.' + (placed.some(p => p.n && !p.interval && (p.cases || 0) > 1) ? " Mean ranks pooled over several cases carry no interval." : "") + '</p>' : "";
 
-  // Breakdowns: by case, and by criterion.
-  const breakdown = (title: string, note: string, rowsIn: Array<{ label: string; code?: string; m: ReturnType<typeof winMatrix>; n: number }>): string => {
-    const cols = judged;
-    const body = rowsIn.map(r => {
-      const idx = new Map(r.m.ids.map((id, i) => [id, i]));
-      const rw = (x: string, y: string) => whole(r.m.wins[idx.get(x) ?? -1]?.[idx.get(y) ?? -1]);
-      const cells = cols.map(id => { const win = cols.reduce((s, o) => s + (o === id ? 0 : rw(id, o)), 0), loss = cols.reduce((s, o) => s + (o === id ? 0 : rw(o, id)), 0); return { id, win, loss, p: win + loss ? win / (win + loss) : null }; });
-      const best = Math.max(-1, ...cells.map(c => c.p ?? -1)), contested = cells.filter(c => c.p !== null).length > 1;
-      return `<tr><th scope="row"><span class="av-jv-rowname">${esc(r.label)}</span>${r.code && r.code !== r.label ? `<code>${esc(r.code)}</code>` : ""}<span class="av-jv-rowmeta">${esc(plural(r.n, "judgment"))}</span></th>${cells.map(c => `<td class="av-num${contested && c.p === best ? " av-jv-best" : ""}" data-label="${esc(ctx.arms.label(c.id))}">${c.p === null ? missing("none", "No decisive judgment for this alternative here.") : `<span class="av-rate">${esc(fmtPct(c.p))}</span><span class="av-jv-frac">${esc(fmtInt(c.win))}–${esc(fmtInt(c.loss))}</span>${contested && c.p === best ? sr(" (highest in this row)") : ""}`}</td>`).join("")}</tr>`;
-    }).join("");
-    return `${subhead(hx, title, note)}<div class="av-scroll-x av-jv-scroll av-jv-scroll--tall"><table class="av-jv-table av-jv-table--by"><thead><tr><th scope="col">${esc(title.replace(/^By /, "").replace(/^./, c => c.toUpperCase()))}</th>${cols.map(id => `<th scope="col">${ctx.arms.tag(id, { id: false })}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
-  };
-  let byCase = "";
-  const caseIds: string[] = [];
-  for (const p of prefs) { const c = caseKey(p.case); if (c !== NO_CASE && !caseIds.includes(c)) caseIds.push(c); }
-  if (caseIds.length > 1 && judged.length > 1) {
-    byCase = breakdown("By case", "each alternative’s win rate over the decisive judgments in that case; the highest in a row is marked", caseIds.map(c => ({ label: caseLabel(data, ctx, c), code: c, m: winMatrix(data, metric, { ...filter, cases: [c] }), n: prefs.filter(p => p.case === c).length })));
-    const noCase = prefs.filter(p => caseKey(p.case) === NO_CASE).length;
-    if (noCase) byCase += `<p class="av-jv-note">${esc(`${plural(noCase, "judgment")} name no case and ${noCase === 1 ? "is" : "are"} counted only above.`)}</p>`;
-  }
-  let byCriterion = "";
-  const crit = [...(hasOverall && allPrefs.some(p => !str(p.metric)) ? [undefined] : []), ...criteria.filter(c => allPrefs.some(p => p.metric === c))] as Array<string | undefined>;
-  if (crit.length > 1 && judged.length > 1) {
-    byCriterion = breakdown("By criterion", "the same win rate for each criterion judged; the highest in a row is marked", crit.map(c => ({ label: c === undefined ? "Overall" : metricLabel(data, c), code: c, m: winMatrix(data, c, filter), n: allPrefs.filter(p => belongs(p.metric, c) && keepCase(p)).length })));
-  }
+  // Who judged.
+  const judgeCount = new Map<string, { p: number; r: number }>();
+  let unnamed = 0;
+  for (const p of prefsHere) { const j = text(p.judge); if (!j) { unnamed++; continue; } const e = judgeCount.get(j) || { p: 0, r: 0 }; e.p++; judgeCount.set(j, e); }
+  for (const r of ranksHere) { const j = text(r.judge); if (!j) { unnamed++; continue; } const e = judgeCount.get(j) || { p: 0, r: 0 }; e.r++; judgeCount.set(j, e); }
+  const judgesHtml = judgeCount.size ? '<p class="av-chart-note av-judges">' + icon("judge") + '<span>' + (judgeCount.size === 1 ? "Judge: " : "Judges: ") + [...judgeCount].map(([j, e]) => '<b>' + esc(j) + '</b> <span class="av-muted av-num">(' + [e.p ? plural(e.p, "judgment") : "", e.r ? plural(e.r, "ranking") : ""].filter(Boolean).join(", ") + ')</span>').join(", ") + (unnamed ? '; ' + fmtInt(unnamed) + ' without a judge named' : "") + '.</span></p>' : "";
 
-  // Judges, and the alternatives no judgment mentions.
-  const judgeList = judges.size || unnamed
-    ? `${subhead(hx, "Judges")}<ul class="av-jv-judges">${[...judges].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([name, n]) => `<li><span class="av-jv-judge">${esc(name)}</span><span class="av-jv-judge-n">${esc(plural(n, "judgment"))}</span></li>`).join("")}${unnamed ? `<li><span class="av-jv-judge av-muted">not named</span><span class="av-jv-judge-n">${esc(plural(unnamed, "judgment"))}</span></li>` : ""}</ul>${named === 1 && !unnamed ? `<p class="av-jv-note">One judge made every judgment, so these results show that judge’s preferences, not agreement between judges.</p>` : ""}` : "";
-  const foot = absent.length ? `<p class="av-jv-note">${esc(`No judgment mentions ${joinWords(absent.map(a => ctx.arms.label(a)))}.`)}</p>` : "";
-  const selectNote = metric !== undefined && !str(input.metric) && !hasOverall && criteria.length > 1 ? `<p class="av-jv-note">${esc(`Only criteria were judged; this view shows “${what}”. Set metric to show another.`)}</p>` : "";
-
-  return frame("preferences", input, `${lede}${censusNote}${selectNote}${matrix}${rates}${rankings}${byCase}${byCriterion}${judgeList}${foot}`);
+  const notes = [
+    "Win share counts only decisive judgments: ties are set aside and shown beside, and unreached judgments are not losses.",
+    rows.some(r => r.pooled) ? "Judgments spread over several cases repeat each case rather than sample new ones, so their shares carry no interval." : "Intervals are 95% Wilson intervals on wins over decisive judgments.",
+    ranksHere.length ? "A ranking counts as one judgment between every two alternatives it places: the higher placed wins." : "",
+    leftNote, strangerNote,
+  ].filter(Boolean);
+  const table = dataTable("Head-to-head", ["Alternative", { label: "Won", numeric: true }, { label: "Lost", numeric: true }, { label: "Tied", numeric: true }, "Share of decisive", "95% interval"], rows.map(r => [ctx.arms.label(r.id), r.w, r.l, r.t, r.share === null ? "" : fmtShare(r.share), r.iv ? fmtShare(r.iv[0]) + " to " + fmtShare(r.iv[1]) : r.pooled ? "none: pooled" : ""]), { hidden: true });
+  const body = selectionNotes(data, ctx, f, ids, "") + ledeHtml + '<div class="av-chart av-prefs" style="' + gridStyle(s, [0, 0.25, 0.5, 0.75, 1], [0.5]) + '" data-av-reveal><div class="av-chart-head" aria-hidden="true"><span>Alternative</span><span class="av-chart-head-track">Share of decisive judgments won</span><span class="av-chart-head-value">Won</span></div>' + rowHtml + '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + axisRow(s, [0, 0.25, 0.5, 0.75, 1], x => Math.round(x * 100) + "%") + '<span></span></div></div>' +
+    '<div class="av-legend"><span class="av-lg"><i class="av-lg-iv"></i>95% interval</span>' + (rows.some(r => r.pooled) ? '<span class="av-lg"><i class="av-lg-ring"></i>pooled over cases: no interval</span>' : "") + '<span class="av-lg"><i class="av-lg-ref"></i>even (50%)</span></div>' + matrix + places + byCase + byCriterion + judgesHtml + notes.map(n => '<p class="av-chart-note">' + esc(n) + '</p>').join("") + table;
+  return frame("preferences", Object.assign({}, input, { title: input.title ?? (m ? metricName(m) : undefined) }), body);
 }
 
 // ------------------------------------------------------------------ decision matrix
 
-export interface DecisionCriterion {
-  id: string;
-  label?: string;
-  /** How much the criterion counts toward a weighted total; without weights no total is computed. */
-  weight?: number;
-  /** "lower" reverses the rating inside the total (needs a numeric scale); "none" keeps the criterion out of any total. Default "higher". */
-  better?: "higher" | "lower" | "none";
-  description?: string;
-  /** Another word for description. */
-  note?: string;
-  /** A comparison metric this criterion is measured by: alternatives with no cell show the measured value, which is never scaled into a total. */
-  metric?: string;
-  /** Ratings by alternative id, a shorter way to write this criterion's cells: a level or number as text, yes/no as a boolean, null for no rating. */
-  scores?: Record<string, string | boolean | null>;
-}
-export interface DecisionCell {
-  criterion: string;
-  alternative: string;
-  /** A number, or a level name from scale.levels. */
-  rating?: number | string | null;
-  /** The author's note on this cell. */
-  text?: string;
-  /** What the rating rests on: a measurement, a source, a quotation. */
-  evidence?: string | string[];
-}
-export interface DecisionScale {
-  min?: number;
-  max?: number;
-  /** Ordered level names, lowest first; they stand for min, min + 1, …. */
-  levels?: string[];
-  /** Words for particular ratings, keyed by the rating as written ("1": "poor"). */
-  labels?: Record<string, string>;
-  note?: string;
-}
-export interface DecisionMatrixInput extends DataInput {
-  criteria: DecisionCriterion[];
-  cells: DecisionCell[];
-  /** The alternatives to compare: ids, or {id, label}; defaults to the comparison's, then to those the cells name. */
-  alternatives?: Array<string | { id: string; label?: string }>;
-  scale?: DecisionScale;
-}
-
 export function decisionMatrix(input: DecisionMatrixInput, ctx: RenderContext): string {
-  const hx = innerHeading(input);
-  const criteria = list(input.criteria).filter(c => isObject(c) && typeof c.id === "string" && c.id !== "").filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
-  const cellsIn = list(input.cells).filter(isObject);
-  const source = input.data ?? ctx.comparison;
-  if (!criteria.length) return frame("decision-matrix", input, empty("No criteria to show. A decision matrix needs a criteria list: [{ id, label?, weight? }]."));
+  input = input || ({} as DecisionMatrixInput);
+  const data = cmpOf(input, ctx);
+  const criteria = (Array.isArray(input.criteria) ? input.criteria : []).filter(c => isObject(c) && typeof c.id === "string");
+  if (!criteria.length) return frame("decision-matrix", input, empty("The matrix names no criteria."));
+  const allCells = (Array.isArray(input.cells) ? input.cells : []).filter(c => isObject(c) && typeof c.criterion === "string" && typeof c.alternative === "string");
+  const given = Array.isArray(input.alternatives) && input.alternatives.length ? input.alternatives.map(a => (typeof a === "string" ? { id: a, label: "" } : isObject(a) && typeof a.id === "string" ? { id: a.id, label: text(a.label) } : null)).filter((a): a is { id: string; label: string } => !!a) : [];
+  // Columns: the matrix's own list, else the comparison's alternatives, else whoever its ratings name.
+  const fromData = data ? alternativeIds(data) : [];
+  const scoreIds = criteria.flatMap(c => (isObject(c.scores) ? Object.keys(c.scores).filter(k => !k.startsWith("$")) : []));
+  const altList = given.length ? given : fromData.length ? fromData.map(id => ({ id, label: "" })) : uniq([...allCells.map(c => c.alternative), ...scoreIds]).map(id => ({ id, label: "" }));
+  for (const a of altList) if (a.label) ctx.arms.add(a.id, { label: a.label });
+  const alts = uniq(altList.map(a => a.id));
+  if (!alts.length) return frame("decision-matrix", input, empty("The matrix names no alternatives."));
+  const critIds = criteria.map(c => c.id);
+  const critName = (c: DecisionCriterion) => text(c.label) || c.id;
 
-  // The alternatives, in the order given (identity order when they come from the comparison).
-  const given: Array<{ id: string; label?: string }> = [];
-  const take = (id: unknown, label?: unknown) => { if (typeof id === "string" && id && !given.some(g => g.id === id)) given.push({ id, label: str(label) }); };
-  if (Array.isArray(input.alternatives)) for (const a of input.alternatives) typeof a === "string" ? take(a) : isObject(a) ? take(a.id, a.label) : undefined;
-  else if (source) for (const a of altsOf(source, ctx)) take(a.id, a.label);
-  if (!given.length) for (const c of cellsIn) take(c.alternative);
-  for (const g of given) ctx.arms.add(g.id, g.label ? { label: g.label } : undefined);
-  const alts = given.map(g => g.id);
-  if (!alts.length) return frame("decision-matrix", input, empty("No alternatives to show. Name them in alternatives, in the comparison, or in the cells."));
+  // The scale: numeric bounds as given, or named levels counted from one. Bounds missing stay missing.
+  const sc = isObject(input.scale) ? input.scale : {};
+  const levels = Array.isArray(sc.levels) ? sc.levels.map(String) : [];
+  const lo: number | null = levels.length ? 1 : isNum(sc.min) ? sc.min : null;
+  const hi: number | null = levels.length ? levels.length : isNum(sc.max) ? sc.max : null;
+  const bounded = lo !== null && hi !== null && lo < hi;
+  const labels = isObject(sc.labels) ? sc.labels as Record<string, string> : {};
 
-  // Scale.
-  const scale: DecisionScale = isObject(input.scale) ? input.scale : {};
-  const levels = Array.isArray(scale.levels) ? scale.levels.filter((l): l is string => typeof l === "string") : undefined;
-  const lo = isNum(scale.min) ? scale.min : levels?.length ? 1 : undefined;
-  const hi = isNum(scale.max) ? scale.max : levels?.length && lo !== undefined ? lo + levels.length - 1 : undefined;
-  const scored = (r: unknown): number | null => isNum(r) ? r : typeof r === "string" && levels && levels.includes(r) ? levels.indexOf(r) + (lo ?? 1) : typeof r === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(r) ? Number(r) : null;
-
-  // Cells, once per criterion and alternative; strays and repeats are said, not dropped.
+  // Ratings: the first cell for each criterion and alternative, else the criterion's score; strays and repeats counted.
   const cellAt = new Map<string, DecisionCell>();
-  let stray = 0, repeats = 0;
-  const cids = new Set(criteria.map(c => c.id)), aids = new Set(alts);
-  for (const c of cellsIn) {
-    if (typeof c.criterion !== "string" || typeof c.alternative !== "string" || !cids.has(c.criterion) || !aids.has(c.alternative)) { stray++; continue; }
-    const key = `${c.criterion}\u0000${c.alternative}`;
-    if (cellAt.has(key)) repeats++; else cellAt.set(key, c as unknown as DecisionCell);
+  let strays = 0, repeats = 0;
+  const strayNames: string[] = [];
+  for (const c of allCells) {
+    if (!critIds.includes(c.criterion) || !alts.includes(c.alternative)) { strays++; strayNames.push(!critIds.includes(c.criterion) ? c.criterion : c.alternative); continue; }
+    const k = c.criterion + "\u0000" + c.alternative;
+    if (cellAt.has(k)) repeats++; else cellAt.set(k, c);
   }
-  // A criterion's scores are the same cells written by alternative; an explicit cell wins.
-  for (const c of criteria) if (isObject(c.scores)) for (const [alt, v] of entriesOf(c.scores)) {
-    if (!aids.has(alt)) { stray++; continue; }
-    const key = `${c.id}\u0000${alt}`;
-    if (!cellAt.has(key)) cellAt.set(key, { criterion: c.id, alternative: alt, rating: typeof v === "boolean" ? (v ? "yes" : "no") : v ?? null });
-  }
-  const cellOf = (crit: string, alt: string) => cellAt.get(`${crit}\u0000${alt}`);
-
-  // A criterion tied to a comparison metric, with no cells of its own, shows each alternative's measured value.
-  const summaries = new Map<string, Map<string, MetricSummary>>();
-  for (const c of criteria) { const id = str(c.metric); if (id && source && metricOf(source, id) && !summaries.has(c.id)) summaries.set(c.id, new Map(summarize(evidenceAs(source), id).map(x => [x.alternative, x]))); }
-  const isMeasured = (c: DecisionCriterion) => !!str(c.metric) && !alts.some(a => cellOf(c.id, a));
-  const measureDir = (c: DecisionCriterion): "higher" | "lower" | "none" => { const m = source && str(c.metric) ? metricOf(source, c.metric!) : undefined; return c.better === "higher" || c.better === "lower" || c.better === "none" ? c.better : m?.better ?? (m?.kind === "rank" ? "lower" : "none"); };
-  const measured = (c: DecisionCriterion, a: string): { html: string; value: number | null } | null => {
-    const x = summaries.get(c.id)?.get(a), m = source && str(c.metric) ? metricOf(source, c.metric!) : undefined;
-    if (!x || !m || !x.n) return null;
-    const ci = x.interval ? `, 95% interval ${fmtPct(x.interval[0])}–${fmtPct(x.interval[1])}` : "";
-    const big = (t: string) => `<span class="av-jv-rating"><b class="av-num">${esc(t)}</b>${m.unit && x.mean !== undefined && x.mean !== null ? `<span class="av-jv-of">${esc(m.unit)}</span>` : ""}</span>`;
-    const sub = (t: string) => `<span class="av-jv-sub">${esc(`${t}${x.invalid ? `; ${plural(x.invalid, "invalid observation")}` : ""}`)}</span>`;
-    let value: number | null = null, html = "";
-    if ((m.kind === "binary" || m.kind === "count") && isNum(x.rate)) { value = x.rate; html = big(fmtPct(x.rate)) + sub(`${fmtInt(whole(x.k))} of ${fmtInt(x.n)}${ci}`); }
-    else if (m.kind === "numeric" && isNum(x.mean)) { value = x.mean; html = big(shown(x.mean)) + sub(`mean of ${fmtInt(x.n)}${x.interval ? `, 95% interval ${shown(x.interval[0])} to ${shown(x.interval[1])}` : ""}`); }
-    else if (m.kind === "rank" && isNum(x.meanRank)) { value = x.meanRank; html = big(x.meanRank.toFixed(2)) + sub(`mean rank over ${fmtInt(x.n)}`); }
-    else if (m.kind === "preference" && isNum(x.rate)) { value = x.rate; html = big(fmtPct(x.rate)) + sub(`win rate over ${fmtInt(x.n)} decisive${ci}`); }
-    else if (m.kind === "ordinal" && Array.isArray(x.counts)) { const lv = x.levels || [], top = x.counts.indexOf(Math.max(...x.counts)); html = big(lv[top] ?? "—") + sub(`most common of ${fmtInt(x.n)}: ${x.counts.map((k, i) => `${lv[i] ?? i}: ${fmtInt(k)}`).join(" · ")}`); }
-    else return null;
-    return { html: `${html}<span class="av-jv-sub av-jv-measured">measured: ${esc(metricLabel(source!, m.id))}</span>`, value };
+  for (const c of criteria) if (isObject(c.scores)) for (const id of Object.keys(c.scores)) if (!id.startsWith("$") && !alts.includes(id)) { strays++; strayNames.push(id); }
+  const cellOf = (c: string, a: string) => cellAt.get(c + "\u0000" + a);
+  const scoreOf = (c: DecisionCriterion, a: string): unknown => (isObject(c.scores) && Object.prototype.hasOwnProperty.call(c.scores, a) ? (c.scores as Record<string, unknown>)[a] : undefined);
+  const ratingOf = (c: DecisionCriterion, a: string): unknown => { const cell = cellOf(c.id, a); return cell && cell.rating !== undefined ? cell.rating : scoreOf(c, a); };
+  /** A rating as a number on the scale: a number inside known bounds, or a named level's place from one. */
+  const valueOf = (r: unknown): { v: number | null; why: string } => {
+    if (r === null || r === undefined) return { v: null, why: "missing" };
+    if (typeof r === "number") return !isNum(r) ? { v: null, why: "not a finite number" } : bounded && (r < lo! || r > hi!) ? { v: null, why: "outside the scale " + lo + "–" + hi } : { v: r, why: "" };
+    if (typeof r === "string") return levels.includes(r) ? { v: levels.indexOf(r) + 1, why: "" } : { v: null, why: levels.length ? "not a level of the scale" : "a word, not a number on the scale" };
+    return { v: null, why: "not a rating on the scale" };
   };
+  const measuredOnly = (c: DecisionCriterion) => !!c.metric && alts.every(a => { const r = ratingOf(c, a); return r === null || r === undefined; });
 
-  // Weights: the author's, or none.
-  const weightOf = (c: DecisionCriterion): number | null => isNum(c.weight) && c.weight >= 0 ? c.weight : null;
-  const badWeight = criteria.filter(c => c.weight !== undefined && c.weight !== null && weightOf(c) === null);
-  const direction = (c: DecisionCriterion) => c.better === "lower" || c.better === "none" ? c.better : "higher";
-  const counted = criteria.filter(c => weightOf(c) !== null && direction(c) !== "none" && !isMeasured(c));
-  const reverses = counted.filter(c => direction(c) === "lower");
-  const needScale = reverses.length > 0 && (lo === undefined || hi === undefined);
-  const totalsOn = counted.some(c => weightOf(c)! > 0) && !needScale;
-  const anyWeight = criteria.some(c => c.weight !== undefined && c.weight !== null);
-
-  interface Term { crit: DecisionCriterion; w: number; r: number; value: number; text: string }
-  const totals = new Map<string, { terms: Term[]; skipped: DecisionCriterion[]; total: number; complete: boolean }>();
-  if (totalsOn) for (const a of alts) {
-    const terms: Term[] = [], skipped: DecisionCriterion[] = [];
-    for (const c of counted) {
-      const r = scored(cellOf(c.id, a)?.rating), w = weightOf(c)!;
-      if (r === null) { skipped.push(c); continue; }
-      const rev = direction(c) === "lower", value = rev ? lo! + hi! - r : r;
-      terms.push({ crit: c, w, r, value, text: rev ? `${shown(w)}×(${shown(lo!)}+${shown(hi!)}−${shown(r)})` : `${shown(w)}×${shown(r)}` });
-    }
-    totals.set(a, { terms, skipped, total: terms.reduce((s, t) => s + t.w * t.value, 0), complete: skipped.length === 0 });
-  }
-  const completeTotals = [...totals.values()].filter(x => x.complete).map(x => x.total);
-  const topTotal = completeTotals.length > 1 ? Math.max(...completeTotals) : undefined;
-  const maxPossible = totalsOn && hi !== undefined ? counted.reduce((s, c) => s + weightOf(c)! * hi, 0) : undefined;
-
-  // Lede.
-  const total = criteria.length * alts.length, assessed = criteria.reduce((n, c) => n + alts.filter(a => cellOf(c.id, a) || measured(c, a)).length, 0);
-  const lede = `<p class="av-jv-lede">${esc(plural(criteria.length, "criterion", "criteria"))} × ${esc(plural(alts.length, "alternative"))}: ${esc(fmtInt(assessed))} of ${esc(fmtInt(total))} cells ${assessed === 1 ? "is" : "are"} assessed${total - assessed ? `, ${esc(fmtInt(total - assessed))} not assessed` : ""}. ${totalsOn ? `Criterion weights were supplied, so a weighted total is shown with its arithmetic.` : needScale ? `Criterion weights were supplied, but no total is computed: ${esc(joinWords(reverses.map(c => str(c.label) || c.id)))} ${reverses.length === 1 ? "is" : "are"} lower-is-better and the scale has no min and max to reverse ${reverses.length === 1 ? "it" : "them"}.` : anyWeight ? `The weights supplied leave nothing to total, so no total is computed.` : `No criterion weights were supplied, so no total is computed; read the ratings criterion by criterion.`}</p>`;
-
-  // Cells.
-  const best = new Map<string, Set<string>>();
+  // Which criteria enter the total, and why each other one does not.
+  const weightedAny = criteria.some(c => isNum(c.weight) && c.weight > 0);
+  const omit = new Map<string, string>();
   for (const c of criteria) {
-    const d = isMeasured(c) ? measureDir(c) : direction(c), vals = alts.map(a => ({ a, r: isMeasured(c) ? measured(c, a)?.value ?? null : scored(cellOf(c.id, a)?.rating) })).filter((x): x is { a: string; r: number } => x.r !== null);
-    if (d === "none" || vals.length < 2 || new Set(vals.map(v => v.r)).size < 2) continue;
-    const top = d === "lower" ? Math.min(...vals.map(v => v.r)) : Math.max(...vals.map(v => v.r));
-    best.set(c.id, new Set(vals.filter(v => v.r === top).map(v => v.a)));
+    if (!isNum(c.weight)) omit.set(c.id, c.weight === undefined || c.weight === null ? "no weight" : "a weight that is not a number");
+    else if (c.weight < 0) omit.set(c.id, "a negative weight");
+    else if (c.weight === 0) omit.set(c.id, "weight 0");
+    else if (measuredOnly(c)) omit.set(c.id, "measured, not scaled to the ratings");
+    else if (c.better === "none") omit.set(c.id, "no better direction");
   }
-  const cellHtml = (c: DecisionCriterion, a: string): string => {
-    const cell = cellOf(c.id, a);
-    const arm = `<span class="av-jv-cell-arm" aria-hidden="true">${ctx.arms.tag(a, { id: false })}</span>`;
-    if (!cell) {
-      const m = measured(c, a);
-      return m ? `${arm}${m.html}${best.get(c.id)?.has(a) ? '<span class="av-chip av-chip--pass">best</span>' : ""}` : `${arm}${missing("not assessed", "No assessment was recorded for this alternative on this criterion.")}`;
-    }
-    const r = cell.rating, n = scored(r), txt = str(cell.text);
-    const ev = (Array.isArray(cell.evidence) ? cell.evidence : [cell.evidence]).map(str).filter((x): x is string => !!x);
-    let rating = "";
-    if (n !== null) {
-      const word = typeof r === "string" ? r : str(scale.labels?.[String(r)]);
-      const frac = lo !== undefined && hi !== undefined && hi > lo ? (n - lo) / (hi - lo) : null;
-      rating = `<span class="av-jv-rating"><b class="av-num">${esc(shown(n))}</b>${hi !== undefined ? `<span class="av-jv-of">/ ${esc(shown(hi))}</span>` : ""}${word ? `<span class="av-jv-word">${esc(word)}</span>` : ""}${best.get(c.id)?.has(a) ? `<span class="av-chip av-chip--pass">best</span>` : ""}</span>${frac !== null ? `<span class="av-jv-bar" aria-hidden="true" style="--v:${pos(frac)}"></span>` : ""}`;
-    } else if (typeof r === "string" && stripText(r) !== "") rating = `<span class="av-jv-rating av-jv-rating--text"><span class="av-jv-word">${esc(r)}</span></span>`;
-    else if (!txt && !ev.length) rating = missing("no rating", "This cell records neither a rating nor a note.");
-    const evidence = ev.length ? `<details class="av-jv-evidence"><summary>${esc(ev.length === 1 ? "Evidence" : `Evidence (${ev.length})`)}</summary><ul>${ev.map(e => `<li>${inline(e)}</li>`).join("")}</ul></details>` : (n !== null || txt || rating.includes("--text")) ? `<span class="av-jv-noev">no evidence given</span>` : "";
-    return `${arm}${rating}${txt ? `<p class="av-jv-text">${inline(txt)}</p>` : ""}${evidence}`;
-  };
-  const head = (c: DecisionCriterion) => {
-    const label = str(c.label) || c.id, mo = isMeasured(c), d = mo ? measureDir(c) : direction(c), w = weightOf(c);
-    return `<th scope="row"><span class="av-jv-crit">${esc(label)}</span>${label !== c.id ? `<code>${esc(c.id)}</code>` : ""}${mo ? '<span class="av-chip">measured</span>' : ""}${d === "lower" ? '<span class="av-chip">lower is better</span>' : d === "none" && !mo ? '<span class="av-chip">context only</span>' : ""}${prose(str(c.description) ?? str(c.note), "av-jv-critdesc")}${anyWeight ? `<span class="av-jv-weight-phone">${w === null ? "no weight" : `weight ${esc(shown(w))}`}</span>` : ""}</th>`;
-  };
-  const rows = criteria.map(c => `<tr>${head(c)}${anyWeight ? `<td class="av-num av-jv-weight">${weightOf(c) === null ? missing(c.weight === undefined || c.weight === null ? "none" : "invalid", c.weight === undefined || c.weight === null ? "No weight was supplied; this criterion is not in the total." : "A weight must be a number of 0 or more; this one is ignored.") : esc(shown(weightOf(c)!))}</td>` : ""}${alts.map(a => `<td class="av-jv-dmcell" data-label="${esc(ctx.arms.label(a))}">${cellHtml(c, a)}</td>`).join("")}</tr>`).join("");
-  const foot = totalsOn ? `<tfoot><tr><th scope="row">Weighted total${maxPossible !== undefined ? `<span class="av-jv-critdesc">of a possible ${esc(shown(maxPossible))}</span>` : ""}</th>${anyWeight ? "<td></td>" : ""}${alts.map(a => { const x = totals.get(a)!; return `<td class="av-jv-total${x.complete && topTotal === x.total ? " av-jv-total--top" : ""}" data-label="${esc(ctx.arms.label(a))}"><span class="av-jv-cell-arm" aria-hidden="true">${ctx.arms.tag(a, { id: false })}</span><b>${esc(shown(x.total))}</b>${x.complete ? (topTotal === x.total ? `<span class="av-chip av-chip--pass">highest</span>` : "") : `<span class="av-chip av-chip--warn">incomplete</span>`}</td>`; }).join("")}</tr></tfoot>` : "";
-  const table = `<div class="av-scroll-x av-jv-scroll"><table class="av-jv-dm"><thead><tr><th scope="col">Criterion</th>${anyWeight ? '<th scope="col" class="av-num">Weight</th>' : ""}${alts.map(a => `<th scope="col">${ctx.arms.tag(a)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>${foot}</table></div>`;
+  const used = criteria.filter(c => !omit.has(c.id));
+  const reversed = used.filter(c => c.better === "lower");
+  const cannotReverse = reversed.length > 0 && !bounded;
+  const totals = weightedAny && used.length && !cannotReverse ? alts.map(a => {
+    const parts = used.map(c => { const r = ratingOf(c, a), { v, why } = valueOf(r); return { c, r, v, why, w: c.weight as number, x: v === null ? null : c.better === "lower" ? lo! + hi! - v : v }; });
+    const ok = parts.filter(p => p.x !== null), gaps = parts.filter(p => p.x === null);
+    const sum = ok.reduce((t, p) => t + p.w * (p.x as number), 0);
+    return { a, ok, gaps, sum, best: bounded ? ok.reduce((t, p) => t + p.w * hi!, 0) : null };
+  }) : null;
 
-  // The arithmetic behind each total.
-  let arithmetic = "";
-  if (totalsOn) {
-    arithmetic = `${subhead(hx, "How the totals are computed", `total = sum of weight × rating over the weighted criteria${reverses.length ? "; a lower-is-better rating is first reversed as min + max − rating" : ""}; a criterion with no number for an alternative is skipped, never guessed`)}<ul class="av-jv-sums">${alts.map(a => {
-      const x = totals.get(a)!;
-      return `<li data-arm="${esc(a)}"><span class="av-jv-sum-arm">${ctx.arms.tag(a, { id: false })}</span><code class="av-jv-sum">${x.terms.length ? `${esc(x.terms.map(t => t.text).join(" + "))} = ${esc(shown(x.total))}` : "no weighted criterion has a number for this alternative"}</code>${x.skipped.length ? `<span class="av-jv-skipped">${esc(`not in the total: ${joinWords(x.skipped.map(c => `${str(c.label) || c.id} (weight ${shown(weightOf(c)!)})`))}`)}</span>` : ""}</li>`;
-    }).join("")}</ul>`;
+  const pips = (v: number) => { if (!bounded || !Number.isInteger(lo) || !Number.isInteger(hi) || hi! - lo! + 1 > 10) return ""; return '<span class="av-pips-row" aria-hidden="true">' + Array.from({ length: hi! - lo! + 1 }, (_, i) => '<i class="' + (lo! + i <= v ? "is-on" : "") + '"></i>').join("") + '</span>'; };
+  const metricCell = (c: DecisionCriterion, a: string) => {
+    if (!data || !c.metric) return "";
+    const m = metricOf(data, c.metric);
+    if (!m) return '<span class="av-dm-metric av-muted">' + icon("ruler") + '<span>The comparison names no metric <code>' + esc(c.metric) + '</code></span></span>';
+    const s = summarize(evidenceAs(data, {}), m.id, {}).find(x => x.alternative === a);
+    if (!s || (!s.n && !s.invalid)) return '<span class="av-dm-metric av-muted">' + icon("ruler") + '<span>' + esc(metricName(m)) + ': no values</span></span>';
+    const h = headline(s, m);
+    return '<button type="button" class="av-dm-metric"' + traceObs({ alt: a, metric: m.id }, metricName(m) + ": " + ctx.arms.label(a)) + '>' + icon("ruler") + '<span>' + esc(metricName(m)) + ': <b>' + esc(h.main) + '</b> <span class="av-muted">' + esc(h.sub) + (s.n && s.invalid ? " · " + fmtInt(s.invalid) + " invalid" : "") + '</span></span></button>';
+  };
+  const ratingHtml = (c: DecisionCriterion, a: string) => {
+    const cell = cellOf(c.id, a), r = ratingOf(c, a), { v, why } = valueOf(r);
+    const ev = Array.isArray(cell?.evidence) ? cell!.evidence : typeof cell?.evidence === "string" ? [cell.evidence] : [];
+    const missing = r === null || r === undefined;
+    const shown = missing ? (measuredOnly(c) ? "" : '<span class="av-muted"' + tipAttr("No rating given: missing, never zero") + '>not rated</span>')
+      : '<span class="av-dm-rating"' + (v === null ? tipAttr("Not used in a total: " + why) : typeof r === "string" ? tipAttr(r + ": level " + v + " of " + levels.length) : "") + '><b class="av-num">' + esc(typeof r === "boolean" ? (r ? "yes" : "no") : String(r)) + '</b>' + (v !== null ? pips(v) : "") + (typeof r === "number" && labels[String(r)] ? '<span class="av-dm-word">' + esc(labels[String(r)]) + '</span>' : "") + (v === null && !(typeof r === "boolean") && (typeof r !== "string" || levels.length) ? '<span class="av-flag av-flag--warn">' + esc(why) + '</span>' : "") + '</span>';
+    return '<td class="av-dm-cell' + (missing ? " is-missing" : "") + '" data-arm="' + esc(a) + '">' + shown + (text(cell?.text) ? '<span class="av-dm-text">' + inline(cell!.text) + '</span>' : "") + (ev.length ? '<ul class="av-dm-ev">' + ev.map(e => '<li>' + inline(e) + '</li>').join("") + '</ul>' : "") + metricCell(c, a) + '</td>';
+  };
+  const maxW = Math.max(0, ...criteria.map(c => (isNum(c.weight) && c.weight > 0 ? c.weight : 0)));
+  const head = '<thead><tr><th scope="col">Criterion</th><th scope="col" class="av-dm-w">Weight</th>' + alts.map(a => '<th scope="col" data-arm="' + esc(a) + '">' + ctx.arms.tag(a, { id: false }) + '</th>').join("") + '</tr></thead>';
+  const bodyRows = criteria.map(c => '<tr' + (omit.has(c.id) && weightedAny ? ' class="is-untotalled"' : "") + '><th scope="row"><span class="av-dm-crit">' + esc(critName(c)) + '</span>' + (c.better === "lower" ? '<span class="av-flag"' + tipAttr("Lower ratings are better on this criterion; a total counts it reversed") + '>lower is better</span>' : c.better === "none" ? '<span class="av-flag">no direction</span>' : "") + (text(c.description) ? '<span class="av-dm-desc">' + inline(c.description) + '</span>' : "") + (text(c.note) ? '<span class="av-dm-desc av-muted">' + inline(c.note) + '</span>' : "") + '</th>' +
+    '<td class="av-dm-w av-num">' + (isNum(c.weight) ? '<b>' + esc(String(c.weight)) + '</b>' + (maxW && c.weight > 0 ? '<span class="av-dm-wbar" style="--v:' + (c.weight / maxW * 100).toFixed(1) + '%"></span>' : "") : '<span class="av-muted">—</span>') + '</td>' +
+    alts.map(a => ratingHtml(c, a)).join("") + '</tr>').join("");
+  const fmtN = (x: number) => (Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100));
+  const term = (p: { c: DecisionCriterion; v: number | null; w: number; x: number | null }) => fmtN(p.w) + "×" + (p.c.better === "lower" ? "(" + fmtN(lo! + hi!) + "−" + fmtN(p.v as number) + ")" : fmtN(p.x as number));
+  const totalRow = totals ? '<tr class="av-dm-total"><th scope="row">Weighted total<span class="av-dm-desc">Σ weight × rating' + (reversed.length ? "; lower-is-better ratings counted as " + fmtN(lo! + hi!) + " − rating" : "") + '</span></th><td class="av-dm-w av-num"></td>' +
+    totals.map(t => '<td class="av-dm-cell' + (t.gaps.length ? " is-incomplete" : "") + '" data-arm="' + esc(t.a) + '"><span class="av-dm-totalv av-num">' + (t.ok.length ? fmtN(t.sum) : "—") + (t.ok.length && t.best !== null ? '<span class="av-muted"> of ' + fmtN(t.best) + ' possible</span>' : "") + '</span>' +
+      (t.gaps.length ? '<span class="av-flag av-flag--warn"' + tipAttr("Left out of this total: " + listWords(t.gaps.map(p => critName(p.c) + " (" + p.why + ")"))) + '>incomplete</span><span class="av-dm-gap av-muted">without ' + esc(listWords(t.gaps.map(p => critName(p.c)))) + '</span>' : "") +
+      (t.ok.length ? '<span class="av-dm-math av-num">' + esc(t.ok.map(term).join(" + ") + " = " + fmtN(t.sum)) + '</span>' : "") + '</td>').join("") + '</tr>' : "";
+
+  const notes: string[] = [];
+  notes.push(levels.length ? "Levels, counted from one: " + levels.map((l, i) => l + " " + (i + 1)).join(", ") + "." + (weightedAny ? " A total counts them as those numbers, which treats the levels as evenly spaced." : "") : bounded ? "Ratings run from " + lo + " to " + hi + (Object.keys(labels).length ? " (" + Object.entries(labels).map(([k, v]) => k + " " + v).join(", ") + ")" : "") + "." : "The scale gives no min and max" + (lo !== null || hi !== null ? " together" : "") + ".");
+  if (text(sc.note)) notes.push(text(sc.note));
+  if (!weightedAny) notes.push((criteria.some(c => c.weight !== undefined) ? "No criterion carries a usable weight" : "No weights were given") + ", so no total is computed: the library never supplies weights.");
+  else if (cannotReverse) notes.push(listWords(reversed.map(critName)) + (reversed.length === 1 ? " is" : " are") + " lower-is-better, but the scale gives no min and max to reverse " + (reversed.length === 1 ? "it" : "them") + " by, so no total is computed.");
+  else if (!used.length) notes.push("No weighted criterion can enter a total, so none is computed.");
+  else {
+    notes.push("A weighted total is Σ weight × rating over the criteria with a usable weight, using the author’s weights and ratings exactly as given; it summarizes a judgment, it is not a measurement, and the order of the columns is not a ranking.");
+    if (omit.size) notes.push("Not in the total: " + [...omit].map(([id, why]) => critName(criteria.find(c => c.id === id)!) + " (" + why + ")").join("; ") + ".");
+    if (totals && totals.some(t => t.gaps.length)) notes.push("A total marked incomplete leaves out a weighted criterion without a usable rating for that alternative, so it cannot be compared with complete totals.");
   }
-  const notes = [
-    totalsOn && criteria.some(c => weightOf(c) === null && !badWeight.includes(c)) ? `Criteria without a weight are not in the total: ${joinWords(criteria.filter(c => weightOf(c) === null && !badWeight.includes(c)).map(c => str(c.label) || c.id))}.` : "",
-    badWeight.length ? `Ignored weights (a weight must be a number of 0 or more): ${joinWords(badWeight.map(c => str(c.label) || c.id))}.` : "",
-    totalsOn && criteria.some(isMeasured) ? `Measured criteria show the measured value and are not scaled into a total: ${joinWords(criteria.filter(isMeasured).map(c => str(c.label) || c.id))}.` : "",
-    criteria.some(c => str(c.metric) && !summaries.has(c.id) && isMeasured(c)) ? `${joinWords(criteria.filter(c => str(c.metric) && !summaries.has(c.id) && isMeasured(c)).map(c => str(c.label) || c.id))} name${criteria.filter(c => str(c.metric) && !summaries.has(c.id) && isMeasured(c)).length === 1 ? "s" : ""} a metric the comparison does not define, so there is nothing to show for it.` : "",
-    totalsOn && criteria.some(c => weightOf(c) !== null && direction(c) === "none") ? `Context only, so not in the total: ${joinWords(criteria.filter(c => weightOf(c) !== null && direction(c) === "none").map(c => str(c.label) || c.id))}.` : "",
-    totalsOn && [...totals.values()].some(x => !x.complete) ? "An incomplete total leaves out criteria with no number for that alternative, so it is not comparable with a complete one." : "",
-    stray ? `${plural(stray, "cell")} ${stray === 1 ? "names" : "name"} a criterion or alternative that is not in this matrix and ${stray === 1 ? "is" : "are"} not shown.` : "",
-    repeats ? `${plural(repeats, "cell")} ${repeats === 1 ? "repeats" : "repeat"} a criterion and alternative already assessed; the first is shown.` : "",
-    str(scale.note) ?? "",
-  ].filter(Boolean);
-  return frame("decision-matrix", input, `${lede}${table}${arithmetic}${notes.length ? `<div class="av-jv-notes">${notes.map(t => `<p class="av-jv-note">${esc(t)}</p>`).join("")}</div>` : ""}`);
+  if (strays) notes.push(plural(strays, "stray rating") + " name" + (strays === 1 ? "s" : "") + " a criterion or alternative this matrix does not list, so " + (strays === 1 ? "it is" : "they are") + " left out: " + listWords(uniq(strayNames)) + ".");
+  if (repeats) notes.push(plural(repeats, "duplicate cell") + " repeat" + (repeats === 1 ? "s" : "") + " a criterion and alternative already rated; the first is used.");
+  const noteHtml = notes.map((n, i) => '<p class="av-chart-note">' + (i === 0 ? icon("scale") : "") + esc(n) + '</p>').join("");
+  return frame("decision-matrix", input, '<div class="av-table-wrap av-dm-wrap" tabindex="0" role="region" aria-label="Decision matrix"><table class="av-table av-dm">' + head + '<tbody>' + bodyRows + totalRow + '</tbody></table></div>' + noteHtml);
 }
 
 // ------------------------------------------------------------------ observations
 
-export interface ObservationsInput extends DataInput {
-  /** Alternatives, cases and metrics to keep; the filters in the page can still narrow further. */
-  alternatives?: string[];
-  cases?: string[];
-  metrics?: string[];
-  /** One metric, shorthand for metrics: [id]. */
-  metric?: string;
-  /** Keep only alternatives inside this group path, outermost first. */
-  groups?: string[];
-}
-
-const SOURCE_LINK = /^https?:\/\/[^\s"'<>]+$/i;
-
-/** One observation's value as its metric's kind reads it; levels come from the comparison's reading of an ordinal metric. */
-function valueCell(metric: Metric | undefined, o: Observation, levels: string[]): { html: string; sort: number | string } {
-  const v = o.value, unit = str(metric?.unit), kind = metric?.kind;
-  const withUnit = (t: string) => `${t}${unit ? `<span class="av-obs-unit">${esc(unit)}</span>` : ""}`;
-  if (v === null || v === undefined || v === "") return { html: missing("no value", "No value was recorded."), sort: -Infinity };
-  if (kind === "binary" && (typeof v === "boolean" || v === 0 || v === 1)) {
-    const yes = v === true || v === 1;
-    const tone = metric?.better === "higher" ? (yes ? "good" : "bad") : metric?.better === "lower" ? (yes ? "bad" : "good") : "plain";
-    return { html: `<span class="av-obs-bool av-obs-bool--${tone}" data-value="${yes}"><span class="av-obs-bool-mark" aria-hidden="true"></span>${yes ? "yes" : "no"}</span>`, sort: yes ? 1 : 0 };
-  }
-  if (kind === "count" && isNum(v)) {
-    const n = whole(o.n);
-    return { html: `<span class="av-num">${esc(fmtInt(v))}${n ? ` of ${esc(fmtInt(n))}` : ""}</span>${n && v <= n ? `<span class="av-obs-sub">${esc(fmtPct(v / n, 1))}</span>` : ""}`, sort: v };
-  }
-  if (kind === "rank" && isNum(v)) return { html: `<span class="av-num">#${esc(shown(v))}</span>`, sort: v };
-  if (kind === "ordinal" && (typeof v === "string" || isNum(v))) {
-    let at = levels.indexOf(String(v));
-    if (at < 0 && Array.isArray(metric?.levels) && isNum(v) && Number.isInteger(v) && v >= 0 && v < levels.length) at = v;
-    if (at >= 0) return { html: `<span class="av-obs-level">${esc(levels[at])}</span><span class="av-obs-sub">${esc(`${at + 1} of ${levels.length}`)}</span>`, sort: at };
-  }
-  if (kind === "numeric" || kind === undefined || kind === "preference") { if (isNum(v)) return { html: `<span class="av-num">${withUnit(esc(shown(v)))}</span>`, sort: v }; }
-  if (typeof v === "boolean") return { html: `<span class="av-obs-raw">${v ? "yes" : "no"}</span>`, sort: v ? 1 : 0 };
-  return { html: `<span class="av-obs-raw">${esc(v)}</span>`, sort: isNum(v) ? v : -Infinity };
-}
+const OBS_PAGE = 400;
 
 export function observations(input: ObservationsInput, ctx: RenderContext): string {
-  const data = comparisonOf(input, ctx, "observations");
-  const keepAlt = Array.isArray(input.alternatives) || input.groups?.length ? new Set(altsOf(data, ctx, input.alternatives, input.groups).map(a => a.id)) : null, keepCase = Array.isArray(input.cases) ? new Set(input.cases.map(caseKey)) : null, keepMetric = Array.isArray(input.metrics) || input.metric ? new Set([...(Array.isArray(input.metrics) ? input.metrics : []), ...(input.metric ? [input.metric] : [])]) : null;
-  const known = new Set(list(data.alternatives).filter(a => isObject(a) && typeof a.id === "string").map(a => a.id));
-  const keep = (x: { alternative?: unknown; case?: unknown; metric?: unknown }) => (!keepAlt || keepAlt.has(String(x.alternative))) && (!keepCase || keepCase.has(caseKey(x.case))) && (!keepMetric || keepMetric.has(String(x.metric)));
-  const raw = Array.isArray(data.observations) ? data.observations : [], status = observationStatus(data);
-  const filtered = !!(keepAlt || keepCase || keepMetric);
-  const aggs = list(data.aggregates).filter(isObject).filter(keep);
-  if (!raw.length && !aggs.length) return frame("observations", input, empty("No observations or aggregates were recorded."));
-
-  interface Row { kind: "observation" | "aggregate"; alt: string; caseId: string; metric: string; value: string; sort: number | string; outcome: "valid" | "invalid" | "aggregate"; reason: string; note: string; excerpt: string; source: string; unit: string }
-  const rows: Row[] = [], reasons = new Map<string, number>(), levelsOf = new Map<string, string[]>();
-  let observed = 0;
-  raw.forEach((o0, i) => {
-    const o = isObject(o0) ? o0 as unknown as Observation : null;
-    if (o ? !keep(o) : filtered) return;
-    observed++;
-    const reason = status[i];
-    if (reason) reasons.set(reason, (reasons.get(reason) || 0) + 1);
-    if (!o) { rows.push({ kind: "observation", alt: "", caseId: "", metric: "", value: missing("no value", "This entry is not an observation."), sort: -Infinity, outcome: "invalid", reason: reason || "not an observation", note: "", excerpt: "", source: "", unit: "" }); return; }
-    const metric = metricOf(data, String(o.metric));
-    if (metric?.kind === "ordinal" && !levelsOf.has(metric.id)) levelsOf.set(metric.id, ordinalLevels(data, metric));
-    const cell = valueCell(metric, o, levelsOf.get(metric?.id ?? "") || []);
-    rows.push({ kind: "observation", alt: String(o.alternative ?? ""), caseId: caseKey(o.case) === NO_CASE ? "" : caseKey(o.case), metric: String(o.metric ?? ""), value: reason ? `<span class="av-obs-void">${cell.html}</span>` : cell.html, sort: cell.sort, outcome: reason ? "invalid" : "valid", reason: reason ?? "", note: str(o.note) ?? "", excerpt: str(o.excerpt) ?? "", source: str(o.source) ?? "", unit: o.unit === undefined || o.unit === null ? "" : String(o.unit) });
-  });
-  const invalid = rows.filter(r => r.outcome === "invalid").length, valid = observed - invalid;
-  for (const g of aggs) {
-    const metric = metricOf(data, String(g.metric)), unit = str(metric?.unit), parts: string[] = [];
-    const k = num(g.k), n = num(g.n);
-    if (k !== null && n !== null && n > 0) parts.push(`<span class="av-num">${esc(fmtInt(k))} of ${esc(fmtInt(n))}</span><span class="av-obs-sub">${esc(fmtPct(k / n, 1))}</span>`);
-    if (num(g.mean) !== null) parts.push(`<span class="av-num">mean ${esc(shown(g.mean as number))}${unit ? ` ${esc(unit)}` : ""}</span>${num(g.sd) !== null ? `<span class="av-obs-sub">sd ${esc(shown(g.sd as number))}</span>` : ""}`);
-    if (num(g.median) !== null) parts.push(`<span class="av-obs-sub">median ${esc(shown(g.median as number))}</span>`);
-    if (k === null && n !== null && n > 0) parts.push(`<span class="av-obs-sub">n = ${esc(fmtInt(n))}</span>`);
-    if (num(g.lo) !== null && num(g.hi) !== null) parts.push(`<span class="av-obs-sub">reported interval ${esc(shown(g.lo as number))} to ${esc(shown(g.hi as number))}</span>`);
-    if (isObject(g.counts)) parts.push(`<span class="av-obs-sub">${esc(entriesOf(g.counts).filter(([, c]) => isNum(c)).map(([l, c]) => `${l}: ${fmtInt(c as number)}`).join(" · "))}</span>`);
-    rows.push({ kind: "aggregate", alt: String(g.alternative ?? ""), caseId: caseKey(g.case) === NO_CASE ? "" : caseKey(g.case), metric: String(g.metric ?? ""), value: parts.length ? `<span class="av-obs-agg">${parts.join("")}</span>` : missing("no summary values", "This aggregate supplies no counts or statistics."), sort: num(g.mean) ?? (k !== null && n ? k / n : -Infinity), outcome: "aggregate", reason: "", note: str(g.note) ?? "", excerpt: "", source: str(g.source) ?? "", unit: "" });
-  }
-
-  const altIds = [...new Set(rows.map(r => r.alt).filter(Boolean))].sort(byIdentity(ctx)), caseIds = [...new Set(rows.map(r => r.caseId).filter(Boolean))], metricIds = [...new Set(rows.map(r => r.metric).filter(Boolean))];
-  const hasCase = caseIds.length > 0, hasUnit = rows.some(r => r.unit), hasSource = rows.some(r => r.source), hasNote = rows.some(r => r.note || r.excerpt);
-  const opts = (xs: string[], label: (x: string) => string) => xs.map(x => `<option value="${esc(x)}">${esc(label(x))}</option>`).join("");
-  const tally = (o: Row["outcome"]) => rows.filter(r => r.outcome === o).length;
-  const seg = (value: string, label: string, n: number, active = false) => `<button type="button" aria-pressed="${active}" data-outcome="${value}">${label} <span>${esc(fmtInt(n))}</span></button>`;
-  const tools = `<div class="av-ledger-tools av-obs-tools" data-av-ledger-tools hidden>
-<div class="av-seg" role="group" aria-label="Validity">${seg("", "All", rows.length, true)}${seg("valid", "Valid", tally("valid"))}${seg("invalid", "Invalid", tally("invalid"))}${aggs.length ? seg("aggregate", "Aggregates", tally("aggregate")) : ""}</div>
-${altIds.length > 1 ? `<label class="av-field"><span>Alternative</span><select data-filter="arm"><option value="">All alternatives</option>${opts(altIds, a => ctx.arms.label(a))}</select></label>` : ""}
-${caseIds.length > 1 ? `<label class="av-field"><span>Case</span><select data-filter="case"><option value="">All cases</option>${opts(caseIds, c => caseLabel(data, ctx, c))}</select></label>` : ""}
-${metricIds.length > 1 ? `<label class="av-field"><span>Metric</span><select data-filter="metric"><option value="">All metrics</option>${opts(metricIds, m => metricLabel(data, m))}</select></label>` : ""}
-<label class="av-field av-field--grow"><span>Search</span><input type="search" data-filter="text" placeholder="Search values, notes and sources"></label>
-<output class="av-ledger-count" aria-live="polite"></output></div>`;
-
-  const th = (key: string, label: string, sortable: "text" | "num" | "none" = "text", extra = "") => `<th scope="col" data-col="${key}"${sortable === "none" ? "" : sortable === "num" ? ' data-sortable="num"' : " data-sortable"}${extra}>${esc(label)}</th>`;
-  const head = `<thead><tr>${th("n", "#", "num", ' class="av-num"')}${th("alternative", "Alternative")}${hasCase ? th("case", "Case") : ""}${th("metric", "Metric")}${th("value", "Value", "num")}${th("validity", "Validity")}${hasUnit ? th("unit", "Unit") : ""}${hasNote ? th("note", "Note", "none") : ""}${hasSource ? th("source", "Source", "none") : ""}</tr></thead>`;
-  const body = rows.map((r, i) => {
-    const validity = r.outcome === "invalid" ? `<span class="av-obs-state av-obs-state--invalid">invalid</span>${r.reason ? `<span class="av-obs-reason">${esc(r.reason)}</span>` : ""}`
-      : r.outcome === "aggregate" ? `<span class="av-obs-state av-obs-state--aggregate">aggregate</span>` : `<span class="av-obs-state av-obs-state--valid">valid</span>`;
-    const outside = r.alt && !known.has(r.alt) ? `<span class="av-chip av-chip--warn" title="This alternative is not in the comparison's list.">not listed</span>` : "";
-    const metricName = r.metric ? metricLabel(data, r.metric) : "";
-    const link = SOURCE_LINK.test(r.source) ? `<a href="${esc(r.source)}" rel="noopener noreferrer">${esc(r.source)}</a>` : esc(r.source);
-    const noteCell = `${r.note ? `<span class="av-obs-note">${esc(r.note)}</span>` : ""}${r.excerpt ? `<details class="av-obs-excerpt"><summary>Excerpt</summary><blockquote class="av-obs-quote">${esc(r.excerpt)}</blockquote></details>` : ""}`;
-    return `<tr${attrs({ "data-av-row": i, "data-arm": r.alt, "data-case": r.caseId, "data-metric": r.metric, "data-outcome": r.outcome, "data-kind": r.kind })}><td class="av-num" data-col="n">${i + 1}</td><td data-col="alternative">${r.alt ? ctx.arms.tag(r.alt, { id: false }) : missing("none named", "No alternative is named.")}${outside}</td>${hasCase ? `<td data-col="case">${r.caseId ? esc(caseLabel(data, ctx, r.caseId)) : '<span class="av-muted">—</span>'}</td>` : ""}<td data-col="metric">${metricName ? esc(metricName) : missing("none named", "No metric is named.")}${r.metric && !metricOf(data, r.metric) ? ` <span class="av-chip av-chip--warn" title="This metric is not in the comparison's list.">not listed</span>` : ""}</td><td data-col="value" data-sort="${typeof r.sort === "number" && Number.isFinite(r.sort) ? r.sort : "-1e308"}">${r.value}</td><td data-col="validity">${validity}</td>${hasUnit ? `<td data-col="unit">${r.unit ? `<code>${esc(r.unit)}</code>` : '<span class="av-muted">—</span>'}</td>` : ""}${hasNote ? `<td class="av-obs-notecell" data-col="note">${noteCell}</td>` : ""}${hasSource ? `<td class="av-obs-source" data-col="source">${r.source ? link : '<span class="av-muted">—</span>'}</td>` : ""}</tr>`;
+  input = input || {};
+  const data = cmpOf(input, ctx);
+  if (!data) return frame("observations", input, empty("This view needs a comparison."));
+  const f = filterOf(input);
+  const wantMetrics = strings(input.metrics).concat(text(input.metric) ? [text(input.metric)] : []);
+  const okAlt = (id: string) => (!f.alternatives || f.alternatives.includes(id)) && (!f.groups || (() => { const a = (data.alternatives || []).find(x => x.id === id); const p = Array.isArray(a?.group) ? a!.group.map(String) : typeof a?.group === "string" ? [a.group] : []; return f.groups!.every((g, i) => p[i] === g); })());
+  const wantCases = f.cases ? f.cases.map(caseKey) : null;
+  const okCase = (c: unknown) => !wantCases || wantCases.includes(caseKey(c));
+  const status = observationStatus(data);
+  const obs = (Array.isArray(data.observations) ? data.observations : []).map((o, i) => ({ o, i, why: status[i] })).filter(x => isObject(x.o) && okAlt(String(x.o.alternative)) && okCase(x.o.case) && (!wantMetrics.length || wantMetrics.includes(String(x.o.metric))));
+  const aggs = (Array.isArray(data.aggregates) ? data.aggregates : []).filter(a => isObject(a) && okAlt(String(a.alternative)) && okCase(a.case) && (!wantMetrics.length || wantMetrics.includes(String(a.metric))));
+  if (!obs.length && !aggs.length) return frame("observations", input, empty("No observations or supplied totals match."));
+  const mName = (id: string) => metricName(metricOf(data, id), id);
+  const cName = (c: unknown) => (caseKey(c) === NO_CASE ? "" : caseLabel(data, ctx, caseKey(c)));
+  const levelsOf = new Map<string, string[]>();
+  /** An observation's value in its metric's words, and the number a sort orders it by (null when it has none). */
+  const valueOf = (o: Observation): { words: string; sort: number | null } => {
+    const m = metricOf(data, String(o.metric)), v = o.value;
+    if (v === null || v === undefined || v === "") return { words: "—", sort: null };
+    if (m && m.kind === "binary" && (typeof v === "boolean" || v === 0 || v === 1)) return { words: v === true || v === 1 ? "yes" : "no", sort: v === true || v === 1 ? 1 : 0 };
+    if (m && m.kind === "count" && isNum(v) && isNum(o.n) && o.n > 0) return { words: fmtInt(v) + " of " + fmtInt(o.n), sort: v / o.n };
+    if (m && m.kind === "numeric" && isNum(v)) return { words: fmtVal(m, v), sort: v };
+    if (m && m.kind === "rank" && isNum(v)) return { words: "place " + fmtInt(v), sort: v };
+    if (m && m.kind === "ordinal") {
+      if (!levelsOf.has(m.id)) levelsOf.set(m.id, ordinalLevels(data, m));
+      const levels = levelsOf.get(m.id)!;
+      // The level the engine reads it as: one observation summarized against the metric's own levels.
+      const s = levels.length ? summarize({ alternatives: [], metrics: [{ ...m, levels }], observations: [{ ...o, alternative: "\u0000o", case: undefined }] } as unknown as Comparison, m.id).find(x => x.alternative === "\u0000o") : undefined;
+      const i = s && s.counts ? s.counts.findIndex(c => c > 0) : -1;
+      return i >= 0 ? { words: levels[i] + " · " + (i + 1) + " of " + levels.length, sort: i } : { words: String(v), sort: null };
+    }
+    if (typeof v === "boolean") return { words: v ? "yes" : "no", sort: v ? 1 : 0 };
+    return { words: typeof v === "number" ? (isNum(v) ? fmtNum(v) : "not a finite number") : String(v), sort: isNum(v) ? v : null };
+  };
+  const valueText = (o: Observation) => valueOf(o).words;
+  const altsIn = uniq(obs.map(x => String(x.o.alternative)).concat(aggs.map(a => String(a.alternative))));
+  const metricsIn = uniq(obs.map(x => String(x.o.metric)).concat(aggs.map(a => String(a.metric))));
+  const casesIn = uniq(obs.map(x => caseKey(x.o.case)).concat(aggs.map(a => caseKey(a.case))));
+  const invalidN = obs.filter(x => x.why || x.o.valid === false).length;
+  const select = (key: string, label: string, opts: Array<[string, string]>) => opts.length > 1 ? '<label class="av-select"><span class="av-select-label">' + esc(label) + '</span><select data-av-obs-filter="' + key + '"><option value="">All</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join("") + '</select></label>' : "";
+  // Row ids are this view's own, so the view can appear more than once in a report. A row's case is written as its
+  // URI-encoded case key (as the trace links write it), so evidence naming no case never puts a control character in
+  // markup and the case filter's values match the rows'.
+  const rowId = ctx.uid("obs");
+  const controls = obs.length || aggs.length ? '<div class="av-ledger-controls av-obs-controls" data-av-obs-controls>' +
+    '<label class="av-searchbox">' + icon("search") + '<input type="search" data-av-obs-filter="q" placeholder="Search values, notes, excerpts, sources" aria-label="Search observations"></label>' +
+    select("alt", "Alternative", altsIn.map(a => [a, ctx.arms.label(a)])) + select("metric", "Metric", metricsIn.map(mm => [mm, mName(mm)])) + select("case", "Case", casesIn.map(c => [encodeURIComponent(c), c === NO_CASE ? "No case named" : caseLabel(data, ctx, c)])) +
+    (invalidN ? '<div class="av-seg" role="group" aria-label="Validity"><button type="button" class="av-seg-btn" aria-pressed="true" data-av-obs-valid="">All</button><button type="button" class="av-seg-btn" aria-pressed="false" data-av-obs-valid="valid">Valid</button><button type="button" class="av-seg-btn" aria-pressed="false" data-av-obs-valid="invalid">Invalid <span class="av-num">' + invalidN + '</span></button></div>' : "") +
+    (obs.length && aggs.length ? '<div class="av-seg" role="group" aria-label="Evidence"><button type="button" class="av-seg-btn" aria-pressed="true" data-av-obs-kind="">All</button><button type="button" class="av-seg-btn" aria-pressed="false" data-av-obs-kind="observation">Observations</button><button type="button" class="av-seg-btn" aria-pressed="false" data-av-obs-kind="aggregate">Supplied totals <span class="av-num">' + fmtInt(aggs.length) + '</span></button></div>' : "") +
+    '<span class="av-ledger-count av-num" data-av-obs-count aria-live="polite">' + plural(obs.length, "observation") + (aggs.length ? " · " + plural(aggs.length, "supplied total") : "") + '</span>' +
+    '<button type="button" class="av-btn av-btn--ghost av-btn--sm" data-av-obs-csv>' + icon("download") + 'CSV of rows in view</button></div>' : "";
+  const sortHead = (key: string, label: string) => '<th scope="col" aria-sort="none"><button type="button" class="av-sortbtn" data-av-obs-sort="' + key + '" aria-label="Sort by ' + esc(label.toLowerCase()) + '">' + esc(label) + icon("sort") + '</button></th>';
+  const rows = obs.map(({ o, i, why }) => {
+    const invalid = !!why || o.valid === false;
+    const reason = why || text(o.invalid_reason) || (o.valid === false ? "marked invalid" : "");
+    const q = [ctx.arms.label(String(o.alternative)), mName(String(o.metric)), cName(o.case), valueText(o), o.note, o.excerpt, o.source, o.unit, reason].filter(x => x !== undefined && x !== null && x !== "").join(" ").toLowerCase();
+    const sortBy = invalid ? null : valueOf(o).sort;
+    return '<tr id="' + esc(rowId + "-" + i) + '" data-obs="' + i + '" data-kind="observation"' + (sortBy !== null ? ' data-sort-value="' + sortBy + '"' : "") + ' data-alt="' + esc(o.alternative) + '" data-metric="' + esc(o.metric) + '" data-case="' + esc(encodeURIComponent(caseKey(o.case))) + '" data-valid="' + (invalid ? "invalid" : "valid") + '" data-q="' + esc(q) + '"' + (i >= OBS_PAGE ? ' data-av-page' : "") + '>' +
+      '<td>' + ctx.arms.tag(String(o.alternative), { id: false }) + '</td><td class="av-obs-metric">' + esc(mName(String(o.metric))) + '</td><td class="av-obs-case">' + (cName(o.case) ? esc(cName(o.case)) : '<span class="av-muted">—</span>') + '</td>' +
+      '<td class="av-obs-val">' + (invalid ? '<span class="av-inv-count">' + icon("slash") + 'invalid</span><span class="av-obs-reason">' + esc(reason) + '</span>' : '<b class="av-num">' + esc(valueText(o)) + '</b>') + '</td>' +
+      '<td class="av-muted">' + esc(o.unit === undefined || o.unit === null ? "" : String(o.unit)) + '</td>' +
+      // The note, the excerpt and where the observation came from read as one account, as in the supplied totals below:
+      // a run path then shares the widest column instead of wrapping to a word per line in a column of its own.
+      '<td class="av-obs-detail">' + (text(o.note) ? '<span class="av-obs-note">' + inline(o.note) + '</span>' : "") + (text(o.excerpt) ? message(o.excerpt, { label: "Excerpt", clamp: 3, cls: "av-msg--compact", title: "Excerpt: " + ctx.arms.label(String(o.alternative)) }) : "") +
+      (text(o.source) || text(o.id) ? '<span class="av-obs-src">' + (text(o.source) ? sourceHtml(text(o.source)) : "") + (text(o.id) ? '<code class="av-obs-id">' + esc(o.id) + '</code>' : "") + '</span>' : "") +
+      (text(o.note) || text(o.excerpt) || text(o.source) || text(o.id) ? "" : '<span class="av-muted">—</span>') + '</td></tr>';
   }).join("");
+  const table = obs.length ? '<div class="av-table-wrap av-obs-wrap" tabindex="0" role="region" aria-label="Observations"><table class="av-table av-obs" data-av-obs-table><thead><tr>' + sortHead("alt", "Alternative") + sortHead("metric", "Metric") + sortHead("case", "Case") + sortHead("value", "Value") + '<th scope="col">Unit</th><th scope="col">Note, excerpt and source</th></tr></thead><tbody data-av-obs-body>' + rows + '</tbody></table>' +
+    '<p class="av-empty" data-av-obs-empty hidden>No observation matches. <button type="button" class="av-linkbtn" data-av-obs-clear>Clear the filters</button></p>' +
+    (obs.length > OBS_PAGE ? '<p class="av-chart-note" data-av-obs-more-note>Showing the first ' + fmtInt(OBS_PAGE) + ' of ' + fmtInt(obs.length) + '. <button type="button" class="av-linkbtn" data-av-obs-more>Show all</button></p>' : "") + '</div>' : "";
+  const aggTable = aggs.length ? '<div class="av-subhead">' + icon("table") + 'Supplied totals</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Supplied totals"><table class="av-table av-obs"><thead><tr><th scope="col">Alternative</th><th scope="col">Metric</th><th scope="col">Case</th><th scope="col">Total</th><th scope="col">Source and note</th></tr></thead><tbody>' +
+    aggs.map(a => { const am = metricOf(data, String(a.metric)), rated = isRate(am); const parts = [isNum(a.k) && isNum(a.n) ? fmtInt(a.k) + " of " + fmtInt(a.n) + (a.n > 0 && a.k >= 0 && a.k <= a.n ? " · " + fmtRate(a.k / a.n) : "") : "", isNum(a.mean) ? "mean " + fmtVal(metricOf(data, String(a.metric)), a.mean) : "", isNum(a.sd) ? "sd " + a.sd : "", isNum(a.median) ? "median " + fmtVal(am, a.median) : "", isNum(a.lo) && isNum(a.hi) ? "interval as reported " + (rated ? fmtRate(a.lo) + " to " + fmtRate(a.hi) : fmtVal(am, a.lo) + " to " + fmtVal(am, a.hi)) : "", isObject(a.counts) ? Object.entries(a.counts).map(([k, v]) => k + " " + v).join(", ") : "", !isNum(a.k) && isNum(a.n) ? "n " + a.n : ""].filter(Boolean); return '<tr data-kind="aggregate" data-alt="' + esc(a.alternative) + '" data-metric="' + esc(a.metric) + '" data-case="' + esc(encodeURIComponent(caseKey(a.case))) + '"><td>' + ctx.arms.tag(String(a.alternative), { id: false }) + '</td><td>' + esc(mName(String(a.metric))) + '</td><td>' + (cName(a.case) ? esc(cName(a.case)) : '<span class="av-muted">—</span>') + '</td><td class="av-num">' + esc(parts.join(" · ") || "—") + '</td><td>' + (text(a.source) ? sourceHtml(text(a.source)) : "") + (text(a.note) ? ' <span class="av-muted">' + inline(a.note) + '</span>' : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : "";
+  const intro = '<p class="av-fail-intro"><b class="av-num">' + fmtInt(obs.length) + '</b> ' + (obs.length === 1 ? "observation" : "observations") + (invalidN ? ', <span class="av-inv-count">' + fmtInt(invalidN) + ' invalid</span> (kept, with why, never counted as a low value)' : "") + (aggs.length ? ' · ' + plural(aggs.length, "supplied total") : "") + '.</p>';
+  return frame("observations", input, selectionNotes(data, ctx, f, altsIn, "") + intro + controls + table + aggTable + '<noscript><p class="av-chart-note">Every row is shown; filters need scripts.</p></noscript>');
+}
 
-  const top = [...reasons].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-  const why = top.length ? ` Invalid, by reason: ${top.slice(0, 3).map(([r, n]) => `${stripText(String(r)).replace(/[.;:,]+$/, "")} (${fmtInt(n)})`).join("; ")}${top.length > 3 ? `; and ${plural(top.length - 3, "other reason")}` : ""}.` : "";
-  const sentence = `${esc(plural(observed, "observation"))}${observed ? ` (${esc(fmtInt(valid))} valid, ${esc(fmtInt(invalid))} invalid)` : ""}${aggs.length ? `${observed ? " and " : ""}${esc(plural(aggs.length, "aggregate"))}` : ""}.${invalid ? `${esc(why)} An invalid observation has no usable value; it is counted here and never read as a failure.` : ""}`;
-  const description = input.description ?? "Every observation and every supplied aggregate, filterable and sortable. Select a column heading to sort; excerpts open in place.";
-  return frame("observations", { ...input, description }, `<p class="av-jv-lede av-obs-lede">${sentence}</p>${tools}<div class="av-scroll-x av-obs-wrap"><table class="av-obs" data-av-table="observations" data-av-noun="observations">${head}<tbody>${body}</tbody></table></div>`);
+/** A source as written. A source given as one complete web address is the author's link and opens when the reader
+ * follows it; a web address inside other words stays text with a copy button, since the report opens offline. */
+function sourceHtml(s: string): string {
+  const whole = webAddress(s.trim());
+  if (whole) return '<a class="av-obs-source" href="' + esc(whole) + '" rel="noopener noreferrer" target="_blank">' + esc(whole) + '</a>' + copyButton(whole, "Copy the address");
+  const url = /\bhttps?:\/\/[^\s<>"']+/.exec(s);
+  return '<span class="av-obs-source">' + inline(s) + '</span>' + (url ? copyButton(url[0], "Copy the address") : "");
+}
+/** The text itself when it is a single, complete http or https address, else null. */
+function webAddress(s: string): string | null {
+  // A host, then an optional path, query or fragment; no credentials, spaces, quotes or angle brackets. Matched as
+  // text, so it reads the same wherever the report renders, with or without a URL parser.
+  return /^https?:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?(?:[/?#][^\s<>"'`\\]*)?$/i.test(s) ? s : null;
 }

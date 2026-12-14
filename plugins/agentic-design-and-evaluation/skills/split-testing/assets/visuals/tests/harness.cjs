@@ -1,8 +1,5 @@
-// Loads the built browser bundle (dist/agentic-visuals.js) into an isolated
-// node:vm context and runs named cases. The renderers are pure string
-// functions, so most cases need no DOM; the few that exercise browser behavior
-// use the small stubs below. A case script prints one JSON line of results,
-// which test_rendering.py turns into one subtest per case.
+// Node-side checks use the shipped bundle and a fresh registry per context.
+// The matching Python wrapper reads one JSON result per named case.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -101,61 +98,26 @@ function cards(html) {
 
 /** Section ids of a rendered report, in order. */
 function sectionIds(html) {
-  return [...html.matchAll(/<section class="av-section" id="([^"]+)"/g)].map(m => m[1]);
+  return [...html.matchAll(/<section\b(?=[^>]*\bdata-av-section\b)[^>]*\sid="([^"]+)"/g)].map(m => m[1]);
 }
 
-// ------------------------------------------------------------------ browser stubs
+function frame(html, type) { return element(html, 'data-av-block="' + type + '"'); }
 
-/** Enhance a rendered report with a minimal element stub and return a function
- * that opens the run drawer for run i and returns the drawer's markup. Only the
- * paths enhance() takes for a report without ledger, index or diagrams are stubbed. */
-function drawerOpener(V, spec) {
-  const listeners = {};
-  const body = { innerHTML: "" };
-  const win = { Event: class { constructor(type) { this.type = type; } }, addEventListener() {}, removeEventListener() {}, scrollY: 0 };
-  const doc = { defaultView: win, dispatchEvent() { return true; } };
-  const dialog = {
-    open: false, contains: () => false, showModal() { this.open = true; }, setAttribute() {}, addEventListener() {}, removeEventListener() {},
-    querySelector: selector => selector === "[data-av-drawer-body]" ? body : null,
-  };
-  const report = {
-    ownerDocument: doc, matches: selector => selector === "[data-av-report]",
-    querySelector: selector => selector === "[data-av-drawer]" ? dialog : null, querySelectorAll: () => [],
-    addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {}, contains: () => true, setAttribute() {}, removeAttribute() {},
-  };
-  V.enhance(report, V.createContext(spec, spec.cases || {}));
-  if (!listeners.click) fail("enhance() attached no click handler for the run drawer");
-  return i => {
-    body.innerHTML = "";
-    const mark = { dataset: { run: String(i) } };
-    listeners.click({ target: { closest: selector => selector === "[data-run]" ? mark : null } });
-    return body.innerHTML;
-  };
+/** The words in a rendered fragment, independent of line wrapping and inline markup. */
+function text(html) {
+  return html.replace(/<wbr\s*\/?>/gi, "").replace(/<[^>]*>/g, " ")
+    .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 }
 
-/** A document stub carrying embedded JSON blocks and one mount target; loading
- * the bundle with it runs autoMount() exactly as a browser would at load. */
-function autoMountDocument(blocks) {
-  const attributes = new Map();
-  const target = {
-    innerHTML: "", ownerDocument: null,
-    hasAttribute: name => attributes.has(name), getAttribute: name => attributes.has(name) ? attributes.get(name) : null,
-    setAttribute: (name, value) => { attributes.set(name, String(value)); }, removeAttribute: name => { attributes.delete(name); },
-    matches: () => false, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}, contains: () => false,
-  };
-  const win = { Event: class { constructor(type) { this.type = type; } }, addEventListener() {}, removeEventListener() {}, scrollY: 0 };
-  const nodes = Object.fromEntries(Object.entries(blocks).map(([id, text]) => [id, { getAttribute: name => name === "type" ? "application/json" : null, textContent: text }]));
-  const document = {
-    readyState: "complete", defaultView: win, dispatchEvent() { return true; }, addEventListener() {},
-    getElementById: id => nodes[id] || null, querySelector: selector => selector === "[data-av-mount]" ? target : null,
-  };
-  target.ownerDocument = document;
-  return { document, target, attributes };
+function row(html, label) {
+  const found = (html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/g) || []).find(tr => text(tr).includes(label));
+  if (!found) fail("no row containing " + label);
+  return found;
 }
 
 module.exports = {
   cards,
   VISUALS, loadVisuals, plain, test, report,
-  fail, includes, excludes, equal, ok, count, withoutStory, throws, element, sectionIds, snippet,
-  drawerOpener, autoMountDocument,
+  fail, includes, excludes, equal, ok, count, withoutStory, throws, element, frame, text, row, sectionIds, snippet,
 };

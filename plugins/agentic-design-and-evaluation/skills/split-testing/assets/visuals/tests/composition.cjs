@@ -1,7 +1,7 @@
 // The trial composition follows the data and the narrative; the block registry
 // adds and restores types; an unknown or failing block leaves a visible notice;
-// checks shade required checks by outcome and measures neutrally; the drawer and
-// auto-mount paths render what the document carries.
+// checks shade required checks by outcome and measures neutrally; individual
+// records are checked in test_records.py.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -21,7 +21,7 @@ const ALL = ["verdict", "setup", "arms", "cases", "failures", "checks", "pairwis
 test("the example trial composes every default section in order", () => {
   const spec = V.trialReport(example, exampleNarrative);
   H.equal(ids(spec), ALL, "section ids");
-  H.equal(H.sectionIds(V.renderReport(spec)), ["story", ...ALL], "rendered section ids: the story first");
+  H.equal(H.sectionIds(V.renderReport(spec)), ["verdict", "story", ...ALL.slice(1)], "the decision opens the page, then its story");
 });
 
 test("pairwise appears only with pairwise data", () => {
@@ -50,9 +50,9 @@ test("with one arm the checks section keeps only the measures the case dossiers 
   const spec = V.trialReport(measured);
   const section = spec.sections.find(s => s.id === "checks");
   H.equal(H.plain([section.title, section.blocks[0].required]), ["Recorded measures", false], "a measures section");
-  const html = H.element(V.renderReport(spec), 'class="av-block av-block--checks"');
+  const html = H.frame(V.renderReport(spec), "checks");
   H.includes(html, "<code>words</code>", "the numeric measure");
-  H.includes(html, '<span class="av-num-median">100</span>', "its median");
+  H.includes(H.text(H.row(html, "words")), "100 median of 2", "its median");
   H.excludes(html, "reply_written", "the required check, which the dossier shows");
 });
 
@@ -122,28 +122,28 @@ test("narrative groups add a ladder per group and section the run grid", () => {
   const spec = V.trialReport(data, { groups: [{ label: "First", cases: ["c1"], note: "Group note." }, { label: "Second", cases: ["c2"] }], include: ["arms", "grid"] });
   H.equal(spec.sections.find(s => s.id === "arms").blocks.map(b => [b.type, b.title]), [["ladder", "All cases"], ["ladder", "First"], ["ladder", "Second"]], "arms blocks");
   const html = V.renderReport(spec);
-  const ladders = html.split('class="av-block av-block--ladder"').slice(1);
+  const ladders = html.split('data-av-block="ladder"').slice(1);
   H.equal(ladders.length, 3, "ladder blocks");
   H.includes(ladders[0], "3 of 5 valid runs passed", "the pooled rate for arm a");
   H.includes(ladders[1], "2 of 2 valid runs passed", "arm a in the first group");
   H.includes(ladders[2], "0 of 2 valid runs passed", "arm a in the second group");
-  const tap = H.element(html, 'class="av-block av-block--tapestry"');
-  H.equal(H.count(tap, "av-tap-row--group"), 3, "group rows in the run grid");
-  for (const label of ["First", "Second", "Other cases", "Group note."]) H.includes(tap, label, `the group heading ${label}`);
+  const tap = H.frame(html, "tapestry");
+  H.equal(H.count(tap, "av-trow--group"), 3, "group rows in the run grid");
+  for (const label of ["First", "Second", "In no group", "Group note."]) H.includes(tap, label, `the group heading ${label}`);
 });
 
 test("a narrative decision becomes the verdict with the plan's rule", () => {
   const spec = V.trialReport(example, exampleNarrative);
   const verdict = spec.sections[0].blocks[0];
   H.equal([verdict.type, verdict.verdict, verdict.rule], ["verdict", "adopt", example.plan.decision_rule], "verdict block");
-  H.includes(V.renderReport(spec), 'data-verdict="adopt"', "the adopt stamp");
+  H.includes(V.renderReport(spec), 'data-av-verdict="adopt"', "the adopt stamp");
 });
 
 test("without a decision the verdict says none was recorded and quotes the rule in full", () => {
   const html = V.renderReport(V.trialReport(example));
-  H.includes(html, 'data-verdict="none"', "the none stamp");
+  H.includes(html, 'data-av-verdict="none"', "the none stamp");
   H.includes(html, "No decision was recorded with these results.", "the no-decision headline");
-  H.includes(H.element(html, 'class="av-block av-block--verdict"'), V.escapeText(example.plan.decision_rule), "the whole rule");
+  H.includes(H.frame(html, "verdict"), V.escapeText(example.plan.decision_rule), "the whole rule");
 });
 
 test("titles fall back from narrative title to question, trial name and a default", () => {
@@ -168,35 +168,35 @@ test("trialReport refuses data without a runs array", () => {
 
 test("an unknown block type renders a notice naming every valid type", () => {
   const html = V.renderBlock({ type: "sparkline" }, V.createContext({}));
-  H.includes(html, 'class="av-block av-block-error" role="note"', "the notice element");
-  H.includes(html, "Unknown block type “sparkline”", "the unknown type");
+  H.includes(html, 'role="alert"', "the notice element");
+  H.includes(H.text(html), 'Unknown block type "sparkline"', "the unknown type");
   const types = H.plain(V.blockTypes());
   H.ok(types.length >= 21, `only ${types.length} block types`);
-  for (const type of types) H.includes(html, `<code>${type}</code>`, `the valid type ${type}`);
+  for (const type of types) H.ok(H.text(html).split(/[, .]+/).includes(type), `the valid type ${type}`);
 });
 
 test("a block without a type renders a notice", () => {
-  H.includes(V.renderBlock({}, V.createContext({})), "Unknown block type", "the notice");
+  H.includes(V.renderBlock({}, V.createContext({})), "Each block needs a type", "the notice");
 });
 
 test("an unknown block inside a report leaves the rest of the section intact", () => {
   const html = V.renderReport({ title: "T", sections: [{ title: "S", blocks: [{ type: "text", text: "Before." }, { type: "nope" }, { type: "text", text: "After." }] }] });
-  for (const needle of ["Before.", "Unknown block type “nope”", "After."]) H.includes(html, needle);
+  for (const needle of ["Before.", 'Unknown block type "nope"', "After."]) H.includes(H.text(html), needle);
 });
 
 test("a throwing renderer renders a notice with its message", () => {
   const restore = V.registerBlock("explodes", () => { throw new Error("no data for this view"); });
   try {
     const html = V.renderBlock({ type: "explodes" }, V.createContext({}));
-    H.includes(html, "The explodes block could not render.", "the notice");
+    H.includes(html, "The explodes view could not render.", "the notice");
     H.includes(html, "no data for this view", "the message");
   } finally { restore(); }
 });
 
 test("a trial block without trial data renders a notice that names the missing field", () => {
   const html = V.renderReport({ title: "T", sections: [{ title: "S", blocks: [{ type: "ladder" }, { type: "ledger" }] }] });
-  H.equal(H.count(html, "av-block-error"), 2, "notices");
-  H.includes(html, "needs trial data", "the explanation");
+  H.includes(H.text(H.frame(html, "ladder")), "trial's data", "the ladder explains its input");
+  H.includes(H.text(H.frame(html, "ledger")), "No runs were recorded", "the missing ledger data");
 });
 
 test("renderReport refuses a specification without a title or sections", () => {
@@ -215,12 +215,12 @@ test("registerBlock adds a type and its restore function removes it", () => {
 });
 
 test("registerBlock replaces a built-in and restore brings the original back", () => {
-  const ctx = V.createContext({});
-  const original = V.renderBlock({ type: "text", text: "Same." }, ctx);
+  const render = () => V.renderBlock({ type: "text", text: "Same." }, V.createContext({}));
+  const original = render();
   const restore = V.registerBlock("text", () => "<p>replaced</p>");
-  H.equal(V.renderBlock({ type: "text", text: "Same." }, ctx), "<p>replaced</p>", "replaced output");
+  H.equal(render(), "<p>replaced</p>", "replaced output");
   restore();
-  H.equal(V.renderBlock({ type: "text", text: "Same." }, ctx), original, "restored output");
+  H.equal(render(), original, "restored output");
 });
 
 test("nested registrations restore in reverse order", () => {
@@ -244,85 +244,76 @@ test("required checks are shaded pass/fail and other boolean measures neutrally"
   const data = F.gridTrial({ a: { c: "PPF" }, b: { c: "PFF" } }, run => ({ checks: { reply_written: run.passed === true, cites_source: run.repeat !== 2, words: 100 } }));
   data.plan.scenarios[0].required = ["reply_written"];
   const html = V.renderBlock({ type: "checks" }, V.createContext({ trial: data }));
-  const required = H.element(html, "<tr><th scope=\"row\"><code>reply_<wbr>written</code>");
-  const measure = H.element(html, "<tr><th scope=\"row\"><code>cites_<wbr>source</code>");
-  H.equal(H.count(required, 'class="av-heat"'), 2, "pass/fail-shaded cells in the required row");
-  H.equal(H.count(required, "av-heat--measure"), 0, "neutral cells in the required row");
-  H.equal(H.count(measure, 'class="av-heat av-heat--measure"'), 2, "neutral cells in the measure row");
-  H.ok(html.indexOf("Required checks") < html.indexOf("Recorded measures"), "required checks come first");
-  H.excludes(html, "<code>words</code>", "a numeric check in the heatmap");
+  const required = H.row(html, "reply_written"), measure = H.row(html, "cites_source");
+  H.equal(H.count(required, "av-meter--pass"), 2, "required check cells");
+  H.equal(H.count(measure, "av-meter--pass"), 0, "pass colors on recorded measures");
+  H.equal(H.count(measure, "av-meter--accent"), 2, "neutral measure cells");
+  H.ok(html.indexOf(required) < html.indexOf(measure), "required checks come first");
+  H.excludes(html, "<code>words</code>", "a numeric check in the pass table");
 });
 
 test("the judge row is shaded as an outcome, not a measure", () => {
   const data = F.gridTrial({ a: { c: "PF" } }, run => ({ judge: { verdict: run.passed ? "pass" : "fail" } }));
-  const row = H.element(V.renderBlock({ type: "checks" }, V.createContext({ trial: data })), "<tr><th scope=\"row\">verdict = pass</th>");
-  H.equal(H.count(row, "av-heat--measure"), 0, "neutral judge cells");
-  H.includes(row, '<span class="av-frac"><b>1</b>/2</span>', "one of two judged runs passed");
+  const row = H.row(V.renderBlock({ type: "checks" }, V.createContext({ trial: data })), "Judge said pass");
+  H.equal(H.count(row, "av-meter--pass"), 1, "one judge cell");
+  H.includes(H.text(row), "1 / 2", "one of two judged runs passed");
 });
 
-// ------------------------------------------------------------------ drawer and auto-mount
-
-test("the run drawer shows a run's record", () => {
-  const spec = V.trialReport(example, exampleNarrative);
-  const open = H.drawerOpener(V, spec);
-  const i = example.runs.findIndex(r => r.judge && r.judge.reason && Object.keys(r.checks || {}).length);
-  const run = example.runs[i], html = open(i);
-  H.includes(html, `Run ${i + 1} of ${example.runs.length}`, "the run position");
-  H.includes(html, V.escapeText(exampleNarrative.cases[run.scenario]), "the case label");
-  H.includes(html, V.escapeText(run.judge.reason), "the judge reason");
-  // Names may wrap after an underscore.
-  for (const name of Object.keys(run.checks)) H.includes(html, `<code>${V.escapeText(name).replace(/_/g, "_<wbr>")}</code>`, `the check ${name}`);
-  H.includes(html, '<span class="av-chip av-chip--req">required</span>', "the required marker");
-  H.includes(html, V.escapeText(run.final_message_excerpt), "the output excerpt");
-  H.includes(html, `${V.escapeText(example.run_directory.replace(/\/+$/, ""))}/runs/${V.escapeText(run.job)}/`, "the native record path");
+test("a neighboring view cannot take over the title or reading guide of another view", () => {
+  const html = V.renderReport({ title: "Readings", sections: [
+    { id: "av-sections-pop", title: "Inventory", blocks:
+      ["stock", "stock-how", "stock-t", "rest-t", "rest"].map(id => ({
+        id, title: id, type: "table", columns: ["Shelf", "Stock"], rows: [["Front", 12]], read: { how: "Count items." },
+      })) },
+  ] });
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  H.ok(ids.includes("stock") && ids.includes("stock-how") && ids.includes("stock-t"), "the first table has a view, guide and label");
+  const duplicates = ids.filter((id, i) => ids.indexOf(id) !== i);
+  H.equal(duplicates, [], "labels and destinations with more than one target");
+  H.equal(H.count(html, 'data-av-block="table"'), 5, "kept all five tables");
 });
 
-test("the run drawer explains why an invalid run is invalid", () => {
-  const spec = V.trialReport(example);
-  const i = example.runs.findIndex(r => r.passed === null);
-  const html = H.drawerOpener(V, spec)(i);
-  H.includes(html, "Invalid because", "the invalid reason label");
-  H.includes(html, V.escapeText(example.runs[i].invalid_reason || example.runs[i].status), "the reason");
-  H.includes(html, "av-badge--invalid", "the invalid badge");
-  H.excludes(html, "av-badge--fail", "a failure badge");
-});
-
-test("auto-mount renders trial data with its narrative", () => {
-  const stub = H.autoMountDocument({ "av-trial": JSON.stringify(example), "av-narrative": JSON.stringify(exampleNarrative) });
-  H.loadVisuals({ document: stub.document });
-  H.ok(stub.attributes.has("data-av-mounted"), "the target is not marked mounted");
-  H.ok(stub.attributes.has("data-av-ready"), "the report is not marked ready");
-  H.includes(stub.target.innerHTML, V.escapeText(exampleNarrative.title), "the narrative title");
-  H.equal(H.sectionIds(stub.target.innerHTML), ["story", ...ALL], "rendered section ids: the story first");
-});
-
-test("auto-mount renders a specification, lending it the trial when present", () => {
-  const spec = { title: "Spec title", sections: [{ title: "Arms", blocks: [{ type: "ladder" }] }] };
-  const stub = H.autoMountDocument({ "av-spec": JSON.stringify(spec), "av-trial": JSON.stringify(example) });
-  H.loadVisuals({ document: stub.document });
-  H.includes(stub.target.innerHTML, "Spec title", "the specification title");
-  H.includes(stub.target.innerHTML, 'data-arm="checklist"', "a ladder drawn from the trial");
-  H.excludes(stub.target.innerHTML, "av-block-error", "a notice");
-});
-
-test("auto-mount ignores an unreadable narrative and still renders the trial", () => {
-  const stub = H.autoMountDocument({ "av-trial": JSON.stringify(example), "av-narrative": "{not json" });
-  H.loadVisuals({ document: stub.document });
-  H.includes(stub.target.innerHTML, 'data-verdict="none"', "the bare composition");
-});
-
-test("auto-mount shows a visible alert when the data cannot render", () => {
-  const stub = H.autoMountDocument({ "av-trial": JSON.stringify({ runs: "not a list" }) });
-  H.loadVisuals({ document: stub.document });
-  H.includes(stub.target.innerHTML, 'role="alert"', "the alert");
-  H.includes(stub.target.innerHTML, "This report could not render.", "the alert text");
-});
-
-test("auto-mount leaves a document without report data untouched", () => {
-  const stub = H.autoMountDocument({});
-  H.loadVisuals({ document: stub.document });
-  H.equal(stub.target.innerHTML, "", "target markup");
-  H.ok(!stub.attributes.has("data-av-mounted"), "the target was marked mounted");
+test("every ordered pair of built-in views can share a report, including two copies of one view", () => {
+  const V = H.loadVisuals();
+  const read = name => JSON.parse(fs.readFileSync(path.join(H.VISUALS, "examples", name), "utf8"));
+  const collection = read("collection.json");
+  for (const member of collection.members) {
+    for (const field of ["narrative", "trial", "comparison"]) if (member[field]) member[field] = read(member[field]);
+  }
+  const trial = V.memberReport(collection, "reply-guidance");
+  const lunch = V.memberReport(collection, "sandwich");
+  for (const a of lunch.comparison.alternatives) a.group = ["Kitchen", a.id];
+  const showcase = read("showcase-spec.json");
+  const specs = [showcase, trial, lunch, V.collectionReport(collection), V.compareReport(collection, "reply-guidance", "sandwich")];
+  const samples = new Map();
+  for (const spec of specs) for (const section of spec.sections) {
+    for (const b of section.blocks) if (!samples.has(b.type)) samples.set(b.type, b);
+  }
+  for (const type of ["cost-gain", "plan", "tapestry"]) samples.set(type, { type });
+  samples.set("hierarchy", { type: "hierarchy", metric: "taste" });
+  H.equal([...samples.keys()].sort(), V.blockTypes().sort(), "example coverage");
+  const context = () => V.createContext({
+    trial: trial.trial, comparison: lunch.comparison, collection,
+    arms: [...showcase.arms, ...trial.arms, ...lunch.arms],
+  }, trial.cases);
+  const render = (block, ctx) => {
+    const html = V.renderBlock(block, ctx);
+    H.ok(html.trim() && !html.includes("av-block-error"), "failed to render " + block.type);
+    return html;
+  };
+  const { text } = H;
+  const standalone = new Map([...samples].map(([key, block]) => [key, text(render(block, context()))]));
+  for (const a of samples.values()) for (const b of samples.values()) {
+    const ctx = context(), first = render(a, ctx), second = render(b, ctx);
+    const pair = a.type + " + " + b.type;
+    const ids = [...(first + second).matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+    const unique = new Set();
+    for (const id of ids) {
+      H.ok(!unique.has(id), pair + " repeats id " + id);
+      unique.add(id);
+    }
+    H.ok(text(first) === standalone.get(a.type) && text(second) === standalone.get(b.type), pair + " changes the evidence");
+  }
 });
 
 H.report();

@@ -900,7 +900,19 @@ class CheckerAgreementTest(unittest.TestCase):
             n({"story": plain, "readings": {"setup": "s", "cases": "c", "runs": "r", "arms": "a", "pairwise": "p"}, "sections": [{"title": "Choose", "reading": "R.", "blocks": [matrix]}]}, "ghost"),
             sp({"title": "Counts", "story": plain, "sections": [{"title": "C", "reading": "R.", "blocks": [{"type": "intervals", "independent": True, "rows": [{"label": "L", "k": 1, "n": 2, "cases": 2}], "read": {"shows": "", "how": "", "says": "S."}}]}]}),
         ]
-        self.compare(corpus, {**self.trials, "variant": variant, "ghost": ghost})
+        trials = {**self.trials, "variant": variant, "ghost": ghost}
+        for key, default in (("judge_required", True), ("unclear_fails", False), ("timeout_fails", False), ("requires_exposure", False)):
+            for value in (default, not default):
+                scenarios = [dict(s, judge={"question": "Correct?"}) for s in variant["plan"]["scenarios"]]
+                scenarios[1][key] = value
+                name = f"{key}-{value}"
+                trials[name] = {**variant, "plan": {**variant["plan"], "scenarios": scenarios}}
+                corpus.append(n({"story": plain}, name))
+        scenarios = [dict(s, judge={}) for s in variant["plan"]["scenarios"]]
+        scenarios[1]["judge_required"] = False
+        trials["empty-question"] = {**variant, "plan": {**variant["plan"], "scenarios": scenarios}}
+        corpus.append(n({"story": plain}, "empty-question"))
+        self.compare(corpus, trials)
 
     def test_examples_and_hostile_documents_agree(self) -> None:
         with Scratch() as directory:

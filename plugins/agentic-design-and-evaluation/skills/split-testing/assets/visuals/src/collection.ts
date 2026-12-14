@@ -632,8 +632,8 @@ export function matchRows(a: MemberSummary, b: MemberSummary): Array<{ a: Member
   return [...out, ...left.map(x => ({ a: x, b: null, how: "" })), ...right.map(y => ({ a: null, b: y, how: "" }))];
 }
 
-/** Passed and valid counts of one setup on one case. */
-export function caseCell(collection: CollectionModel, s: MemberSummary, arm: string, scenario: string): { k: number; n: number } | null {
+/** Passed and valid counts of one setup on one case. The first argument is unused and kept for the published signature. */
+export function caseCell(_collection: CollectionModel, s: MemberSummary, arm: string, scenario: string): { k: number; n: number } | null {
   // The same per-case values every comparison is taken from.
   const c = s.rows.find(r => r.id === arm)?.perCase?.find(x => x.id === scenario);
   return c ? { k: c.k, n: c.n } : null;

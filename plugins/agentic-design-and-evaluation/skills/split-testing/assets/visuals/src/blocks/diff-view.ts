@@ -1,36 +1,45 @@
-/** A line diff as markup, shared by every view that shows one (setup, alternatives, diff): each line with its number in
- * both texts and its sign, the words that changed where a removed line is replaced by an added one, and long unchanged
- * stretches folded behind their count. */
+/** A line diff as a table: line numbers on both sides, a sign that does not rely on color, word-level marks inside
+ * replaced lines, and unchanged stretches folded. A fold never opens in place: the whole diff opens in the inspector,
+ * so revealing lines never moves the page, and print shows every line. */
+import type { DiffLine } from "../diff";
+import { diffRuns, wordDiff } from "../diff";
 import { esc, fmtInt } from "../core";
-import { diffRuns, DiffLine, wordDiff } from "../diff";
+import { icon } from "../ui";
 
-function diffRow(l: DiffLine, pieces?: Array<{ text: string; changed: boolean }>): string {
-  const sign = l.op === "add" ? "+" : l.op === "del" ? "−" : "", word = l.op === "add" ? "Added: " : l.op === "del" ? "Removed: " : "";
-  const body = pieces ? pieces.map(p => p.changed ? `<mark class="av-diff-word">${esc(p.text)}</mark>` : esc(p.text)).join("") : esc(l.text);
-  return `<div class="av-diff-row av-diff-row--${l.op}"><span class="av-diff-n" aria-hidden="true">${l.a ?? ""}</span><span class="av-diff-n" aria-hidden="true">${l.b ?? ""}</span><span class="av-diff-sign" aria-hidden="true">${sign}</span><span class="av-diff-text">${word ? `<span class="av-sr">${word}</span>` : ""}${body}</span></div>`;
+function pieces(ps: Array<{ text: string; changed: boolean }>, cls: string): string {
+  return ps.map(p => p.changed ? '<mark class="' + cls + '">' + esc(p.text) + '</mark>' : esc(p.text)).join("");
 }
 
-/** Rows for a run of diff lines; a removed line directly replaced by an added one marks the words that changed. */
-function diffRows(lines: readonly DiffLine[]): string {
-  let out = "";
-  for (let i = 0; i < lines.length;) {
-    if (lines[i].op !== "del") { out += diffRow(lines[i]); i++; continue; }
-    let d = i; while (d < lines.length && lines[d].op === "del") d++;
-    let e = d; while (e < lines.length && lines[e].op === "add") e++;
-    const dels = lines.slice(i, d), adds = lines.slice(d, e), words = dels.map((l, k) => k < adds.length ? wordDiff(l.text, adds[k].text) : null);
-    out += dels.map((l, k) => diffRow(l, words[k]?.before)).join("") + adds.map((l, k) => diffRow(l, words[k]?.after)).join("");
-    i = e;
-  }
-  return out;
-}
-
-/** A whole diff's rows, unchanged stretches folded, and how many rows it shows before any fold is opened. */
-export function diffBody(lines: readonly DiffLine[]): { html: string; rows: number } {
-  const runs = diffRuns(lines);
-  return {
-    rows: runs.reduce((n, r) => n + (r.fold ? 1 : r.lines.length), 0),
-    html: runs.map(r => r.fold
-      ? `<details class="av-diff-fold"><summary><span>${esc(`${fmtInt(r.lines.length)} unchanged ${r.lines.length === 1 ? "line" : "lines"}`)}</span></summary>${diffRows(r.lines)}</details>`
-      : diffRows(r.lines)).join(""),
+/** name: the region's name while it scrolls, which says which texts it compares. */
+export function diffBody(lines: readonly DiffLine[], name = "Line by line difference"): { html: string; rows: number } {
+  const runs = diffRuns(lines, 3, 6);
+  let rows = 0;
+  const row = (l: DiffLine, textHtml?: string) => {
+    rows++;
+    const sign = l.op === "add" ? "+" : l.op === "del" ? "−" : "";
+    const word = l.op === "add" ? "added" : l.op === "del" ? "removed" : "unchanged";
+    return '<tr class="av-dl av-dl--' + l.op + '"><td class="av-dl-n" aria-hidden="true">' + (l.a ?? "") + '</td><td class="av-dl-n" aria-hidden="true">' + (l.b ?? "") + '</td><td class="av-dl-m" aria-hidden="true">' + sign + '</td><td class="av-dl-t"><span class="av-sr">' + word + ': </span>' + (textHtml ?? esc(l.text)) + '</td></tr>';
   };
+  const render = (ls: readonly DiffLine[]) => {
+    let out = "";
+    for (let i = 0; i < ls.length; i++) {
+      // A stretch of removed lines followed by added ones: pair them for word marks.
+      if (ls[i].op === "del") {
+        let j = i; while (j < ls.length && ls[j].op === "del") j++;
+        let k = j; while (k < ls.length && ls[k].op === "add") k++;
+        const dels = ls.slice(i, j), adds = ls.slice(j, k);
+        const marks = dels.map((d, x) => x < adds.length ? wordDiff(d.text, adds[x].text) : null);
+        out += dels.map((d, x) => row(d, marks[x] ? pieces(marks[x]!.before, "av-wd-del") : undefined)).join("");
+        out += adds.map((a, x) => row(a, x < marks.length && marks[x] ? pieces(marks[x]!.after, "av-wd-add") : undefined)).join("");
+        i = k - 1;
+        continue;
+      }
+      out += row(ls[i]);
+    }
+    return out;
+  };
+  const html = '<div class="av-diff" data-av-diff><div class="av-table-wrap" data-av-scroll="' + esc(name) + '"><table class="av-difftable">' + runs.map(r => r.fold
+    ? '<tbody class="av-dl-foldrow"><tr><td colspan="4"><button type="button" class="av-dl-foldbtn" data-av-diff-open>' + icon("chevron-down") + fmtInt(r.lines.length) + ' unchanged lines</button></td></tr></tbody><tbody class="av-dl-fold" data-av-fold hidden>' + render(r.lines) + '</tbody>'
+    : '<tbody>' + render(r.lines) + '</tbody>').join("") + '</table></div></div>';
+  return { html, rows };
 }

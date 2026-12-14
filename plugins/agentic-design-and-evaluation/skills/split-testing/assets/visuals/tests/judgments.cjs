@@ -39,83 +39,89 @@ const pref = (a, b, winner, extra = {}) => ({ a, b, winner, ...extra });
 
 // ------------------------------------------------------------------ alternatives
 
-test("alternatives nests group paths and leaves ungrouped alternatives at the top", () => {
+const arm = (html, id) => H.element(html, `data-arm="${id}"`);
+const rowText = (html, label) => H.text(H.row(html, label));
+
+test("alternatives keeps the outer and inner groups with the right alternative", () => {
   const html = render("alternatives", {}, ads());
-  H.equal(H.count(html, 'class="av-alt-group"'), 4, "Direction A, its Concept 1 and Concept 2, and Direction B");
+  H.includes(H.text(arm(html, "a1")), "Direction A › Concept 1");
+  H.includes(H.text(arm(html, "a2")), "Direction A › Concept 2");
+  H.includes(H.text(arm(html, "b1")), "Direction B");
+  H.excludes(H.text(arm(html, "b1")), "Concept");
 });
 
-test("alternatives shows group nesting as nested lists, outermost first", () => {
-  const html = render("alternatives", {}, ads());
-  const a = H.element(html, '<li class="av-alt-group"><div class="av-alt-group-head"><span class="av-alt-group-name">Direction A<');
-  H.includes(a, ">Concept 1<", "Concept 1 inside Direction A");
-  H.includes(a, ">Concept 2<", "Concept 2 inside Direction A");
-  H.excludes(a, ">Direction B<", "Direction B outside Direction A");
-  H.ok(H.element(html, 'class="av-alt-list av-alt-list--root av-alt-list--nested"').includes('data-arm="c1"'), "the ungrouped alternative sits at the root");
-  H.includes(html, "in 2 groups nested 2 deep", "the lede names the nesting");
+test("alternatives leaves an ungrouped alternative outside every group", () => {
+  const plain = H.text(arm(render("alternatives", {}, ads()), "c1"));
+  H.includes(plain, "Plain");
+  H.excludes(plain, "Direction");
+  H.excludes(plain, "Concept");
 });
 
-test("alternatives puts shared attributes on one line and only differing ones in a table", () => {
+test("alternatives states shared attributes once and compares the differing values", () => {
   const html = render("alternatives", {}, ads());
-  const shared = H.element(html, 'class="av-alt-shared"');
-  H.includes(shared, "<dt>channel</dt>", "channel is shared");
-  H.includes(shared, "<dt>budget</dt>", "budget is shared");
-  H.excludes(shared, "<dt>tone</dt>", "tone differs, so it is not on the shared line");
-  const table = H.element(html, 'class="av-table av-alt-table"');
-  H.includes(table, '<th scope="col">tone</th>', "tone is a column");
-  H.excludes(table, '<th scope="col">channel</th>', "channel is not a column");
-  H.includes(table, 'data-label="tone"', "cells carry their column name for the phone layout");
-  H.includes(html, "<strong>tone</strong>", "the lede names what differs");
+  const words = H.text(html);
+  for (const value of ["channel search", "budget 500"]) H.equal(H.count(words, value), 1, value);
+  H.includes(rowText(html, "tone"), "tone calm bold urgent calm");
+  H.excludes(H.text(H.element(html, "<table")), "channel");
 });
 
-test("alternatives letters the texts, shares a letter between identical texts and diffs from the baseline", () => {
+test("alternatives compares changed words against the baseline and identifies identical content", () => {
   const html = render("alternatives", {}, ads());
-  H.includes(html, ">Text A<", "Text A"); H.includes(html, ">Text B<", "Text B");
-  H.excludes(html, ">Text C<", "no third text: b1 repeats a1's");
-  const a = H.element(html, 'class="av-alt-text" open');
-  H.includes(a, 'data-arm="a1"', "a1 uses Text A"); H.includes(a, 'data-arm="b1"', "b1 shares Text A");
-  H.includes(html, "the baseline’s text", "the diff names its reference");
-  H.includes(html, "av-diff-row--add", "an added line"); H.includes(html, "av-diff-row--del", "a removed line");
-  H.includes(html, '<mark class="av-diff-word">', "the changed words are marked");
-  H.includes(html, "+ 1 line added", "the diff counts additions");
-  H.includes(html, "1 alternative recorded none", "an alternative with no text is said to record none");
+  H.includes(H.text(arm(html, "a1")), "baseline");
+  const words = H.text(html);
+  H.includes(words, "Save two hours against Save an hour");
+  H.includes(words, "+1 −1");
+  H.includes(words, "Do not fall behind content identical to Save an hour");
+  H.includes(H.text(H.element(H.row(html, "removed:"), "<mark")), "an hour");
+  H.includes(H.text(H.element(H.row(html, "added:"), "<mark")), "two hours");
+  H.includes(words, "Try it free. No card needed.");
 });
 
-test("alternatives says so when nothing but descriptions tells the alternatives apart", () => {
+test("alternatives accounts for missing content when other alternatives have text", () => {
+  const words = H.text(render("alternatives", {}, ads()));
+  H.ok(/(?:Plain|1 alternative)[^.]*(?:no (?:text|content)|none|missing|not recorded)/i.test(words), "Plain has no recorded text");
+});
+
+test("alternatives shows descriptions without inventing attributes or content", () => {
   const html = render("alternatives", {}, { alternatives: [{ id: "pb", label: "Peanut butter" }, { id: "jam", label: "Jelly", description: "Grape." }], metrics: [] });
-  H.includes(html, "No attributes or texts were recorded", "no invented difference");
-  H.excludes(html, "av-alt-table", "no table"); H.excludes(html, "av-alt-shared", "no shared line");
-  H.includes(html, "Peanut butter", "a label"); H.includes(html, "Grape.", "a description");
+  H.includes(H.text(arm(html, "pb")), "Peanut butter");
+  H.includes(H.text(arm(html, "jam")), "Grape.");
+  H.excludes(html, "<table");
+  H.excludes(html, "Shared by every alternative");
 });
 
-test("alternatives treats one alternative as nothing to compare", () => {
+test("alternatives shows a single alternative's attributes without a comparison", () => {
   const html = render("alternatives", {}, { alternatives: [{ id: "only", attributes: { a: 1 } }], metrics: [] });
-  H.includes(html, "One alternative is recorded", "single");
-  H.includes(html, "<dt>a</dt>", "its attributes show");
+  H.includes(H.text(html), "only");
+  H.includes(H.text(html), "a 1");
+  H.excludes(html, "Where they differ");
 });
 
-test("alternatives warns when alternatives listed as identical differ", () => {
-  const html = render("alternatives", {}, ads({ identical: [["a1", "a2"], ["a1", "b1"]] }));
-  H.includes(html, "listed as identical", "the chip");
-  H.includes(html, "but differs from", "the difference is named");
+test("alternatives names the differences in supposedly identical alternatives", () => {
+  const words = H.text(render("alternatives", {}, ads({ identical: [["a1", "a2"], ["a1", "b1"]] })));
+  H.includes(words, "Save an hour and Save two hours are called identical");
+  H.includes(words, "tone and content differ");
+  H.includes(words, "Save an hour and Do not fall behind are called identical");
 });
 
 test("alternatives narrows to a subset and hides named attributes", () => {
   const html = render("alternatives", { alternatives: ["a1", "b1"], hide: ["tone"] }, ads());
-  H.excludes(html, 'data-arm="a2"', "a2 left out"); H.includes(html, 'data-arm="b1"', "b1 kept");
-  H.excludes(html, "<dt>tone</dt>", "tone hidden"); H.includes(html, "Left out of this view: tone", "the omission is stated");
+  H.excludes(html, 'data-arm="a2"');
+  H.includes(html, 'data-arm="b1"');
+  H.excludes(H.text(html), "urgent");
+  H.includes(H.text(html), "channel search");
+  H.ok(/(?:hidden|omitted|left out)[^.]*tone/i.test(H.text(html)), "disclose that tone is hidden");
 });
 
-test("alternatives renders explicit data without a report comparison", () => {
+test("alternatives renders explicit data and explains missing input", () => {
   const html = V.renderBlock({ type: "alternatives", data: ads() }, V.createContext({}));
-  H.includes(html, "Save an hour", "labels from the explicit data");
-  const missingData = V.renderBlock({ type: "alternatives" }, V.createContext({}));
-  H.includes(missingData, "could not render", "a block with no data says so");
-  H.includes(missingData, "needs comparison data", "and says what it needs");
+  H.includes(H.text(html), "Save an hour");
+  H.includes(H.text(V.renderBlock({ type: "alternatives" }, V.createContext({}))), "needs a comparison");
 });
 
 // ------------------------------------------------------------------ preferences
 
-/** Judgments between a, b and c: a leads b 3-1 with a tie and an unreached judgment; c loses to both. */
+/** Judgments between a, b and c: a leads b 3-1 with a tie and an unreached judgment; c loses to a and splits with b. */
 function judged(extra = {}) {
   return ads({
     alternatives: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
@@ -128,97 +134,112 @@ function judged(extra = {}) {
   });
 }
 
-test("preferences shows wins, losses and ties per pair as a win matrix", () => {
+test("preferences gives each side of a pair with ties and the counts in words", () => {
   const html = render("preferences", {}, judged());
-  const matrix = H.element(html, 'class="av-jv-matrix"');
-  const row = H.element(matrix, '<tr data-arm="a">');
-  H.includes(row, "<b>3</b>–<b>1</b>", "a beat b 3 times and lost once");
-  H.includes(row, "+1 tie", "the tie sits beside it");
-  H.includes(row, "A beat B 3 times", "the cell says it in words for a screen reader");
-  H.includes(H.element(matrix, '<tr data-arm="b">'), "<b>1</b>–<b>3</b>", "b's side of the same pair");
+  H.includes(rowText(html, "3–1"), "A 3–1 1t");
+  H.includes(rowText(html, "1–3"), "B 1–3 1t");
+  H.ok(H.cards(html).some(card => card.title === "A vs B: 3 won, 1 lost, 1 tie"), "pair counts in words");
 });
 
-test("preferences counts undecided judgments and never as losses", () => {
+test("preferences counts undecided judgments separately from losses", () => {
   const html = render("preferences", {}, judged());
-  H.includes(html, "1 undecided", "the lede counts it");
-  H.includes(html, "reached no decision", "and says it is left out");
-  const rate = H.element(html, 'class="av-jv-table"');
-  H.includes(H.element(rate, 'data-arm="a"'), 'data-label="Wins">4<', "a's wins over b (3) and c (1)");
-  H.includes(H.element(rate, 'data-arm="a"'), 'data-label="Losses">1<', "the undecided judgment is not a loss");
+  H.includes(H.text(html), "1 judgment reached no valid winner");
+  H.includes(H.text(html), "Won Lost Tied");
+  H.includes(rowText(html, "80%"), "A 4 1 1 80%");
 });
 
-test("preferences gives win rates over decisive judgments, with a Wilson interval where cases are not repeated", () => {
-  // A's decisive judgments: 3 in case us (two wins over B, one over C) and 2 in uk (a win and a loss against B).
-  // Pooled over two cases that each were judged more than once, 4 of 5 has no interval: Wilson's 37.6%–96.4% ("38%–96%") must not show.
-  const html = render("preferences", {}, judged());
-  const a = H.element(H.element(html, 'class="av-jv-table"'), 'data-arm="a"');
-  H.includes(a, '<span class="av-rate">80%</span>', "4 wins in 5 decisive judgments");
-  H.includes(a, "5 decisive across 2 cases, no interval", "the decisive count, and why it has no interval");
-  H.excludes(a, "38%–96%", "the pooled interval");
-  // Within one case the judgments are its repeats, and the rate keeps its interval: 3 of 3, Wilson 43.9%–100%.
-  const us = H.element(H.element(render("preferences", { cases: ["us"] }, judged()), 'class="av-jv-table"'), 'data-arm="a"');
-  H.includes(us, '<span class="av-rate">100%</span>', "3 wins in 3 decisive judgments in us");
-  H.includes(us, "44%–100%", "the interval within one case");
-  H.includes(us, "3 decisive", "the decisive count");
+test("preferences gives Wilson intervals within one case and withholds them across repeated cases", () => {
+  const a = arm(render("preferences", {}, judged()), "a");
+  H.includes(H.text(a), "80% 4 won of 5");
+  H.includes(a, "pooled over 2 cases, no interval");
+  H.excludes(H.text(a), "38%–96%");
+  // Two wins against B and one against C. Wilson for 3/3 is 43.9% to 100%.
+  const us = arm(render("preferences", { cases: ["us"] }, judged()), "a");
+  H.includes(H.text(us), "100% 3 won of 3");
+  H.includes(H.text(us), "44%–100%");
 });
 
 test("preferences names the judges and counts judgments without one", () => {
-  const html = render("preferences", {}, judged({ preferences: [...judged().preferences, pref("a", "b", "a")] }));
-  const judges = H.element(html, 'class="av-jv-judges"');
-  H.includes(judges, ">ana<", "ana"); H.includes(judges, ">ben<", "ben"); H.includes(judges, "not named", "an unnamed judgment is counted");
-  H.includes(html, "1 without a named judge", "the lede says so");
+  const words = H.text(render("preferences", {}, judged({ preferences: [...judged().preferences, pref("a", "b", "a")] })));
+  H.includes(words, "ana");
+  H.includes(words, "ben");
+  H.ok(/1 (?:without|unnamed|not named)|(?:unnamed|not named)[: ]+1/i.test(words), "one judgment without a judge");
 });
 
-test("preferences summarizes rankings as first places and mean rank", () => {
-  const html = render("preferences", {}, ads({ alternatives: [{ id: "a" }, { id: "b" }, { id: "c" }], rankings: [{ order: ["a", "b", "c"], judge: "x" }, { order: ["a", "c", "b"], judge: "y" }, { order: ["b", "a", "c"], judge: "z" }] }));
-  H.includes(html, "Mean rank", "the rankings table");
-  const first = H.element(html, 'data-label="First places"'), mean = H.element(html, 'data-label="Mean rank"');
-  H.includes(first, "2 of 3", "a is first twice in three"); H.includes(first, "67%", "a share of first places");
-  H.includes(mean, "1.33", "mean rank (1 + 1 + 2) / 3");
-  H.includes(html, 'class="av-jv-dist"', "the positions");
-  H.includes(html, "each ranking also counts as a win", "the matrix says rankings feed it");
+const rankings = ads({
+  alternatives: [{ id: "a" }, { id: "b" }, { id: "c" }],
+  rankings: [{ order: ["a", "b", "c"], judge: "x" }, { order: ["a", "c", "b"], judge: "y" }, { order: ["b", "a", "c"], judge: "z" }],
 });
 
-test("preferences breaks the record down by case and marks the leader", () => {
+test("preferences counts each ranking as one judgment per pair", () => {
+  const html = render("preferences", {}, rankings);
+  H.includes(rowText(html, "2–1"), "a 2–1 3–0");
+  H.includes(H.text(arm(html, "a")), "5 won of 6");
+});
+
+test("preferences shows first places, mean rank and positions for rankings", () => {
+  const words = H.text(render("preferences", {}, rankings));
+  H.includes(words, "2 of 3", "a is first twice");
+  H.includes(words, "67%", "a's first-place share");
+  H.includes(words, "1.33", "a's mean rank (1 + 1 + 2) / 3");
+  H.ok(/position|second|2nd/i.test(words), "ranking positions");
+});
+
+test("preferences breaks down the record by case", () => {
   const html = render("preferences", {}, judged());
-  const by = H.element(html, 'class="av-jv-table av-jv-table--by"');
-  H.includes(by, "United States", "a case label"); H.includes(by, ">uk<", "a case with no label shows its id");
-  H.includes(by, "highest in this row", "the leader is marked for a screen reader");
+  H.includes(rowText(html, "United States"), "100%", "A wins all three US decisions");
+  H.includes(rowText(html, "uk"), "50%", "A splits the UK decisions");
 });
 
-test("preferences reads one criterion at a time and tabulates all of them", () => {
-  const prefs = [pref("a", "b", "a", { metric: "taste" }), pref("a", "b", "a", { metric: "taste" }), pref("a", "b", "b", { metric: "price" }), pref("a", "b", "b", { metric: "price" }), pref("a", "b", "a")];
-  const data = ads({ alternatives: [{ id: "a" }, { id: "b" }], preferences: prefs });
-  const overall = render("preferences", {}, data);
-  H.includes(overall, "on <strong>overall</strong>", "judgments naming no criterion are the overall ones");
-  H.includes(overall, "By criterion", "the criteria are tabulated"); H.includes(overall, ">taste<", "taste"); H.includes(overall, ">price<", "price");
-  const taste = render("preferences", { metric: "taste" }, data);
-  H.includes(taste, "on <strong>taste</strong>", "the chosen criterion"); H.includes(H.element(taste, '<tr data-arm="a">'), "<b>2</b>–<b>0</b>", "a swept taste");
+const criteriaData = ads({
+  alternatives: [{ id: "a" }, { id: "b" }],
+  preferences: [pref("a", "b", "a", { metric: "taste" }), pref("a", "b", "a", { metric: "taste" }), pref("a", "b", "b", { metric: "price" }), pref("a", "b", "b", { metric: "price" }), pref("a", "b", "a")],
 });
 
-test("preferences counts unreadable judgments and names what is left out", () => {
+test("preferences keeps overall judgments separate from selected criteria", () => {
+  const overall = render("preferences", {}, criteriaData);
+  H.includes(rowText(overall, "1–0"), "a 1–0");
+  const taste = render("preferences", { metric: "taste" }, criteriaData);
+  H.includes(H.text(taste), "taste");
+  H.includes(rowText(taste, "2–0"), "a 2–0");
+  H.includes(rowText(render("preferences", { metric: "price" }, criteriaData), "0–2"), "a 0–2");
+});
+
+test("preferences compares outcomes across criteria", () => {
+  const html = render("preferences", {}, criteriaData);
+  H.includes(rowText(html, "taste"), "100% 0%", "a wins both taste judgments");
+  H.includes(rowText(html, "price"), "0% 100%", "b wins both price judgments");
+});
+
+test("preferences excludes malformed judgments and identifies unjudged alternatives", () => {
   const data = judged({ preferences: [pref("a", "b", "zzz"), pref("a", "a", "a"), pref("a", "ghost", "a"), pref("a", "b", "a")] });
   const html = render("preferences", {}, data);
-  H.includes(html, "3 unreadable", "three unreadable judgments counted"); H.includes(html, "could not be read", "and explained");
-  H.includes(html, "No judgment mentions C.", "an alternative nobody judged is named");
+  H.includes(H.text(arm(html, "c")), "no decisive judgment");
+  H.includes(H.text(arm(html, "a")), "1 won of 1", "only a against b is valid");
+  H.excludes(html, 'data-arm="ghost"');
+  H.ok(/3 (?:unreadable|invalid|malformed|judgments)/i.test(H.text(html)), "count all three unreadable judgments");
 });
 
-test("preferences narrows to a subset of alternatives or a group and keeps only judgments between its members", () => {
+test("preferences filters both sides of a judgment by alternative or group", () => {
   const subset = render("preferences", { alternatives: ["a", "b"] }, judged());
-  H.includes(subset, "6 head-to-head judgments", "the six judgments between a and b"); H.excludes(H.element(subset, 'class="av-jv-matrix"'), 'data-arm="c"', "no row for c");
+  H.includes(H.text(arm(subset, "a")), "3 won of 4 · 1 tie");
+  H.includes(H.text(subset), "1 judgment reached no valid winner");
+  H.excludes(subset, 'data-arm="c"');
   const grouped = ads({
     alternatives: [{ id: "x", group: ["G1"] }, { id: "y", group: ["G1"] }, { id: "z", group: ["G2"] }],
     preferences: [pref("x", "y", "x"), pref("x", "z", "z"), pref("y", "z", "y")],
   });
   const g1 = render("preferences", { groups: ["G1"] }, grouped);
-  H.includes(g1, "1 head-to-head judgment", "one judgment inside G1"); H.excludes(g1, "No judgment mentions", "nothing inside G1 goes unjudged");
+  H.includes(H.text(arm(g1, "x")), "1 won of 1");
+  H.excludes(g1, 'data-arm="z"');
   const obs = ads({ alternatives: grouped.alternatives, observations: [{ alternative: "x", metric: "signup", value: true }, { alternative: "z", metric: "signup", value: false }] });
   const kept = render("observations", { groups: ["G2"], metric: "signup" }, obs);
-  H.equal(H.count(kept, "data-av-row="), 1, "one observation inside G2");
+  H.includes(rowText(kept, "signup"), "z signup");
+  H.excludes(kept, 'data-alt="x"');
 });
 
 test("preferences is an empty notice without judgments", () => {
-  H.includes(render("preferences", {}, ads()), "No head-to-head judgments or rankings were recorded.", "empty state");
+  H.includes(H.text(render("preferences", {}, ads())), "No head-to-head judgments");
 });
 
 // ------------------------------------------------------------------ decision matrix
@@ -241,63 +262,117 @@ const SANDWICH = {
 };
 const matrix = (input, comparison) => V.renderBlock({ type: "decision-matrix", ...input }, V.createContext({ comparison }));
 
-test("decision-matrix shows each rating with its note and evidence, and a missing cell as not assessed", () => {
+test("decision-matrix associates ratings with evidence and marks missing assessments", () => {
   const html = matrix(SANDWICH);
-  H.includes(html, "Rich.", "the note"); H.includes(html, "Evidence (2)", "two pieces of evidence"); H.includes(html, "<li>Ate it twice.</li>", "evidence expands");
-  H.includes(html, "not assessed", "effort for jelly was never assessed");
-  H.includes(html, "5 of 6 cells are assessed, 1 not assessed", "the cell count");
+  const taste = H.row(html, "Taste");
+  H.includes(H.text(arm(taste, "pb")), "4 Rich. Ate it twice. A friend agreed.");
+  H.includes(H.text(arm(taste, "jelly")), "3", "Jelly's taste");
+  H.includes(rowText(html, "Mess"), "2 Knife stuck.");
+  H.includes(rowText(html, "Effort"), "5 not rated");
+  H.equal(H.count(H.text(html), "not rated"), 1, "only Jelly's effort is missing");
 });
 
 test("decision-matrix computes no total without weights", () => {
   const html = matrix({ ...SANDWICH, criteria: SANDWICH.criteria.map(({ weight, ...c }) => c) });
-  H.excludes(html, "Weighted total", "no total row"); H.excludes(html, "How the totals are computed", "no arithmetic");
-  H.includes(html, "No criterion weights were supplied, so no total is computed", "the absence is stated");
+  H.excludes(html, "Weighted total");
+  H.includes(H.text(html), "no total is computed");
 });
 
-test("decision-matrix shows the arithmetic behind each weighted total", () => {
+test("decision-matrix sums weighted ratings and excludes unweighted criteria", () => {
   const html = matrix(SANDWICH);
-  H.includes(html, "Weighted total", "the total row");
-  H.includes(html, "3×4 + 2×(1+5−2) = 20", "pb: taste 3×4, and mess reversed because lower is better (1+5−2 = 4), 2×4");
-  H.includes(html, "3×3 + 2×(1+5−5) = 11", "jelly");
-  H.excludes(html, "Effort (weight", "a criterion without a weight is not in any total");
-  H.includes(html, "Criteria without a weight are not in the total: Effort.", "and that is said");
+  const totals = H.row(html, "Weighted total");
+  // Mess is lower-is-better on 1–5, so 2 becomes 4 and 5 becomes 1.
+  H.ok(/3×4 \+ 2×(?:4|\((?:1\+5|6)−2\)) = 20/.test(H.text(arm(totals, "pb"))), "pb: 12 + 8 = 20");
+  H.ok(/3×3 \+ 2×(?:1|\((?:1\+5|6)−5\)) = 11/.test(H.text(arm(totals, "jelly"))), "jelly: 9 + 2 = 11");
+  H.ok(/(?:no weight|without a weight|not in the total)[^.]*Effort/i.test(H.text(html)), "Effort named as unweighted");
 });
 
-test("decision-matrix leaves a skipped criterion out of the total and says the total is incomplete", () => {
-  const html = matrix({ ...SANDWICH, criteria: SANDWICH.criteria.map(c => c.id === "effort" ? { ...c, weight: 1 } : c) });
-  H.includes(html, "incomplete", "jelly has no effort rating");
-  H.includes(html, "not in the total: Effort (weight 1)", "the skipped criterion is named");
-  H.includes(html, "is not comparable with a complete one", "and the caveat");
-  H.excludes(html, 'class="av-chip av-chip--pass">highest', "no leader is named when only one total is complete");
+const weighted = { ...SANDWICH, criteria: SANDWICH.criteria.map(c => c.id === "effort" ? { ...c, weight: 1 } : c) };
+
+test("decision-matrix reports the weighted sum, not the mean", () => {
+  const totals = H.row(matrix(weighted), "Weighted total");
+  const pb = H.text(arm(totals, "pb"));
+  H.includes(pb, "= 25", "12 + 8 + 5");
+  const jelly = H.text(arm(totals, "jelly"));
+  H.includes(jelly, "= 11", "9 + 2");
+  H.excludes(pb, "÷ 6", "25 divided by six");
+  H.excludes(jelly, "÷ 5", "11 divided by five");
 });
 
-test("decision-matrix refuses to guess a total it cannot compute", () => {
-  const html = matrix({ ...SANDWICH, scale: undefined });
-  H.excludes(html, "Weighted total", "no total");
-  H.includes(html, "lower-is-better and the scale has no min and max", "the reason");
+test("decision-matrix names the skipped criterion and cautions against comparing incomplete totals", () => {
+  const html = matrix(weighted);
+  const totals = H.row(html, "Weighted total");
+  const jelly = arm(totals, "jelly");
+  H.includes(H.text(jelly), "incomplete");
+  H.includes(jelly, "Effort");
+  H.excludes(H.text(arm(totals, "pb")), "incomplete");
+  H.excludes(H.text(totals), "highest");
+  H.ok(/(?:not comparable|cannot be compared|do not compare)/i.test(H.text(html)), "warn against comparing partial and complete totals");
 });
 
-test("decision-matrix reads level names from the scale and reports stray and repeated cells", () => {
-  const html = matrix({
-    alternatives: ["x", "y"], criteria: [{ id: "fun", weight: 1 }], scale: { levels: ["dull", "ok", "great"] },
-    cells: [{ criterion: "fun", alternative: "x", rating: "great" }, { criterion: "fun", alternative: "y", rating: "ok" }, { criterion: "fun", alternative: "y", rating: "dull" }, { criterion: "zzz", alternative: "x", rating: 1 }],
-  });
-  H.includes(html, "1×3 = 3", "great is level 3"); H.includes(html, "1×2 = 2", "the first y cell counts");
-  H.includes(html, "1 cell names a criterion or alternative that is not in this matrix", "a stray cell is said"); H.includes(html, "1 cell repeats a criterion and alternative", "a repeat is said");
+test("decision-matrix refuses to guess a scale for reversing ratings", () => {
+  const html = matrix({ ...weighted, scale: undefined });
+  H.excludes(H.text(html), "Weighted total");
+  H.ok(/(?:min.*max|scale.*missing|no scale)/i.test(H.text(html)), "missing bounds prevent reversal");
 });
 
-test("decision-matrix reads scores by alternative and shows a metric-linked criterion as measured", () => {
-  const data = ads({ observations: [{ alternative: "a1", metric: "signup", value: true }, { alternative: "a1", metric: "signup", value: false }, { alternative: "a2", metric: "signup", value: true }, { alternative: "a2", metric: "signup", value: true }, { alternative: "a2", metric: "signup", value: null }] });
-  const html = matrix({ alternatives: ["a1", "a2"], scale: { levels: ["poor", "ok", "great"] }, criteria: [{ id: "fit", label: "Fit", weight: 2, scores: { a1: "great", a2: "ok", ghost: "ok" } }, { id: "signup", label: "Sign-up rate", metric: "signup", weight: 1, note: "Measured in the pilot." }, { id: "flag", scores: { a1: true, a2: null } }], cells: [] }, data);
-  H.includes(html, "2×3 = 6", "scores become ratings that total"); H.includes(html, "2×2 = 4", "a2's score");
-  H.includes(html, "measured: signup", "a metric-linked criterion shows its measured value"); H.includes(html, "50%", "a1: 1 of 2"); H.includes(html, "1 invalid observation", "an invalid observation is counted beside it");
-  H.includes(html, "not scaled into a total: Sign-up rate", "a measured criterion is kept out of the total, and that is said");
-  H.includes(html, "Measured in the pilot.", "note is the description"); H.includes(html, ">yes<", "a boolean score reads yes"); H.includes(html, "1 cell names a criterion or alternative", "a score for an unknown alternative is said");
+const levels = {
+  alternatives: ["x", "y"], criteria: [{ id: "fun", weight: 1 }], scale: { levels: ["dull", "ok", "great"] },
+  cells: [{ criterion: "fun", alternative: "x", rating: "great" }, { criterion: "fun", alternative: "y", rating: "ok" }, { criterion: "fun", alternative: "y", rating: "dull" }, { criterion: "zzz", alternative: "x", rating: 1 }],
+};
+
+test("decision-matrix reads scale levels from one and uses the first repeated cell", () => {
+  const html = matrix(levels);
+  H.includes(rowText(html, "fun"), "great ok");
+  const totals = H.row(html, "Weighted total");
+  H.includes(H.text(arm(totals, "x")), "1×3 = 3");
+  H.includes(H.text(arm(totals, "y")), "1×2 = 2");
+});
+
+test("decision-matrix counts stray and repeated cells", () => {
+  const words = H.text(matrix(levels));
+  H.ok(/1 (?:stray|unknown|cell names)/i.test(words), "one unknown criterion");
+  H.ok(/1 (?:duplicate|repeat|cell repeats)/i.test(words), "one duplicate cell");
+});
+
+const measured = ads({ observations: [
+  { alternative: "a1", metric: "signup", value: true }, { alternative: "a1", metric: "signup", value: false },
+  { alternative: "a2", metric: "signup", value: true }, { alternative: "a2", metric: "signup", value: true }, { alternative: "a2", metric: "signup", value: null },
+] });
+const scored = {
+  alternatives: ["a1", "a2"], scale: { levels: ["poor", "ok", "great"] }, cells: [],
+  criteria: [
+    { id: "fit", label: "Fit", weight: 2, scores: { a1: "great", a2: "ok", ghost: "ok" } },
+    { id: "signup", label: "Sign-up rate", metric: "signup", weight: 1, note: "Measured in the pilot." },
+    { id: "flag", scores: { a1: true, a2: null } },
+  ],
+};
+
+test("decision-matrix uses scores as shorthand for ratings and counts unknown alternatives", () => {
+  const html = matrix(scored, measured);
+  H.includes(rowText(html, "flag"), "yes");
+  H.excludes(rowText(html, "Fit"), "not rated");
+  const totals = H.row(html, "Weighted total");
+  H.includes(H.text(arm(totals, "a1")), "2×3 = 6");
+  H.includes(H.text(arm(totals, "a2")), "2×2 = 4");
+  H.ok(/1 (?:stray|unknown|cell names)/i.test(H.text(html)), "one unknown alternative");
+});
+
+test("decision-matrix reports measured values and invalid counts separately from weighted ratings", () => {
+  const html = matrix(scored, measured);
+  const rate = H.row(html, "Sign-up rate");
+  H.includes(H.text(rate), "Measured in the pilot.");
+  H.includes(H.text(arm(rate, "a1")), "50%");
+  H.includes(H.text(arm(rate, "a2")), "100%");
+  H.includes(H.text(arm(rate, "a2")), "1 invalid");
+  H.excludes(H.text(arm(rate, "a1")), "invalid");
+  H.ok(/(?:not scaled|excluded|not in the total)[^.]*Sign-up rate/i.test(H.text(html)), "exclude the measured criterion from totals");
 });
 
 test("decision-matrix takes its alternatives from the report's comparison", () => {
   const html = matrix({ criteria: [{ id: "k" }], cells: [{ criterion: "k", alternative: "a1", rating: 1 }] }, ads());
-  H.includes(html, "Save an hour", "the comparison's label"); H.includes(html, "not assessed", "the other alternatives were not assessed");
+  H.includes(H.text(html), "Save an hour");
+  H.equal(H.count(H.text(html), "not rated"), 3, "the other three alternatives were not assessed");
 });
 
 // ------------------------------------------------------------------ observations
@@ -318,45 +393,70 @@ function observed() {
 
 test("observations lists every observation and every aggregate", () => {
   const html = render("observations", {}, observed());
-  H.equal(H.count(html, "data-av-row="), 8, "six observations and two aggregates");
-  H.includes(html, "12 of 340", "an aggregate count"); H.includes(html, "mean 9.5", "an aggregate mean"); H.includes(html, "3.5%", "the aggregate rate");
-  H.includes(html, "6 observations", "the lede counts observations"); H.includes(html, "2 aggregates", "and aggregates");
+  H.equal(H.count(html, 'data-valid="'), 6, "six observations");
+  H.includes(H.text(html), "6 observations");
+  H.includes(H.text(html), "2 supplied totals");
+  H.includes(rowText(html, "12 of 340"), "Plain signup");
+  H.includes(rowText(html, "mean"), "mean $9.50 · sd 2.1 · n 40");
 });
 
-test("observations counts invalid ones visibly and never as failures", () => {
-  const html = render("observations", {}, observed());
-  H.includes(html, "never read as a failure", "the lede says how they are read");
-  H.includes(html, "2 invalid", "the invalid count includes the one with no value");
-  H.includes(html, "export failed", "a reason, as given"); H.includes(html, "no value", "a missing value is shown");
-  H.equal(H.count(html, 'data-outcome="invalid"'), 3, "two invalid rows and the filter button");
-  H.excludes(html, "av-mark--fail", "no failure mark"); H.excludes(html, "av-badge--fail", "no failure badge");
+test("observations gives the rate beside aggregate binary counts", () => {
+  H.includes(rowText(render("observations", {}, observed()), "12 of 340"), "3.5%");
 });
 
-test("observations is filterable and sortable by markup the page enhancer reads", () => {
+test("observations keeps missing and invalid values distinct from negative outcomes", () => {
   const html = render("observations", {}, observed());
-  const tools = H.element(html, "data-av-ledger-tools");
-  H.includes(tools, 'data-filter="arm"', "alternative filter"); H.includes(tools, 'data-filter="case"', "case filter"); H.includes(tools, 'data-filter="metric"', "metric filter");
-  H.includes(tools, 'data-filter="text"', "search"); H.includes(tools, 'data-outcome="aggregate"', "aggregate toggle"); H.includes(tools, "hidden", "hidden until enhanced");
-  const table = H.element(html, 'data-av-table="observations"');
-  H.includes(table, 'data-sortable="num"', "a numeric sort column"); H.includes(table, 'data-col="value"', "named columns");
-  H.includes(table, 'data-case="us"', "rows carry case"); H.includes(table, 'data-metric="cost"', "and metric"); H.includes(table, 'data-av-noun="observations"', "the noun for counts");
+  H.includes(H.text(html), "2 invalid");
+  H.includes(rowText(html, "Tracking was down"), "invalid no value");
+  H.includes(rowText(html, "export failed"), "invalid export failed");
+  H.equal(H.count(html, 'data-valid="invalid"'), 2, "invalid rows");
+  H.includes(rowText(html, "United States no"), "no 2");
 });
 
-test("observations folds an excerpt away and links only web sources", () => {
+test("observations supplies filters and row data for the reader", () => {
   const html = render("observations", {}, observed());
-  H.includes(html, '<details class="av-obs-excerpt"><summary>Excerpt</summary>', "the excerpt expands in place"); H.includes(html, "Invoice 4471", "its text");
-  H.includes(html, '<a href="https://example.test/export.csv" rel="noopener noreferrer">', "a web source links");
-  H.excludes(html, 'href="javascript:', "a script URL never becomes a link"); H.includes(html, "javascript:alert(1)", "but still shows as text");
+  const tools = H.element(html, "data-av-obs-controls");
+  for (const key of ["alt", "case", "metric", "q"]) H.includes(tools, `data-av-obs-filter="${key}"`);
+  H.includes(tools, 'data-av-obs-valid="invalid"');
+  const row = H.row(html, "First session.");
+  H.includes(row, 'data-case="us"');
+  H.includes(row, 'data-metric="signup"');
+  H.includes(row, 'data-alt="a1"');
 });
 
-test("observations reads each value by its metric", () => {
+test("observations exposes sorting by value", () => {
   const html = render("observations", {}, observed());
-  H.includes(html, 'av-obs-bool--good" data-value="true"', "a binary value with better higher"); H.includes(html, 'av-obs-bool--bad" data-value="false"', "its opposite");
-  H.includes(html, '<span class="av-obs-unit">USD</span>', "a unit"); H.includes(html, "<span class=\"av-obs-level\">good</span><span class=\"av-obs-sub\">3 of 3</span>", "an ordinal level with its position");
+  H.ok(/sort/i.test(H.row(html, "Value")), "sortable value column");
+});
+
+test("observations lets readers filter for supplied totals", () => {
+  const html = render("observations", {}, observed());
+  H.ok(/aggregate|supplied totals/i.test(H.text(H.element(html, "data-av-obs-controls"))), "filter for aggregates");
+});
+
+test("observations preserves multiline excerpts and links only web sources", () => {
+  const html = render("observations", {}, observed());
+  H.includes(rowText(html, "Invoice 4471"), "Invoice 4471 line two");
+  H.includes(H.row(html, "First session."), 'href="https://example.test/export.csv"');
+  H.excludes(html, 'href="javascript:');
+  H.includes(rowText(html, "12 of 340"), "javascript:alert(1)");
+});
+
+test("observations reads binary and monetary values by their metric", () => {
+  const html = render("observations", {}, observed());
+  H.includes(rowText(html, "First session."), "signup United States yes 1");
+  H.includes(rowText(html, "United States no"), "signup United States no 2");
+  H.includes(rowText(html, "Invoice 4471"), "cost uk $12.50");
+});
+
+test("observations shows the ordinal level and its position", () => {
+  const quality = rowText(render("observations", {}, observed()), "quality");
+  H.includes(quality, "good");
+  H.includes(quality, "3 of 3");
 });
 
 test("observations is an empty notice without data", () => {
-  H.includes(render("observations", {}, ads()), "No observations or aggregates were recorded.", "empty state");
+  H.includes(H.text(render("observations", {}, ads())), "No observations or supplied totals");
 });
 
 // ------------------------------------------------------------------ escaping and registration
@@ -381,22 +481,24 @@ test("every supplied text field of the judgment views renders as text", () => {
   const out = ["alternatives", "preferences", "observations"].map(type => V.renderBlock({ type, title: h("block-title"), description: h("block-description"), note: h("block-note") }, ctx)).concat(V.renderBlock({ type: "decision-matrix", ...dm }, ctx)).join("\n");
   const raw = F.rawHostileFields(out);
   if (raw.length) H.fail(`unescaped markup from: ${raw.join(", ")}`);
-  for (const f of ["alt-label", "alt-description", "group-1", "attr-key", "attr-a", "text-a", "alt-note", "obs-note", "obs-excerpt", "reason", "judge", "ranker", "criterion", "cell-text", "evidence", "rating", "scale-note", "block-title"]) H.includes(out, F.escapedHostile(f), `the escaped ${f}`);
+  const fields = ["alt-label", "alt-description", "group-1", "attr-key", "attr-a", "text-a", "alt-note", "obs-note", "obs-excerpt", "reason", "judge", "ranker", "criterion", "cell-text", "evidence", "rating", "scale-note", "block-title"];
+  H.equal(fields.filter(f => !out.includes(F.escapedHostile(f))), [], "missing escaped fields");
 });
 
 test("the judgment blocks are registered and compose into a report with the other views", () => {
   for (const t of ["alternatives", "preferences", "decision-matrix", "observations"]) H.ok(V.blockTypes().includes(t), `${t} is a block type`);
-  const spec = { title: "Ads", sections: [{ title: "Setup", blocks: [{ type: "alternatives" }] }, { title: "Judged", blocks: [{ type: "preferences" }, { type: "observations" }] }], comparison: judged({ observations: observed().observations }) };
+  const comparison = judged({ observations: [{ alternative: "a", metric: "signup", value: true, note: "First session." }] });
+  const spec = { title: "Ads", sections: [{ title: "Setup", blocks: [{ type: "alternatives" }] }, { title: "Judged", blocks: [{ type: "preferences" }, { type: "observations" }, { type: "decision-matrix", ...SANDWICH }] }], comparison };
   const html = V.renderReport(spec);
-  for (const k of ["av-block--alternatives", "av-block--preferences", "av-block--observations"]) H.includes(html, k, k);
-  H.excludes(html, "av-block-error", "no block failed");
+  H.includes(H.text(arm(H.frame(html, "alternatives"), "a")), "A");
+  H.includes(H.text(H.frame(html, "preferences")), "4 won of 5");
+  H.includes(H.text(H.frame(html, "observations")), "First session.");
+  H.includes(H.text(H.frame(html, "decision-matrix")), "Rich.");
 });
 
-test("the judgment views stay within the design language", () => {
-  const data = judged({ observations: observed().observations });
-  const out = [render("alternatives", {}, data), render("preferences", {}, data), render("observations", {}, data), matrix(SANDWICH)].join("\n");
-  H.excludes(out, "style=\"color:#", "no literal colors in style attributes"); H.excludes(out, "NaN", "no NaN"); H.excludes(out, "undefined", "no undefined"); H.excludes(out, "[object", "no stringified objects");
-  H.ok(!/style="[^"]*(?:#[0-9a-f]{3,6}|rgb\()/i.test(out), "style attributes carry tokens and positions only");
+test("the judgment views never print missing or malformed values", () => {
+  const out = [render("alternatives", {}, ads()), render("preferences", {}, judged()), render("observations", {}, observed()), matrix(SANDWICH)].join("\n");
+  for (const token of ["NaN", "undefined", "[object"]) H.excludes(out, token);
 });
 
 H.report();

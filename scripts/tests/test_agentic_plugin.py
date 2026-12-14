@@ -141,7 +141,7 @@ fs.writeFileSync(output, markup);
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         markup = markup_file.read_text(encoding='utf-8')
         body = work / 'body.html'
-        body.write_text('<main class="av-report"><div id="consumer-report">' + markup +
+        body.write_text('<main class="av-app"><div id="consumer-report">' + markup +
                         '</div><img id="consumer-mark" alt="Embedded marker" '
                         'src="{{asset:marker}}"></main>', encoding='utf-8')
         marker_bytes = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'
@@ -180,6 +180,8 @@ document.getElementById('consumer-report').innerHTML = AgenticVisuals.blocks.tab
         styles = [embedded(attrs['href']) for tag, attrs in document.tags
                   if tag == 'link' and attrs.get('rel') == 'stylesheet']
         self.assertEqual(styles, [expected_assets['styles/agentic-visuals.css']])
+        self.assertIn(b'data:font/woff2;base64,' + base64.b64encode(expected_assets['vendor/fonts/av-sans.woff2']), styles[0])
+        self.assertIn(expected_assets['vendor/fonts/LICENSE'].strip(), styles[0])
         images = [attrs for tag, attrs in document.tags if tag == 'img']
         self.assertEqual(len(images), 1, 'untrusted text must not introduce an image element')
         self.assertEqual(images[0].get('id'), 'consumer-mark')
@@ -195,8 +197,9 @@ document.getElementById('consumer-report').innerHTML = AgenticVisuals.blocks.tab
         self.assertEqual(len(policy), 1)
         self.assertIn("connect-src 'none'", policy[0])
 
-        expected_row = [hostile, '0', '-12.375', 'missing', '9007199254740993']
+        expected_row = [hostile, '0', '-12.375', '—', '9007199254740993']
         self.assertIn(expected_row, document.rows)
+        self.assertTrue(any(a.get('aria-label') == 'nothing recorded' for _, a in document.tags))
         # Replay only bytes recovered from the final HTML, supplying the tiny
         # data/target interface the composition uses. This is not a browser DOM.
         replay_input = work / 'replay.json'
@@ -313,7 +316,9 @@ process.stdout.write(report.innerHTML);
                    for p in public if p.name in {'foundational-knowledge.md', 'governing-architecture.md'}}
         visual_root = PLUGIN / 'skills/split-testing/assets/visuals'
         visual_assets = {relative: (visual_root / relative).read_bytes()
-                         for relative in ('dist/agentic-startup.js', 'dist/agentic-visuals.js', 'styles/agentic-visuals.css', 'assemble.py', 'vendor/mermaid/mermaid.min.js', 'vendor/mermaid/integrity.json', 'vendor/mermaid/LICENSE', 'vendor/mermaid/NOTICE.md')}
+                         for relative in ('dist/agentic-startup.js', 'dist/agentic-visuals.js', 'styles/agentic-visuals.css', 'assemble.py',
+                                          'vendor/mermaid/mermaid.min.js', 'vendor/mermaid/integrity.json', 'vendor/mermaid/LICENSE', 'vendor/mermaid/NOTICE.md',
+                                          'vendor/fonts/av-sans.woff2', 'vendor/fonts/integrity.json', 'vendor/fonts/LICENSE', 'vendor/fonts/NOTICE.md')}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / 'source'

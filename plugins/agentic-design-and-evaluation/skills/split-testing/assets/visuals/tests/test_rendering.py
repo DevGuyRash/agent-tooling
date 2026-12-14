@@ -37,10 +37,10 @@ class OutcomesTest(NodeCases):
 
 
 class CompositionTest(NodeCases):
-    """Trial composition, the block registry, notices, check shading, the drawer and auto-mount."""
+    """Trial composition, the block registry, notices, check shading and ordered pairs."""
 
     script = "composition.cjs"
-    minimum = 35
+    minimum = 31
 
     def test_composition_registry_and_runtime(self) -> None:
         self.run_script_cases()

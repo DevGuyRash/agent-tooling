@@ -88,7 +88,6 @@ export const NUMERIC_TEXT = new RegExp(`^[${WS_CLASS}]*-?(\\d+\\.?\\d*|\\.\\d+)(
 /** The number numeric text writes, its WHITESPACE padding removed first (Number alone knows a different set). */
 export const numberOf = (text: string): number => Number(stripText(text));
 /** A blank line between paragraphs: a line break, any WHITESPACE, a line break. */
-const PARAGRAPH_BREAK = new RegExp(`\\n[${WS_CLASS}]*\\n`);
 /** An identifier: text with something in it that starts with no "$" (kept for notes) and has no whitespace at either
  * end. Every check of every kind of data holds each id to this, so every view compares ids exactly as written. */
 export const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && !v.startsWith("$") && !WHITESPACE.includes(v[0]) && !WHITESPACE.includes(v[v.length - 1]);
@@ -140,6 +139,47 @@ export function fmtInt(n: number | null | undefined): string {
 
 export function fmtPct(p: number | null | undefined, digits = 0): string {
   return isNum(p) ? `${(p * 100).toFixed(digits)}%` : "—";
+}
+
+/** The fewest decimals, up to `max`, at which shares (0 to 1) print as percentages that keep what tells them apart:
+ * no two different shares print alike, and no share strictly between none and all prints as 0% or 100%. Shares within
+ * 1e-9 of each other are the same share, so floating-point noise never asks for more digits. */
+export function pctDigits(shares: number[], max = 3): number {
+  const vs = shares.filter(isNum).sort((a, b) => a - b);
+  for (let d = 0; d < max; d++) {
+    const f = (v: number) => (v * 100).toFixed(d), none = f(0), all = f(1);
+    // Rounding keeps order, so two shares that print alike have every share between them printing alike too.
+    const clash = vs.some((v, i) => (v > 1e-9 && v < 1 - 1e-9 && (f(v) === none || f(v) === all)) || (i > 0 && v - vs[i - 1] > 1e-9 && f(v) === f(vs[i - 1])));
+    if (!clash) return d;
+  }
+  return max;
+}
+
+/** A number exactly as the data holds it: every digit, no rounding and no grouping ("2025", "0.58", "-0"). */
+export function numText(x: number): string {
+  return Object.is(x, -0) ? "-0" : String(x);
+}
+
+/** A recorded number with every digit kept and its whole part grouped by thousands ("1,234.5678", "0.58"), never
+ * rounded; a number JavaScript writes with an exponent keeps that form. */
+export function fmtExact(x: number | null | undefined): string {
+  if (!isNum(x)) return "—";
+  const s = numText(x), m = /^(-?)(\d+)(\.\d+)?$/.exec(s);
+  return m ? m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (m[3] || "") : s;
+}
+
+/** Decimal places a number is written with, exponent forms included (1.5e-7 has 8). */
+function decimalsOf(x: number): number {
+  const [mantissa, exponent] = String(Math.abs(x)).split("e");
+  const places = (mantissa.split(".")[1] || "").length - Number(exponent || 0);
+  return Math.max(0, places);
+}
+
+/** A sum of recorded numbers at the precision they were written with, so 0.1 + 0.2 reads 0.3, not 0.30000000000000004. */
+export function exactSum(values: number[]): number {
+  const vs = values.filter(isNum), total = vs.reduce((a, b) => a + b, 0);
+  const places = Math.max(0, ...vs.map(decimalsOf));
+  return places <= 100 && Math.abs(total) < 1e21 ? Number(total.toFixed(places)) : total;
 }
 
 /** Compact magnitude: 0.004, 0.42, 7.5, 312, 4.2k, 1.3M. */
@@ -226,8 +266,10 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   if (min === max) { const pad = Math.abs(min) || 1; min -= pad / 2; max += pad / 2; }
   const raw = (max - min) / Math.max(1, count), mag = 10 ** Math.floor(Math.log10(raw)), err = raw / mag;
   const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  // Whole multiples of the step, each computed afresh: adding the step repeatedly accumulates float error, so a tick
+  // meant to be zero could print as −2.8e-17.
   const ticks: number[] = [];
-  for (let t = Math.floor(min / step) * step; t <= max + step * 1e-9; t += step) ticks.push(Number(t.toPrecision(12)));
+  for (let k = Math.floor(min / step + 1e-9); k * step <= max + step * 1e-9; k++) ticks.push(k === 0 ? 0 : Number((k * step).toPrecision(12)));
   return ticks;
 }
 
@@ -249,70 +291,6 @@ export function pos(x: number): string {
   return `${(Math.max(0, Math.min(1, x)) * 100).toFixed(3)}%`;
 }
 
-// ------------------------------------------------------------- axes and hover cards
-
-/** One tick on a track: where it sits (a share of the track) and what it reads. */
-export interface Tick { x: number; label: string }
-
-/** An axis along a track: a tick mark and label at each tick, a label at either edge turned inward so none leaves the track,
- * and on a narrow track every other label left out (styles: .av-ticks). The view places it beside its axis title. */
-export function ticksHtml(ticks: Tick[], o: { top?: boolean } = {}): string {
-  const thin = ticks.length >= 5;
-  return `<div class="av-ticks${o.top ? " av-ticks--top" : ""}" aria-hidden="true">${ticks.map((t, i) => { const end = t.x <= .03 ? "start" : t.x >= .97 ? "end" : undefined; return `<span class="av-tick"${attrs({ "data-end": end, "data-minor": thin && !end && i % 2 === 1 })} style="--x:${pos(t.x)}">${esc(t.label)}</span>`; }).join("")}</div>`;
-}
-
-/** A faint vertical line across a track at each tick, so a mark reads against the axis. */
-export const gridlines = (ticks: Tick[]): string => ticks.map(t => `<span class="av-gridline" style="--x:${pos(t.x)}" aria-hidden="true"></span>`).join("");
-
-/** A hover card (enhance.ts draws it): what was tested above, the setup or item it describes beside its mark, then its
- * values as label and value rows, and a closing note. */
-export interface Tip { over?: string; title: string; mark?: { shape: string; color: string }; rows?: Array<[string, string]>; note?: string }
-
-/** The attribute that gives a mark its hover card; a row with no value is left out. */
-export const tipAttr = (t: Tip): string => ` data-av-tip="${esc(JSON.stringify({ ...t, rows: t.rows?.filter(r => typeof r[1] === "string" && r[1] !== "") }))}"`;
-
-// ------------------------------------------------------------- outcomes
-
-/** The three states a run can end in. Invalid is never a failure. */
 export type Outcome = "pass" | "fail" | "invalid";
 export const isOutcome = (v: unknown): v is Outcome => v === "pass" || v === "fail" || v === "invalid";
 export const outcomeLabel: Record<Outcome, string> = { pass: "Passed", fail: "Failed", invalid: "Invalid" };
-
-/** A run mark: filled for a pass, hollow for a failure, struck through for an
- * invalid run. Shape and fill carry the state; color only reinforces it. */
-export function outcomeMark(outcome: Outcome, extra = ""): string {
-  const o = isOutcome(outcome) ? outcome : "invalid";
-  return `<span class="av-mark av-mark--${o}${extra ? " " + esc(extra) : ""}" aria-hidden="true"></span>`;
-}
-
-/** A small pill naming a state in words beside its mark. */
-export function outcomeBadge(outcome: Outcome, label?: string): string {
-  const o = isOutcome(outcome) ? outcome : "invalid";
-  return `<span class="av-badge av-badge--${o}">${outcomeMark(o)}${esc(label ?? outcomeLabel[o])}</span>`;
-}
-
-/** Inline-limited text: paragraphs from blank lines, `code`, and **strong**. All
- * other characters are escaped, so supplied text can never become markup. */
-// Running text of two or more paragraphs this long flows into columns where its container is wide (styles: .av-flow), each paragraph whole, and
-// only where whole paragraphs make two columns of nearly even height: FLOW_EVEN is the taller column's share of the text
-// at which two 58ch columns are no taller than one 92ch column. One paragraph, or one that outweighs the rest, keeps one
-// column at the reading measure; short text stays one line of thought; and text too long to fit one screen even in
-// columns stays one column, so no one reads down and back up again.
-const FLOW_MIN = 320, FLOW_MAX = 2400, FLOW_EVEN = 0.6;
-
-export function prose(text: string | string[] | null | undefined, className = "av-prose"): string {
-  if (text === null || text === undefined) return "";
-  const parts = (Array.isArray(text) ? text : String(text).split(PARAGRAPH_BREAK)).map(s => stripText(String(s))).filter(Boolean);
-  if (!parts.length) return "";
-  const length = parts.reduce((n, p) => n + p.length, 0);
-  let before = 0, taller = 1; // the taller of the two columns whole paragraphs can make, as a share of the text
-  for (const p of parts) { before += p.length; taller = Math.min(taller, Math.max(before, length - before) / length); }
-  const flow = parts.length > 1 && taller <= FLOW_EVEN && length >= FLOW_MIN && length <= FLOW_MAX ? " av-flow" : "";
-  return `<div class="${className}${flow}">${parts.map(p => `<p>${inline(p)}</p>`).join("")}</div>`;
-}
-
-export function inline(text: string): string {
-  return esc(text)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-}

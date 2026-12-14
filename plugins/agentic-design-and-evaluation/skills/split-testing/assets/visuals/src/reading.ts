@@ -1,9 +1,9 @@
-/** What every report needs for a reader who has never heard of the work: the
- * story before the results, and with every view what it shows, how to read it
- * and what this data says. The library writes "shows" and "how" for each of its
- * views; the author writes the story and what each view says here. */
-import { esc, inline, prose, entriesOf, said } from "./core";
+/** How every view explains itself. The library supplies what each kind of view shows and how to read it (READING);
+ * the author supplies what it says for this data (a block's read.says, a section's reading). The story opens a report
+ * for a reader new to the work, before any result. */
 import type { RenderContext } from "./model";
+import { esc, stripText } from "./core";
+import { icon, inline, prose } from "./ui";
 
 export interface Reading { shows?: string | string[]; how?: string | string[]; says?: string | string[] }
 export interface Story {
@@ -23,67 +23,91 @@ export interface Story {
   glossary?: Array<{ term: string; meaning: string | string[] }>;
 }
 
-/** The library's own words for each view: what it shows and how to read it. */
-export const READING: Record<string, { shows: string; how: string }> = {
-  verdict: { shows: "The decision, the rule it was held to, and the limits of the evidence behind it.", how: "The stamp is the decision and the headline says it in a sentence. “The decision holds when” lists the conditions it depends on; “What this evidence does not show” lists what a reader should not conclude; “What would change the decision” lists the evidence that would. The box beside it quotes the rule as it was fixed before any result, with each of its terms marked met or not met." },
-  figures: { shows: "The headline numbers of the report.", how: "Each figure is one count or measure under its label; the note beneath it says what it includes. Where one figure leads, the others are the context it needs. Invalid runs are counted apart, never as failures." },
-  ladder: { shows: "How often each setup passed: on one case with the range its true pass rate likely falls in, over several cases as plain counts.", how: "Each row is one setup. Over one case, the dot is its pass rate over valid runs and the band around it is the 95% interval: the narrower the band, the more runs back it, and where two bands overlap a lot the difference could be chance. Over several cases a bar shows the share of runs that passed, “across N cases”, with no interval, since runs on one case repeat that case rather than sample new ones; each case's own rate and interval are in the case views. Fewer than five valid runs are flagged; a dashed line marks the reference setup." },
-  tapestry: { shows: "Every run as one mark, by case and setup.", how: "A filled circle passed, a hollow ring failed, a struck-through square was invalid (it has no result). Select a mark to read that run. A difference that sits in one case reads differently from one spread across all of them." },
-  checks: { shows: "How often each check held for each setup.", how: "Each row is one check, each column a setup; the number is how many valid runs met it out of how many it applied to. Required checks decide whether a run passes; the others are recorded measures that never decide a pass." },
-  pairwise: { shows: "A judge's choice between two setups' outputs on the same case, asked in both orders.", how: "Only pairs decided the same way in both orders count as wins; pairs decided differently by order are counted apart as inconsistent, and ties apart again. Each case's win rate carries its interval; the all-cases row counts decisive pairs without one, since pairs on one case repeat it." },
-  cost: { shows: "What each run used: tokens, time, commands or money, as its executor reported them.", how: "Each dot is one valid run; the bar marks the middle half of the runs and the line their median. Compare like with like: different executors report different fields." },
-  invalid: { shows: "Runs that produced no result, and why.", how: "An invalid run is neither a pass nor a failure: it is left out of every rate. The reason says what went wrong and what would give the run a result." },
-  ledger: { shows: "Every run in one table.", how: "Filter by outcome, setup or case, or search; select a row to open the run with its checks, the judge's reason, an excerpt of its output and where its full record lives." },
-  plan: { shows: "What each setup was given and how the runs were judged.", how: "Read the settings side by side; the differences between setups are what the report compares." },
-  setup: { shows: "What was compared: each setup's settings and the material it was given.", how: "Settings that differ between setups are marked; texts are shown with their differences highlighted, so you can see exactly what changed from one setup to another." },
-  cases: { shows: "Each case: the task it set, how a run passed it, and how every setup did on it.", how: "Read a case's task first, then its pass criteria, then the marks: one per run, filled for a pass, hollow for a failure. Open a case for its runs' details." },
-  failures: { shows: "Why the failed runs failed, grouped by cause.", how: "Each group is one cause, such as a required check that did not hold or a judge's rejection, with its runs as marks. Select a mark to read that run." },
-  contrast: { shows: "The difference in pass rate between setups, with its likely range on each case.", how: "Each row is one setup minus its reference, in percentage points. Right of zero means it passed more often. On one case the band is the 95% interval of the difference: a band that crosses zero means the difference could be chance. A row pooled over several cases is a hollow square with no band, since runs on one case repeat that case rather than sample new ones; the case rows under it carry the intervals." },
-  table: { shows: "Values laid out in rows and columns.", how: "Read across a row for one item, down a column to compare items on one measure; “missing” marks a value that was not recorded." },
-  matrix: { shows: "Which requirement each alternative meets.", how: "Each row is a requirement and each column an alternative; a cell says whether it is met, and “not established” where the evidence does not say." },
-  intervals: { shows: "Values with the range each likely falls in, on one scale.", how: "The dot is the value and the band its 95% interval; bands that overlap a lot mean the difference could be chance. A count gets a band only where how it was sampled allows one: a count pooled over several cases reads as a share of its runs “across N cases”, and one whose sampling is not given says “no interval”." },
-  bars: { shows: "How each item's total is made up.", how: "Each bar is one item split into parts in proportion; the number at the end is its total, and “missing” counts parts with no value." },
-  "bars-percent": { shows: "What share of each item each part makes up.", how: "Every bar runs the whole width, so the parts read as shares of their own row; the number at the end is the total the shares are of. Rows with very different totals look alike here, so read that number before comparing them, and “missing” counts parts with no value." },
-  units: { shows: "Every run as one mark, counted: how many passed out of how many had a result.", how: "Each row is one setup. A filled circle passed, a hollow ring failed, and a struck square was invalid: it has no result and is left out of the count. Marks come in tens, so a row reads like a tally. No rate or interval is drawn: with few runs the count itself is the honest summary, and the intervals view gives the range a rate likely falls in." },
-  diff: { shows: "What changed between two texts, line by line.", how: "Lines marked + are only in B and lines marked − only in A, with the words that changed highlighted; long unchanged stretches are folded behind their count. The two numbers beside each line are its place in A and in B." },
-  trend: { shows: "How values change across ordered stages.", how: "Each line is one series, stage by stage; whiskers are 95% intervals, drawn only where how a count was sampled allows one, and a gap in a line is a stage without a value. The table below lists every point, and says where a count has no interval." },
-  excerpts: { shows: "Quoted output, word for word.", how: "Each quote is shown exactly as produced, with where it came from and its outcome; it illustrates the results, it does not measure them." },
-  diagram: { shows: "A diagram of how the parts relate.", how: "Follow the arrows; the diagram's source text is under “Diagram source”." },
-  scorecard: { shows: "Every alternative on every measure, in one grid.", how: "Each cell is one alternative's summary on one measure, with its 95% interval where one exists. A measure with a better direction marks which way is better; a measure without one is never colored good or bad." },
-  metric: { shows: "One measure for each alternative, with the range it likely falls in.", how: "The dot or bar is the summary (a rate, a mean, a median or a share of levels) and the band its 95% interval; the method note says how the interval was found." },
-  difference: { shows: "The difference between alternatives on each measure, with its likely range.", how: "Each row is one alternative minus another in the measure's own units. A band that crosses zero means the difference could be chance; “better” or “worse” is said only when the band clears zero in the measure's better direction." },
-  hierarchy: { shows: "Results pooled by group, then inside each group.", how: "Read the groups first, then open a group to see the alternatives inside it; pooled values say how many alternatives they combine." },
-  alternatives: { shows: "What each alternative is: its settings and the material it was given.", how: "Read across alternatives for what differs; the reference alternative and copies given identical material are marked." },
-  preferences: { shows: "Head-to-head choices between alternatives, and rankings.", how: "Win rates count decisive judgments only; ties and unreached judgments are counted apart. Read the table of every pair for who beat whom how often." },
-  "decision-matrix": { shows: "The decider's own criteria, weights and ratings, with the total each gives.", how: "Each row is one criterion with its weight; each cell is the decider's rating of one alternative, with the evidence for it. The total is the weighted sum shown with its arithmetic: it is the decider's judgment, not a measurement." },
-  observations: { shows: "Every observation behind the summaries.", how: "Filter by validity, alternative, case or metric, or search; invalid observations say why they have no value." },
-  decisions: { shows: "What every report decided, grouped by theme.", how: "Each tile is one report: its stamp is the decision in its own words, and selecting it opens the report. The bar on top counts the decisions." },
-  reports: { shows: "Every report in the collection, with its decision, its results and how to open it.", how: "Switch between designs (cards, list, table, by model), filter by decision, theme, model or words, and pick two reports to compare them side by side. On each track the ring is the reference setup and each mark another setup; the line between them is the change." },
-  shifts: { shows: "How far each change moved its report's measure, every report on one page.", how: "Each row is one report; the ring is its reference setup and the line to each other setup is the change, green when better, red when worse, grey when the measure names no better direction. Bands are 95% intervals, drawn only for a value from one case: a report whose runs span several cases shows pooled counts without one, and its exact numbers give each case's own." },
-  "cost-gain": { shows: "Each change's effect on the result against its effect on cost.", how: "Up means more runs passed, right means each run cost more. The top left is better and cheaper; the bottom right worse and dearer. A whisker that crosses the middle line means the change in result could be chance; a change pooled over several cases has no whisker." },
-  timeline: { shows: "The reports in the order they ran, with the follow-ups that link them.", how: "Read top to bottom by day; “Follows” links a report to the one it built on, with a link to set the two side by side." },
-  matchups: { shows: "Pairs of reports worth reading together.", how: "Each card sets two reports side by side: whether the decision changed, the models each ran on, and each setup's result. Open the pair for the full comparison." },
-  "report-compare": { shows: "Two reports side by side: their decisions, what differs, and their results on one scale where they measure the same thing.", how: "A is on the left and B on the right. “What differs” says it in words; on each track A and B mark each setup's value and the line between them is the change from A to B, with its 95% interval where both values come from one case. Reports that measure different things are shown apart, never subtracted." },
+/** What each kind of view shows and how to read it, in the library's words. label names a view that has no title. */
+export const READING: Record<string, { shows: string; how: string; label?: string }> = {
+  verdict: { label: "Decision", shows: "The decision the author reached, the rule fixed before the results, and the counts the rule names.", how: "The seal is the author's decision, never the library's. Holds when says what the decision depends on, limits what it does not cover, and would change if what evidence would overturn it. Each check sets what was observed against the threshold the rule fixed." },
+  figures: { label: "Headline numbers", shows: "The headline counts.", how: "Invalid runs and observations are counted apart: they are neither passes nor failures, and no rate includes them." },
+  ladder: { label: "Pass rates", shows: "Each pass rate over valid runs, with its 95% interval.", how: "The mark is the observed rate and the bar its 95% Wilson interval; rates whose bars overlap heavily are not reliably different. Pooled over several cases, runs repeat each case rather than sample new ones, so a pooled row shows its counts without an interval. Invalid runs are counted beside the rate, never as failures. Identical arms show how far chance alone moves a rate." },
+  tapestry: { label: "Every run", shows: "Every run as one mark, by case and arm.", how: "A filled disc with a check passed, an open ring with a cross failed, and a slashed grey disc was invalid: no result, so neither pass nor failure. Select a mark to open that run." },
+  checks: { label: "Checks", shows: "How often each check held, over valid runs.", how: "Required checks decide a run's pass; recorded measures never do, whatever their value. Each cell is the share of valid runs in which the check held, with its counts; a dash means the check was not recorded there." },
+  pairwise: { label: "Pairwise judgments", shows: "Head-to-head judgments of matched runs, each pair judged in both orders.", how: "A pair counts as a win only when the judge chose the same run in both orders. Ties, inconsistent pairs and invalid pairs are counted apart, and the win rate is taken over decisive pairs with its 95% interval." },
+  cost: { label: "Cost and time", shows: "Usage and time for every valid run, as each executor reported it.", how: "Each dot is one run and the tick its arm's median; nothing is averaged away and outliers stay on the scale. Executors report different fields, so compare like with like." },
+  invalid: { label: "Invalid runs", shows: "Runs that produced no valid result, by reason.", how: "An invalid run is neither a pass nor a failure: it is left out of every rate. Each reason says what happened and what would fix it." },
+  ledger: { label: "Run ledger", shows: "Every run, one row each.", how: "Filter by outcome, arm or case, search any text and sort any column. The address keeps the view, so a link opens it as you see it. Select a row for the run's full record; the CSV exports the rows in view." },
+  plan: { label: "Plan", shows: "The trial's plan as recorded: arms, cases and judge.", how: "Settings appear exactly as the plan recorded them." },
+  setup: { label: "Setup", shows: "What each arm was given, what they share and how they differ.", how: "Settings every arm shares are listed once; differences are set side by side and instruction texts compared word by word. Arms called identical are checked against their recorded settings, and a judge that shares a model with an arm it scores is flagged." },
+  cases: { label: "Cases", shows: "Each case: what it asked, what counted as a pass, and how it went.", how: "Prompts and follow-ups are verbatim. Each arm's counts are passes over valid runs, with invalid runs beside them; select a run for its record. A variant is set against its base case." },
+  failures: { label: "Failures", shows: "Why runs failed, grouped by cause.", how: "A run fails when a required check does not hold or the judge rules it failed. Each group names the check or the judge's reason and lists the runs behind it." },
+  contrast: { label: "Differences", shows: "Differences between pass rates, with 95% intervals.", how: "Each bar is the first rate minus the second, in percentage points, with a 95% Newcombe interval. A difference whose interval crosses zero cannot be told apart from no difference. A dashed line marks the threshold the rule asks for; identical arms show how far chance alone moves a difference." },
+  text: { label: "Text", shows: "", how: "" },
+  callout: { label: "Note", shows: "", how: "" },
+  list: { label: "List", shows: "", how: "" },
+  facts: { label: "Facts", shows: "", how: "" },
+  table: { label: "Table", shows: "Values as supplied.", how: "Numbers align on their digits. A dash means nothing was recorded; a status mark repeats its meaning in words." },
+  matrix: { label: "Requirements", shows: "Each requirement against each alternative.", how: "Each cell says in words and with a mark whether the requirement is met; color only repeats it. A dash means not assessed." },
+  intervals: { label: "Intervals", shows: "Values with their 95% intervals.", how: "The mark is the estimate and the bar its interval. Where counts are given the interval is Wilson's; rows pooled over several cases show counts with no interval." },
+  bars: { label: "Parts of a whole", shows: "Each row split into its parts.", how: "Parts follow the legend's order and each carries its count; the table holds every value." },
+  units: { label: "Counts", shows: "Small samples as counts, one square per run.", how: "A filled square passed, an open square failed and a slashed square was invalid. With few runs the count says more than a rate." },
+  trend: { label: "Change across stages", shows: "How values changed from stage to stage.", how: "Each line joins one series across the stages, with 95% intervals where counts are given. Stages are in the order given, not on a time scale." },
+  excerpts: { label: "Excerpts", shows: "Recorded text, verbatim, with its outcome.", how: "Markdown is rendered by default and Source shows the exact text; copying always copies the exact text." },
+  diff: { label: "Text difference", shows: "Two texts compared line by line and word by word.", how: "Removed words are struck through and added words underlined; unchanged stretches fold away and open in place." },
+  diagram: { label: "Diagram", shows: "A diagram drawn from its source.", how: "The source is kept with the drawing, readable and copyable." },
+  scorecard: { label: "Scorecard", shows: "Every alternative on every metric.", how: "Each cell holds the metric's value and its interval. Color marks better or worse only where the metric names a direction and the difference from the reference excludes zero. Rows follow the given order, not a ranking." },
+  metric: { label: "Metric", shows: "One metric for each alternative, with its uncertainty.", how: "Rates use Wilson intervals, means t intervals and medians a seeded bootstrap; the method is named with the chart. Ordinal levels are shown as distributions and never averaged. Invalid observations are counted beside each value." },
+  difference: { label: "Differences", shows: "Differences between alternatives, metric by metric.", how: "Left of zero is lower and right of zero higher, with a 95% interval and its method named. Better or worse is said only where the metric names a direction and the interval excludes zero." },
+  hierarchy: { label: "Groups", shows: "Alternatives inside their groups, pooled at every level.", how: "A group's value pools its members' evidence; read each member against its group and groups against each other." },
+  alternatives: { label: "Alternatives", shows: "What each alternative is, what they share and how they differ.", how: "Shared attributes are listed once and differing ones set side by side; content texts are compared word by word against the reference." },
+  preferences: { label: "Head to head", shows: "Who beat whom in head-to-head judgments.", how: "Each cell is how often the row's alternative beat the column's, over decisive judgments; ties sit beside the wins and unreached judgments are counted apart. First-place shares come from rankings." },
+  "decision-matrix": { label: "Decision matrix", shows: "How each alternative meets the author's criteria.", how: "Ratings and weights are the author's. A weighted total appears only where weights are given, with its arithmetic shown; a total missing a criterion is marked incomplete." },
+  observations: { label: "Observations", shows: "Every observation, one row each.", how: "Filter by alternative, metric or case and search any text; an invalid observation says why it has no value. The address keeps the view." },
+  decisions: { label: "Decisions", shows: "What each report decided, grouped by theme.", how: "Each seal is that report's own decision; the collection decides nothing. Select one to open its report." },
+  reports: { label: "Reports", shows: "Every report in the collection.", how: "Filter by decision, theme or model, search, sort, and switch layouts. Open a report to read it in full, or choose two to set side by side." },
+  shifts: { label: "Shifts", shows: "Every setup each report tried, each on its report's own measure.", how: "A ring marks each report's reference setup and the line from it how far each change moved the result, taken on the same model. Reports with different measures never share a scale." },
+  "cost-gain": { label: "Cost against gain", shows: "Each change's gain against its cost.", how: "Up is a higher result than the reference and right a higher cost per run, both taken against the reference on the same model. Up is better only where the measure names higher as better, and worse where it names lower; the vertical axis says which, and a measure with no direction is neither." },
+  timeline: { label: "Timeline", shows: "The reports in the order they ran.", how: "Each follow-up is linked to the report it followed." },
+  matchups: { label: "Side by side", shows: "Pairs of reports worth reading together.", how: "Open a pair to see both decisions and their setups side by side, on one scale only where both measure the same thing." },
+  "report-compare": { label: "Two reports", shows: "Two reports side by side, and what differs between them.", how: "Each decision is shown as its report states it. Where both measure the same thing, matched setups are compared over the cases both ran, each weighted equally; otherwise each keeps its own scale and nothing is subtracted." },
 };
 
-/** The reading that goes with a view: the library's words, the author's where given, and what this data says. */
+const parts = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && !!stripText(x));
+const said = (v: unknown): boolean => parts(v).length > 0;
+
+/** A view's reading: what it shows, what it says for this data, and how to read it. */
 export function readHtml(kind: string, read: Reading | undefined): string {
-  const own = read && typeof read === "object" ? read : {};
-  const base = READING[kind];
-  // An override that says nothing (empty or blank) keeps the library's words: what a view shows and how to read it never disappear.
-  const shows = said(own.shows) ? own.shows : base?.shows, how = said(own.how) ? own.how : base?.how;
-  if (!shows && !how && !own.says) return "";
-  const text = (v: string | string[] | undefined) => Array.isArray(v) ? v.filter(x => typeof x === "string").join(" ") : typeof v === "string" ? v : "";
-  return `<div class="av-read">${shows ? `<p class="av-read-shows"><span class="av-sr">This view: </span>${inline(text(shows))}</p>` : ""}${how ? `<details class="av-read-how"><summary>How to read it</summary>${prose(how, "av-read-prose")}</details>` : ""}${own.says ? `<div class="av-read-says"><span class="av-read-tag">Here</span>${prose(own.says, "av-read-prose")}</div>` : ""}</div>`;
+  const base = READING[kind] || { shows: "", how: "" };
+  const shows = said(read?.shows) ? parts(read!.shows).map(inline).join(" ") : base.shows ? esc(base.shows) : "";
+  const how = said(read?.how) ? prose(read!.how, "av-prose av-prose--sm") : base.how ? '<p>' + esc(base.how) + '</p>' : "";
+  const says = said(read?.says) ? prose(read!.says, "av-prose") : "";
+  if (!shows && !how && !says) return "";
+  return '<div class="av-read">' + (shows ? '<p class="av-read-shows">' + shows + '</p>' : "") + (says ? '<div class="av-says"><span class="av-says-tag">' + icon("spark") + 'What it says</span>' + says + '</div>' : "") + (how ? '<div class="av-read-how"><span class="av-read-tag">' + icon("book") + 'How to read it</span>' + how + '</div>' : "") + '</div>';
 }
 
-/** The story that opens a report: what it is about, before any result. */
+function listOrProse(v: unknown, cls: string, mark: "check" | "x" | ""): string {
+  const ps = parts(v);
+  if (!ps.length) return "";
+  if (ps.length === 1 && !mark) return prose(ps[0]);
+  return '<ul class="' + cls + '">' + ps.map(p => '<li>' + (mark ? '<span class="av-li-mark av-li-mark--' + mark + '">' + icon(mark) + '</span>' : "") + '<div>' + prose(p, "av-prose av-prose--tight") + '</div></li>').join("") + '</ul>';
+}
+
+/** The story a report opens with: background, the decider's intent, the questions, how the decision was to be made,
+ * what the work covers and leaves out, each alternative and case in plain words, and the words it uses. */
 export function storyHtml(story: Story, ctx: RenderContext): string {
   if (!story || typeof story !== "object") return "";
-  const part = (title: string, body: string) => body ? `<div class="av-story-part"><h3 class="av-story-h">${esc(title)}</h3>${body}</div>` : "";
-  const entries = (record: unknown, name: (id: string) => string) => record && typeof record === "object" && !Array.isArray(record)
-    ? `<dl class="av-story-list">${entriesOf(record as Record<string, unknown>).filter(([, v]) => said(v)).map(([id, v]) => `<div><dt>${name(id)}</dt><dd>${prose(v as string | string[], "av-story-prose")}</dd></div>`).join("")}</dl>` : "";
-  const questions = Array.isArray(story.questions) ? story.questions.filter((q): q is string => said(q)) : [];
-  const glossary = Array.isArray(story.glossary) ? story.glossary.filter(g => g && typeof g === "object" && typeof g.term === "string") : [];
-  return `<div class="av-story">${part("Background", prose(story.background, "av-story-prose"))}${part("What the decider wanted", said(story.intent) ? `<blockquote class="av-story-intent">${prose(story.intent, "av-story-prose")}</blockquote>` : "")}${part("What was tested", questions.length ? `<ol class="av-story-questions">${questions.map(q => `<li>${inline(q)}</li>`).join("")}</ol>` : "")}${part("What was compared", entries(story.alternatives, id => ctx.arms.tag(id)))}${part("The cases", entries(story.cases, id => `<span class="av-story-case">${esc(ctx.caseLabels[id] || id)}</span>${ctx.caseLabels[id] && ctx.caseLabels[id] !== id ? ` <code>${esc(id)}</code>` : ""}`))}${part("How the decision was made", prose(story.rule, "av-story-prose"))}<div class="av-story-scope">${part("This report covers", prose(story.covers, "av-story-prose"))}${part("It does not cover", prose(story.notCovered, "av-story-prose"))}</div>${part("Words used here", glossary.length ? `<dl class="av-story-list">${glossary.map(g => `<div><dt>${esc(g.term)}</dt><dd>${prose(g.meaning, "av-story-prose")}</dd></div>`).join("")}</dl>` : "")}</div>`;
+  const bg = parts(story.background), intent = parts(story.intent), qs = parts(story.questions);
+  const alts = story.alternatives && typeof story.alternatives === "object" ? Object.keys(story.alternatives).filter(k => !k.startsWith("$") && said(story.alternatives![k])) : [];
+  const cases = story.cases && typeof story.cases === "object" ? Object.keys(story.cases).filter(k => !k.startsWith("$") && said(story.cases![k])) : [];
+  const gloss = Array.isArray(story.glossary) ? story.glossary.filter(g => g && typeof g === "object" && typeof g.term === "string" && stripText(g.term) && said(g.meaning)) : [];
+  const caseName = (id: string) => ctx.caseLabels[id] || ctx.comparison?.cases?.find(c => c && c.id === id)?.label || id;
+  const block = (cls: string, eyebrow: string, iconName: string, body: string) => body ? '<div class="av-story-part ' + cls + '"><p class="av-eyebrow">' + icon(iconName) + esc(eyebrow) + '</p>' + body + '</div>' : "";
+  const out = [
+    bg.length ? '<div class="av-story-part av-story-bg"><p class="av-eyebrow">' + icon("book") + 'Background</p>' + prose(bg, "av-prose av-prose--lede") + '</div>' : "",
+    intent.length ? '<figure class="av-story-part av-story-intent"><span class="av-story-quote" aria-hidden="true">' + icon("quote") + '</span><blockquote>' + prose(intent, "av-prose") + '</blockquote><figcaption>What the person deciding wanted</figcaption></figure>' : "",
+    qs.length ? block("av-story-questions", qs.length === 1 ? "The question" : "The questions", "target", '<ol class="av-qlist">' + qs.map((q, i) => '<li><span class="av-qnum av-num">' + (i + 1) + '</span><div>' + prose(q, "av-prose av-prose--tight") + '</div></li>').join("") + '</ol>') : "",
+    said(story.rule) ? '<div class="av-story-part av-story-rule"><p class="av-eyebrow">' + icon("lock") + 'How the decision was to be made</p>' + prose(story.rule) + '</div>' : "",
+    said(story.covers) || said(story.notCovered) ? '<div class="av-story-part av-story-scope"><div class="av-scope av-scope--in"><p class="av-eyebrow">' + icon("check") + 'What this covers</p>' + listOrProse(story.covers, "av-scope-list", "check") + '</div><div class="av-scope av-scope--out"><p class="av-eyebrow">' + icon("x") + 'What it does not cover</p>' + listOrProse(story.notCovered, "av-scope-list", "x") + '</div></div>' : "",
+    alts.length ? block("av-story-alts", alts.length === 1 ? "The alternative" : "The alternatives", "layers", '<dl class="av-deflist">' + alts.map(id => '<div class="av-def" data-arm="' + esc(id) + '"><dt>' + ctx.arms.tag(id) + '</dt><dd>' + prose(story.alternatives![id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+    cases.length ? block("av-story-cases", cases.length === 1 ? "The case" : "The cases", "file", '<dl class="av-deflist av-deflist--cases">' + cases.map(id => '<div class="av-def"><dt><span class="av-case-name">' + esc(caseName(id)) + '</span>' + (caseName(id) !== id ? '<code class="av-case-id">' + esc(id) + '</code>' : "") + '</dt><dd>' + prose(story.cases![id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+    gloss.length ? block("av-story-glossary", "Words used here", "hash", '<dl class="av-gloss">' + gloss.map(g => '<div><dt>' + esc(g.term) + '</dt><dd>' + prose(g.meaning, "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+  ].filter(Boolean);
+  return out.length ? '<div class="av-story">' + out.join("") + '</div>' : "";
 }

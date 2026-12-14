@@ -39,31 +39,31 @@ def has_diagram(value) -> bool:
 
 
 class FixtureParser(HTMLParser):
-    """Collect each fixture block's heading text and retained Mermaid sources."""
+    """Collect each fixture block's description and retained Mermaid sources."""
     VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
     def __init__(self):
         super().__init__()
         self.stack: list[tuple[str, dict | None]] = []
         self.fixtures: dict[str, dict] = {}
-        self.head_depth: int | None = None
+        self.description_depth: int | None = None
 
     def handle_starttag(self, tag, attrs):
         data = dict(attrs)
         current = self.stack[-1][1] if self.stack else None
-        if data.get("id", "").startswith("fixture-") and "av-block--diagram" in (data.get("class") or ""):
-            current = {"head": "", "sources": []}
+        if data.get("id", "").startswith("fixture-") and data.get("data-av-block") == "diagram":
+            current = {"description": "", "sources": []}
             self.fixtures[data["id"]] = current
         if current is not None and "data-av-mermaid-source" in data:
             current["sources"].append(data["data-av-mermaid-source"])
-        if current is not None and self.head_depth is None and "av-block-head" in (data.get("class") or ""):
-            self.head_depth = len(self.stack)
+        if current is not None and self.description_depth is None and "av-frame-desc" in (data.get("class") or "").split():
+            self.description_depth = len(self.stack)
         if tag not in self.VOID:
             self.stack.append((tag, current))
 
     def handle_data(self, data):
         current = self.stack[-1][1] if self.stack else None
-        if current is not None and self.head_depth is not None:
-            current["head"] += data
+        if current is not None and self.description_depth is not None:
+            current["description"] += data
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
@@ -75,8 +75,8 @@ class FixtureParser(HTMLParser):
             if self.stack[index][0] == tag:
                 del self.stack[index:]
                 break
-        if self.head_depth is not None and len(self.stack) <= self.head_depth:
-            self.head_depth = None
+        if self.description_depth is not None and len(self.stack) <= self.description_depth:
+            self.description_depth = None
 
 
 class ResourceParser(HTMLParser):
@@ -216,10 +216,10 @@ class CorpusTests(unittest.TestCase):
             record = parser.fixtures[fixture_key(item["file"])]
             source = (FIXTURES / item["file"]).read_text(encoding="utf-8")
             self.assertEqual(record["sources"], [source], item["file"])
-            self.assertIn(f"Expected renderer state: {item['expectedState']}.", record["head"])
-            self.assertIn(f"Family: {item['family']}.", record["head"])
+            self.assertIn(f"Expected renderer state: {item['expectedState']}.", record["description"])
+            self.assertIn(f"Family: {item['family']}.", record["description"])
             if item.get("visualLimitation"):
-                self.assertIn(item["visualLimitation"], record["head"])
+                self.assertIn(item["visualLimitation"], record["description"])
 
     def test_bodies_render_every_block(self):
         bodies = sorted((self.output / "bodies").rglob("*.html"))
@@ -235,13 +235,16 @@ class CorpusTests(unittest.TestCase):
         self.assertTrue(mixed.is_file(), f"Missing mixed composition: {mixed}")
         text = mixed.read_text(encoding="utf-8")
         self.assertEqual(text.count("data-av-mermaid-source="), 3)
-        for kind in ("table", "matrix", "ladder", "excerpts", "facts", "callout"):
-            self.assertIn(f"av-block--{kind}", text, kind)
+        for kind in ("table", "matrix", "intervals", "excerpts", "facts", "callout"):
+            self.assertIn(f'data-av-block="{kind}"', text, kind)
         self.assertIn('id="mixed-table"', text)
         for record in ("alpha-record-1", "alpha-record-2", "beta-record-1", "gamma-record-1"):
             self.assertIn(record, text)
         self.assertGreaterEqual(text.count("Repeated sample"), 3)
-        self.assertIn("av-missing", text, "a missing measurement stays visibly missing")
+        row = next(row for row in re.findall(r"<tr\b[^>]*>.*?</tr>", text, re.S) if "beta-record-1" in row)
+        self.assertIn('aria-label="nothing recorded"', row)
+        self.assertIn("—", row, "a missing measurement stays visibly missing")
+        self.assertIn("No handoff measurement.", text)
         self.assertIn("END OF RETAINED QUALIFICATION.", text)
         self.assertIn("日本語", text)
 

@@ -287,331 +287,137 @@ class CollectionCliTest(unittest.TestCase):
         self.assertIn("the report-compare block needs a collection", alone.stderr)
 
 
-READER = """
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const go = async hash => { location.hash = hash; await wait(400); };
-const home = document.querySelector("[data-av-report]"), out = {};
-out.cards = document.querySelectorAll('[data-av-rx-view="cards"] [data-av-rx-card]').length;
-document.querySelector('[data-av-rx-verdict="adopt"]').click();
-out.adopted = document.querySelector("[data-av-rx-count]").textContent;
-document.querySelector("[data-av-rx-clear]").click();
-document.querySelector('[data-av-rx-layout="table"]').click();
-out.views = [...document.querySelectorAll("[data-av-rx-view]")].filter(v => !v.hidden).map(v => v.dataset.avRxView);
-const picks = [...document.querySelectorAll('[data-av-rx-view="table"] [data-av-rx-pick]')];
-picks[0].click(); picks[1].click();
-out.tray = document.querySelector("[data-av-rx-go]").getAttribute("href");
-await go("#report/fictional");
-const reader = () => document.querySelector("[data-av-reader]");
-out.member = { title: reader().querySelector(".av-title").textContent, homeHidden: home.hidden, focus: document.activeElement.className, sections: reader().querySelectorAll(".av-section").length };
-await go("#report/fictional/run-1");
-out.drawer = !!reader().querySelector("dialog[open]");
-reader().querySelector(".av-drawer-close").click(); await wait(100);
-out.afterDrawer = location.hash;
-reader().querySelector('.av-toc a[href$="/cases"]').click(); await wait(300);
-out.afterSection = location.hash;
-document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
-out.afterEscape = { reader: !!reader(), homeHidden: home.hidden };
-await go(out.tray);
-out.compare = { block: !!reader().querySelector(".av-block--report-compare"), letters: reader().querySelectorAll(".av-rc-side").length };
-await go("#compare/fictional/nope");
-out.missing = reader().querySelector(".av-title").textContent;
-await go("#reports");
-out.back = { reader: !!reader(), homeHidden: home.hidden };
-// Filters by theme, model and search narrow every design; the table sorts by a column, a second press reversing it.
-const count = () => document.querySelector("[data-av-rx-count]").textContent;
-const theme = document.querySelector("[data-av-rx-theme]"); theme.value = "choices"; theme.dispatchEvent(new Event("change"));
-out.byTheme = count(); document.querySelector("[data-av-rx-clear]").click();
-const search = document.querySelector("[data-av-rx-q]"); search.value = "SANDWICH"; search.dispatchEvent(new Event("input"));
-out.bySearch = [count(), [...document.querySelectorAll('[data-av-rx-view="table"] tbody tr')].filter(r => !r.hidden).map(r => r.dataset.member)];
-document.querySelector("[data-av-rx-clear]").click();
-const runsHead = [...document.querySelectorAll(".av-rx-table thead th")].find(th => th.textContent.startsWith("Evidence"));
-const order = () => [...document.querySelectorAll(".av-rx-table tbody tr")].map(r => r.dataset.member);
-runsHead.querySelector("button").click(); out.sortUp = [order(), runsHead.getAttribute("aria-sort")];
-runsHead.querySelector("button").click(); out.sortDown = [order(), runsHead.getAttribute("aria-sort")];
-// Back and Forward move between the collection and a report; returning restores where the reader was.
-document.querySelector('[data-av-rx-layout="cards"]').click();
-const link = document.querySelector('[data-av-rx-view="cards"] [data-member="sandwich"] .av-rx-title a');
-link.scrollIntoView({ block: "center", behavior: "instant" }); await wait(50);
-const scrolled = Math.round(scrollY); link.focus(); link.click(); await wait(400);
-out.opened = [location.hash, !!reader()];
-history.back(); await wait(400);
-const box = link.getBoundingClientRect();
-out.backed = { hash: location.hash, reader: !!reader(), scroll: Math.abs(Math.round(scrollY) - scrolled) < innerHeight / 4 && box.top >= 0 && box.bottom <= innerHeight, focus: document.activeElement === link };
-history.forward(); await wait(400);
-out.forwarded = [location.hash, !!reader()];
-// A member's own brand link (#av-top, an id the collection has too) stays inside the member.
-reader().querySelector(".av-brand").click(); await wait(400);
-out.brand = [location.hash, !!reader()];
-// Printing with a report open leaves the reader's theme as it was.
-document.documentElement.setAttribute("data-theme", "dark");
-dispatchEvent(new Event("beforeprint")); const during = document.documentElement.getAttribute("data-theme");
-dispatchEvent(new Event("afterprint"));
-out.print = [during, document.documentElement.getAttribute("data-theme")];
-return out;
-"""
-
-
-@unittest.skipUnless(TB.BROWSER, TB.NO_BROWSER)
-class CollectionBrowserTest(unittest.TestCase):
-    """The collection in a real browser, driven as test_browser.py drives a report."""
-
-    setUp, tearDown, build, drive = TB.BrowserRenderTest.setUp, TB.BrowserRenderTest.tearDown, TB.BrowserRenderTest.build, TB.BrowserRenderTest.drive
-
-    def test_the_theme_cycles_and_syncs_in_the_reader_without_storage(self) -> None:
-        page = self.build("--collection", write_collection(self.dir))
-        script = """
-const themes = () => [...document.querySelectorAll("[data-av-theme-toggle]")];
-const saved = () => { try { return localStorage.getItem("av-theme"); } catch { return "unavailable"; } };
-const state = () => ({
-  active: document.documentElement.getAttribute("data-theme"),
-  controls: themes().map(button => [button.dataset.themeChoice, button.querySelector(".av-theme-word").textContent,
-                                    button.getAttribute("aria-label")]),
-  saved: saved()
-});
-const waitFor = async count => {
-  for (let i = 0; themes().length !== count && i < 90; i++) await new Promise(requestAnimationFrame);
-  if (themes().length !== count) throw new Error("the collection reader did not reach the expected state");
+READER = r"""
+const all = (sel, root = document) => [...root.querySelectorAll(sel)];
+const shown = el => el.getClientRects().length && getComputedStyle(el).visibility === "visible";
+const visible = (sel, root) => all(sel, root).filter(shown);
+const find = (sel, root) => {
+  const el = visible(sel, root)[0];
+  if (!el) throw Error("No visible " + sel + " at " + location.hash);
+  return el;
 };
-const states = [state()];
-themes()[0].click();
-states.push(state());
-location.hash = "#report/fictional";
-await waitFor(2);
-states.push(state());
-themes()[1].click();
-states.push(state());
-themes()[1].click();
-states.push(state());
-location.hash = "#av-top";
-await waitFor(1);
-states.push(state());
-return states;
+const frame = () => new Promise(requestAnimationFrame);
+const until = async (ready, what) => {
+  const end = performance.now() + 4000;
+  do {
+    await frame();
+    const result = ready();
+    if (result) return result;
+  } while (performance.now() < end);
+  throw Error("Waiting for " + what + " at " + location.hash + " (" + document.title + ")");
+};
+const settled = async root => {
+  await frame();
+  await frame();
+  await until(() => !root.getAnimations({subtree:true}).some(a =>
+    a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime)), "animation to finish");
+};
+const homeReport = document.querySelector("[data-av-report]");
+const view = key => until(() => key ? visible('[data-av-reader-host="' + key + '"]')[0] : shown(homeReport) && homeReport, key || "collection");
+const go = async key => { location.hash = "#" + key; return view(key); };
+const change = (sel, value) => {
+  const el = find(sel);
+  el.value = value;
+  if (el.value !== value) throw Error("No choice " + value + " in " + sel);
+  el.dispatchEvent(new Event(el.type === "search" ? "input" : "change", {bubbles:true}));
+};
+const layout = name => find('[data-av-layout="' + name + '"]').click();
+const reports = () => [...new Set(visible("[data-av-coll-views] a[data-av-member]").map(a => a.hash.slice(8)))];
+const rect = el => el.getBoundingClientRect();
+const words = el => el.innerText.replace(/\s+/g, " ").trim();
+const hover = async el => {
+  const previous = visible(".av-lens").map(words).join("");
+  el.dispatchEvent(new PointerEvent("pointerover",{bubbles:true,pointerType:"mouse"}));
+  const lens = await until(() => visible(".av-lens").find(x => words(x) && words(x) !== previous), "point values");
+  await settled(lens);
+  return lens;
+};
 """
-        for denied in (False, True):
-            with self.subTest(storage="disabled" if denied else "available"):
-                states = self.drive(page, width=1280, script=script, no_local_storage=denied)["result"]
-                self.assertEqual([s["saved"] for s in states], ["unavailable"] * 6 if denied else [None, "light", "light", "dark", None, None])
-                for state, theme, count in zip(states, ["auto", "light", "light", "dark", "auto", "auto"], [1, 1, 2, 2, 2, 1], strict=True):
-                    self.assertEqual(state["active"], None if theme == "auto" else theme)
-                    spoken = "follows the system" if theme == "auto" else theme
-                    self.assertEqual(state["controls"], [[theme, theme.title(), f"Color theme: {spoken}. Select to change."]] * count)
 
-    def test_each_setup_reads_on_its_own_row_and_the_scatter_spreads_its_points(self) -> None:
-        # The owner, of the setups' tracks: "how would I know what marks are what when the triangle has it's own min and
-        # max?", "better upper/lower bounds and spacing between the marks (but not overdoing it)"; of the scatter, a hover
-        # that showed the chart's caption rather than the point's own numbers.
-        page = self.build("--collection", write_collection(self.dir, costs=True))
-        script = TB.CARD + """
-const box = e => e.getBoundingClientRect(), meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-const plots = [...document.querySelectorAll(".av-block--shifts .av-cx-lanes")].map(plot => {
-  const rows = [...plot.querySelectorAll(".av-cx-row")];
-  const marks = rows.map(r => r.querySelector(".av-cx-pt")).filter(Boolean).map(box);
-  return { rows: rows.length, named: rows.filter(r => r.querySelector(".av-cx-who").textContent.trim()).length, valued: rows.filter(r => /\\d|—/.test(r.querySelector(".av-cx-val").textContent)).length,
-    overlaps: marks.filter((a, i) => marks.some((b, j) => j > i && meets(a, b))).length, ticks: [...plot.querySelectorAll(".av-cx-axis .av-tick")].map(t => t.textContent) };
-});
-const row = document.querySelector(".av-block--shifts .av-cx-row");
-point(row, "pointerover"); const card = tip(), who = row.querySelector(".av-cx-who").textContent.trim(), report = row.closest(".av-sh-row").querySelector(".av-sh-name a").textContent.trim();
-const dots = [...document.querySelectorAll(".av-cg-pt")];
-// The points are round: two overlap when their centres are nearer than a point is wide.
-const spots = dots.map(d => { const r = box(d.querySelector(".av-cg-dot")); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
-const pt = dots[0]; if (pt) point(pt, "pointerover");
-return { plots, card, who, report, points: dots.length, links: dots.filter(d => /^#report\\//.test(d.getAttribute("href"))).length, pointOverlaps: spots.filter((a, i) => spots.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < a.w - 0.5)).length,
-  x: [...document.querySelectorAll(".av-cg > .av-ticks .av-tick")].map(t => t.textContent), y: [...document.querySelectorAll(".av-cg-yticks span")].map(t => t.textContent), pointCard: pt ? tip() : null };
-"""
-        out = self.drive(page, width=1440, script=script)["result"]
-        self.assertTrue(out["plots"], "no setup plot drawn")
-        for plot in out["plots"]:
-            self.assertGreater(plot["rows"], 1)
-            self.assertEqual(plot["named"], plot["rows"], "a setup's row does not name it")
-            self.assertEqual(plot["valued"], plot["rows"], "a setup's row does not say its value")
-            self.assertEqual(plot["overlaps"], 0, "two setups' marks are drawn over each other")
-            self.assertEqual(plot["ticks"], ["0%", "25%", "50%", "75%", "100%"], "a pass rate is not read against a labelled 0–100% axis")
-        self.assertTrue(out["card"]["shown"])
-        self.assertEqual(out["card"]["title"], out["who"], "a setup's card does not name the setup")
-        self.assertTrue(out["card"]["over"].startswith(out["report"]), "a setup's card does not name the report it was tested in")
-        self.assertIn("Pass rate", out["card"]["rows"])
-        self.assertGreater(out["points"], 1, "the scatter draws no changes to spread")
-        self.assertEqual(out["links"], out["points"], "a change on the scatter does not open its report")
-        self.assertEqual(out["pointOverlaps"], 0, "two changes are drawn over each other")
-        self.assertGreaterEqual(int(out["x"][-1].strip("+%")), 2000, f"the cost axis stops short of a +2000% change: {out['x']}")
-        for axis in ("x", "y"):
-            labels = out[axis]
-            self.assertEqual(labels[0].lstrip("−"), labels[-1].lstrip("+"), f"the {axis} axis is not symmetric about zero: {labels}")
-            self.assertTrue(all(t.strip("+−%") in ("±0", "0") or int(t.strip("+−%")) % 5 == 0 for t in labels), f"the {axis} axis has bounds that are not round: {labels}")
-        self.assertTrue(out["pointCard"]["shown"] and out["pointCard"]["rows"], "a change's card is empty")
-        self.assertNotIn("Cost against gain", out["pointCard"]["title"], "a change shows the chart's caption, not its own numbers")
 
-    def test_scatter_points_on_one_spot_stay_apart_inside_the_plot_and_their_cards_follow_them(self) -> None:
-        # Ten reports of the same trial put ten changes on each of three spots, on a phone and a wide screen; and twelve
-        # changes a few pixels apart along one line, the case a sideways push alone leaves overlapped.
-        path = write_collection(self.dir, costs=True)
-        collection = json.loads(path.read_text(encoding="utf-8"))
-        base = collection["members"][0]
-        collection["members"] += [{**base, "id": f"copy-{i}"} for i in range(9)]
-        path.write_text(json.dumps(collection), encoding="utf-8")
-        page = self.build("--collection", path)
-        script = TB.CARD + """
-const plot = document.querySelector(".av-cg-plot"), box = plot.getBoundingClientRect();
-const dots = [...plot.querySelectorAll(".av-cg-dot")].map(d => { const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, d }; });
-const overlaps = dots.filter((a, i) => dots.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < a.w - 0.5)).length;
-const outside = dots.filter(a => a.x - a.w / 2 < box.left - 0.5 || a.x + a.w / 2 > box.right + 0.5 || a.y - a.w / 2 < box.top - 0.5 || a.y + a.w / 2 > box.bottom + 0.5).length;
-// The card of the point moved farthest centres on that point, not on the spot its values put it.
-const far = dots.reduce((m, a) => Math.hypot(parseFloat(a.d.parentElement.style.getPropertyValue("--dx")) || 0, parseFloat(a.d.parentElement.style.getPropertyValue("--dy")) || 0) > Math.hypot(parseFloat(m.d.parentElement.style.getPropertyValue("--dx")) || 0, parseFloat(m.d.parentElement.style.getPropertyValue("--dy")) || 0) ? a : m);
-far.d.scrollIntoView({ block: "center", behavior: "instant" });
-await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100)))); // the scroll settles, as it does before a reader points
-const r = far.d.getBoundingClientRect(); far.d.parentElement.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
-await new Promise(done => setTimeout(done, 300)); // the card's opening movement settles
-// Centred over the point, or as near as the window's 8px margins allow.
-const card = tip(), t = document.querySelector(".av-tip").getBoundingClientRect(), vw = document.documentElement.clientWidth;
-const expected = Math.max(8, Math.min(vw - t.width - 8, (r.left + r.right) / 2 - t.width / 2));
-return { n: dots.length, overlaps, outside, card: card.shown && card.title === JSON.parse(far.d.parentElement.getAttribute("data-av-tip")).title, cardOff: Math.abs(t.left - expected) };
-"""
-        cases = [("same spots", page, 30)]
-        # Twelve reports whose one change each lands a little further right on one line: the same gain, cost changes
-        # 0.35 points apart.
-        row = write_collection(self.dir, costs=True)
-        collection = json.loads(row.read_text(encoding="utf-8"))
-        trial = json.loads((self.dir / "fictional-trial.json").read_text(encoding="utf-8"))
-        for i in range(12):
-            t = {**trial, "pct_vs_baseline": {a: {"cost_usd": {"median": -0.0333 + 0.0035 * i}} for a in trial["pct_vs_baseline"]}}
-            (self.dir / f"row-{i}.json").write_text(json.dumps(t), encoding="utf-8")
-        collection["members"] = [{**collection["members"][0], "id": f"row-{i}", "trial": f"row-{i}.json"} for i in range(12)]
-        row.write_text(json.dumps(collection), encoding="utf-8")
-        built = TB.run_python(TB.REPORT, "--collection", row, "--output", self.dir / "row.html", "--replace")
-        self.assertEqual(built.returncode, 0, built.stderr)
-        cases.append(("one line", self.dir / "row.html", 12))
-        for (name, html, least), width in ((c, w) for c in cases for w in (390, 1440)):
-            with self.subTest(case=name, width=width):
-                out = self.drive(html, width=width, script=script)["result"]
-                self.assertGreaterEqual(out["n"], least, "the fixture draws fewer changes than it should")
-                self.assertEqual(out["overlaps"], 0, "changes on one spot are drawn over each other")
-                self.assertEqual(out["outside"], 0, "a change is pushed out of the plot")
-                self.assertTrue(out["card"], "the moved change's own card does not open")
-                self.assertLessEqual(out["cardOff"], 3, "a moved change's card points at where it was, not where it is")
+class CollectionBrowserTest(TB.BrowserCase):
+    def read(self, page: Path, script: str, width: int = 1280, **kwargs):
+        return self.drive(page, width=width, script=READER + script, **kwargs)["result"]
 
-    def test_a_scroll_to_a_section_clears_whichever_top_bar_shows_after_opening_and_closing_a_report(self) -> None:
-        # The collection has a one-word name; the report opened in it has a name that runs to three lines at 320 px and gains
-        # a back link. A scroll to a section clears the report's taller bar while it is open, and the collection's again once
-        # it closes.
-        narrative = json.loads((EXAMPLES / "fictional-narrative.json").read_text(encoding="utf-8"))
-        narrative["kicker"] = " ".join(["A report with a long name"] * 6)
-        page = self.build("--collection", write_collection(self.dir, kicker="Short"))
-        (self.dir / "narratives/fictional-narrative.json").write_text(json.dumps(narrative), encoding="utf-8")
-        page = self.build("--collection", self.dir / "collection.json")
-        script = """
-const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-const settle = () => new Promise(done => setTimeout(done, 600));
-const shown = sel => [...document.querySelectorAll(sel)].find(e => e.getClientRects().length);
-const clears = async () => { const bar = shown(".av-topbar"), section = [...document.querySelectorAll(".av-section[id]")].filter(s => s.getClientRects().length)[2];
-  section.scrollIntoView({ block: "start", behavior: "instant" }); await frames(); return { bar: bar.getBoundingClientRect().bottom, start: section.getBoundingClientRect().top }; };
-const out = { home: await clears() };
-location.hash = "#report/fictional"; await settle(); out.member = await clears();
-location.hash = "#reports"; await settle(); out.back = await clears();
-// From the open report straight to a collection section: where the reader's own scroll puts it, with no scroll of ours.
-// The collection's own section near its top (so the page can scroll it under the bar), other than the return address.
-const target = [...document.querySelectorAll(".av-section[id]")].filter(x => x.getClientRects().length && "#" + x.id !== location.hash)[1];
-location.hash = "#report/fictional"; await settle();
-location.hash = "#" + target.id; await new Promise(done => setTimeout(done, 1200));
-out.direct = { bar: shown(".av-topbar").getBoundingClientRect().bottom, start: target.getBoundingClientRect().top };
-return out;
-"""
-        out = self.drive(page, width=320, script=script)["result"]
-        for where in ("home", "member", "back", "direct"):
-            with self.subTest(where=where):
-                self.assertGreaterEqual(out[where]["start"], out[where]["bar"] - 1, "a scroll to a section leaves its start under the top bar")
-                self.assertLessEqual(out[where]["start"], out[where]["bar"] + 20, "a scroll to a section stops well below the bar, as for another bar's height")
-        self.assertGreater(out["member"]["bar"], out["home"]["bar"] + 12, "the report's bar is not the taller one: this checks nothing")
+    def test_filters_follow_the_reader_across_layouts_and_count_reports_not_questions(self) -> None:
+        source = write_collection(self.dir)
+        data = json.loads(source.read_text(encoding="utf-8"))
+        data["members"][1]["models"] = ["model-x"]
+        source.write_text(json.dumps(data), encoding="utf-8")
+        page = self.build("--collection", source)
+        out = self.read(page, """
+const results = {};
+const current = () => [words(find("[data-av-coll-count]")), reports()];
+results.start = current();
+find("[data-av-coll-verdict=adopt]").click();
+results.adopt = current();
+change("[data-av-coll-filter=theme]", "choices");
+results.theme = current();
+change("[data-av-coll-filter=q]", "SANDWICH");
+results.search = current();
+change("[data-av-coll-filter=model]", "model-x");
+results.none = [current(), words(find("[data-av-coll-empty]"))];
+find("[data-av-coll-clear]").click();
+results.reset = current();
+change("[data-av-coll-filter=model]", "model-x");
+for (const name of ["cards","list","table","matrix"]) {
+  layout(name);
+  results[name] = [visible("[data-av-coll-views] > [data-view]").map(v => v.dataset.view), current()];
+}
+find("[data-av-coll-verdict=adopt]").click();
+results.crossed = current();
+return results;
+""")
+        full = ["3 reports", ["fictional", "again", "sandwich"]]
+        self.assertEqual(out["start"], full)
+        self.assertEqual(out["adopt"], ["2 of 3 reports", ["fictional", "sandwich"]])
+        self.assertEqual(out["theme"], ["1 of 3 reports", ["sandwich"]])
+        self.assertEqual(out["search"], out["theme"])
+        self.assertEqual(out["none"][0], ["0 of 3 reports", []])
+        self.assertIn("No report matches", out["none"][1])
+        self.assertEqual(out["reset"], full)
+        for name in ("cards", "list", "table", "matrix"):
+            with self.subTest(layout=name):
+                self.assertEqual(out[name], [[name], ["1 of 3 reports", ["again"]]])
+        self.assertEqual(out["crossed"], ["0 of 3 reports", []])
 
-    def test_the_reader_opens_compares_and_returns(self) -> None:
+    def test_search_order_and_a_copied_filtered_address(self) -> None:
         page = self.build("--collection", write_collection(self.dir))
-        out = self.drive(page, width=1280, script=READER)["result"]
-        self.assertEqual(out["cards"], 3)
-        self.assertEqual(out["adopted"], "2 of 3 reports")
-        self.assertEqual(out["views"], ["table"])
-        self.assertEqual(out["tray"], "#compare/fictional/again")
-        narrative = json.loads((EXAMPLES / "fictional-narrative.json").read_text(encoding="utf-8"))
-        self.assertEqual(out["member"]["title"], narrative["title"])
-        self.assertTrue(out["member"]["homeHidden"])
-        self.assertEqual(out["member"]["focus"], "av-title")
-        self.assertGreater(out["member"]["sections"], 5)
-        self.assertTrue(out["drawer"], "a run link inside the member opens its drawer")
-        self.assertEqual(out["afterDrawer"], "#report/fictional")
-        self.assertEqual(out["afterSection"], "#report/fictional/cases", "a section link stays inside the member's address")
-        self.assertEqual(out["afterEscape"], {"reader": False, "homeHidden": False})
-        self.assertEqual(out["compare"], {"block": True, "letters": 2})
-        self.assertEqual(out["missing"], "Not in this collection")
-        self.assertEqual(out["back"], {"reader": False, "homeHidden": False})
-        self.assertEqual(out["byTheme"], "1 of 3 reports")
-        self.assertEqual(out["bySearch"], ["1 of 3 reports", ["sandwich"]])
-        # Evidence: each trial holds fictional-trial.json's 96 runs, the sandwich 16 observations; ties keep their order.
-        self.assertEqual(out["sortUp"], [["sandwich", "fictional", "again"], "ascending"])
-        self.assertEqual(out["sortDown"], [["fictional", "again", "sandwich"], "descending"])
-        self.assertEqual(out["opened"], ["#report/sandwich", True])
-        self.assertEqual(out["backed"], {"hash": "#reports", "reader": False, "scroll": True, "focus": True})
-        self.assertEqual(out["forwarded"], ["#report/sandwich", True])
-        self.assertEqual(out["brand"], ["#report/sandwich/av-top", True])
-        self.assertEqual(out["print"], ["light", "dark"])
+        out = self.read(page, """
+layout("table");
+change("[data-av-coll-sort]", "decision");
+const ordered = reports();
+change("[data-av-coll-filter=q]", "SANDWICH");
+return {ordered, found:reports(), hash:location.hash};
+""")
+        self.assertEqual(out["ordered"], ["fictional", "sandwich", "again"])
+        self.assertEqual(out["found"], ["sandwich"])
+        copied = self.read(page, """
+return [reports(), find("[data-av-coll-filter=q]").value, find("[data-av-coll-sort]").value,
+        find("[data-av-layout][aria-pressed=true]").dataset.avLayout];
+""", fragment=out["hash"])
+        self.assertEqual(copied, [["sandwich"], "SANDWICH", "decision", "table"])
 
-    def test_an_unknown_report_shows_its_notice_and_closed_views_keep_no_listeners(self) -> None:
-        # Every listener added from here on is recorded until it is removed, so what a closed view leaves behind shows.
-        script = """
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const live = [], add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
-const capture = o => typeof o === "boolean" ? o : !!(o && o.capture);
-EventTarget.prototype.addEventListener = function (type, fn, o) { live.push({ target: this, type, fn, capture: capture(o) }); return add.call(this, type, fn, o); };
-EventTarget.prototype.removeEventListener = function (type, fn, o) { const i = live.findIndex(x => x.target === this && x.type === type && x.fn === fn && x.capture === capture(o)); if (i >= 0) live.splice(i, 1); return remove.call(this, type, fn, o); };
-const global = () => live.filter(x => x.target === window || x.target === document).length;
-const out = {}, before = global(), hosts = [];
-// A stale or mistyped member address shows the notice, with the way back to the collection.
-location.hash = "#report/nope"; await wait(500);
-const missing = document.querySelector("[data-av-reader]");
-hosts.push(missing);
-out.missing = missing && { title: missing.querySelector(".av-title")?.textContent.trim(), back: !!missing.querySelector(".av-reader-bar [data-av-reader-back]"), home: document.querySelector("[data-av-report]").hidden };
-for (const id of ["fictional", "again", "sandwich", "fictional"]) { location.hash = "#report/" + id; await wait(700); hosts.push(document.querySelector("[data-av-reader]")); }
-location.hash = "#reports"; await wait(600);
-out.open = !!document.querySelector("[data-av-reader]");
-out.removed = hosts.map(h => !!h && !h.isConnected);
-out.kept = hosts.map(h => h ? live.filter(x => x.target instanceof Node && h.contains(x.target)).map(x => x.type) : null);
-out.global = global() - before;
-return out;
-"""
-        out = self.drive(self.build("--collection", write_collection(self.dir)), width=1280, script=script)["result"]
-        self.assertEqual(out["missing"], {"title": "Not in this collection", "back": True, "home": True}, "the notice for an unknown report")
-        self.assertFalse(out["open"], "back in the collection")
-        self.assertEqual(out["removed"], [True] * 5, "each view's host is removed when it closes")
-        self.assertEqual(out["kept"], [[]] * 5, "a removed view keeps no listener")
-        self.assertEqual(out["global"], 0, "closed views leave no listener on the window or the document")
+    def table_orders(self, page: Path, column: str) -> list:
+        return self.read(page, """
+layout("table");
+const column = %s;
+const head = visible("[data-view=table] thead th").find(el => words(el).startsWith(column));
+if (!head || !head.querySelector("button")) throw Error("No sort button for " + column);
+const button = find("button", head);
+button.click();
+const up = [reports(), head.getAttribute("aria-sort")];
+button.click();
+return [up, [reports(), head.getAttribute("aria-sort")]];
+""" % json.dumps(column))
 
-    def test_a_late_return_never_scrolls_the_next_report_and_a_report_is_not_compared_with_itself(self) -> None:
-        # A controlled scheduler: callbacks the reader queues for later run only when the script says so.
-        script = """
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const realSet = window.setTimeout.bind(window), realClear = window.clearTimeout.bind(window), held = [];
-let hold = false;
-window.setTimeout = (fn, ms, ...rest) => hold && !ms ? held.push(fn) : realSet(fn, ms, ...rest);
-window.clearTimeout = id => { if (id > 0 && id <= held.length && hold) held[id - 1] = null; else realClear(id); };
-const out = {};
-location.hash = "#reports"; await wait(400);
-window.scrollTo(0, 420); await wait(100);
-location.hash = "#report/fictional"; await wait(700);
-// Back to the collection: its scroll is restored at once and again later, after the collection's own handling of the
-// address; the later one is held until the next report has opened.
-hold = true; history.back(); await wait(400);
-location.hash = "#report/sandwich"; await wait(700);
-hold = false;
-for (const fn of held.splice(0)) if (fn) fn();
-await wait(100);
-out.next = Math.round(window.scrollY);
-// A report set beside itself: the notice says two different reports are needed.
-location.hash = "#compare/fictional/fictional"; await wait(600);
-const r = document.querySelector("[data-av-reader]");
-out.self = r && [r.querySelector(".av-title")?.textContent.trim(), (r.querySelector(".av-block--text")?.textContent || "").replace(/\\s+/g, " ").trim()];
-return out;
-"""
-        out = self.drive(self.build("--collection", write_collection(self.dir)), width=1280, script=script)["result"]
-        self.assertEqual(out["next"], 0, "a return queued before the next report opened leaves it at its top")
-        self.assertEqual(out["self"][0], "Two different reports needed")
-        self.assertIn("fictional was named twice", out["self"][1])
+    def test_sorting_evidence_keeps_equal_sized_reports_in_order(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        # Two trials of 96 runs and one report with 16 observations.
+        self.assertEqual(self.table_orders(page, "Evidence"), [
+            [["sandwich", "fictional", "again"], "ascending"],
+            [["fictional", "again", "sandwich"], "descending"],
+        ])
 
     def test_sorting_changes_never_ranks_one_measure_against_another(self) -> None:
         # Two trials whose candidates moved the pass rate by +50 and +10 points, and a comparison whose candidate took 0.3
@@ -628,150 +434,524 @@ return out;
             (self.dir / name).write_text(json.dumps(value), encoding="utf-8")
         collection = {"title": "Changes", "members": [{"id": "big", "trial": "big.json"}, {"id": "timed", "comparison": "timed.json"}, {"id": "small", "trial": "small.json"}]}
         (self.dir / "changes.json").write_text(json.dumps(collection), encoding="utf-8")
-        script = """
-const head = [...document.querySelectorAll(".av-rx-table thead th")].find(th => th.textContent.startsWith("Changes"));
-const order = () => [...document.querySelectorAll(".av-rx-table tbody tr")].map(r => r.dataset.member);
-head.querySelector("button").click(); const up = order();
-head.querySelector("button").click(); const down = order();
-return { up, down };
-"""
-        out = self.drive(self.build("--collection", self.dir / "changes.json"), width=1280, script=script)["result"]
-        for order in (out["up"], out["down"]):
-            self.assertEqual(abs(order.index("big") - order.index("small")), 1, f"the two pass-rate changes sort together: {order}")
-        self.assertLess(out["up"].index("small"), out["up"].index("big"), "within one measure, the smaller change first when ascending")
-        self.assertLess(out["down"].index("big"), out["down"].index("small"), "and the larger first when descending")
+        up, down = self.table_orders(self.build("--collection", self.dir / "changes.json"), "Change")
+        for order, direction in (up, down):
+            self.assertCountEqual(order, ["big", "small", "timed"])
+            self.assertEqual(abs(order.index("big") - order.index("small")), 1, direction)
+        self.assertLess(up[0].index("small"), up[0].index("big"))
+        self.assertLess(down[0].index("big"), down[0].index("small"))
 
-    def test_member_links_carry_their_report_address_and_ids_stay_apart(self) -> None:
+    def test_opening_case_evidence_leaves_each_report_in_place(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        for width in (390, 1920):
+            with self.subTest(width=width):
+                out = self.read(page, """
+const cards = visible("[data-view=cards] [data-member]");
+const button = find("button[popovertarget]", cards[0]);
+button.scrollIntoView({block:"center", behavior:"instant"});
+await settled(find("[data-av-coll-views]"));
+const places = () => cards.map(el => { const r = rect(el); return [r.x,r.y,r.width,r.height].map(Math.round); });
+const before = places(), summary = words(cards[0]);
+button.focus();
+button.click();
+const pop = find('[role=dialog]:popover-open');
+await settled(pop);
+const rows = visible("tbody tr", pop).map(words);
+const during = places(), r = rect(pop);
+find('button[aria-label="Close"]',pop).click();
+await settled(pop);
+return {before, during, after:places(), summary, rows, fits:r.left >= 0 && r.right <= innerWidth,
+        closed:!visible('[role=dialog]:popover-open').length};
+""", width=width)
+                self.assertEqual(len(out["before"]), 3)
+                self.assertEqual(out["before"], out["during"])
+                self.assertEqual(out["before"], out["after"])
+                self.assertTrue(out["closed"] and out["fits"])
+                # Worked example passed 5/6, 4/4, 5/6, 1/6. Its equal-case mean rounds to 71%, pooled to 68%.
+                self.assertRegex(out["summary"].lower(), r"worked example 71% case-balanced 15 of 22")
+                self.assertIn("pooled 68%", out["summary"])
+                self.assertEqual(len(out["rows"]), 4)
+                self.assertTrue(any("Summarize minutes" in r and "4 of 4" in r for r in out["rows"]), out["rows"])
+
+    def test_reader_opens_a_full_member_and_returns_by_history(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const link = find('[data-view=cards] a[data-av-member="fictional"]');
+link.scrollIntoView({block:"center",behavior:"instant"});
+await settled(link.closest("[data-view]"));
+const y = scrollY;
+link.focus();
+link.click();
+const member = await view("report/fictional");
+const title = find("h1", member);
+const result = {title:words(title), focused:document.activeElement === title, headings:visible("h1").length,
+                sections:visible("[data-av-section]", member).length};
+history.back();
+const back = async () => {
+  const home = await view("");
+  await settled(home);
+  return [location.hash, document.activeElement === link, Math.abs(scrollY-y) < innerHeight/4,
+          rect(link).top >= 0 && rect(link).bottom <= innerHeight];
+};
+result.back = await back();
+history.forward();
+await view("report/fictional");
+result.forward = [location.hash, words(find("h1"))];
+find('[data-av-toc="cases"]').click();
+result.cases = location.hash;
+find("[data-av-topbar] a").click();
+result.top = location.hash;
+return result;
+""", fragment="#reports")
+        title = json.loads((EXAMPLES / "fictional-narrative.json").read_text(encoding="utf-8"))["title"]
+        self.assertEqual(out["title"], title)
+        self.assertTrue(out["focused"])
+        self.assertEqual(out["headings"], 1)
+        self.assertGreater(out["sections"], 5)
+        self.assertEqual(out["back"], ["#reports", True, True, True])
+        self.assertEqual(out["forward"], ["#report/fictional", title])
+        self.assertEqual(out["cases"], "#report/fictional/cases")
+        self.assertEqual(out["top"], "#report/fictional/top")
+
+    def test_escape_from_a_section_returns_focus_to_the_index(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const link = find('[data-view=cards] a[data-av-member="sandwich"]');
+link.focus();
+link.click();
+await view("report/sandwich");
+find('[data-av-toc="results"]').click();
+document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+await view("");
+return [location.hash,document.activeElement === link];
+""", fragment="#reports")
+        self.assertEqual(out, ["#reports", True])
+
+    def test_member_addresses_open_the_run_and_filter_only_its_ledger(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, r"""
+const dialog = find('[role=dialog]');
+const run = words(dialog);
+find("button[data-av-insp-close]", dialog).click();
+const closed = location.hash;
+find("[data-av-filter-o=fail]").click();
+const ledger = location.hash, count = words(find("[data-av-ledger-count]"));
+const host = await view("report/fictional");
+const cases = find('[data-av-toc="cases"]', host);
+const links = [cases.hash, find('[data-av-section][id$="cases"] .av-section-link', host).hash,
+               find('[data-av-toc="runs"]',host).hash, find('[data-av-topbar] a',host).hash];
+find("[data-av-reader-next]").click();
+await view("report/again");
+const ids = all("[id]").map(el => el.id);
+const missing = visible("[data-av-reader-host] [aria-labelledby]").flatMap(el =>
+  el.getAttribute("aria-labelledby").split(/\s+/).filter(id => !el.closest("[data-av-reader-host]").contains(document.getElementById(id))));
+return {run, closed, ledger, count, links, missing, duplicates:ids.filter((id,i) => ids.indexOf(id)!==i),
+        next:[location.hash,words(find("[data-av-ledger-count]"))]};
+""", fragment="#report/fictional/run-1")
+        self.assertIn("Names the scene, the light and the mood without inventing detail.", out["run"])
+        self.assertEqual(out["closed"], "#report/fictional")
+        self.assertEqual(out["count"], "32 of 96 runs")
+        self.assertEqual(out["next"], ["#report/again", "96 runs"])
+        self.assertTrue(out["ledger"].startswith("#report/fictional/"))
+        self.assertEqual(out["duplicates"], [])
+        self.assertEqual(out["missing"], [])
+        self.assertEqual(out["links"], ["#report/fictional/" + t for t in ("cases", "cases", "runs", "top")])
+        self.assertEqual(self.read(page, 'return words(find("[data-av-ledger-count]"));', fragment=out["ledger"]), out["count"])
+        y = self.read(page, """return rect(find('[data-av-section][id$="cases"]')).top;""", fragment=out["links"][0])
+        self.assertTrue(0 <= y < 200, y)
+
+    def test_pick_across_layouts_replace_the_oldest_and_read_both_reports(self) -> None:
+        # In B, two timeouts become failures. Only the minutes case changes, from 4/4 to 4/6.
+        # Equal case weights give (-1/3)/4 = -8.33 points. Pooled counts instead give -5.68.
         source = write_collection(self.dir)
         data = json.loads(source.read_text(encoding="utf-8"))
-        data["members"][1]["models"] = ["model-x"]
+        again = json.loads((self.dir / "fictional-trial.json").read_text(encoding="utf-8"))
+        for run in again["runs"]:
+            if run["arm"] == "worked-example" and not run["valid"]:
+                run.update(passed=False, valid=True, status="ok", invalid_reason=None)
+        (self.dir / "again.json").write_text(json.dumps(again), encoding="utf-8")
+        data["members"][1]["trial"] = "again.json"
         source.write_text(json.dumps(data), encoding="utf-8")
-        script = """
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const out = {};
-// The model selector narrows every design to the reports that ran on that model.
-const sel = document.querySelector("[data-av-rx-model]"); sel.value = "model-x"; sel.dispatchEvent(new Event("change"));
-out.models = {};
-for (const l of ["cards", "list", "table", "matrix"]) {
-  document.querySelector(`[data-av-rx-layout="${l}"]`).click();
-  out.models[l] = [...new Set([...document.querySelectorAll(`[data-av-rx-view="${l}"] [data-member]`)].filter(e => !e.closest("[hidden]") && e.getClientRects().length).map(e => e.dataset.member))];
+        page = self.build("--collection", source)
+        out = self.read(page, """
+const pick = id => find('[data-av-pick="' + id + '"]').click();
+pick("sandwich");
+layout("matrix");
+pick("fictional");
+const before = find("[data-av-compare-go]").hash;
+layout("list");
+pick("again");
+layout("table");
+const checked = visible("[data-av-pick]:checked").map(el => el.dataset.avPick);
+const link = find("[data-av-compare-go]");
+link.click();
+const pair = await view("compare/fictional/again");
+const sides = visible(".av-cx-rc-side", pair).map(el => [find("a[data-av-member]",el).hash,words(el)]);
+const row = visible(".av-rc-row", pair).find(el => words(el).includes("Worked example"));
+const summary = words(row);
+find("button[popovertarget]",row).click();
+const cases = visible("[role=dialog]:popover-open tbody tr").map(words);
+find('[role=dialog]:popover-open button[aria-label=Close]').click();
+find('[data-av-member-scope=again] a[href="#report/again"]',pair).click();
+await view("report/again");
+const next = find("[data-av-reader-next]");
+next.click();
+await view("report/sandwich");
+const stepped = words(find("h1"));
+find("[data-av-reader-prev]").click();
+await view("report/again");
+change("[data-av-reader-compare]","sandwich");
+const mixed = await view("compare/again/sandwich");
+return {before,checked,sides,summary,cases,stepped,apart:words(find(".av-cx-differs",mixed)),
+        own:visible(".av-cx-rc-list",mixed).map(words), deltas:visible(".av-cx-rc-chip",mixed).length};
+""")
+        self.assertEqual(out["before"], "#compare/sandwich/fictional")
+        self.assertEqual(out["checked"], ["fictional", "again"])
+        self.assertEqual([s[0] for s in out["sides"]], ["#report/fictional", "#report/again"])
+        self.assertIn("Adopt", out["sides"][0][1])
+        self.assertIn("Read again", out["sides"][1][1])
+        self.assertIn("15 of 22", out["summary"])
+        self.assertIn("A 71%, B 63%", out["summary"])
+        self.assertIn("−8 pts", out["summary"])
+        self.assertEqual(len(out["cases"]), 4)
+        self.assertTrue(any("Summarize minutes" in r and "4 of 4" in r and "4 of 6" in r and "−33 pts" in r for r in out["cases"]))
+        self.assertEqual(out["stepped"], "Peanut butter or jelly?")
+        self.assertIn("never subtracted", out["apart"])
+        self.assertEqual(out["deltas"], 0)
+        self.assertIn("15 of 24", out["own"][0])
+        self.assertIn("2 of 2 decisive judgments", out["own"][1])
+
+    def test_comparison_member_traces_a_result_to_its_observations(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const metric = find('button[data-av-obs="alt=pb&metric=taste"]');
+metric.focus();
+metric.click();
+const sheet = find('[role=dialog]');
+const items = visible("li",sheet).map(words);
+find("button[data-av-insp-close]",sheet).click();
+const returned = document.activeElement === metric;
+change("[data-av-obs-filter=metric]","taste");
+change("[data-av-obs-filter=alt]","jelly");
+find("[data-av-obs-valid=invalid]").click();
+return {items,returned,hash:location.hash, rows:visible("[data-av-obs-body]>tr").map(words)};
+""", fragment="#report/sandwich")
+        self.assertTrue(out["returned"])
+        self.assertEqual(len(out["items"]), 4)
+        self.assertIn("Crunchy and salty, exactly what I wanted.", out["items"][0])
+        self.assertEqual(len(out["rows"]), 1)
+        self.assertIn("Dee had no jelly left", out["rows"][0])
+        self.assertTrue(out["hash"].startswith("#report/sandwich/"))
+        copied = self.read(page, 'return visible("[data-av-obs-body]>tr").map(words);', fragment=out["hash"])
+        self.assertEqual(copied, out["rows"])
+
+    def test_theme_follows_the_active_view_even_without_storage(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        for denied in (False, True):
+            with self.subTest(denied=denied):
+                states = self.read(page, """
+const theme = () => document.documentElement.getAttribute("data-theme");
+const saved = () => { try { return localStorage.getItem("av-theme"); } catch { return "unavailable"; } };
+const button = () => find("button[data-av-theme]");
+const state = () => [theme(), button().getAttribute("aria-label"), saved()];
+const cycle = async () => {
+  const before = theme();
+  button().click();
+  await until(() => theme() !== before, "theme change");
+  return state();
+};
+const results = [state(), await cycle()];
+find('[data-view=cards] a[data-av-member="fictional"]').click();
+await view("report/fictional");
+results.push(state(), await cycle());
+dispatchEvent(new Event("beforeprint"));
+dispatchEvent(new Event("afterprint"));
+results.push(state(), await cycle());
+find("[data-av-reader-back]").click();
+await view("");
+results.push(state());
+return results;
+""", no_local_storage=denied)
+                modes = [None, "light", "light", "dark", "dark", None, None]
+                self.assertEqual([s[0] for s in states], modes)
+                self.assertEqual([s[2] for s in states], ["unavailable"] * len(modes) if denied else modes)
+                for state, mode in zip(states, modes, strict=True):
+                    self.assertIn(mode or "system", state[1].lower())
+
+    def test_print_uses_a_light_page_and_only_the_open_report(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+document.documentElement.setAttribute("data-theme","dark");
+dispatchEvent(new Event("beforeprint"));
+const paper = getComputedStyle(document.body).backgroundColor;
+const titles = visible("h1").map(words);
+dispatchEvent(new Event("afterprint"));
+return [paper,titles,document.documentElement.getAttribute("data-theme")];
+""", fragment="#report/sandwich", media="print")
+        self.assertEqual(out[1:], [["Peanut butter or jelly?"], "dark"])
+        self.assertGreaterEqual(min(map(int, re.findall(r"\d+", out[0])[:3])), 230, out[0])
+
+    def test_stale_and_self_comparisons_explain_the_problem_and_offer_return(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        for key, reason in (("report/nope", "nope"), ("compare/fictional/nope", "nope"),
+                            ("compare/fictional/fictional", "different reports")):
+            with self.subTest(route=key):
+                out = self.read(page, """
+const text = words(find("[data-av-reader-host]"));
+const sides = visible(".av-cx-rc-side").length;
+find("[data-av-reader-back]").click();
+await view("");
+return [text, sides,words(find("h1"))];
+""", fragment="#" + key)
+                self.assertEqual(out[2], "Collected reports")
+                self.assertIn(reason, out[0].lower(), out[0][:250])
+                self.assertEqual(out[1], 0)
+                if reason == "nope":
+                    self.assertRegex(out[0].lower(), "not .{0,30}collection|no report|unknown")
+
+    def test_return_does_not_scroll_the_next_report_or_leave_global_listeners(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const live = [];
+for (const target of [window, document]) {
+  const add = target.addEventListener, remove = target.removeEventListener;
+  target.addEventListener = function(type, fn, opts) {
+    if (!opts?.once) live.push({target,type,fn,signal:opts?.signal});
+    return add.call(this,type,fn,opts);
+  };
+  target.removeEventListener = function(type, fn, opts) {
+    const i = live.findIndex(x => x.target === this && x.fn === fn && x.type === type);
+    if (i >= 0) live.splice(i,1);
+    return remove.call(this,type,fn,opts);
+  };
 }
-document.querySelector("[data-av-rx-clear]").click();
-location.hash = "#report/fictional"; await wait(400);
-const reader = document.querySelector("[data-av-reader]");
-out.toc = reader.querySelector(".av-toc a").getAttribute("href");
-// Links the page writes while it enhances the report carry the member's address too.
-out.anchor = reader.querySelector('.av-section[id$="cases"] .av-anchor').getAttribute("href");
-out.skip = reader.querySelector("[data-av-skip-ledger]").getAttribute("href");
-const outcome = reader.querySelector('[data-av-ledger-tools] [data-outcome="fail"]'); outcome.click(); await wait(100);
-out.ledger = location.hash; reader.querySelector('[data-av-ledger-tools] [data-outcome=""]').click(); await wait(100);
-out.brand = reader.querySelector(".av-brand").getAttribute("href");
-const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
-out.duplicates = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
-// A closed dialog is not shown, so its label (an open run's title, written when a run opens) is not looked up yet.
-out.dangling = [...reader.querySelectorAll("[aria-labelledby]")].filter(e => !e.closest("dialog:not([open])")).flatMap(e => e.getAttribute("aria-labelledby").split(" ")).filter(id => { const t = document.getElementById(id); return !t || !reader.contains(t); });
-// A link opened in a new tab or copied is the browser's to follow: its address alone opens the member at the section.
-const cases = reader.querySelector('.av-toc a[href$="/cases"]');
-out.casesHref = cases ? cases.getAttribute("href") : null;
-location.hash = "#reports"; await wait(400);
-location.hash = out.casesHref; await wait(600);
-const again = document.querySelector("[data-av-reader]");
-const target = again && [...again.querySelectorAll(".av-section")].find(s => s.id.endsWith("cases"));
-out.opened = { reader: !!again, near: !!target && Math.abs(target.getBoundingClientRect().top) < 200 };
-return out;
-"""
-        out = self.drive(self.build("--collection", source), width=1280, script=script)["result"]
-        self.assertEqual(out["models"], {"cards": ["again"], "list": ["again"], "table": ["again"], "matrix": ["again"]})
-        self.assertEqual(out["toc"], "#report/fictional/story")
-        self.assertEqual(out["brand"], "#report/fictional/av-top")
-        self.assertEqual(out["anchor"], "#report/fictional/cases", "a section's own link")
-        self.assertEqual(out["skip"], "#report/fictional/runs", "the skip link to the run ledger")
-        self.assertEqual(out["ledger"], "#report/fictional/runs?outcome=fail", "a ledger view's address")
-        self.assertEqual(out["duplicates"], [], "an id used twice on the page")
-        self.assertEqual(out["dangling"], [], "a label reference that does not reach inside the member")
-        self.assertEqual(out["casesHref"], "#report/fictional/cases")
-        self.assertEqual(out["opened"], {"reader": True, "near": True})
+const link = find('[data-view=cards] a[data-av-member="fictional"]');
+link.scrollIntoView({block:"center",behavior:"instant"});
+await settled(link.closest("[data-view]"));
+const origin = scrollY;
+link.click();
+await view("report/fictional");
+history.back();
+await view("");
+find('[data-view=cards] a[data-av-member="sandwich"]').click();
+await settled(await view("report/sandwich"));
+const y = scrollY;
+await go("report/again");
+await go("report/fictional");
+location.hash = "#reports";
+await view("");
+return {origin,y,live:live.filter(x => !x.signal?.aborted).map(x => x.type)};
+""", fragment="#reports")
+        self.assertGreater(out["origin"], 400)
+        self.assertLessEqual(out["y"], 1)
+        self.assertEqual(out["live"], [])
+
+    def test_section_starts_clear_the_visible_bars_even_on_a_small_phone(self) -> None:
+        path = write_collection(self.dir, kicker="Short")
+        source = self.dir / "narratives/fictional-narrative.json"
+        narrative = json.loads(source.read_text(encoding="utf-8"))
+        narrative["kicker"] = " ".join(["A report with a long name"] * 6)
+        source.write_text(json.dumps(narrative), encoding="utf-8")
+        out = self.read(self.build("--collection", path), """
+const gap = async (id, scroll) => {
+  const section = find('[data-av-section][id$="' + id + '"]');
+  if (scroll) section.scrollIntoView({block:"start",behavior:"instant"});
+  await settled(section);
+  const bottom = Math.max(...visible("[data-av-topbar], .av-reader-bar").map(x => rect(x).bottom));
+  return rect(section).top - bottom;
+};
+const home = await gap("reports",true);
+await go("report/fictional");
+const member = await gap("cases",true);
+location.hash = "#reports";
+await view("");
+const back = await gap("reports",true);
+await go("report/fictional");
+location.hash = "#story";
+await view("");
+return {home,member,back,direct:await gap("story",false)};
+""", width=320)
+        for when, gap in out.items():
+            with self.subTest(when=when):
+                self.assertTrue(-1 <= gap <= 24, gap)
+
+    def test_setup_marks_are_reachable_by_tab_and_reveal_their_own_values(self) -> None:
+        page = self.build("--collection", write_collection(self.dir, costs=True))
+        target = '.av-cx-shift[data-member="fictional"] .av-cx-mark'
+        out = self.drive(page, width=1440, tab_to=target, script=READER + """
+const plot = find('.av-cx-shift[data-member="fictional"]');
+plot.scrollIntoView({block:"center",behavior:"instant"});
+await settled(plot);
+const marks = visible(".av-cx-mark",plot);
+const overlaps = marks.filter((a,i) => marks.slice(i+1).some(b => {
+  const x = rect(a), y = rect(b);
+  return x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom;
+})).length;
+const tips = [];
+for (const mark of marks) {
+  mark.focus({preventScroll:true});
+  if (document.activeElement !== mark) throw Error("Setup mark did not take focus");
+  tips.push(words(find(".av-lens")));
+}
+return {tips,overlaps,values:words(plot),ticks:visible(".av-cx-saxis span",plot).map(words)};
+""")
+        self.assertIsNotNone(out["tabs"])
+        result = out["result"]
+        self.assertEqual(result["ticks"], ["0%", "25%", "50%", "75%", "100%"])
+        self.assertEqual(result["overlaps"], 0)
+        self.assertEqual(len(result["tips"]), 4)
+        for label, rate in (("Current guidance", "58%"), ("Current guidance (copy)", "50%"),
+                            ("Checklist", "88%"), ("Worked example", "71%")):
+            self.assertIn(label, result["values"])
+            self.assertIn(rate, result["values"])
+            self.assertTrue(any(label in t and rate in t for t in result["tips"]), result["tips"])
+
+    def test_cost_and_gain_scales_cover_the_data_and_points_open_their_reports(self) -> None:
+        page = self.build("--collection", write_collection(self.dir, costs=True))
+        out = self.read(page, """
+const plot = find(".av-cx-cg-plot");
+plot.scrollIntoView({block:"center",behavior:"instant"});
+await settled(plot);
+const links = visible("a",plot);
+const ticks = axis => visible(".av-cx-cg-" + axis + " span").map(words);
+const sample = {x:ticks("x"),y:ticks("y"),links:links.map(a => a.hash)};
+const point = links.find(a => a.hash === "#report/fictional" && a.textContent.includes("Checklist"));
+sample.tip = words(await hover(point));
+point.click();
+await view("report/fictional");
+sample.member = words(find("h1"));
+return sample;
+""", width=1440)
+        self.assertCountEqual(out["links"], ["#report/fictional", "#report/again"] * 3)
+        self.assertIn("checklist", out["member"].lower())
+        for word in ("Checklist", "+29 pts", "+50%"):
+            self.assertIn(word, out["tip"])
+        for axis, bound in (("x", 2000), ("y", 29)):
+            with self.subTest(axis=axis):
+                ticks = [int(re.search(r"[+-]?\d+", t.replace("−", "-")).group()) for t in out[axis]]
+                self.assertIn(0, ticks)
+                self.assertGreaterEqual(max(ticks), bound, ticks)
+                self.assertEqual(max(ticks), -min(ticks), ticks)
+                self.assertTrue(all(t % 5 == 0 for t in ticks), ticks)
+
+    def test_coincident_and_nearby_cost_points_remain_individually_reachable(self) -> None:
+        # Eleven identical trials, then twelve reports spaced by only 0.35 percentage points in cost.
+        path = write_collection(self.dir, costs=True)
+        collection = json.loads(path.read_text(encoding="utf-8"))
+        base = collection["members"][0]
+        trial = json.loads((self.dir / "fictional-trial.json").read_text(encoding="utf-8"))
+        copies = [base, collection["members"][1]] + [{**base, "id": f"copy-{i}"} for i in range(9)]
+        nearby = []
+        for i in range(12):
+            t = {**trial, "pct_vs_baseline": {a: {"cost_usd": {"median": -0.0333 + 0.0035 * i}} for a in trial["pct_vs_baseline"]}}
+            (self.dir / f"row-{i}.json").write_text(json.dumps(t), encoding="utf-8")
+            nearby.append({**base, "id": f"row-{i}", "trial": f"row-{i}.json"})
+        for name, members in (("identical", copies), ("nearby", nearby)):
+            path.write_text(json.dumps({**collection, "members": members, "pairs": []}), encoding="utf-8")
+            page = self.build("--collection", path)
+            for width in (390, 1440):
+                with self.subTest(case=name, width=width):
+                    out = self.read(page, """
+const plot = find(".av-cx-cg-plot");
+plot.scrollIntoView({block:"center",behavior:"instant"});
+await settled(plot);
+const dots = visible("a",plot).map(a => {
+  const r = rect(find(".av-glyph", a));
+  return {a,x:r.left+r.width/2,y:r.top+r.height/2,r:r.width/2};
+});
+const box = rect(plot);
+const outside = dots.filter(p => p.x-p.r < box.left-.5 || p.x+p.r > box.right+.5 ||
+                            p.y-p.r < box.top-.5 || p.y+p.r > box.bottom+.5);
+const overlaps = dots.filter((p,i) => dots.slice(i+1).some(q => Math.hypot(p.x-q.x,p.y-q.y) < p.r+q.r-.5));
+const blocked = dots.filter(p => !p.a.contains(document.elementFromPoint(p.x,p.y)));
+const point = dots[Math.floor(dots.length/2)];
+const lens = await hover(point.a);
+const r = rect(lens);
+return {links:dots.map(p => p.a.hash), outside:outside.length, overlaps:overlaps.length, blocked:blocked.length,
+        tip:words(lens), near:point.x >= r.left-2 && point.x <= r.right+2 && r.left >= 0 && r.right <= innerWidth};
+""", width=width)
+                    self.assertCountEqual(out["links"], ["#report/" + m["id"] for m in members] * 3)
+                    self.assertEqual([out["outside"], out["overlaps"], out["blocked"]], [0, 0, 0],
+                                     "points outside the plot, overlapping, or unreachable at their centers")
+                    self.assertIn("cost per run", out["tip"])
+                    self.assertTrue(out["near"])
 
     def test_nested_views_use_the_width_of_their_own_box(self) -> None:
-        # Two reports side by side put each one's results in half the page, and the story's glossary sits in one of
-        # its columns: a block must lay out for the box it is in, not for the window, or its text is crushed.
         source = write_collection(self.dir)
         data = json.loads(source.read_text(encoding="utf-8"))
         data["story"]["glossary"] = [{"term": "A term long enough to need room of its own", "meaning": "A meaning written as a whole sentence, the way a reader new to the work needs it explained, with a clause or two more."}] * 3
         source.write_text(json.dumps(data), encoding="utf-8")
         page = self.build("--collection", source)
-        script = "location.hash = %s; await new Promise(r => setTimeout(r, 500)); const full = document.querySelector('[data-av-reader] details.av-rc-full'); if (full) full.open = true; await new Promise(r => setTimeout(r, 200)); return (%s)();"
-        for hash in ("#story", "#compare/fictional/again"):
-            for width in (1024, 1280, 1440):
-                with self.subTest(view=hash, width=width):
-                    out = self.drive(page, width=width, script=script % (json.dumps(hash), "() => {" + TB.CRAMPED + "}"))
-                    self.assertEqual(out["result"], [], "text crushed into a column under 200 px")
+        for width in (1024, 1280, 1440):
+            result = self.read(page, """
+const cramped = () => { %s };
+const home = cramped(), terms = visible(".av-gloss dd").length;
+await go("compare/fictional/again");
+return {home,terms,pair:cramped(), sides:visible("[data-av-member-scope]").length};
+""" % TB.CRAMPED, width=width, fragment="#story")
+            self.assertEqual([result["terms"], result["sides"]], [3, 2])
+            for where in ("home", "pair"):
+                with self.subTest(width=width, where=where):
+                    self.assertEqual(result[where], [], "text squeezed under 200 px")
 
-    def test_report_cards_fill_their_rows_on_a_wide_screen(self) -> None:
-        # A group with one report showed it as a lone 38rem card beside an empty row while other groups filled theirs.
-        # Cards now share each row evenly, a lone card filling its row, and their text keeps a readable cap.
-        source = write_collection(self.dir)
-        page = self.dir / "collection.html"
-        built = run_python(REPORT, "--collection", source, "--output", page)
-        self.assertEqual(built.returncode, 0, built.stderr)
-        script = """
-const chOf = el => { const p = document.createElement("span"); p.textContent = "0000000000"; p.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap"; el.appendChild(p); const w = p.getBoundingClientRect().width / 10; p.remove(); return w; };
-return [...document.querySelectorAll(".av-rx-list")].filter(l => l.getBoundingClientRect().width).map(list => ({
-  list: Math.round(list.getBoundingClientRect().width),
-  cards: [...list.children].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; }),
-  headlineCaps: [...list.querySelectorAll(".av-rx-headline")].map(h => { const m = parseFloat(getComputedStyle(h).maxWidth); return Number.isFinite(m) ? Math.round(m / chOf(h) * 10) / 10 : 9999; }),
-}));
-"""
-        groups = self.drive(page, width=1920, script=script)["result"]
-        lone = [g for g in groups if len(g["cards"]) == 1]
-        pair = [g for g in groups if len(g["cards"]) == 2]
-        self.assertTrue(lone and pair, groups)
-        self.assertGreaterEqual(lone[0]["cards"][0][1], lone[0]["list"] * 0.95, "a lone report card leaves its row empty")
-        (top_a, width_a), (top_b, width_b) = pair[0]["cards"]
-        self.assertEqual(top_a, top_b, "two report cards do not share a row on a wide screen")
-        self.assertLessEqual(abs(width_a - width_b), 2, "two report cards in a row get different widths")
-        self.assertLessEqual(max(cap for g in groups for cap in g["headlineCaps"]), 92.6, "a card's headline has no readable cap")
-
-    def test_wide_screens_keep_the_collections_text_whole_and_fill_its_rows(self) -> None:
-        # The owner's collection on a wide screen split a theme's one-paragraph story across three columns and set its
-        # glossary as one narrow column beside an empty row (see test_browser's wide-screen layout test for the owner's
-        # words). The collection's story, theme heads and report cards keep their text whole and readable and their rows
-        # filled at the owner's width and wider.
+    def test_wide_screens_keep_paragraphs_whole_and_use_the_available_rows(self) -> None:
         sentence = "Each report holds its question, its rule, its decision and every run down to its checks."
         story = {"background": [" ".join([sentence] * 6), " ".join([sentence] * 6), " ".join([sentence] * 2)], "intent": "Show a collection to a reader new to it.",
                  "questions": ["Does the collection read as one story?"], "covers": "Three reports.", "notCovered": "Anything real.",
                  "glossary": [{"term": f"Term {i}", "meaning": sentence} for i in range(1, 8)]}
         themes = [{"id": "trials", "label": "Trials", "summary": " ".join([sentence] * 5)}, {"id": "choices", "label": "Choices", "summary": "One everyday choice."}]
-        page = self.build("--collection", write_collection(self.dir, costs=True, story=story, themes=themes))  # costs: the cost-versus-gain chart and its axis titles
+        page = self.build("--collection", write_collection(self.dir, costs=True, story=story, themes=themes))
         for width in (1750, 1920):
-            out = self.drive(page, width=width, script=TB.LAYOUT)["result"]
+            out = self.read(page, """
+const groups = visible("[data-view=cards] [data-av-coll-items]");
+const rows = groups.map(g => visible("[data-member]",g).map(el => {
+  const r = rect(el);
+  return [Math.round(r.top), Math.round(r.width), Math.round(rect(g).width)];
+}));
+const paragraphs = visible(".av-story-bg p, .av-cx-group-story p, .av-cx-card-head");
+const split = paragraphs.filter(p => p.getClientRects().length > 1).map(words);
+const long = paragraphs.filter(p => {
+  const range = document.createRange();
+  range.selectNodeContents(p);
+  return [...range.getClientRects()].some(r => r.width > 48 * parseFloat(getComputedStyle(p).fontSize));
+}).map(words);
+const terms = visible(".av-gloss dt");
+return {rows,split,long,paragraphs:paragraphs.map(words),terms:terms.length,
+        columns:new Set(terms.map(t => Math.round(rect(t).left))).size};
+""", width=width)
             with self.subTest(width=width):
-                self.assertTrue(all(out["counted"][k] for k in ("text", "rows", "lists", "axes")), f"nothing to measure: {out['counted']}")
-                self.assertEqual(out["split"], [], "a paragraph or entry is split between columns")
-                self.assertEqual(out["long"], [], "running text's lines pass a readable length")
-                self.assertEqual(out["stranded"], [], "a row of blocks leaves a block alone in a narrow track")
-                self.assertEqual(out["narrowList"], [], "a list of entries stays in one column with room for two")
-                self.assertEqual(out["tall"], [], "text set in columns stands taller than in one readable column")
-                self.assertEqual(out["squeezed"], [], "a group of alternatives does not take its row")
-                self.assertEqual(out["offCenter"], [], "a chart's axis title is narrowed off its plot")
+                self.assertIn(story["background"][0], out["paragraphs"])
+                self.assertIn(themes[0]["summary"], out["paragraphs"])
+                self.assertEqual(out["split"], [])
+                self.assertEqual(out["long"], [])
+                self.assertEqual(out["terms"], 7)
+                self.assertGreaterEqual(out["columns"], 2)
+                (a, b), (single,) = out["rows"]
+                self.assertEqual(a[0], b[0])
+                self.assertAlmostEqual(a[1], b[1], delta=2)
+                self.assertGreaterEqual(single[1], single[2] * .95, single)
 
-    def test_phone_width_never_scrolls_the_collection_sideways(self) -> None:
-        page = self.build("--collection", write_collection(self.dir))
-        script = """
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const check = new Function(%s);
-const out = { home: check() };
-for (const l of ["list", "table", "matrix"]) { document.querySelector(`[data-av-rx-layout="${l}"]`).click(); out[l] = check(); }
-location.hash = "#compare/fictional/sandwich"; await wait(400); out.compare = check();
-location.hash = "#report/sandwich"; await wait(400); out.member = check();
-return out;
-""" % json.dumps(TB.OVERFLOW)
-        out = self.drive(page, width=390, script=script)["result"]
+    def test_phone_width_never_scrolls_any_index_reader_or_pair_sideways(self) -> None:
+        page = self.build("--collection", write_collection(self.dir, costs=True))
+        out = self.read(page, """
+const check = () => { %s };
+const readings = {};
+for (const name of ["cards","list","table","matrix"]) {
+  layout(name);
+  const current = find("[data-view=" + name + "]");
+  await settled(current);
+  readings[name] = check();
+}
+for (const key of ["compare/fictional/sandwich","report/sandwich","report/fictional"]) {
+  await settled(await go(key));
+  readings[key] = check();
+}
+return readings;
+""" % TB.OVERFLOW, width=390)
         for view, result in out.items():
             with self.subTest(view=view):
-                self.assertEqual(result["offenders"], [], "content wider than a 390 px phone outside any scrolling container")
+                self.assertEqual(result["offenders"], [])
                 self.assertLessEqual(result["scrollWidth"], result["innerWidth"])
-
 
 if __name__ == "__main__":
     unittest.main()

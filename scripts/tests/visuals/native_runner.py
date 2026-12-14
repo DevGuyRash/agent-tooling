@@ -190,7 +190,7 @@ def qualify(page, reports: Path, fixture_root: Path) -> dict:
     index = json.loads((fixture_root / "index.json").read_text(encoding="utf-8"))
     keys = {fixture_key(item["file"]): item["file"] for item in index}
     records = page.evaluate(
-        """(()=>[...document.querySelectorAll('.av-block--diagram[id^="fixture-"]')].map(block=>{const diagram=block.querySelector('[data-av-mermaid]'),svg=diagram?.querySelector('[data-av-mermaid-output] svg[data-av-mermaid-scene]'),figure=diagram?.closest('[data-av-figure]');return{key:block.id,head:block.querySelector('.av-block-head')?.textContent||'',state:diagram?.getAttribute('data-av-mermaid-state'),status:diagram?.querySelector('[data-av-mermaid-status]')?.textContent||'',source:diagram?.getAttribute('data-av-mermaid-source')||'',inlineSource:diagram?.querySelector('.av-diagram-source pre')?.textContent||'',retainedSource:JSON.parse(figure?.getAttribute('data-av-source')||'null')?.text,svgCount:diagram?.querySelectorAll('[data-av-mermaid-output] svg[data-av-mermaid-scene]').length||0,named:!!(svg&&(svg.getAttribute('aria-label')?.trim()||svg.getAttribute('aria-labelledby')?.trim()||svg.querySelector('title')?.textContent?.trim())),width:Number(svg?.getAttribute('width')||0),height:Number(svg?.getAttribute('height')||0),items:diagram?.querySelectorAll('[data-av-mermaid-item]').length||0,text:svg?.textContent||''};}))()"""
+        """(()=>[...document.querySelectorAll('[data-av-block="diagram"][id^="fixture-"]')].map(block=>{const diagram=block.querySelector('[data-av-mermaid]'),svg=diagram?.querySelector('[data-av-mermaid-output] svg[data-av-mermaid-scene]'),figure=diagram?.closest('[data-av-figure]');return{key:block.id,description:block.querySelector('.av-frame-desc')?.textContent||'',state:diagram?.getAttribute('data-av-mermaid-state'),status:diagram?.querySelector('[data-av-mermaid-status]')?.textContent||'',source:diagram?.getAttribute('data-av-mermaid-source')||'',inlineSource:diagram?.querySelector('.av-diagram-source pre')?.textContent||'',retainedSource:JSON.parse(figure?.getAttribute('data-av-source')||'null')?.text,svgCount:diagram?.querySelectorAll('[data-av-mermaid-output] svg[data-av-mermaid-scene]').length||0,named:!!(svg&&(svg.getAttribute('aria-label')?.trim()||svg.getAttribute('aria-labelledby')?.trim()||svg.querySelector('title')?.textContent?.trim())),width:Number(svg?.getAttribute('width')||0),height:Number(svg?.getAttribute('height')||0),items:diagram?.querySelectorAll('[data-av-mermaid-item]').length||0,text:svg?.textContent||''};}))()"""
     )
     for record in records:
         record["file"] = keys.get(record["key"])
@@ -198,9 +198,9 @@ def qualify(page, reports: Path, fixture_root: Path) -> dict:
     check("all fixture blocks present", set(by_file) == {item["file"] for item in index}, sorted(record["key"] for record in records))
     for item in index:
         record = by_file[item["file"]]
-        check("visible expected state: " + item["file"], f"Expected renderer state: {item['expectedState']}" in record["head"], record["head"])
+        check("visible expected state: " + item["file"], f"Expected renderer state: {item['expectedState']}" in record["description"], record["description"])
         if item.get("visualLimitation"):
-            check("visible limitation: " + item["file"], item["visualLimitation"] in record["head"], record["head"])
+            check("visible limitation: " + item["file"], item["visualLimitation"] in record["description"], record["description"])
         source = (fixture_root / item["file"]).read_bytes().decode("utf-8")
         check("exact source: " + item["file"], record["source"] == record["inlineSource"] == record["retainedSource"] == source)
         check("expected native state: " + item["file"], record["state"] == item["expectedState"], record)
@@ -229,7 +229,7 @@ def qualify(page, reports: Path, fixture_root: Path) -> dict:
     print("qualifying mixed-components", flush=True)
     load_ready(page, reports / "mixed-components.html")
     mixed = page.evaluate(
-        """(()=>({mermaid:document.querySelectorAll('[data-av-mermaid]').length,ready:document.querySelectorAll('[data-av-mermaid][data-av-mermaid-state="ready"]').length,tables:document.querySelectorAll('.av-block--table table').length,matrices:document.querySelectorAll('.av-block--matrix table').length,intervals:document.querySelectorAll('.av-block--ladder').length,excerpts:document.querySelectorAll('.av-block--excerpts').length,errors:document.querySelectorAll('.av-block-error').length,overflow:document.documentElement.scrollWidth-window.innerWidth}))()"""
+        """(()=>({mermaid:document.querySelectorAll('[data-av-mermaid]').length,ready:document.querySelectorAll('[data-av-mermaid][data-av-mermaid-state="ready"]').length,tables:document.querySelectorAll('[data-av-block="table"] table').length,matrices:document.querySelectorAll('[data-av-block="matrix"] table').length,intervals:document.querySelectorAll('[data-av-block="intervals"]').length,excerpts:document.querySelectorAll('[data-av-block="excerpts"]').length,errors:document.querySelectorAll('.av-block-error').length,overflow:document.documentElement.scrollWidth-window.innerWidth}))()"""
     )
     check("mixed report combines components", mixed["mermaid"] >= 3 and mixed["ready"] == mixed["mermaid"] and mixed["tables"] >= 1 and mixed["matrices"] >= 1 and mixed["intervals"] >= 1 and mixed["excerpts"] >= 1 and mixed["errors"] == 0, mixed)
     check("mixed report containment", mixed["overflow"] <= 2, mixed)
