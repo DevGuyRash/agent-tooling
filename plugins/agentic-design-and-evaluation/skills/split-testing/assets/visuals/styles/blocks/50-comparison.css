@@ -71,7 +71,7 @@
 
 /* ------------------------------------------------------------------ lanes: each case, every alternative on one scale */
 .av-metric--lanes .av-lrow--lanes{min-height:calc(var(--lanes,1) * 18px + 22px);}
-.av-chart .av-track--lanes{display:flex;flex-direction:column;justify-content:center;gap:4px;height:auto;padding-block:6px;}
+.av-chart .av-track--lanes{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:4px;height:auto;padding-block:6px;}
 .av-chart .av-track--lanes::before{display:none;}
 .av-lane{position:relative;display:block;height:14px;}
 .av-lane::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--av-line);}

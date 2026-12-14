@@ -14,6 +14,8 @@ html.av-locked body{padding-inline-end:var(--av-scrollbar,0px);}
 .av-insp.is-open .av-insp-scrim{opacity:.55;}
 .av-insp-sheet{position:absolute;top:10px;right:10px;bottom:10px;display:flex;flex-direction:column;width:min(700px,calc(100vw - 20px));border-radius:var(--av-r-4);background:var(--av-surface);box-shadow:var(--av-shadow-3);overflow:hidden;pointer-events:auto;outline:none;transform:translateX(calc(100% + 24px));transition:transform var(--av-t-4) var(--av-ease-out);}
 .av-insp.is-open .av-insp-sheet{transform:none;}
+/* A table of data widens the sheet to what its columns need, up to the viewport, so rows are read rather than scrolled. */
+@media (width > 700px){.av-insp-sheet:has(.av-insp-data){width:fit-content;min-width:min(700px,calc(100vw - 20px));max-width:min(1200px,calc(100vw - 20px));}}
 .av-insp-head{position:relative;z-index:2;display:flex;align-items:center;gap:var(--av-s-2);min-height:64px;padding:var(--av-s-3) var(--av-s-3) var(--av-s-3) var(--av-s-5);border-bottom:1px solid var(--av-line);background:var(--av-surface-glass);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px);}
 .av-insp-back{margin-inline-start:calc(-1 * var(--av-s-3));}
 .av-insp-titles{flex:1;min-width:0;}

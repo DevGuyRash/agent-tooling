@@ -1007,5 +1007,96 @@ return readings;
                 self.assertEqual(result["offenders"], [])
                 self.assertLessEqual(result["scrollWidth"], result["innerWidth"])
 
+    def test_search_lists_each_report_under_the_name_the_index_gives_it(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+layout("list");
+const listed = {};
+for (const a of visible(".av-cx-line-title")) listed[a.hash.slice(8)] = a.textContent.trim();
+layout("cards");
+const searchLabel = async (id, query) => {
+  find("[data-av-palette-open]").click();
+  const input = await until(() => document.activeElement?.closest(".av-palette") && document.activeElement, "the search field");
+  input.value = query;
+  input.dispatchEvent(new Event("input", {bubbles: true}));
+  await frame();
+  const items = all(".av-palette-list > li");
+  const at = items.findIndex(li => li.classList.contains("av-palette-group") && li.textContent.trim() === "Reports");
+  const hit = at < 0 ? null : items.slice(at + 1).find(li => li.querySelector(".av-palette-hint")?.textContent === id);
+  const label = hit ? hit.querySelector(".av-palette-label").textContent : null;
+  input.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+  await until(() => !visible(".av-palette-box").length, "search to close");
+  return label;
+};
+const named = {};
+for (const id of Object.keys(listed)) named[id] = await searchLabel(id, id);
+return {listed, named, byHeadline: await searchLabel("sandwich", "would rather eat")};
+""", width=1440)
+        self.assertEqual(len(out["listed"]), 3)
+        self.assertEqual(out["named"], out["listed"], "search names a report by everything its first link shows")
+        self.assertEqual(out["byHeadline"], out["listed"]["sandwich"], "a phrase in the headline still finds the report by name")
+
+    def test_timeline_months_read_over_the_rail_and_the_rail_starts_beneath_the_first(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const tl = find(".av-cx-timeline");
+tl.scrollIntoView({block: "center", behavior: "instant"});
+await settled(tl);
+const rail = getComputedStyle(tl, "::before");
+const labels = [];
+for (const s of visible(".av-cx-tl-month span", tl)) {
+  s.scrollIntoView({block: "center", behavior: "instant"});
+  await frame();
+  const r = rect(s), x = rect(tl).left + parseFloat(rail.left) + parseFloat(rail.width) / 2;
+  labels.push([s.textContent, s.contains(document.elementFromPoint(x, r.top + r.height / 2))]);
+}
+return {labels, railStartsUnderFirst: rect(tl.firstElementChild).top - rect(tl).top <= parseFloat(rail.top)};
+""", width=1440)
+        self.assertGreaterEqual(len(out["labels"]), 2)
+        for month, over in out["labels"]:
+            with self.subTest(month=month):
+                self.assertTrue(over, "the rail is drawn across the month's label")
+        self.assertTrue(out["railStartsUnderFirst"], "the rail shows above the first month")
+
+    def test_the_stuck_toolbar_hides_the_cards_scrolling_beneath_it(self) -> None:
+        page = self.build("--collection", write_collection(self.dir))
+        out = self.read(page, """
+const controls = find(".av-cx-controls"), cards = find(".av-cx-cards");
+scrollTo({top: rect(cards).top + scrollY, behavior: "instant"});
+await frame(); await frame();
+const top = rect(controls).top;
+scrollBy({top: 120, behavior: "instant"});
+await frame(); await frame();
+const c = rect(controls), y = c.top - 4;
+const probes = [0.25, 0.75].map(f => c.left + f * c.width);
+const behind = probes.map(x => visible(".av-cx-card").some(k => { const r = rect(k); return r.left < x && r.right > x && r.top < y && r.bottom > y; }));
+const seen = probes.map(x => { const el = document.elementFromPoint(x, y); return !!el && !!el.closest(".av-cx-card"); });
+return {stuck: Math.abs(c.top - top) < 1, behind, seen};
+""", width=1440)
+        self.assertTrue(out["stuck"])
+        self.assertEqual(out["behind"], [True, True], "no card passes under the toolbar, so nothing was tested")
+        self.assertEqual(out["seen"], [False, False], "a card shows through between the top bar and the toolbar")
+
+    def test_a_card_ends_at_its_footer_beside_a_taller_one(self) -> None:
+        source = write_collection(self.dir)
+        data = json.loads(source.read_text(encoding="utf-8"))
+        # The trial and the shorter comparison share a row, where the comparison's card used to stretch to the trial's.
+        for member in data["members"]:
+            member["theme"] = "trials" if member["id"] in ("fictional", "sandwich") else "choices"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        page = self.build("--collection", source)
+        out = self.read(page, """
+layout("cards");
+await settled(find("[data-av-coll-views]"));
+const cards = visible(".av-cx-card");
+const slack = cards.map(k => { const foot = k.querySelector(".av-cx-card-foot"); return Math.round(k.offsetHeight - foot.offsetTop - foot.offsetHeight - parseFloat(getComputedStyle(k).paddingBottom)); });
+const rows = {};
+for (const k of cards) (rows[k.offsetTop] = rows[k.offsetTop] || []).push(k.offsetHeight);
+return {slack, rows: Object.values(rows)};
+""", width=1440, reduced_motion=True)
+        self.assertTrue(any(len(row) == 2 and abs(row[0] - row[1]) > 24 for row in out["rows"]), out["rows"])
+        for slack in out["slack"]:
+            self.assertLessEqual(slack, 1, "a card runs on past its footer")
+
 if __name__ == "__main__":
     unittest.main()

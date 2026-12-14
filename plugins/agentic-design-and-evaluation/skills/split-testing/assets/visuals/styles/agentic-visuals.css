@@ -252,10 +252,19 @@ table.av-sr :is(th,td){padding:0 !important;border:0 !important;}
 .av-says--section{margin-bottom:var(--av-s-5);}
 
 /* how to read (a popover over the page, inline in print) */
-.av-how{position:fixed;inset:auto;margin:0;width:min(440px,calc(100vw - 2rem));max-height:min(70vh,520px);overflow:auto;padding:var(--av-s-5) var(--av-s-5) var(--av-s-4);border:1px solid var(--av-line-2);border-radius:var(--av-r-3);background:var(--av-surface);color:var(--av-ink);box-shadow:var(--av-shadow-3);font:var(--av-text-md)/1.55 var(--av-font);}
+.av-how{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 2rem));height:fit-content;max-height:min(70vh,520px);overflow:auto;padding:var(--av-s-5) var(--av-s-5) var(--av-s-4);border:1px solid var(--av-line-2);border-radius:var(--av-r-3);background:var(--av-surface);color:var(--av-ink);box-shadow:var(--av-shadow-3);font:var(--av-text-md)/1.55 var(--av-font);}
 .av-how:not([popover]),.av-how:not(:popover-open){display:none;}
 .av-how:popover-open{display:block;}
 .av-how::backdrop{background:transparent;}
+/* The note opens under the button that asked for it, or above it when there is more room above, and stays beside it as
+   the page scrolls; a browser without anchor positioning centres it in the viewport instead. */
+@supports (position-area:block-end){
+  .av-how{inset:auto;margin:8px 0 0;max-height:min(70vh,520px,calc(100% - 8px));position-area:block-end span-inline-start;position-try-order:most-block-size;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline,--av-how-across,flip-block --av-how-across;}
+  /* a phone has no room beside the button for the note's width, so there it spans the screen, centred */
+  @media (max-width:520px){.av-how{position-area:block-end span-all;justify-self:center;}}
+  /* when neither side of the button has room for the note, it spans the screen, centred, below or above the button */
+  @position-try --av-how-across{position-area:block-end span-all;justify-self:center;}
+}
 .av-how-title{display:flex;align-items:center;gap:var(--av-s-2);margin:0 2rem var(--av-s-3) 0;font-weight:650;font-size:var(--av-text-sm);letter-spacing:.02em;color:var(--av-accent-ink);}
 .av-how-title .av-icon{width:16px;height:16px;}
 .av-how p{margin:0;}
@@ -430,6 +439,12 @@ table.av-sr :is(th,td){padding:0 !important;border:0 !important;}
 .av-table{width:100%;font-size:var(--av-text-md);}
 .av-table th,.av-table td{padding:.6rem .75rem;text-align:start;vertical-align:top;border-bottom:1px solid var(--av-line);}
 .av-table thead th{position:sticky;top:0;z-index:1;padding-block:.5rem;background:var(--av-surface);font-size:var(--av-text-xs);font-weight:640;letter-spacing:.01em;color:var(--av-ink-3);border-bottom:1px solid var(--av-line-2);white-space:nowrap;}
+/* A small table's headings wrap between words, so a long setup name takes a second line rather than being cut off. A
+   name keeps its own width up to 10em and wraps there, so however many setups share the table none is squeezed to a
+   word per line: a table that cannot fit scrolls instead, and its columns do not hinge on a pixel of rounding. */
+.av-table--mini thead th{white-space:normal;}
+.av-table--mini .av-arm{grid-template-columns:auto minmax(min-content,auto);}
+.av-table--mini thead .av-arm-label{inline-size:max-content;max-inline-size:10em;}
 .av-table tbody th{font-weight:560;}
 .av-table .is-num,.av-datatable .is-num{text-align:end;font-variant-numeric:tabular-nums;}
 .av-table tbody tr:last-child > *{border-bottom:0;}
@@ -923,6 +938,10 @@ ol.av-list:not(.has-tones) > li::before{counter-increment:av-li;content:counter(
 /* A figure whose note is a sentence spans two columns, so the note reads in a line or two beside short values instead
    of a ribbon of single words; where the row holds fewer than two columns it simply takes the row. */
 @container av-figs (min-width:18rem){.av-fig--told{grid-column:span 2;}}
+/* Eight figures in fours, and six in threes, already fill balanced rows: there a told figure keeps to its one wide column
+   rather than pushing the last figure onto a row of its own. */
+@container av-figs (width > 35.2rem){.av-figs:has(> :nth-child(8):last-child) > .av-fig--told{grid-column:auto;}}
+@container av-figs (26.2rem < width <= 53.2rem){.av-figs:has(> :nth-child(6):last-child) > .av-fig--told{grid-column:auto;}}
 /* With such a figure the row is sized in units (--units, from the renderer): every unit gets one track while the row
    can hold them all at 7.5rem; when it cannot, a later figure fills any gap the wide one leaves at a row's end. */
 .av-figs:has(> .av-fig--told){grid-auto-flow:row dense;grid-template-columns:repeat(auto-fit,minmax(max(7.5rem,calc((100% - (var(--units) - 1) * var(--av-s-3)) / var(--units))),1fr));}
@@ -1460,7 +1479,7 @@ th[aria-sort="ascending"] .av-sortbtn .av-icon,th[aria-sort="descending"] .av-so
 
 /* ------------------------------------------------------------------ lanes: each case, every alternative on one scale */
 .av-metric--lanes .av-lrow--lanes{min-height:calc(var(--lanes,1) * 18px + 22px);}
-.av-chart .av-track--lanes{display:flex;flex-direction:column;justify-content:center;gap:4px;height:auto;padding-block:6px;}
+.av-chart .av-track--lanes{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:4px;height:auto;padding-block:6px;}
 .av-chart .av-track--lanes::before{display:none;}
 .av-lane{position:relative;display:block;height:14px;}
 .av-lane::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--av-line);}
@@ -1757,7 +1776,9 @@ button.av-dm-metric:hover{background:var(--av-accent-soft);}
 .av-cx-reset{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:0;border-radius:var(--av-r-pill);font:600 var(--av-text-xs)/1 var(--av-font);color:var(--av-accent-ink);background:var(--av-accent-soft);cursor:pointer;}
 .av-cx-reset .av-icon{width:12px;height:12px;}
 .av-cx-sorticon{flex:none;width:12px;height:12px;fill:currentColor;}
-@media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}}
+/* Stuck under the top bar, the toolbar hangs from it: a strip of the frame's surface fills the gap between them, so cards
+   scrolling up pass out of sight instead of showing through a slit. */
+@media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}.av-cx-controls::before{content:"";position:absolute;inset-inline:0;bottom:100%;height:9px;background:var(--av-surface);}}
 /* The tray closes the index and rides the window's lower edge while the index is in view, above the pinned views'
    dock when there is one (the dock publishes the room it takes); inside a pair it rides the pane's edge instead. */
 .av-cx-tray{position:sticky;bottom:max(var(--av-s-4),calc(var(--av-dock-room,0px) + var(--av-s-2)));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:var(--av-s-4) auto 0;padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
@@ -1779,7 +1800,7 @@ html:has(.av-cx-tray:not([hidden])){scroll-padding-bottom:calc(var(--av-dock-roo
 
 /* Cards: as many columns of at least 30rem as fit, so one card alone fills its row. A wide card sets its question beside
  * its evidence; a narrow one stacks them. */
-.av-cx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr));gap:var(--av-s-4);margin:0;padding:0;list-style:none;}
+.av-cx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr));align-items:start;gap:var(--av-s-4);margin:0;padding:0;list-style:none;}
 .av-cx-card{position:relative;display:flex;flex-wrap:wrap;align-content:start;gap:var(--av-s-3) var(--av-s-5);min-width:0;padding:var(--av-s-4) var(--av-s-4) var(--av-s-3);border-radius:var(--av-r-4);background:radial-gradient(120% 80% at 100% 0%,var(--av-v-glow),transparent 55%),var(--av-surface);box-shadow:inset 0 0 0 1px var(--av-line),var(--av-shadow-1);animation:av-cx-rise var(--av-t-4) var(--av-ease-out) both;animation-delay:calc(var(--i,0) * 55ms);transition:box-shadow var(--av-t-3);}
 .av-cx-card::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:var(--av-v);opacity:.85;}
 .av-cx-card:hover{box-shadow:inset 0 0 0 1px var(--av-line-2),var(--av-shadow-2);}
@@ -2002,7 +2023,8 @@ th[aria-sort="ascending"] .av-cx-sort .is-up,th[aria-sort="descending"] .av-cx-s
 .av-cx-timeline::before{content:"";position:absolute;top:6px;bottom:6px;left:13px;width:2px;border-radius:2px;background:linear-gradient(180deg,var(--av-accent),var(--av-line) 85%);transform-origin:top;animation:av-cx-grow var(--av-t-5) var(--av-ease-out) both;}
 @keyframes av-cx-grow{from{transform:scaleY(0);}to{transform:scaleY(1);}}
 .av-cx-tl-month{margin:var(--av-s-3) 0 0 -34px;font:700 var(--av-text-xs)/1 var(--av-font);letter-spacing:.08em;text-transform:uppercase;color:var(--av-ink-3);}
-.av-cx-tl-month span{display:inline-block;padding:4px 10px;border-radius:var(--av-r-pill);background:var(--av-surface-2);box-shadow:inset 0 0 0 1px var(--av-line);}
+.av-cx-tl-month:first-child{margin-top:0;}
+.av-cx-tl-month span{position:relative;display:inline-block;padding:4px 10px;border-radius:var(--av-r-pill);background:var(--av-surface-2);box-shadow:inset 0 0 0 1px var(--av-line);}
 .av-cx-tl-item{position:relative;animation:av-cx-rise var(--av-t-4) var(--av-ease-out) both;animation-delay:calc(var(--i,0) * 55ms);}
 .av-cx-tl-node{position:absolute;top:12px;left:-32px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:var(--av-v);background:var(--av-surface);box-shadow:0 0 0 2px var(--av-v),0 0 0 6px var(--av-v-glow);}
 .av-cx-tl-node .av-vicon{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;}
@@ -2111,6 +2133,8 @@ html.av-locked body{padding-inline-end:var(--av-scrollbar,0px);}
 .av-insp.is-open .av-insp-scrim{opacity:.55;}
 .av-insp-sheet{position:absolute;top:10px;right:10px;bottom:10px;display:flex;flex-direction:column;width:min(700px,calc(100vw - 20px));border-radius:var(--av-r-4);background:var(--av-surface);box-shadow:var(--av-shadow-3);overflow:hidden;pointer-events:auto;outline:none;transform:translateX(calc(100% + 24px));transition:transform var(--av-t-4) var(--av-ease-out);}
 .av-insp.is-open .av-insp-sheet{transform:none;}
+/* A table of data widens the sheet to what its columns need, up to the viewport, so rows are read rather than scrolled. */
+@media (width > 700px){.av-insp-sheet:has(.av-insp-data){width:fit-content;min-width:min(700px,calc(100vw - 20px));max-width:min(1200px,calc(100vw - 20px));}}
 .av-insp-head{position:relative;z-index:2;display:flex;align-items:center;gap:var(--av-s-2);min-height:64px;padding:var(--av-s-3) var(--av-s-3) var(--av-s-3) var(--av-s-5);border-bottom:1px solid var(--av-line);background:var(--av-surface-glass);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px);}
 .av-insp-back{margin-inline-start:calc(-1 * var(--av-s-3));}
 .av-insp-titles{flex:1;min-width:0;}
