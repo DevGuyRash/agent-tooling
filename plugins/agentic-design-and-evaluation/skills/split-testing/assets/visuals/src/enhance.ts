@@ -117,6 +117,8 @@ export function enhance(rootIn: HTMLElement, ctxIn?: RenderContext, options: { h
     const ro = "ResizeObserver" in win ? new win.ResizeObserver(() => fit()) : null;
     ro?.observe(box);
     on(() => ro?.disconnect());
+    // A face that finishes loading reflows the hidden cases without resizing the box, so measure them again.
+    if (doc.fonts) on(listen(doc.fonts, "loadingdone", () => fit()));
     return { box, tabs, panels, select, index: (id: string) => panels.findIndex(p => p.id === id || p.id === prefix + id) };
   }).filter(Boolean) as Array<{ box: HTMLElement; tabs: HTMLElement[]; panels: HTMLElement[]; select: (i: number, f?: boolean) => void; index: (id: string) => number }>;
   const showCase = (id: string, focusTab = false) => { for (const s of stages) { const i = s.index(id); if (i >= 0) { s.select(i, focusTab); return s; } } return null; };

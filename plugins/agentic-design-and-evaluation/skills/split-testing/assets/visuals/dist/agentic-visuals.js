@@ -14219,6 +14219,8 @@ select(0);
 const ro = "ResizeObserver" in win ? new win.ResizeObserver(() => fit()) : null;
 ro?.observe(box);
 on(() => ro?.disconnect());
+if (doc.fonts)
+on((0, dom_8.listen)(doc.fonts, "loadingdone", () => fit()));
 return { box, tabs, panels, select, index: (id) => panels.findIndex(p => p.id === id || p.id === prefix + id) };
         }).filter(Boolean);
 const showCase = (id, focusTab = false) => { for (const s of stages) {

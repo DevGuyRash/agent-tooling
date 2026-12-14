@@ -284,7 +284,8 @@ return [...document.querySelectorAll('.av-story-cases dt')].map(label => {
 
     def test_switching_cases_keeps_the_following_evidence_in_place(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
-        for width in (320, 1280):
+        # 360 is measured while the embedded face is still loading, so the stage must be measured again once it lands.
+        for width in (320, 360, 1280):
             with self.subTest(width=width):
                 result = self.drive(page, width=width, reduced_motion=True, script="""
 await document.fonts.ready;
