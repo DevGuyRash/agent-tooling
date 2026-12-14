@@ -1,5 +1,5 @@
 /** The command palette (/ or ⌘K): jump to any section, view, case, setup, run or report, or act (theme, print, save). */
-import { esc, isTyping, listen, qs, qsa } from "./dom";
+import { esc, holdPage, isTyping, listen, qs, qsa } from "./dom";
 
 export interface PaletteItem { group: string; label: string; hint?: string; keywords?: string; run: () => void }
 
@@ -9,6 +9,7 @@ export class Palette {
   private shown: PaletteItem[] = [];
   private active = 0;
   private invoker: HTMLElement | null = null;
+  private release: (() => void) | null = null;
   private off: () => void;
   constructor(private root: HTMLElement, private collect: () => PaletteItem[]) {
     const doc = root.ownerDocument;
@@ -32,6 +33,7 @@ export class Palette {
     el.innerHTML = '<div class="av-palette-scrim" data-av-pal-close></div><div class="av-palette-box" role="dialog" aria-modal="true" aria-label="Search this report"><label class="av-palette-field"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.35-4.35"/></svg><input type="text" role="combobox" aria-expanded="true" aria-controls="' + id + '" aria-autocomplete="list" placeholder="Jump to a section, view, case, setup, run or report…" autocomplete="off" spellcheck="false"><kbd class="av-kbd">Esc</kbd></label><ul class="av-palette-list" role="listbox" id="' + id + '"></ul><p class="av-palette-foot"><span><kbd class="av-kbd">↑</kbd><kbd class="av-kbd">↓</kbd> move</span><span><kbd class="av-kbd">Enter</kbd> go</span><span>Type a number like <b>#12</b> for that run</span></p></div>';
     this.root.appendChild(el);
     this.el = el;
+    this.release = holdPage(el);
     doc.documentElement.classList.add("av-locked");
     const input = qs<HTMLInputElement>(el, "input")!;
     input.addEventListener("input", () => this.filter(input.value));
@@ -44,6 +46,7 @@ export class Palette {
   close(): void {
     if (!this.el) return;
     this.el.remove(); this.el = null;
+    this.release?.(); this.release = null;
     this.root.ownerDocument.documentElement.classList.remove("av-locked");
     if (this.invoker && this.invoker.isConnected) this.invoker.focus({ preventScroll: true });
   }

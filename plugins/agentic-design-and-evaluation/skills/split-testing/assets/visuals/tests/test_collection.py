@@ -441,6 +441,30 @@ return [up, [reports(), head.getAttribute("aria-sort")]];
         self.assertLess(up[0].index("small"), up[0].index("big"))
         self.assertLess(down[0].index("big"), down[0].index("small"))
 
+    def test_the_comparison_action_is_in_reach_where_the_second_report_is_chosen(self) -> None:
+        page = self.build("--collection", EXAMPLES / "collection.json")
+        for width in (390, 1320):
+            with self.subTest(width=width):
+                result = self.read(page, """
+layout('cards');
+for (const id of ['sandwich', 'research-directions']) {
+  const box = find('[data-av-pick="'+id+'"]');
+  box.scrollIntoView({block:'center', behavior:'instant'});
+  box.click();
+  await frame();
+}
+const link = find('[data-av-compare-go]');
+await settled(link);
+const r = rect(link);
+const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+if (!link.contains(hit)) return {y:r.top, height:innerHeight, coveredBy:hit?.tagName};
+hit.click();
+const comparison = await view('compare/sandwich/research-directions');
+return {heading:words(find('h1',comparison)), url:location.hash};
+""", width=width, height=830, reduced_motion=True)
+                self.assertEqual(result.get("url"), "#compare/sandwich/research-directions", result)
+                self.assertTrue(result["heading"])
+
     def test_opening_case_evidence_leaves_each_report_in_place(self) -> None:
         page = self.build("--collection", write_collection(self.dir))
         for width in (390, 1920):
@@ -526,6 +550,36 @@ await view("");
 return [location.hash,document.activeElement === link];
 """, fragment="#reports")
         self.assertEqual(out, ["#reports", True])
+
+    def test_run_controls_are_reachable_above_collection_navigation_and_pins(self) -> None:
+        page = self.build("--collection", EXAMPLES / "collection.json")
+        for width in (390, 1320):
+            with self.subTest(width=width):
+                out = self.read(page, """
+const host = await view('report/reply-guidance');
+find('[data-av-pin]', host).click();
+const behind = [find('[data-av-reader-back]'),find('[data-av-unpin]')];
+const hit = button => {
+  const b = rect(button);
+  return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+};
+const row = find('[data-av-ledger] [data-av-run]',host);
+row.scrollIntoView({block:'center', behavior:'instant'});
+row.click();
+const sheet = await until(() => visible('[role=dialog]')[0], 'first run');
+await settled(sheet);
+const activeBehind = behind.some(el => shown(el) && el.contains(hit(el)));
+for (const action of ['Next', 'Close']) {
+  const button = find('button[aria-label='+action+']',sheet);
+  const target = hit(button);
+  if (!button.contains(target)) return {obscured:action, by:target?.tagName};
+  target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+  await frame();
+  if (action === 'Next' && location.hash !== '#report/reply-guidance/run-2') return {wrong:location.hash};
+}
+return {activeBehind, closed:!shown(sheet), returned:document.activeElement === row};
+""", width=width, fragment="#report/reply-guidance", reduced_motion=True)
+                self.assertEqual(out, {"activeBehind": False, "closed": True, "returned": True})
 
     def test_member_addresses_open_the_run_and_filter_only_its_ledger(self) -> None:
         page = self.build("--collection", write_collection(self.dir))

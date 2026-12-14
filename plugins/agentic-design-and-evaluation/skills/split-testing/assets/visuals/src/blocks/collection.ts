@@ -467,8 +467,10 @@ export function reports(input: Subset & { layouts?: string[] }, ctx: RenderConte
     (themes.length > 1 ? select("Theme", 'data-av-coll-filter="theme"', [["", "All themes"], ...themes.map(t => [t, themeLabel(model, t)] as [string, string])]) : "") +
     (models.length > 1 ? select("Model", 'data-av-coll-filter="model"', [["", "All models"], ...models.map(m => [m, m] as [string, string])]) : "") +
     '<span class="av-cx-order">' + select("Order", "data-av-coll-sort", orders) + '<button type="button" class="av-cx-dir" data-av-coll-dir aria-pressed="false">' + sortIcon + '<span>Descending</span></button></span>' +
-    (offered.length > 1 ? seg("data-av-layout", offered.map(l => [l, icon(layoutIcon[l]) + esc(cap(l))] as [string, string]), first, "Layout") : "") + '</div></div>' +
-    '<div class="av-cx-tray" data-av-compare-tray hidden><span class="av-cx-tray-icon" aria-hidden="true">' + icon("split") + '</span><span class="av-cx-tray-names" data-av-compare-picked></span><a class="av-btn av-btn--primary" data-av-compare-go href="#">' + icon("compare") + 'Read side by side</a><button type="button" class="av-btn av-btn--ghost" data-av-compare-clear>Clear</button></div>';
+    (offered.length > 1 ? seg("data-av-layout", offered.map(l => [l, icon(layoutIcon[l]) + esc(cap(l))] as [string, string]), first, "Layout") : "") + '</div></div>';
+  // The reports picked to compare. It closes the index, so showing it moves no report, and it rides the window's lower
+  // edge while any of the index is in view (above the pinned views when there are some), so the action is always at hand.
+  const tray = '<div class="av-cx-tray" role="region" aria-label="Reports to compare" data-av-compare-tray hidden><span class="av-cx-tray-icon" aria-hidden="true">' + icon("split") + '</span><span class="av-cx-tray-names" data-av-compare-picked></span><a class="av-btn av-btn--primary" data-av-compare-go href="#">' + icon("compare") + 'Read side by side</a><button type="button" class="av-btn av-btn--ghost" data-av-compare-clear>Clear</button></div>';
   const grouped = (render: (s: MemberSummary, i: number) => string, cls: string) => groups.map(g => {
     const header = groups.length > 1 || g.summary || g.id ? '<header class="av-cx-group-head"><h4 class="av-cx-group-title">' + esc(g.label) + '</h4><span class="av-cx-group-n av-num" data-av-coll-gcount="' + g.members.length + '">' + plural(g.members.length, "report") + '</span>' + (g.summary ? prose(g.summary, "av-prose av-prose--sm av-cx-group-story") : "") + '</header>' : "";
     return '<section class="av-cx-group" data-av-coll-group>' + header + '<ol class="' + cls + '" data-av-coll-items>' + g.members.map(render).join("") + '</ol></section>';
@@ -479,7 +481,7 @@ export function reports(input: Subset & { layouts?: string[] }, ctx: RenderConte
     (offered.includes("table") ? '<div class="av-cx-view" data-view="table">' + table + '</div>' : "") +
     (offered.includes("matrix") ? '<div class="av-cx-view" data-view="matrix">' + matrix + '</div>' : "") + '</div>' +
     '<div class="av-empty" data-av-coll-empty hidden>' + icon("search") + '<p>No report matches. <button type="button" class="av-linkbtn" data-av-coll-clear>Clear the filters</button></p></div>';
-  return frame("reports", input, controls + views);
+  return frame("reports", input, controls + views + tray);
 }
 
 // ------------------------------------------------------------------ shifts

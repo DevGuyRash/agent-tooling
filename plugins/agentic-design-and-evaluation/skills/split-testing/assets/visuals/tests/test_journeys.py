@@ -6,7 +6,7 @@ import json
 from urllib.parse import quote, urlencode
 
 from test_browser import BrowserCase, HOSTILE, kinds_trial
-from visual_harness import EXAMPLES, write_hostile_fixtures
+from visual_harness import EXAMPLES, told_spec, write_hostile_fixtures
 
 
 ACTIONS = r"""
@@ -229,6 +229,32 @@ return evidence;
         causes = [cause for _, cause in result if cause]
         self.assertEqual(len(causes), 3)
         self.assertTrue(any(HOSTILE in cause for cause in causes))
+
+    def test_search_reaches_a_reply_by_its_contents_without_knowing_the_title(self) -> None:
+        spec = told_spec({"title": "Dispatch", "sections": [
+            {"title": "Exchanges", "blocks": [
+                {"type": "excerpts", "title": "First answer", "items": [{"text": "42|72|27"}]},
+                {"type": "excerpts", "title": "Correction", "items": [
+                    {"text": "**Updated edition:** `42|71|26|10:20`"}]},
+            ]}
+        ]})
+        page = self.build("--spec", self.trial_file(spec))
+        replies = self.drive(page, width=390, script=ACTIONS + """
+const replies = [];
+for (const query of ["updated edition", "42|72|27", "42|71|26|10:20"]) {
+  key(document, "/");
+  const input = document.activeElement;
+  type(input, query);
+  key(input, "Enter");
+  await waitFor(() => !input.isConnected, "No result for " + query);
+  const target = document.getElementById(location.hash.slice(1));
+  if (!target?.contains(document.activeElement)) throw Error("Search lost focus for " + query);
+  replies.push(target.innerText);
+}
+return replies;
+""")["result"]
+        for reply, expected in zip(replies, ["42|71|26|10:20", "42|72|27", "42|71|26|10:20"], strict=True):
+            self.assertIn(expected, reply)
 
     def test_keyboard_reaches_marks_search_and_returns_to_the_same_run(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")

@@ -236,6 +236,8 @@ export class ReportIndex {
     this.picks = this.picks.filter(x => x !== id);
     if (on) { this.picks.push(id); if (this.picks.length > 2) this.picks.shift(); }
     this.syncPicks();
+    // The tray says the same thing in view; this tells a reader who cannot see it that the pair is ready.
+    if (on && this.picks.length === 2) announce(this.root, (qs(this.el, "[data-av-compare-picked]")?.textContent || "Two reports") + " picked. Read side by side is at the foot of the index.");
   }
   private syncPicks(): void {
     qsa<HTMLInputElement>(this.el, "[data-av-pick]").forEach(c => { c.checked = this.picks.includes(c.dataset.avPick || ""); });

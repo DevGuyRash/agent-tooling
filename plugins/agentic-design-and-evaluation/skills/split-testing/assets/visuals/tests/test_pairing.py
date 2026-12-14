@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from test_browser import BrowserCase
 from test_collection import write_collection
@@ -64,7 +65,7 @@ return {chosen:pin.getAttribute("aria-pressed")};
 """)["result"]
                 self.assertEqual(result, {"chosen": "true"})
 
-    def test_a_pair_survives_a_fresh_open_with_the_same_view_id_in_two_reports(self) -> None:
+    def matching_ids_page(self) -> Path:
         # Same title, section, view id, and rendered position. Only the containing report identifies the view.
         members = []
         for member, title, view in [
@@ -78,7 +79,42 @@ return {chosen:pin.getAttribute("aria-pressed")};
             (self.dir / filename).write_text(json.dumps(spec), encoding="utf-8")
             members.append({"id": member, "spec": filename})
         path = write_collection(self.dir, members=members, themes=[], pairs=[])
-        page = self.build("--collection", path)
+        return self.build("--collection", path)
+
+    def test_forward_keeps_the_link_when_back_is_still_drawing_its_member(self) -> None:
+        result = self.drive(self.matching_ids_page(), width=1280, fragment="#report/bags", script=PAIR + """
+const saved = '#pair/bags~result/shelf~result';
+location.hash = saved;
+await until('a[href*="pair/"]');
+await until('a[href="#report/bags"]');
+const transition = document.startViewTransition;
+let release, pending;
+// Hold just the browser's update callback so Forward can arrive before Back paints.
+const paused = new Promise(ready => {
+  document.startViewTransition = function (update) {
+    document.startViewTransition = transition;
+    pending = transition.call(this, async () => {
+      await new Promise(resume => {release = resume; ready()});
+      return update();
+    });
+    return pending;
+  };
+});
+history.back();
+await paused;
+const changed = new Promise(done => addEventListener('hashchange', done, {once:true}));
+history.forward();
+await changed;
+release();
+await pending.finished;
+const state = await read();
+return {state, address:location.hash};
+""")["result"]
+        self.check_pair(result["state"])
+        self.assertEqual(result["address"], result["state"]["link"])
+
+    def test_a_pair_survives_a_fresh_open_with_the_same_view_id_in_two_reports(self) -> None:
+        page = self.matching_ids_page()
         pair = self.drive(page, width=1280, script=PAIR + """
 for (const report of ['bags', 'shelf']) {
   (await until('a[href="#report/' + report + '"]')).click();
@@ -187,6 +223,36 @@ return {before, after, widths, overflow: [...overflow]};
         self.assertGreater(positions[3], positions[1])
         self.assertEqual(positions[1], positions[5])
         self.assertEqual(result["overflow"], [], "a pane must not require sideways scrolling to see the rest of its chart")
+
+    def test_case_evidence_opened_from_a_pair_can_be_read_to_the_last_column(self) -> None:
+        page = self.build("--collection", EXAMPLES / "collection.json")
+        result = self.drive(page, width=390, height=844, reduced_motion=True, script=PAIR + """
+for (const kind of ['figures','reports']) (await until('[data-av-block='+kind+'] [data-av-pin]')).click();
+(await until('[data-av-jux]')).click();
+const cases = await until('[role=dialog] [data-av-block=reports] button[popovertarget]');
+cases.scrollIntoView({block:'center', behavior:'instant'});
+cases.click();
+const sheet = await until('[role=dialog]:popover-open');
+const scroll = sheet.querySelector('[role=region]');
+scroll.focus();
+const active = document.activeElement === scroll;
+const last = scroll.querySelector('tbody tr td:last-child');
+const before = last.getBoundingClientRect().right;
+scroll.scrollLeft = scroll.scrollWidth;
+await new Promise(requestAnimationFrame);
+const edge = scroll.getBoundingClientRect().right;
+const hit = last.getBoundingClientRect();
+const reachable = last.contains(document.elementFromPoint(hit.right - 5, hit.top + hit.height / 2));
+const rows = scroll.querySelectorAll('tbody tr').length;
+sheet.querySelector('button[aria-label=Close]').click();
+return {active, rows, before, edge, right:hit.right, reachable, closed:!sheet.matches(':popover-open')};
+""")["result"]
+        self.assertEqual(result["rows"], 4)
+        self.assertTrue(result["active"], "the evidence must accept keyboard focus")
+        self.assertGreater(result["before"], result["edge"])
+        self.assertLessEqual(result["right"], result["edge"] + 1)
+        self.assertTrue(result["reachable"])
+        self.assertTrue(result["closed"])
 
     def test_only_operable_controls_are_offered_beside_the_other_report(self) -> None:
         page = self.build("--collection", EXAMPLES / "collection.json")

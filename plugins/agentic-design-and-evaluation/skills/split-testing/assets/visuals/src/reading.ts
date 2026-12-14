@@ -4,6 +4,7 @@
 import type { RenderContext } from "./model";
 import { esc, stripText } from "./core";
 import { icon, inline, prose } from "./ui";
+import { caseTag } from "./blocks/common";
 
 export interface Reading { shows?: string | string[]; how?: string | string[]; says?: string | string[] }
 export interface Story {
@@ -97,7 +98,6 @@ export function storyHtml(story: Story, ctx: RenderContext): string {
   const alts = story.alternatives && typeof story.alternatives === "object" ? Object.keys(story.alternatives).filter(k => !k.startsWith("$") && said(story.alternatives![k])) : [];
   const cases = story.cases && typeof story.cases === "object" ? Object.keys(story.cases).filter(k => !k.startsWith("$") && said(story.cases![k])) : [];
   const gloss = Array.isArray(story.glossary) ? story.glossary.filter(g => g && typeof g === "object" && typeof g.term === "string" && stripText(g.term) && said(g.meaning)) : [];
-  const caseName = (id: string) => ctx.caseLabels[id] || ctx.comparison?.cases?.find(c => c && c.id === id)?.label || id;
   const block = (cls: string, eyebrow: string, iconName: string, body: string) => body ? '<div class="av-story-part ' + cls + '"><p class="av-eyebrow">' + icon(iconName) + esc(eyebrow) + '</p>' + body + '</div>' : "";
   const out = [
     bg.length ? '<div class="av-story-part av-story-bg"><p class="av-eyebrow">' + icon("book") + 'Background</p>' + prose(bg, "av-prose av-prose--lede") + '</div>' : "",
@@ -106,7 +106,7 @@ export function storyHtml(story: Story, ctx: RenderContext): string {
     said(story.rule) ? '<div class="av-story-part av-story-rule"><p class="av-eyebrow">' + icon("lock") + 'How the decision was to be made</p>' + prose(story.rule) + '</div>' : "",
     said(story.covers) || said(story.notCovered) ? '<div class="av-story-part av-story-scope"><div class="av-scope av-scope--in"><p class="av-eyebrow">' + icon("check") + 'What this covers</p>' + listOrProse(story.covers, "av-scope-list", "check") + '</div><div class="av-scope av-scope--out"><p class="av-eyebrow">' + icon("x") + 'What it does not cover</p>' + listOrProse(story.notCovered, "av-scope-list", "x") + '</div></div>' : "",
     alts.length ? block("av-story-alts", alts.length === 1 ? "The alternative" : "The alternatives", "layers", '<dl class="av-deflist">' + alts.map(id => '<div class="av-def" data-arm="' + esc(id) + '"><dt>' + ctx.arms.tag(id) + '</dt><dd>' + prose(story.alternatives![id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
-    cases.length ? block("av-story-cases", cases.length === 1 ? "The case" : "The cases", "file", '<dl class="av-deflist av-deflist--cases">' + cases.map(id => '<div class="av-def"><dt><span class="av-case-name">' + esc(caseName(id)) + '</span>' + (caseName(id) !== id ? '<code class="av-case-id">' + esc(id) + '</code>' : "") + '</dt><dd>' + prose(story.cases![id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+    cases.length ? block("av-story-cases", cases.length === 1 ? "The case" : "The cases", "file", '<dl class="av-deflist av-deflist--cases">' + cases.map(id => '<div class="av-def"><dt>' + caseTag(ctx, id) + '</dt><dd>' + prose(story.cases![id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
     gloss.length ? block("av-story-glossary", "Words used here", "hash", '<dl class="av-gloss">' + gloss.map(g => '<div><dt>' + esc(g.term) + '</dt><dd>' + prose(g.meaning, "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
   ].filter(Boolean);
   return out.length ? '<div class="av-story">' + out.join("") + '</div>' : "";

@@ -170,9 +170,14 @@
 .av-cx-reset .av-icon{width:12px;height:12px;}
 .av-cx-sorticon{flex:none;width:12px;height:12px;fill:currentColor;}
 @media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}}
-.av-cx-tray{position:sticky;bottom:var(--av-s-4);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:0 auto var(--av-s-4);padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
+/* The tray closes the index and rides the window's lower edge while the index is in view, above the pinned views'
+   dock when there is one (the dock publishes the room it takes); inside a pair it rides the pane's edge instead. */
+.av-cx-tray{position:sticky;bottom:max(var(--av-s-4),calc(var(--av-dock-room,0px) + var(--av-s-2)));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:var(--av-s-4) auto 0;padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
 .av-cx-tray-icon .av-icon{width:18px;height:18px;}
 .av-cx-tray-names{font-weight:600;overflow-wrap:anywhere;}
+.av-cx-tray [data-av-compare-go]:not([hidden]){animation:av-pop-in var(--av-t-3) var(--av-ease-spring) both;}
+.av-jux .av-cx-tray{bottom:var(--av-s-4);}
+html:has(.av-cx-tray:not([hidden])){scroll-padding-bottom:calc(var(--av-dock-room,0px) + 5rem);}
 
 .av-cx-views{container:av-views/inline-size;}
 .av-cx-views>[data-view]{display:none;}

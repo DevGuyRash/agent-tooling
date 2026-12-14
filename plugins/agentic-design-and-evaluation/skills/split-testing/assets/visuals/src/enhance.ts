@@ -347,12 +347,24 @@ export function enhance(rootIn: HTMLElement, ctxIn?: RenderContext, options: { h
   const palette = new Palette(app, () => paletteItems());
   on(() => palette.cleanup());
   on(delegate(app, "click", "[data-av-palette-open]", () => palette.open()));
+  /** The text a place shows, lowercased once, without the parts that `skip` matches (places found on their own). Text
+   * nodes are joined by a space so that table cells and list items never run together into one word. */
+  const wordsIn = (el: Element | null, skip: string): string => {
+    if (!el) return "";
+    const NF = win.NodeFilter, out: string[] = [], not = "script,style,template" + (skip ? "," + skip : "");
+    const walk = doc.createTreeWalker(el, NF.SHOW_ELEMENT | NF.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && (n as Element).matches(not) ? NF.FILTER_REJECT : NF.FILTER_ACCEPT });
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeType === 3) out.push(n.nodeValue || "");
+    return out.join(" ").replace(/\s+/g, " ").toLowerCase();
+  };
   const paletteItems = (): PaletteItem[] => {
     const items: PaletteItem[] = [];
     const go = (id: string) => () => { setHash(id, true); route(id, "click"); };
-    for (const s of qsa<HTMLElement>(app, "[data-av-section]")) { const id = s.id.slice(prefix.length); items.push({ group: "Sections", label: (qs(s, ".av-section-title")?.textContent || id).trim(), hint: s.dataset.avNum, run: go(id) }); }
-    for (const f of qsa<HTMLElement>(app, "[data-av-frame]")) { const id = f.id.slice(prefix.length); const sec = f.closest<HTMLElement>("[data-av-section]"); items.push({ group: "Views", label: f.dataset.avLabel || id, hint: sec ? (qs(sec, ".av-section-title")?.textContent || "").trim() : "", keywords: qs(f, ".av-frame-shows")?.textContent || "", run: go(id) }); }
-    for (const t of qsa<HTMLElement>(app, "[data-av-case-tab]")) { const id = (t.getAttribute("href") || "").split("/").pop()!.replace(/^#/, ""); items.push({ group: "Cases", label: (qs(t, ".av-case-tab-name")?.textContent || "").trim(), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } }); }
+    // Each place is also found by the words it shows, so a phrase remembered from the evidence leads to the view or
+    // case that holds it: a section by its contents label and the prose around its views, a view by everything in it
+    // but its case dossiers, and a case by its dossier.
+    for (const s of qsa<HTMLElement>(app, "[data-av-section]")) { const id = s.id.slice(prefix.length), toc = qsa<HTMLElement>(app, "a[data-av-toc]").find(a => a.dataset.avToc === id); items.push({ group: "Sections", label: (qs(s, ".av-section-title")?.textContent || id).trim(), hint: s.dataset.avNum, keywords: (toc?.textContent || "") + " " + wordsIn(s, "[data-av-frame]"), run: go(id) }); }
+    for (const f of qsa<HTMLElement>(app, "[data-av-frame]")) { const id = f.id.slice(prefix.length); const sec = f.closest<HTMLElement>("[data-av-section]"); items.push({ group: "Views", label: f.dataset.avLabel || id, hint: sec ? (qs(sec, ".av-section-title")?.textContent || "").trim() : "", keywords: wordsIn(f, ".av-dossier"), run: go(id) }); }
+    for (const t of qsa<HTMLElement>(app, "[data-av-case-tab]")) { const id = (t.getAttribute("href") || "").split("/").pop()!.replace(/^#/, ""); items.push({ group: "Cases", label: (qs(t, ".av-case-tab-name")?.textContent || "").trim(), keywords: wordsIn(byId(id), ""), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } }); }
     const seen = new Set<string>();
     for (const a of qsa<HTMLElement>(app, "[data-av-member]")) { const id = a.dataset.avMember || ""; if (seen.has(id)) continue; seen.add(id); items.push({ group: "Reports", label: (a.textContent || id).trim(), hint: id, run: () => { win.location.hash = "#report/" + id; } }); }
     const armsSeen = new Set<string>();

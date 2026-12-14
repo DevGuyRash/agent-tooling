@@ -71,6 +71,8 @@ class ThemeTokensTest(unittest.TestCase):
         used = set(re.findall(r"var\((--av-[\w-]+)", self.css))
         self.assertGreater(len(used), 10)
         script = (VISUALS / "dist/agentic-visuals.js").read_text(encoding="utf-8")
+        # A table can ship its width in its own style attribute, available before any measurement runs.
+        defined.update(re.findall(r"""style=["'](--av-[\w-]+)\s*:""", script))
         measured = set(re.findall(r"""setProperty\(\s*["'](--av-[\w-]+)["']""", script))
         self.assertEqual(used - defined - measured, set())
         for name in (used - defined) & measured:

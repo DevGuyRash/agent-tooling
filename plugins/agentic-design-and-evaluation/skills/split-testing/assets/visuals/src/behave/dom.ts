@@ -122,6 +122,33 @@ export function trapTab(box: HTMLElement, ev: KeyboardEvent): void {
   else if (!ev.shiftKey && (at === last || !box.contains(at))) { ev.preventDefault(); first.focus(); }
 }
 
+/** Live regions stay reachable outside a held layer, so what is announced while it is open still reaches a screen reader. */
+const LIVE = "[aria-live]:not([aria-live='off']),[role=status],[role=alert],[role=log]";
+const holding = new WeakMap<Element, number>();
+/** Hold the page for a modal layer (the inspector, the palette, the pair) until the returned release. Everything outside
+ * the layer goes inert, so pointer, touch, keyboard and assistive technology reach only the layer; a popover open
+ * outside it is put away. Every report around the layer stops isolating its stacking meanwhile (.av-holding), so the
+ * layer stacks on the page's one z-index scale, over the collection reader's bar and the dock, wherever it is drawn. */
+export function holdPage(layer: HTMLElement): () => void {
+  const doc = layer.ownerDocument;
+  let open: HTMLElement[] = [];
+  try { open = qsa<HTMLElement>(doc, ":popover-open"); } catch { /* no popovers in this browser */ }
+  for (const p of open) if (!layer.contains(p)) { try { p.hidePopover(); } catch { /* already put away with its parent */ } }
+  const inerted: HTMLElement[] = [], raised: Element[] = [];
+  for (let n: Element = layer; n.parentElement && n !== doc.body; n = n.parentElement) {
+    for (const c of Array.from(n.parentElement.children) as HTMLElement[]) if (c !== n && !c.inert && !c.matches(LIVE)) { c.inert = true; inerted.push(c); }
+    if (n.parentElement.matches(".av-app")) raised.push(n.parentElement);
+  }
+  for (const a of raised) { holding.set(a, (holding.get(a) || 0) + 1); a.classList.add("av-holding"); }
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    for (const c of inerted) c.inert = false;
+    for (const a of raised) { const k = (holding.get(a) || 1) - 1; holding.set(a, k); if (!k) a.classList.remove("av-holding"); }
+  };
+}
+
 export function raf(doc: Document, fn: () => void): () => void {
   let pending = 0; const w = doc.defaultView!;
   const run = () => { pending = 0; fn(); };

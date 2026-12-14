@@ -4,7 +4,7 @@
 import type { Collection } from "./collection";
 import { collectionModel, compareReport, memberReport } from "./collection";
 import type { ReportSpec } from "./model";
-import { announce, esc, isTyping, listen, motionOK, qs } from "./behave/dom";
+import { announce, esc, isTyping, listen, motionOK, qs, qsa } from "./behave/dom";
 import { dockFor, memberBase } from "./behave/dock";
 
 type MountInner = (host: HTMLElement, spec: ReportSpec, hashBase: string) => { cleanup(): void };
@@ -57,7 +57,7 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
   layer.className = "av-reader";
   layer.hidden = true;
   layer.setAttribute("data-av-reader", "");
-  layer.innerHTML = '<nav class="av-reader-bar" aria-label="' + esc(collTitle) + '"><div class="av-reader-inner">' +
+  layer.innerHTML = '<div data-av-reader-skips></div><nav class="av-reader-bar" aria-label="' + esc(collTitle) + '"><div class="av-reader-inner">' +
     '<a class="av-reader-back" data-av-reader-back href="#"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span class="av-reader-back-text">' + esc(collTitle) + '</span></a>' +
     '<span class="av-reader-here" aria-live="off"></span>' +
     '<span class="av-reader-gap"></span>' +
@@ -66,6 +66,7 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
     '</div></nav><div class="av-reader-hosts"></div>';
   target.appendChild(layer);
   const hosts = qs<HTMLElement>(layer, ".av-reader-hosts")!;
+  const skips = qs<HTMLElement>(layer, "[data-av-reader-skips]")!;
   const cache = new Map<string, Mounted>();
   const positions = new Map<string, number>();
   // The address the collection showed when a report was opened from it, so Back to exactly there restores the spot read.
@@ -140,6 +141,19 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
     }
   }
 
+  /** The shown report's skip links lead the page, ahead of the bar, as they lead the report on its own page; each one
+   * follows its original, which knows the report's addresses (the originals are hidden while the report is read here). */
+  function paintSkips(host: HTMLElement): void {
+    skips.replaceChildren(...qsa<HTMLAnchorElement>(host, ".av-skip").map(own => {
+      const a = doc.createElement("a");
+      a.className = "av-skip";
+      a.href = own.getAttribute("href") || "#";
+      a.textContent = own.textContent;
+      a.addEventListener("click", ev => { ev.preventDefault(); own.click(); });
+      return a;
+    }));
+  }
+
   function show(r: Route | null, how: "click" | "pop" | "initial"): void {
     const key = keyOf(r);
     const from = current;
@@ -147,9 +161,12 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
     // Leaving: remember where this view was read.
     positions.set(from, win.scrollY);
     if (!from && r) homeHash = seen;
+    // The address shown is the one now: with motion the swap runs frames later, when Back or a link may have moved on.
+    const at = win.location.hash, rest = restOf(at);
     const swap = () => {
       if (!r) {
         release(null);
+        skips.replaceChildren();
         layer.hidden = true;
         home.hidden = false;
         doc.documentElement.classList.remove("av-reading");
@@ -157,9 +174,8 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
         current = "";
         // A place of the collection's own that is not where it was left (a link, a typed address) is shown; Back to
         // where it was left restores the spot.
-        const rest = restOf(win.location.hash);
         const homeApp = home.matches(".av-app") ? home : home.querySelector<HTMLElement>(".av-app");
-        if (rest && homeApp && !(how === "pop" && win.location.hash === homeHash)) homeApp.dispatchEvent(new CustomEvent("av-route", { detail: { path: rest, how: "reveal" } }));
+        if (rest && homeApp && !(how === "pop" && at === homeHash)) homeApp.dispatchEvent(new CustomEvent("av-route", { detail: { path: rest, how: "reveal" } }));
         else {
           const y = positions.get("") || 0;
           win.scrollTo(0, y);
@@ -175,10 +191,10 @@ export function attachReader(target: HTMLElement, data: Collection, mountInner: 
       layer.hidden = false;
       m.host.hidden = false;
       paintBar(r);
+      paintSkips(m.host);
       doc.documentElement.classList.add("av-reading");
       doc.title = m.title + " · " + collTitle;
       current = key;
-      const rest = restOf(win.location.hash);
       if (how === "pop" && positions.has(key)) win.scrollTo(0, positions.get(key)!);
       else if (!rest) win.scrollTo(0, 0);
       const app = m.host.querySelector<HTMLElement>(".av-app");

@@ -7,7 +7,7 @@
  * a fold or a sort pressed in the mirror is replayed on the source, and the mirror is morphed to match whatever the
  * source's own behaviour did. Nothing here knows what any view does. A control that opens something (a run, the
  * evidence behind a number, the data, a link elsewhere) closes the pair and acts in its own report, in view. */
-import { copyText, decodeOnce, esc, motionOK, prefixIds, qs, qsa, toast, trapTab } from "./dom";
+import { copyText, decodeOnce, esc, holdPage, motionOK, prefixIds, qs, qsa, toast, trapTab } from "./dom";
 
 export interface Pin { member: string; frame: string; label: string; report: string }
 type Resolver = (member: string, frame: string) => HTMLElement | null;
@@ -24,8 +24,12 @@ const ACTIVE = "a[href],button,summary,input,select,textarea,[role=button],[role
 /** Controls that open something outside the view, or go elsewhere: they act in their own report, with the pair closed.
  * A case tab, step or link only changes which case the view shows, so it acts in place. */
 const OPENS = "[data-av-run],[data-run],[data-av-runs],[data-av-obs],[data-av-data],[data-av-msg-open],[data-av-diff-open],a[href]:not([data-av-case-tab],[data-av-case-step],[data-av-case-link])";
-/** What the mirror leaves out: the frame's own tools (the pair has its own), popovers and screen-reader tables. */
-const STRIP = ".av-frame-tools,.av-how,[popover],[data-av-datatable].av-sr";
+/** What the mirror leaves out: the frame's own tools and their how-to-read note (the pair has its own tools) and
+ * screen-reader tables. A view's own popovers stay: the mirror opens its copy, in the pair, never the source's, which
+ * sits in the inert report behind it. */
+const STRIP = ".av-frame-tools,.av-how,[data-av-datatable].av-sr";
+/** The popover open in root, if any. */
+const openPopover = (root: ParentNode): HTMLElement | null => { try { return root.querySelector<HTMLElement>(":popover-open"); } catch { return null; } };
 /** The report's own attributes the views' styles read (verdict colours, kind, scripted and motion states). */
 const APP_ATTRS = ["data-av-kind", "data-av-verdict", "data-av-js", "data-av-motion"];
 const NAV_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
@@ -63,7 +67,7 @@ export class Dock {
   private host: HTMLElement | null = null;
   private invoker: HTMLElement | null = null;
   private onClose: (() => void) | null = null;
-  private inerted: HTMLElement[] = [];
+  private release: (() => void) | null = null;
   private offs: Array<() => void> = [];
   /** The pin button last pressed, so a new pin can fly from it to its place in the dock. */
   private origin: HTMLElement | null = null;
@@ -82,7 +86,7 @@ export class Dock {
     return () => {
       host.removeEventListener("click", seen, true);
       this.resolvers = this.resolvers.filter(r => r !== resolve);
-      if (this.host === host) { this.close(false); this.bar?.remove(); this.bar = null; this.host = null; }
+      if (this.host === host) { this.close(false); this.bar?.remove(); this.bar = null; this.publishRoom(); this.host = null; }
     };
   }
   /** A way to draw a member's report when a pinned view in it is not drawn yet; true when it drew it. */
@@ -99,11 +103,28 @@ export class Dock {
   }
   address(): string { return this.pins.length === 2 ? "#pair/" + this.pins.map(part).join("/") : ""; }
   private changed(): void { this.paint(); this.mark(); this.doc.dispatchEvent(new CustomEvent("av-pins")); }
+  /** How much of the window's lower edge the dock takes, as --av-dock-room on the page, so whatever else rides that
+   * edge (an index's compare tray) sits above it rather than under it. */
+  private room0: (() => void) | null = null;
+  private publishRoom(): void {
+    const root = this.doc.documentElement, win = this.doc.defaultView;
+    if (!this.bar || !win) { this.room0?.(); this.room0 = null; root.style.removeProperty("--av-dock-room"); return; }
+    if (this.room0) return;
+    const bar = this.bar;
+    // offsetTop of a fixed box is from the viewport and ignores the dock's entrance transform.
+    const set = () => { if (bar.isConnected) root.style.setProperty("--av-dock-room", Math.max(0, root.clientHeight - bar.offsetTop) + "px"); };
+    const RO = (win as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+    const ro = RO ? new RO(set) : null;
+    ro?.observe(bar);
+    win.addEventListener("resize", set, { passive: true });
+    this.room0 = () => { ro?.disconnect(); win.removeEventListener("resize", set); };
+    set();
+  }
 
   // ---------------------------------------------------------------- the dock
   private paint(): void {
     if (!this.host) return;
-    if (!this.pins.length) { this.bar?.remove(); this.bar = null; return; }
+    if (!this.pins.length) { this.bar?.remove(); this.bar = null; this.publishRoom(); return; }
     if (!this.bar) {
       this.bar = this.doc.createElement("div");
       this.bar.className = "av-dock av-layer";
@@ -132,6 +153,7 @@ export class Dock {
     this.bar.innerHTML = '<span class="av-dock-title">' + svg("pin") + '<span class="av-dock-title-text">Pinned</span></span>' + this.pins.map(chip).join("") +
       (two ? '<button type="button" class="av-btn av-btn--primary av-btn--sm av-dock-go" data-av-jux>' + svg("split") + "Side by side</button>"
         : '<span class="av-dock-pin av-dock-hint" data-slot="B"><span class="av-dock-letter" aria-hidden="true">B</span>Pin one more view to read the two side by side</span>');
+    this.publishRoom();
   }
   /** Each pinned view's pin button says which side it is on (A or B); every other pin button says nothing. */
   private mark(): void {
@@ -235,7 +257,7 @@ export class Dock {
     this.host.appendChild(jux);
     this.jux = jux;
     this.fit(stage, divider);
-    for (const c of Array.from(this.host.children) as HTMLElement[]) if (c !== jux && !c.inert) { c.inert = true; this.inerted.push(c); }
+    this.release = holdPage(jux);
     doc.documentElement.classList.add("av-locked");
     this.wire(jux, box, stage, divider);
     box.focus({ preventScroll: true });
@@ -348,9 +370,12 @@ export class Dock {
       if (win.location.href !== was) { try { win.history.replaceState(win.history.state, "", was); } catch { /* sandboxed */ } }
       if (this.jux === jux) this.mirror(side);
     };
+    // A press outside an open popover only puts the popover away; it does not also close the pair behind it.
+    let popped = false;
+    jux.addEventListener("pointerdown", () => { popped = !!openPopover(jux); }, true);
     jux.addEventListener("click", ev => {
       const t = ev.target as Element;
-      if (t.closest("[data-av-jux-close]") || t === jux) { this.close(); return; }
+      if (t.closest("[data-av-jux-close]") || (t === jux && !popped)) { this.close(); return; }
       const link = t.closest<HTMLAnchorElement>("[data-av-jux-link]");
       if (link) { ev.preventDefault(); void copyText(doc, win.location.href.split("#")[0] + link.getAttribute("href")).then(ok => toast(box, ok ? "Link to this pair copied" : "This browser blocked copying; the link is this button's address", ok ? "ok" : "warn")); return; }
       if (t.closest("[data-av-jux-swap]")) { this.swap(jux, stage, divider); return; }
@@ -363,10 +388,13 @@ export class Dock {
       if (!twin || !side.pane.contains(twin)) return;
       // A field takes its own clicks; what it changes is replayed from its input and change events.
       if (twin.matches(FIELD)) return;
+      // A popover the view holds opens (or closes) natively, here in the pair, where it can be read and scrolled.
+      const pop = twin.getAttribute("popovertarget"), held = pop ? doc.getElementById(pop) : null;
+      if (held && side.pane.contains(held)) return;
       ev.preventDefault();
       const real = side.twins[Number(twin.dataset.avTwin)], src = side.src;
       if (!real || !src) return;
-      if (real.matches(OPENS)) { this.close(false); this.follow(side.pin, src, real); return; }
+      if (real.matches(OPENS) || real.hasAttribute("popovertarget")) { this.close(false); this.follow(side.pin, src, real); return; }
       replay(side, () => real.click());
     });
     const field = (ev: Event) => {
@@ -384,7 +412,8 @@ export class Dock {
     jux.addEventListener("change", field);
     jux.addEventListener("keydown", ev => {
       const e = ev as KeyboardEvent, t = e.target as HTMLElement;
-      if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); this.close(); return; }
+      // Escape steps back one layer: an open popover first (the browser puts it away and returns focus), then the pair.
+      if (e.key === "Escape") { e.stopPropagation(); if (openPopover(jux)) return; e.preventDefault(); this.close(); return; }
       trapTab(box, e);
       if (t === divider && this.nudge(e, stage, divider)) return;
       const side = sideOf(t);
@@ -508,7 +537,7 @@ export class Dock {
     if (!this.jux) return;
     for (const off of this.offs.splice(0)) off();
     this.jux.remove(); this.jux = null; this.sides = [];
-    for (const c of this.inerted.splice(0)) c.inert = false;
+    this.release?.(); this.release = null;
     this.doc.documentElement.classList.remove("av-locked");
     const done = this.onClose, inv = this.invoker;
     this.onClose = null; this.invoker = null;

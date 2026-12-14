@@ -1614,7 +1614,86 @@ define("comparison-model", ["require", "exports"], function (require, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 });
-define("reading", ["require", "exports", "core", "ui"], function (require, exports, core_5, ui_1) {
+define("blocks/common", ["require", "exports", "trial-model", "core", "ui"], function (require, exports, trial_model_1, core_5, ui_1) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.outcomeOf = exports.ptsLabel = exports.pctLabel = exports.percentTicks = exports.invalidCount = exports.wholeCounts = exports.uniq = exports.said = exports.strings = exports.text = exports.isObject = void 0;
+exports.caseName = caseName;
+exports.caseTag = caseTag;
+exports.trialOf = trialOf;
+exports.runsOf = runsOf;
+exports.units = units;
+exports.tallyWords = tallyWords;
+exports.rateCell = rateCell;
+exports.identicalIndex = identicalIndex;
+exports.tallyOf = tallyOf;
+exports.num = num;
+Object.defineProperty(exports, "outcomeOf", { enumerable: true, get: function () { return trial_model_1.outcomeOf; } });
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+exports.isObject = isObject;
+const text = (v) => typeof v === "string" ? (0, core_5.stripText)(v) : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+exports.text = text;
+const strings = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+exports.strings = strings;
+const said = (v) => (typeof v === "string" && !!(0, core_5.stripText)(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !!(0, core_5.stripText)(x)));
+exports.said = said;
+const uniq = (xs) => [...new Set(xs)];
+exports.uniq = uniq;
+function caseName(ctx, id) {
+return ctx.caseLabels[id] || ctx.comparison?.cases?.find(c => c && c.id === id)?.label || id;
+    }
+function caseTag(ctx, id, pairs = []) {
+const name = caseName(ctx, id);
+const v = pairs.find(p => p.variant === id);
+const note = v ? (0, exports.text)(v.note) : "";
+return '<span class="av-case"><span class="av-case-name">' + (0, core_5.esc)(name) + '</span>' + (name !== id ? '<code class="av-case-id">' + (0, core_5.esc)(id) + '</code>' : "") + (v ? '<span class="av-variant-tag"' + (0, ui_1.tipAttr)("A variant of " + caseName(ctx, v.base) + (note ? ": " + note : "")) + '>' + (0, core_5.esc)((0, exports.text)(v.label) || "variant") + '</span>' : "") + '</span>';
+    }
+function trialOf(ctx) {
+return ctx.trial && Array.isArray(ctx.trial.runs) ? ctx.trial : null;
+    }
+function runsOf(ctx, arms, cases) {
+const a = arms && arms.length ? new Set(arms) : null, c = cases && cases.length ? new Set(cases) : null;
+return ctx.runs.filter(r => r && (!a || a.has(r.arm)) && (!c || c.has(r.scenario)));
+    }
+const wholeCounts = (k, n) => (0, core_5.isNum)(k) && (0, core_5.isNum)(n) && Number.isInteger(k) && Number.isInteger(n) && k >= 0 && k <= n;
+exports.wholeCounts = wholeCounts;
+const invalidCount = (v) => v === undefined || v === null ? 0 : (0, core_5.isNum)(v) && Number.isInteger(v) && v >= 0 ? v : null;
+exports.invalidCount = invalidCount;
+function units(k, n, invalid = 0, cap = 24) {
+if (n + invalid > cap || n + invalid <= 0)
+return "";
+let s = "";
+for (let i = 0; i < n; i++)
+s += '<i class="av-u ' + (i < k ? "is-pass" : "is-fail") + '"></i>';
+for (let i = 0; i < invalid; i++)
+s += '<i class="av-u is-invalid"></i>';
+return '<span class="av-units" aria-hidden="true">' + s + '</span>';
+    }
+function tallyWords(t) {
+if (!t.valid)
+return t.invalid ? "no valid runs; " + (0, core_5.fmtInt)(t.invalid) + " invalid" : "no runs";
+return (0, core_5.fmtInt)(t.pass) + " of " + (0, core_5.fmtInt)(t.valid) + " valid runs passed" + (t.cases > 1 ? " across " + t.over : "") + (t.interval ? " (" + (0, core_5.fmtPct)(t.rate) + ", 95% interval " + (0, ui_1.pctRange)(t.interval) + ")" : t.cases > 1 ? " (pooled over cases: no interval)" : "") + (t.invalid ? "; " + (0, core_5.fmtInt)(t.invalid) + " invalid" : "");
+    }
+function rateCell(t, opts = {}) {
+if (!t.valid)
+return '<span class="av-rate av-rate--none"><span class="av-rate-main">—</span><span class="av-rate-sub">' + (t.invalid ? (0, core_5.fmtInt)(t.invalid) + " invalid" : "no runs") + '</span></span>';
+const pooled = !t.interval && t.cases > 1;
+return '<span class="av-rate' + (pooled ? " is-pooled" : "") + '"><span class="av-rate-main av-num">' + (pooled ? (0, core_5.fmtInt)(t.pass) + '<span class="av-rate-of"> of </span>' + (0, core_5.fmtInt)(t.valid) : (0, core_5.fmtPct)(t.rate)) + '</span><span class="av-rate-sub av-num">' +
+            (pooled ? (0, core_5.fmtPct)(t.rate) + " · " + (0, core_5.esc)(t.over) : (0, ui_1.kn)(t.pass, t.valid) + (t.interval ? ' <span class="av-ci">' + (0, ui_1.pctRange)(t.interval) + '</span>' : "")) +
+            (t.invalid ? ' <span class="av-inv-count"' + (0, ui_1.tipAttr)("Invalid runs: no result, so neither passed nor failed") + '>+' + (0, core_5.fmtInt)(t.invalid) + ' invalid</span>' : "") + '</span>' + (opts.units !== false && !pooled ? units(t.pass, t.valid, t.invalid, 16) : "") + '</span>';
+    }
+exports.percentTicks = [0, 0.25, 0.5, 0.75, 1];
+const pctLabel = (x) => Math.round(x * 100) + "%";
+exports.pctLabel = pctLabel;
+const ptsLabel = (x) => { const p = Math.abs(x * 100), r = p > 0 && p < 0.95 ? p.toFixed(1) : String(Math.round(p)); return (r === "0" ? "" : x > 0 ? "+" : x < 0 ? "−" : "") + r + " pts"; };
+exports.ptsLabel = ptsLabel;
+function identicalIndex(groups, id) {
+return groups.findIndex(g => g.includes(id));
+    }
+function tallyOf(runs) { return (0, trial_model_1.tally)(runs); }
+function num(v) { return (0, core_5.isNum)(v) ? v : null; }
+});
+define("reading", ["require", "exports", "core", "ui", "blocks/common"], function (require, exports, core_6, ui_2, common_1) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.READING = void 0;
@@ -1664,24 +1743,24 @@ exports.READING = {
         matchups: { label: "Side by side", shows: "Pairs of reports worth reading together.", how: "Open a pair to see both decisions and their setups side by side, on one scale only where both measure the same thing." },
         "report-compare": { label: "Two reports", shows: "Two reports side by side, and what differs between them.", how: "Each decision is shown as its report states it. Where both measure the same thing, matched setups are compared over the cases both ran, each weighted equally; otherwise each keeps its own scale and nothing is subtracted." },
     };
-const parts = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string" && !!(0, core_5.stripText)(x));
+const parts = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === "string" && !!(0, core_6.stripText)(x));
 const said = (v) => parts(v).length > 0;
 function readHtml(kind, read) {
 const base = exports.READING[kind] || { shows: "", how: "" };
-const shows = said(read?.shows) ? parts(read.shows).map(ui_1.inline).join(" ") : base.shows ? (0, core_5.esc)(base.shows) : "";
-const how = said(read?.how) ? (0, ui_1.prose)(read.how, "av-prose av-prose--sm") : base.how ? '<p>' + (0, core_5.esc)(base.how) + '</p>' : "";
-const says = said(read?.says) ? (0, ui_1.prose)(read.says, "av-prose") : "";
+const shows = said(read?.shows) ? parts(read.shows).map(ui_2.inline).join(" ") : base.shows ? (0, core_6.esc)(base.shows) : "";
+const how = said(read?.how) ? (0, ui_2.prose)(read.how, "av-prose av-prose--sm") : base.how ? '<p>' + (0, core_6.esc)(base.how) + '</p>' : "";
+const says = said(read?.says) ? (0, ui_2.prose)(read.says, "av-prose") : "";
 if (!shows && !how && !says)
 return "";
-return '<div class="av-read">' + (shows ? '<p class="av-read-shows">' + shows + '</p>' : "") + (says ? '<div class="av-says"><span class="av-says-tag">' + (0, ui_1.icon)("spark") + 'What it says</span>' + says + '</div>' : "") + (how ? '<div class="av-read-how"><span class="av-read-tag">' + (0, ui_1.icon)("book") + 'How to read it</span>' + how + '</div>' : "") + '</div>';
+return '<div class="av-read">' + (shows ? '<p class="av-read-shows">' + shows + '</p>' : "") + (says ? '<div class="av-says"><span class="av-says-tag">' + (0, ui_2.icon)("spark") + 'What it says</span>' + says + '</div>' : "") + (how ? '<div class="av-read-how"><span class="av-read-tag">' + (0, ui_2.icon)("book") + 'How to read it</span>' + how + '</div>' : "") + '</div>';
     }
 function listOrProse(v, cls, mark) {
 const ps = parts(v);
 if (!ps.length)
 return "";
 if (ps.length === 1 && !mark)
-return (0, ui_1.prose)(ps[0]);
-return '<ul class="' + cls + '">' + ps.map(p => '<li>' + (mark ? '<span class="av-li-mark av-li-mark--' + mark + '">' + (0, ui_1.icon)(mark) + '</span>' : "") + '<div>' + (0, ui_1.prose)(p, "av-prose av-prose--tight") + '</div></li>').join("") + '</ul>';
+return (0, ui_2.prose)(ps[0]);
+return '<ul class="' + cls + '">' + ps.map(p => '<li>' + (mark ? '<span class="av-li-mark av-li-mark--' + mark + '">' + (0, ui_2.icon)(mark) + '</span>' : "") + '<div>' + (0, ui_2.prose)(p, "av-prose av-prose--tight") + '</div></li>').join("") + '</ul>';
     }
 function storyHtml(story, ctx) {
 if (!story || typeof story !== "object")
@@ -1689,23 +1768,22 @@ return "";
 const bg = parts(story.background), intent = parts(story.intent), qs = parts(story.questions);
 const alts = story.alternatives && typeof story.alternatives === "object" ? Object.keys(story.alternatives).filter(k => !k.startsWith("$") && said(story.alternatives[k])) : [];
 const cases = story.cases && typeof story.cases === "object" ? Object.keys(story.cases).filter(k => !k.startsWith("$") && said(story.cases[k])) : [];
-const gloss = Array.isArray(story.glossary) ? story.glossary.filter(g => g && typeof g === "object" && typeof g.term === "string" && (0, core_5.stripText)(g.term) && said(g.meaning)) : [];
-const caseName = (id) => ctx.caseLabels[id] || ctx.comparison?.cases?.find(c => c && c.id === id)?.label || id;
-const block = (cls, eyebrow, iconName, body) => body ? '<div class="av-story-part ' + cls + '"><p class="av-eyebrow">' + (0, ui_1.icon)(iconName) + (0, core_5.esc)(eyebrow) + '</p>' + body + '</div>' : "";
+const gloss = Array.isArray(story.glossary) ? story.glossary.filter(g => g && typeof g === "object" && typeof g.term === "string" && (0, core_6.stripText)(g.term) && said(g.meaning)) : [];
+const block = (cls, eyebrow, iconName, body) => body ? '<div class="av-story-part ' + cls + '"><p class="av-eyebrow">' + (0, ui_2.icon)(iconName) + (0, core_6.esc)(eyebrow) + '</p>' + body + '</div>' : "";
 const out = [
-            bg.length ? '<div class="av-story-part av-story-bg"><p class="av-eyebrow">' + (0, ui_1.icon)("book") + 'Background</p>' + (0, ui_1.prose)(bg, "av-prose av-prose--lede") + '</div>' : "",
-            intent.length ? '<figure class="av-story-part av-story-intent"><span class="av-story-quote" aria-hidden="true">' + (0, ui_1.icon)("quote") + '</span><blockquote>' + (0, ui_1.prose)(intent, "av-prose") + '</blockquote><figcaption>What the person deciding wanted</figcaption></figure>' : "",
-            qs.length ? block("av-story-questions", qs.length === 1 ? "The question" : "The questions", "target", '<ol class="av-qlist">' + qs.map((q, i) => '<li><span class="av-qnum av-num">' + (i + 1) + '</span><div>' + (0, ui_1.prose)(q, "av-prose av-prose--tight") + '</div></li>').join("") + '</ol>') : "",
-            said(story.rule) ? '<div class="av-story-part av-story-rule"><p class="av-eyebrow">' + (0, ui_1.icon)("lock") + 'How the decision was to be made</p>' + (0, ui_1.prose)(story.rule) + '</div>' : "",
-            said(story.covers) || said(story.notCovered) ? '<div class="av-story-part av-story-scope"><div class="av-scope av-scope--in"><p class="av-eyebrow">' + (0, ui_1.icon)("check") + 'What this covers</p>' + listOrProse(story.covers, "av-scope-list", "check") + '</div><div class="av-scope av-scope--out"><p class="av-eyebrow">' + (0, ui_1.icon)("x") + 'What it does not cover</p>' + listOrProse(story.notCovered, "av-scope-list", "x") + '</div></div>' : "",
-            alts.length ? block("av-story-alts", alts.length === 1 ? "The alternative" : "The alternatives", "layers", '<dl class="av-deflist">' + alts.map(id => '<div class="av-def" data-arm="' + (0, core_5.esc)(id) + '"><dt>' + ctx.arms.tag(id) + '</dt><dd>' + (0, ui_1.prose)(story.alternatives[id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
-            cases.length ? block("av-story-cases", cases.length === 1 ? "The case" : "The cases", "file", '<dl class="av-deflist av-deflist--cases">' + cases.map(id => '<div class="av-def"><dt><span class="av-case-name">' + (0, core_5.esc)(caseName(id)) + '</span>' + (caseName(id) !== id ? '<code class="av-case-id">' + (0, core_5.esc)(id) + '</code>' : "") + '</dt><dd>' + (0, ui_1.prose)(story.cases[id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
-            gloss.length ? block("av-story-glossary", "Words used here", "hash", '<dl class="av-gloss">' + gloss.map(g => '<div><dt>' + (0, core_5.esc)(g.term) + '</dt><dd>' + (0, ui_1.prose)(g.meaning, "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+            bg.length ? '<div class="av-story-part av-story-bg"><p class="av-eyebrow">' + (0, ui_2.icon)("book") + 'Background</p>' + (0, ui_2.prose)(bg, "av-prose av-prose--lede") + '</div>' : "",
+            intent.length ? '<figure class="av-story-part av-story-intent"><span class="av-story-quote" aria-hidden="true">' + (0, ui_2.icon)("quote") + '</span><blockquote>' + (0, ui_2.prose)(intent, "av-prose") + '</blockquote><figcaption>What the person deciding wanted</figcaption></figure>' : "",
+            qs.length ? block("av-story-questions", qs.length === 1 ? "The question" : "The questions", "target", '<ol class="av-qlist">' + qs.map((q, i) => '<li><span class="av-qnum av-num">' + (i + 1) + '</span><div>' + (0, ui_2.prose)(q, "av-prose av-prose--tight") + '</div></li>').join("") + '</ol>') : "",
+            said(story.rule) ? '<div class="av-story-part av-story-rule"><p class="av-eyebrow">' + (0, ui_2.icon)("lock") + 'How the decision was to be made</p>' + (0, ui_2.prose)(story.rule) + '</div>' : "",
+            said(story.covers) || said(story.notCovered) ? '<div class="av-story-part av-story-scope"><div class="av-scope av-scope--in"><p class="av-eyebrow">' + (0, ui_2.icon)("check") + 'What this covers</p>' + listOrProse(story.covers, "av-scope-list", "check") + '</div><div class="av-scope av-scope--out"><p class="av-eyebrow">' + (0, ui_2.icon)("x") + 'What it does not cover</p>' + listOrProse(story.notCovered, "av-scope-list", "x") + '</div></div>' : "",
+            alts.length ? block("av-story-alts", alts.length === 1 ? "The alternative" : "The alternatives", "layers", '<dl class="av-deflist">' + alts.map(id => '<div class="av-def" data-arm="' + (0, core_6.esc)(id) + '"><dt>' + ctx.arms.tag(id) + '</dt><dd>' + (0, ui_2.prose)(story.alternatives[id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+            cases.length ? block("av-story-cases", cases.length === 1 ? "The case" : "The cases", "file", '<dl class="av-deflist av-deflist--cases">' + cases.map(id => '<div class="av-def"><dt>' + (0, common_1.caseTag)(ctx, id) + '</dt><dd>' + (0, ui_2.prose)(story.cases[id], "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
+            gloss.length ? block("av-story-glossary", "Words used here", "hash", '<dl class="av-gloss">' + gloss.map(g => '<div><dt>' + (0, core_6.esc)(g.term) + '</dt><dd>' + (0, ui_2.prose)(g.meaning, "av-prose av-prose--tight") + '</dd></div>').join("") + '</dl>') : "",
         ].filter(Boolean);
 return out.length ? '<div class="av-story">' + out.join("") + '</div>' : "";
     }
 });
-define("failure", ["require", "exports", "core", "trial-model", "trial-model"], function (require, exports, core_6, trial_model_1, trial_model_2) {
+define("failure", ["require", "exports", "core", "trial-model", "trial-model"], function (require, exports, core_7, trial_model_2, trial_model_3) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.plainText = exports.invalidReason = void 0;
@@ -1736,7 +1814,7 @@ return out;
     }
 function judgeDecides(run, scenario) {
 if (scenario)
-return (0, trial_model_1.judgeRole)(scenario) === "decides";
+return (0, trial_model_2.judgeRole)(scenario) === "decides";
 return typeof run.judge?.verdict === "string" && run.judge.verdict !== "";
     }
 function judgeFailed(run, scenario) {
@@ -1750,7 +1828,7 @@ const verdict = typeof run.judge?.verdict === "string" ? oneLine(run.judge.verdi
 return { checks, judge: judgeFailed(run, scenario) && (!!verdict || !checks.length) };
     }
 function oneLine(value) {
-return (0, core_6.stripText)((typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).replace(core_6.WS_RUN, " "));
+return (0, core_7.stripText)((typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).replace(core_7.WS_RUN, " "));
     }
 function clip(value, max = 200) {
 const s = oneLine(value);
@@ -1778,7 +1856,7 @@ const NOTHING = new Set(["", "-", "–", "—", "none", "ok", "pass", "passed", 
 const DETAIL_NAME = /^(problems?|errors?|failures?|reasons?|why|diagnos[a-z]*)$/i;
 const DETAIL_PART = /(^|[_\-.\s])(problems?|errors?|failures?|failed|reasons?|notes?|why|diagnos[a-z]*)($|[_\-.\s])/i;
 function recordedDetail(run) {
-const entries = (0, core_6.entriesOf)(run.checks && typeof run.checks === "object" ? run.checks : {})
+const entries = (0, core_7.entriesOf)(run.checks && typeof run.checks === "object" ? run.checks : {})
             .filter((e) => typeof e[1] === "string" && e[0] !== "check_error" && !NOTHING.has(oneLine(e[1]).toLowerCase()));
 const hit = entries.find(([k]) => DETAIL_NAME.test(k)) || entries.find(([k]) => DETAIL_PART.test(k));
 return hit ? { name: hit[0], value: oneLine(hit[1]) } : null;
@@ -1791,7 +1869,7 @@ const want = tokens(String(check));
 if (!want.length)
 return null;
 let best = null;
-for (const [name, raw] of (0, core_6.entriesOf)(run.checks && typeof run.checks === "object" ? run.checks : {})) {
+for (const [name, raw] of (0, core_7.entriesOf)(run.checks && typeof run.checks === "object" ? run.checks : {})) {
 if (name === check || name === "check_error" || (typeof raw !== "string" && typeof raw !== "number"))
 continue;
 const value = oneLine(raw);
@@ -1814,7 +1892,7 @@ return hit;
         }
 return unmet.length === 1 && (!check || unmet[0].name === check) ? recordedDetail(run) : null;
     }
-Object.defineProperty(exports, "invalidReason", { enumerable: true, get: function () { return trial_model_2.invalidReason; } });
+Object.defineProperty(exports, "invalidReason", { enumerable: true, get: function () { return trial_model_3.invalidReason; } });
 const plainText = (text) => oneLine(text).replace(/`([^`]*)`/g, "$1");
 exports.plainText = plainText;
 const sentence = (text) => /[.!?…]["”')]?$/.test(text) ? text : `${text}.`;
@@ -1861,7 +1939,7 @@ if (run.passed !== false) {
 const code = oneLine(run.invalid_reason) || (run.status && run.status !== "ok" ? oneLine(run.status) : "");
 if (!code)
 return { kind: "invalid", text: "No valid result, and no reason was recorded.", failedChecks: [] };
-let text = (0, exports.plainText)((0, trial_model_1.invalidReason)(code).text);
+let text = (0, exports.plainText)((0, trial_model_2.invalidReason)(code).text);
 const extra = code === "judge-error" ? oneLine(run.judge?.reason)
                 : code === "check-error" && run.checks && typeof run.checks === "object" ? oneLine(run.checks.check_error) : "";
 if (extra)
@@ -1893,7 +1971,7 @@ const why2 = required ? (judge ? "every required check held and the judge did no
 return { kind: "check", text: `Failed, but no cause was recorded: ${why2}.`, failedChecks };
     }
 });
-define("blocks/frame", ["require", "exports", "reading", "core", "trial-model", "ui", "core"], function (require, exports, reading_1, core_7, trial_model_3, ui_2, core_8) {
+define("blocks/frame", ["require", "exports", "reading", "core", "trial-model", "ui", "core"], function (require, exports, reading_1, core_8, trial_model_4, ui_3, core_9) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.pos = void 0;
@@ -1901,140 +1979,61 @@ exports.frame = frame;
 exports.innerHeading = innerHeading;
 exports.empty = empty;
 exports.runCard = runCard;
-Object.defineProperty(exports, "pos", { enumerable: true, get: function () { return core_8.pos; } });
-const text = (v) => typeof v === "string" ? (0, core_7.stripText)(v) : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
-const said = (v) => (typeof v === "string" && !!(0, core_7.stripText)(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !!(0, core_7.stripText)(x)));
+Object.defineProperty(exports, "pos", { enumerable: true, get: function () { return core_9.pos; } });
+const text = (v) => typeof v === "string" ? (0, core_8.stripText)(v) : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+const said = (v) => (typeof v === "string" && !!(0, core_8.stripText)(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !!(0, core_8.stripText)(x)));
 const SAFE_ID = /^[A-Za-z][A-Za-z0-9_.:-]*$/;
 function frame(kind, input, body, extra = {}, readAs) {
 const k = readAs || kind;
 const base = reading_1.READING[k] || { shows: "", how: "", label: k };
 const inp = input && typeof input === "object" ? input : {};
-const id = typeof inp.id === "string" && SAFE_ID.test(inp.id) ? inp.id : "av-" + kind + "-" + (0, core_7.hash)(kind + text(inp.title) + body.length);
+const id = typeof inp.id === "string" && SAFE_ID.test(inp.id) ? inp.id : "av-" + kind + "-" + (0, core_8.hash)(kind + text(inp.title) + body.length);
 const title = text(inp.title);
 const label = title || base.label || kind;
 const read = inp.read && typeof inp.read === "object" ? inp.read : undefined;
-const shows = said(read?.shows) ? (0, ui_2.inlineParts)(read.shows).join(" ") : base.shows ? (0, core_7.esc)(base.shows) : "";
-const how = said(read?.how) ? (0, ui_2.prose)(read.how, "av-prose av-prose--sm") : base.how ? '<p>' + (0, core_7.esc)(base.how) + '</p>' : "";
-const says = said(read?.says) ? (0, ui_2.prose)(read.says) : "";
-const desc = (0, ui_2.prose)(inp.description, "av-prose av-frame-desc");
+const shows = said(read?.shows) ? (0, ui_3.inlineParts)(read.shows).join(" ") : base.shows ? (0, core_8.esc)(base.shows) : "";
+const how = said(read?.how) ? (0, ui_3.prose)(read.how, "av-prose av-prose--sm") : base.how ? '<p>' + (0, core_8.esc)(base.how) + '</p>' : "";
+const says = said(read?.says) ? (0, ui_3.prose)(read.says) : "";
+const desc = (0, ui_3.prose)(inp.description, "av-prose av-frame-desc");
 const note = text(inp.note);
 const hasTable = body.indexOf("data-av-datatable") >= 0;
 const howId = id + "-how";
-const attrs = Object.entries(extra).filter(([, v]) => v !== undefined && v !== false).map(([name, v]) => v === true ? " " + name : " " + name + '="' + (0, core_7.esc)(v) + '"').join("");
+const attrs = Object.entries(extra).filter(([, v]) => v !== undefined && v !== false).map(([name, v]) => v === true ? " " + name : " " + name + '="' + (0, core_8.esc)(v) + '"').join("");
 const tools = [
-            how ? '<button type="button" class="av-tool" popovertarget="' + (0, core_7.esc)(howId) + '" data-av-how aria-label="How to read: ' + (0, core_7.esc)(label) + '"' + (0, ui_2.tipAttr)("How to read it") + '>' + (0, ui_2.icon)("book") + '<span class="av-tool-text">How to read</span></button>' : "",
-            hasTable ? '<button type="button" class="av-tool" data-av-data aria-label="The data behind ' + (0, core_7.esc)(label) + '"' + (0, ui_2.tipAttr)("The data behind this view") + '>' + (0, ui_2.icon)("table") + '</button>' : "",
-            '<button type="button" class="av-tool" data-av-pin aria-pressed="false" aria-label="Pin ' + (0, core_7.esc)(label) + ' to compare"' + (0, ui_2.tipAttr)("Pin to compare with any other view") + '>' + (0, ui_2.icon)("pin") + '</button>',
-            '<a class="av-tool" href="#' + (0, core_7.esc)(id) + '" data-av-permalink aria-label="Link to ' + (0, core_7.esc)(label) + '"' + (0, ui_2.tipAttr)("Link to this view") + '>' + (0, ui_2.icon)("link") + '</a>',
+            how ? '<button type="button" class="av-tool" popovertarget="' + (0, core_8.esc)(howId) + '" data-av-how aria-label="How to read: ' + (0, core_8.esc)(label) + '"' + (0, ui_3.tipAttr)("How to read it") + '>' + (0, ui_3.icon)("book") + '<span class="av-tool-text">How to read</span></button>' : "",
+            hasTable ? '<button type="button" class="av-tool" data-av-data aria-label="The data behind ' + (0, core_8.esc)(label) + '"' + (0, ui_3.tipAttr)("The data behind this view") + '>' + (0, ui_3.icon)("table") + '</button>' : "",
+            '<button type="button" class="av-tool" data-av-pin aria-pressed="false" aria-label="Pin ' + (0, core_8.esc)(label) + ' to compare"' + (0, ui_3.tipAttr)("Pin to compare with any other view") + '>' + (0, ui_3.icon)("pin") + '</button>',
+            '<a class="av-tool" href="#' + (0, core_8.esc)(id) + '" data-av-permalink aria-label="Link to ' + (0, core_8.esc)(label) + '"' + (0, ui_3.tipAttr)("Link to this view") + '>' + (0, ui_3.icon)("link") + '</a>',
         ].join("");
-return '<article class="av-frame av-frame--' + (0, core_7.esc)(kind) + '" id="' + (0, core_7.esc)(id) + '" data-av-block="' + (0, core_7.esc)(kind) + '" data-av-frame data-av-label="' + (0, core_7.esc)(label) + '" aria-labelledby="' + (0, core_7.esc)(id) + '-t"' + attrs + '>' +
-            '<header class="av-frame-head"><div class="av-frame-titles"><h3 class="av-frame-title' + (title ? "" : " is-quiet") + '" id="' + (0, core_7.esc)(id) + '-t">' + (title ? (0, ui_2.inline)(title) : (0, core_7.esc)(label)) + '</h3>' + (shows ? '<p class="av-frame-shows">' + shows + '</p>' : "") + '</div>' +
-            '<div class="av-frame-tools" role="toolbar" aria-label="' + (0, core_7.esc)(label) + ' tools">' + tools + '</div></header>' +
-            desc + (says ? '<div class="av-says"><span class="av-says-tag">' + (0, ui_2.icon)("spark") + 'What it says</span>' + says + '</div>' : "") +
+return '<article class="av-frame av-frame--' + (0, core_8.esc)(kind) + '" id="' + (0, core_8.esc)(id) + '" data-av-block="' + (0, core_8.esc)(kind) + '" data-av-frame data-av-label="' + (0, core_8.esc)(label) + '" aria-labelledby="' + (0, core_8.esc)(id) + '-t"' + attrs + '>' +
+            '<header class="av-frame-head"><div class="av-frame-titles"><h3 class="av-frame-title' + (title ? "" : " is-quiet") + '" id="' + (0, core_8.esc)(id) + '-t">' + (title ? (0, ui_3.inline)(title) : (0, core_8.esc)(label)) + '</h3>' + (shows ? '<p class="av-frame-shows">' + shows + '</p>' : "") + '</div>' +
+            '<div class="av-frame-tools" role="toolbar" aria-label="' + (0, core_8.esc)(label) + ' tools">' + tools + '</div></header>' +
+            desc + (says ? '<div class="av-says"><span class="av-says-tag">' + (0, ui_3.icon)("spark") + 'What it says</span>' + says + '</div>' : "") +
             '<div class="av-frame-body">' + body + '</div>' +
-            (note ? '<p class="av-frame-note">' + (0, ui_2.icon)("info") + '<span>' + (0, ui_2.inline)(note) + '</span></p>' : "") +
-            (how ? '<div class="av-how" id="' + (0, core_7.esc)(howId) + '" popover role="note" aria-label="How to read: ' + (0, core_7.esc)(label) + '"><p class="av-how-title">' + (0, ui_2.icon)("book") + 'How to read ' + (title ? "“" + (0, core_7.esc)(title) + "”" : "this view") + '</p>' + how + '<button type="button" class="av-how-close" popovertarget="' + (0, core_7.esc)(howId) + '" popovertargetaction="hide" aria-label="Close">' + (0, ui_2.icon)("x") + '</button></div>' : "") +
+            (note ? '<p class="av-frame-note">' + (0, ui_3.icon)("info") + '<span>' + (0, ui_3.inline)(note) + '</span></p>' : "") +
+            (how ? '<div class="av-how" id="' + (0, core_8.esc)(howId) + '" popover role="note" aria-label="How to read: ' + (0, core_8.esc)(label) + '"><p class="av-how-title">' + (0, ui_3.icon)("book") + 'How to read ' + (title ? "“" + (0, core_8.esc)(title) + "”" : "this view") + '</p>' + how + '<button type="button" class="av-how-close" popovertarget="' + (0, core_8.esc)(howId) + '" popovertargetaction="hide" aria-label="Close">' + (0, ui_3.icon)("x") + '</button></div>' : "") +
             '</article>';
     }
 function innerHeading(input, depth = 4) {
 const d = Math.max(3, Math.min(6, Math.round(depth)));
 const title = text(input?.title);
-return (title ? '<h' + d + ' class="av-inner-title">' + (0, ui_2.inline)(title) + '</h' + d + '>' : "") + (0, ui_2.prose)(input?.description, "av-prose av-prose--sm av-inner-desc");
+return (title ? '<h' + d + ' class="av-inner-title">' + (0, ui_3.inline)(title) + '</h' + d + '>' : "") + (0, ui_3.prose)(input?.description, "av-prose av-prose--sm av-inner-desc");
     }
 function empty(message) {
-return '<div class="av-empty" role="note">' + (0, ui_2.icon)("info") + '<p>' + (0, ui_2.inline)(message) + '</p></div>';
+return '<div class="av-empty" role="note">' + (0, ui_3.icon)("info") + '<p>' + (0, ui_3.inline)(message) + '</p></div>';
     }
 function runCard(ctx, run, rows = []) {
 const i = ctx.runIndex.get(run);
-const o = (0, trial_model_3.outcomeOf)(run);
+const o = (0, trial_model_4.outcomeOf)(run);
 const caseName = ctx.caseLabels[run.scenario] || run.scenario;
-const rep = typeof run.repeat === "number" ? " · #" + (0, core_7.fmtInt)(run.repeat) : "";
-const path = ctx.trial ? (0, trial_model_3.recordPath)(ctx.trial, run) : null;
-return '<button type="button" class="av-runcard av-runcard--' + o + '"' + (i !== undefined ? ' data-av-run="' + i + '"' : "") + ' data-arm="' + (0, core_7.esc)(run.arm) + '"' + (path ? ' title="' + (0, core_7.esc)(path) + '"' : "") + '>' +
-            (0, ui_2.outcomeMark)(o) + '<span class="av-runcard-main"><span class="av-runcard-head">' + ctx.arms.glyph(run.arm) + '<span class="av-runcard-arm">' + (0, core_7.esc)(ctx.arms.label(run.arm)) + '</span><span class="av-runcard-case">' + (0, core_7.esc)(caseName) + rep + '</span><span class="av-sr">' + (0, core_7.esc)(core_7.outcomeLabel[o]) + '</span></span>' +
-            rows.map(([k, v]) => '<span class="av-runcard-row"><span class="av-runcard-k">' + (0, core_7.esc)(k) + '</span> ' + (0, core_7.esc)(v) + '</span>').join("") + '</span>' + (0, ui_2.icon)("chevron-right", "av-runcard-go") + '</button>';
+const rep = typeof run.repeat === "number" ? " · #" + (0, core_8.fmtInt)(run.repeat) : "";
+const path = ctx.trial ? (0, trial_model_4.recordPath)(ctx.trial, run) : null;
+return '<button type="button" class="av-runcard av-runcard--' + o + '"' + (i !== undefined ? ' data-av-run="' + i + '"' : "") + ' data-arm="' + (0, core_8.esc)(run.arm) + '"' + (path ? ' title="' + (0, core_8.esc)(path) + '"' : "") + '>' +
+            (0, ui_3.outcomeMark)(o) + '<span class="av-runcard-main"><span class="av-runcard-head">' + ctx.arms.glyph(run.arm) + '<span class="av-runcard-arm">' + (0, core_8.esc)(ctx.arms.label(run.arm)) + '</span><span class="av-runcard-case">' + (0, core_8.esc)(caseName) + rep + '</span><span class="av-sr">' + (0, core_8.esc)(core_8.outcomeLabel[o]) + '</span></span>' +
+            rows.map(([k, v]) => '<span class="av-runcard-row"><span class="av-runcard-k">' + (0, core_8.esc)(k) + '</span> ' + (0, core_8.esc)(v) + '</span>').join("") + '</span>' + (0, ui_3.icon)("chevron-right", "av-runcard-go") + '</button>';
     }
 });
-define("blocks/common", ["require", "exports", "trial-model", "core", "ui"], function (require, exports, trial_model_4, core_9, ui_3) {
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.outcomeOf = exports.ptsLabel = exports.pctLabel = exports.percentTicks = exports.invalidCount = exports.wholeCounts = exports.uniq = exports.said = exports.strings = exports.text = exports.isObject = void 0;
-exports.caseName = caseName;
-exports.caseTag = caseTag;
-exports.trialOf = trialOf;
-exports.runsOf = runsOf;
-exports.units = units;
-exports.tallyWords = tallyWords;
-exports.rateCell = rateCell;
-exports.identicalIndex = identicalIndex;
-exports.tallyOf = tallyOf;
-exports.num = num;
-Object.defineProperty(exports, "outcomeOf", { enumerable: true, get: function () { return trial_model_4.outcomeOf; } });
-const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-exports.isObject = isObject;
-const text = (v) => typeof v === "string" ? (0, core_9.stripText)(v) : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
-exports.text = text;
-const strings = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-exports.strings = strings;
-const said = (v) => (typeof v === "string" && !!(0, core_9.stripText)(v)) || (Array.isArray(v) && v.some(x => typeof x === "string" && !!(0, core_9.stripText)(x)));
-exports.said = said;
-const uniq = (xs) => [...new Set(xs)];
-exports.uniq = uniq;
-function caseName(ctx, id) {
-return ctx.caseLabels[id] || ctx.comparison?.cases?.find(c => c && c.id === id)?.label || id;
-    }
-function caseTag(ctx, id, pairs = []) {
-const name = caseName(ctx, id);
-const v = pairs.find(p => p.variant === id);
-const note = v ? (0, exports.text)(v.note) : "";
-return '<span class="av-case"><span class="av-case-name">' + (0, core_9.esc)(name) + '</span>' + (name !== id ? '<code class="av-case-id">' + (0, core_9.esc)(id) + '</code>' : "") + (v ? '<span class="av-variant-tag"' + (0, ui_3.tipAttr)("A variant of " + caseName(ctx, v.base) + (note ? ": " + note : "")) + '>' + (0, core_9.esc)((0, exports.text)(v.label) || "variant") + '</span>' : "") + '</span>';
-    }
-function trialOf(ctx) {
-return ctx.trial && Array.isArray(ctx.trial.runs) ? ctx.trial : null;
-    }
-function runsOf(ctx, arms, cases) {
-const a = arms && arms.length ? new Set(arms) : null, c = cases && cases.length ? new Set(cases) : null;
-return ctx.runs.filter(r => r && (!a || a.has(r.arm)) && (!c || c.has(r.scenario)));
-    }
-const wholeCounts = (k, n) => (0, core_9.isNum)(k) && (0, core_9.isNum)(n) && Number.isInteger(k) && Number.isInteger(n) && k >= 0 && k <= n;
-exports.wholeCounts = wholeCounts;
-const invalidCount = (v) => v === undefined || v === null ? 0 : (0, core_9.isNum)(v) && Number.isInteger(v) && v >= 0 ? v : null;
-exports.invalidCount = invalidCount;
-function units(k, n, invalid = 0, cap = 24) {
-if (n + invalid > cap || n + invalid <= 0)
-return "";
-let s = "";
-for (let i = 0; i < n; i++)
-s += '<i class="av-u ' + (i < k ? "is-pass" : "is-fail") + '"></i>';
-for (let i = 0; i < invalid; i++)
-s += '<i class="av-u is-invalid"></i>';
-return '<span class="av-units" aria-hidden="true">' + s + '</span>';
-    }
-function tallyWords(t) {
-if (!t.valid)
-return t.invalid ? "no valid runs; " + (0, core_9.fmtInt)(t.invalid) + " invalid" : "no runs";
-return (0, core_9.fmtInt)(t.pass) + " of " + (0, core_9.fmtInt)(t.valid) + " valid runs passed" + (t.cases > 1 ? " across " + t.over : "") + (t.interval ? " (" + (0, core_9.fmtPct)(t.rate) + ", 95% interval " + (0, ui_3.pctRange)(t.interval) + ")" : t.cases > 1 ? " (pooled over cases: no interval)" : "") + (t.invalid ? "; " + (0, core_9.fmtInt)(t.invalid) + " invalid" : "");
-    }
-function rateCell(t, opts = {}) {
-if (!t.valid)
-return '<span class="av-rate av-rate--none"><span class="av-rate-main">—</span><span class="av-rate-sub">' + (t.invalid ? (0, core_9.fmtInt)(t.invalid) + " invalid" : "no runs") + '</span></span>';
-const pooled = !t.interval && t.cases > 1;
-return '<span class="av-rate' + (pooled ? " is-pooled" : "") + '"><span class="av-rate-main av-num">' + (pooled ? (0, core_9.fmtInt)(t.pass) + '<span class="av-rate-of"> of </span>' + (0, core_9.fmtInt)(t.valid) : (0, core_9.fmtPct)(t.rate)) + '</span><span class="av-rate-sub av-num">' +
-            (pooled ? (0, core_9.fmtPct)(t.rate) + " · " + (0, core_9.esc)(t.over) : (0, ui_3.kn)(t.pass, t.valid) + (t.interval ? ' <span class="av-ci">' + (0, ui_3.pctRange)(t.interval) + '</span>' : "")) +
-            (t.invalid ? ' <span class="av-inv-count"' + (0, ui_3.tipAttr)("Invalid runs: no result, so neither passed nor failed") + '>+' + (0, core_9.fmtInt)(t.invalid) + ' invalid</span>' : "") + '</span>' + (opts.units !== false && !pooled ? units(t.pass, t.valid, t.invalid, 16) : "") + '</span>';
-    }
-exports.percentTicks = [0, 0.25, 0.5, 0.75, 1];
-const pctLabel = (x) => Math.round(x * 100) + "%";
-exports.pctLabel = pctLabel;
-const ptsLabel = (x) => { const p = Math.abs(x * 100), r = p > 0 && p < 0.95 ? p.toFixed(1) : String(Math.round(p)); return (r === "0" ? "" : x > 0 ? "+" : x < 0 ? "−" : "") + r + " pts"; };
-exports.ptsLabel = ptsLabel;
-function identicalIndex(groups, id) {
-return groups.findIndex(g => g.includes(id));
-    }
-function tallyOf(runs) { return (0, trial_model_4.tally)(runs); }
-function num(v) { return (0, core_9.isNum)(v) ? v : null; }
-});
-define("blocks/trial", ["require", "exports", "trial-model", "stats", "core", "failure", "blocks/frame", "ui", "blocks/common"], function (require, exports, trial_model_5, stats_2, core_10, failure_1, frame_1, ui_4, common_1) {
+define("blocks/trial", ["require", "exports", "trial-model", "stats", "core", "failure", "blocks/frame", "ui", "blocks/common"], function (require, exports, trial_model_5, stats_2, core_10, failure_1, frame_1, ui_4, common_2) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LEDGER_PAGE = exports.verdictIcons = exports.verdictWords = void 0;
@@ -2076,7 +2075,7 @@ const v = typeof value === "string" ? value.trim().toLowerCase() : "";
 return Object.prototype.hasOwnProperty.call(exports.verdictWords, v) ? v : "none";
     }
 function stampHtml(kind, label) {
-const words = (0, common_1.text)(label) || exports.verdictWords[kind];
+const words = (0, common_2.text)(label) || exports.verdictWords[kind];
 return '<span class="av-stamp av-v--' + kind + '">' + exports.verdictIcons[kind] + '<span>' + (0, core_10.esc)(words) + '</span></span>';
     }
 function sealHtml(kind, label) {
@@ -2094,15 +2093,15 @@ return '<span class="av-seal av-v--' + kind + '" data-av-seal role="img" aria-la
             '<span class="av-seal-core">' + exports.verdictIcons[kind] + '</span></span>';
     }
 function alertHtml(alert) {
-if (!(0, common_1.isObject)(alert) || !(0, common_1.text)(alert.text))
+if (!(0, common_2.isObject)(alert) || !(0, common_2.text)(alert.text))
 return "";
 const href = typeof alert.href === "string" && /^#[A-Za-z][\w.:-]*$/.test(alert.href) ? alert.href : "";
-return '<div class="av-alert" role="note">' + (0, ui_4.icon)("alert") + '<div><p>' + (0, ui_4.inline)((0, common_1.text)(alert.text)) + '</p>' + (href ? '<a class="av-alert-link" href="' + (0, core_10.esc)(href) + '">' + (0, core_10.esc)((0, common_1.text)(alert.link) || "Read more") + (0, ui_4.icon)("arrow-right") + '</a>' : "") + '</div></div>';
+return '<div class="av-alert" role="note">' + (0, ui_4.icon)("alert") + '<div><p>' + (0, ui_4.inline)((0, common_2.text)(alert.text)) + '</p>' + (href ? '<a class="av-alert-link" href="' + (0, core_10.esc)(href) + '">' + (0, core_10.esc)((0, common_2.text)(alert.link) || "Read more") + (0, ui_4.icon)("arrow-right") + '</a>' : "") + '</div></div>';
     }
 function markMentions(html, names, ctx) {
 if (!names.length)
 return html;
-const sorted = (0, common_1.uniq)(names).sort((a, b) => b.length - a.length).map(n => ({ n, e: (0, core_10.esc)(n) }));
+const sorted = (0, common_2.uniq)(names).sort((a, b) => b.length - a.length).map(n => ({ n, e: (0, core_10.esc)(n) }));
 return html.split(/(<[^>]+>)/).map(part => {
 if (part.startsWith("<"))
 return part;
@@ -2111,7 +2110,7 @@ while (i < part.length) {
 const hit = sorted.find(s => part.startsWith(s.e, i) && !/[\w-]/.test(part[i - 1] || "") && !/[\w]/.test(part[i + s.e.length] || ""));
 if (hit) {
 const arm = ctx?.arms.ids().includes(hit.n);
-out += '<mark class="av-mention"' + (arm ? ' data-arm="' + (0, core_10.esc)(hit.n) + '" style="--c:' + ctx.arms.color(hit.n) + '"' : "") + (0, ui_4.tipAttr)(arm ? "Arm: " + ctx.arms.label(hit.n) : "Case: " + (ctx ? (0, common_1.caseName)(ctx, hit.n) : hit.n)) + '>' + (arm ? ctx.arms.glyph(hit.n) : "") + hit.e + '</mark>';
+out += '<mark class="av-mention"' + (arm ? ' data-arm="' + (0, core_10.esc)(hit.n) + '" style="--c:' + ctx.arms.color(hit.n) + '"' : "") + (0, ui_4.tipAttr)(arm ? "Arm: " + ctx.arms.label(hit.n) : "Case: " + (ctx ? (0, common_2.caseName)(ctx, hit.n) : hit.n)) + '>' + (arm ? ctx.arms.glyph(hit.n) : "") + hit.e + '</mark>';
 i += hit.e.length;
                 }
                 else {
@@ -2123,28 +2122,28 @@ return out;
         }).join("");
     }
 function dimList(items, title, iconName, cls) {
-const parts = (Array.isArray(items) ? items : []).map(common_1.text).filter(Boolean);
+const parts = (Array.isArray(items) ? items : []).map(common_2.text).filter(Boolean);
 if (!parts.length)
 return "";
 return '<div class="av-dim ' + cls + '"><p class="av-dim-title">' + (0, ui_4.icon)(iconName) + (0, core_10.esc)(title) + '</p><ul>' + parts.map(p => '<li>' + (0, ui_4.inline)(p) + '</li>').join("") + '</ul></div>';
     }
 function verdict(input, ctx) {
 const kind = verdictKind(input.verdict);
-const label = (0, common_1.text)(input.label) || exports.verdictWords[kind];
-const headline = (0, common_1.text)(input.headline);
+const label = (0, common_2.text)(input.label) || exports.verdictWords[kind];
+const headline = (0, common_2.text)(input.headline);
 const rule = typeof input.rule === "string" ? input.rule : "";
-const data = ctx ? (0, common_1.trialOf)(ctx) : null;
+const data = ctx ? (0, common_2.trialOf)(ctx) : null;
 const axes = data ? (0, trial_model_5.trialAxes)(data) : null;
-const mentions = Array.isArray(input.mentions) ? (0, common_1.strings)(input.mentions) : axes && rule ? (0, trial_model_5.ruleMentions)(rule, [...axes.cases, ...axes.arms]) : [];
-const checks = (Array.isArray(input.checks) ? input.checks : []).filter(c => (0, common_1.isObject)(c) && (0, common_1.text)(c.label));
-const groups = (0, common_1.uniq)(checks.map(c => (0, common_1.text)(c.group)));
+const mentions = Array.isArray(input.mentions) ? (0, common_2.strings)(input.mentions) : axes && rule ? (0, trial_model_5.ruleMentions)(rule, [...axes.cases, ...axes.arms]) : [];
+const checks = (Array.isArray(input.checks) ? input.checks : []).filter(c => (0, common_2.isObject)(c) && (0, common_2.text)(c.label));
+const groups = (0, common_2.uniq)(checks.map(c => (0, common_2.text)(c.group)));
 const checkRow = (c) => {
 const met = c.met === true ? "met" : c.met === false ? "unmet" : "open";
 const word = met === "met" ? "Met" : met === "unmet" ? "Not met" : "Not assessed";
-return '<tr class="av-check av-check--' + met + '"><th scope="row">' + (0, ui_4.inline)((0, common_1.text)(c.label)) + '</th><td class="av-check-obs av-num">' + (0, ui_4.inline)((0, common_1.text)(c.observed)) + '</td><td class="av-check-thr av-num">' + ((0, common_1.text)(c.threshold) ? (0, ui_4.inline)((0, common_1.text)(c.threshold)) : '<span class="av-muted">—</span>') + '</td><td class="av-check-met"><span class="av-met av-met--' + met + '">' + (0, ui_4.icon)(met === "met" ? "check" : met === "unmet" ? "x" : "minus") + (0, core_10.esc)(word) + '</span></td></tr>';
+return '<tr class="av-check av-check--' + met + '"><th scope="row">' + (0, ui_4.inline)((0, common_2.text)(c.label)) + '</th><td class="av-check-obs av-num">' + (0, ui_4.inline)((0, common_2.text)(c.observed)) + '</td><td class="av-check-thr av-num">' + ((0, common_2.text)(c.threshold) ? (0, ui_4.inline)((0, common_2.text)(c.threshold)) : '<span class="av-muted">—</span>') + '</td><td class="av-check-met"><span class="av-met av-met--' + met + '">' + (0, ui_4.icon)(met === "met" ? "check" : met === "unmet" ? "x" : "minus") + (0, core_10.esc)(word) + '</span></td></tr>';
         };
 const checksHtml = checks.length ? '<div class="av-rulechecks"><p class="av-dim-title">' + (0, ui_4.icon)("ruler") + 'What the rule asked, and what was observed</p><div class="av-table-wrap" tabindex="0" role="region" aria-label="Rule checks"><table class="av-table av-table--checks"><thead><tr><th scope="col">Check</th><th scope="col" class="is-num">Observed</th><th scope="col" class="is-num">Threshold</th><th scope="col">Result</th></tr></thead>' +
-            groups.map(g => '<tbody>' + (g ? '<tr class="av-group-row"><th colspan="4" scope="rowgroup">' + (0, ui_4.inline)(g) + '</th></tr>' : "") + checks.filter(c => (0, common_1.text)(c.group) === g).map(checkRow).join("") + '</tbody>').join("") + '</table></div></div>' : "";
+            groups.map(g => '<tbody>' + (g ? '<tr class="av-group-row"><th colspan="4" scope="rowgroup">' + (0, ui_4.inline)(g) + '</th></tr>' : "") + checks.filter(c => (0, common_2.text)(c.group) === g).map(checkRow).join("") + '</tbody>').join("") + '</table></div></div>' : "";
 let named = "";
 const unknownMentions = kind === "none" && axes && Array.isArray(input.mentions) ? (0, trial_model_5.selection)(input.mentions, [...axes.cases, ...axes.arms]).unknown : [];
 if (kind === "none" && data && axes && ctx && mentions.length) {
@@ -2160,24 +2159,24 @@ if (p.base === c && !namedCases.includes(p.variant) && !colCases.includes(p.vari
 colCases.push(p.variant);
                 }
 const rest = axes.cases.filter(c => !colCases.includes(c));
-const cols = colCases.map(c => ({ cases: [c], head: (0, common_1.caseTag)(ctx, c), title: (0, common_1.caseName)(ctx, c) }));
+const cols = colCases.map(c => ({ cases: [c], head: (0, common_2.caseTag)(ctx, c), title: (0, common_2.caseName)(ctx, c) }));
 if (rest.length && (cols.length || rest.length > 1))
 cols.push(cols.length
-                        ? { cases: rest, head: '<span' + (0, ui_4.tipAttr)((0, ui_4.listWords)(rest.map(c => (0, common_1.caseName)(ctx, c)))) + '>' + (rest.length === 1 ? (0, common_1.caseTag)(ctx, rest[0]) : "The other " + (0, core_10.fmtInt)(rest.length) + " cases") + '</span>', title: rest.length === 1 ? (0, common_1.caseName)(ctx, rest[0]) : "the other " + (0, core_10.fmtInt)(rest.length) + " cases" }
+                        ? { cases: rest, head: '<span' + (0, ui_4.tipAttr)((0, ui_4.listWords)(rest.map(c => (0, common_2.caseName)(ctx, c)))) + '>' + (rest.length === 1 ? (0, common_2.caseTag)(ctx, rest[0]) : "The other " + (0, core_10.fmtInt)(rest.length) + " cases") + '</span>', title: rest.length === 1 ? (0, common_2.caseName)(ctx, rest[0]) : "the other " + (0, core_10.fmtInt)(rest.length) + " cases" }
                         : { cases: rest, head: "All " + (0, core_10.fmtInt)(rest.length) + " cases", title: "all cases" });
                 else if (rest.length)
-cols.push({ cases: rest, head: (0, common_1.caseTag)(ctx, rest[0]), title: (0, common_1.caseName)(ctx, rest[0]) });
+cols.push({ cases: rest, head: (0, common_2.caseTag)(ctx, rest[0]), title: (0, common_2.caseName)(ctx, rest[0]) });
 const rowArms = arms.length ? arms : axes.arms;
 const rows = rowArms.map(a => ({ arms: [a], head: ctx.arms.tag(a), title: ctx.arms.label(a), attr: ' data-arm="' + (0, core_10.esc)(a) + '"' }));
 if (rowArms.length > 1)
 rows.push({ arms: rowArms, head: rowArms.length === axes.arms.length ? "All arms" : "These " + (0, core_10.fmtInt)(rowArms.length) + " arms together", title: rowArms.length === axes.arms.length ? "all arms" : (0, ui_4.listWords)(rowArms.map(a => ctx.arms.label(a))), attr: ' class="av-total-row"' });
 const cell = (r, c) => {
-const t = (0, trial_model_5.tally)((0, common_1.runsOf)(ctx, r.arms, c.cases));
+const t = (0, trial_model_5.tally)((0, common_2.runsOf)(ctx, r.arms, c.cases));
 const pooled = r.arms.length > 1 || c.cases.length > 1;
 const shown = !t.runs ? '<span class="av-muted">not run</span>' : t.valid ? (0, ui_4.kn)(t.pass, t.valid) + ' <span class="av-muted">' + (0, core_10.fmtPct)(t.rate) + '</span>' : '<span class="av-muted">no valid runs</span>';
-return '<td class="is-num' + (pooled ? " is-pooled" : "") + '"><button type="button" class="av-cellbtn"' + (0, ui_4.traceRuns)({ arm: r.arms, case: c.cases }, r.title + " on " + c.title) + ' aria-label="' + (0, core_10.esc)(r.title + " on " + c.title + ": " + (0, common_1.tallyWords)(t)) + '">' + shown + (t.invalid ? ' <span class="av-inv-count">+' + (0, core_10.fmtInt)(t.invalid) + ' invalid</span>' : "") + '</button></td>';
+return '<td class="is-num' + (pooled ? " is-pooled" : "") + '"><button type="button" class="av-cellbtn"' + (0, ui_4.traceRuns)({ arm: r.arms, case: c.cases }, r.title + " on " + c.title) + ' aria-label="' + (0, core_10.esc)(r.title + " on " + c.title + ": " + (0, common_2.tallyWords)(t)) + '">' + shown + (t.invalid ? ' <span class="av-inv-count">+' + (0, core_10.fmtInt)(t.invalid) + ' invalid</span>' : "") + '</button></td>';
                 };
-const variantNotes = cols.flatMap(c => pairs.filter(p => c.cases.length === 1 && p.variant === c.cases[0]).map(p => (0, core_10.esc)((0, common_1.caseName)(ctx, p.variant)) + ": " + (0, core_10.esc)((0, common_1.caseName)(ctx, p.base)) + " " + (0, core_10.esc)(p.label || "variant")));
+const variantNotes = cols.flatMap(c => pairs.filter(p => c.cases.length === 1 && p.variant === c.cases[0]).map(p => (0, core_10.esc)((0, common_2.caseName)(ctx, p.variant)) + ": " + (0, core_10.esc)((0, common_2.caseName)(ctx, p.base)) + " " + (0, core_10.esc)(p.label || "variant")));
 const pooledAny = cols.some(c => c.cases.length > 1) || rows.some(r => r.arms.length > 1);
 named = '<div class="av-named"><p class="av-dim-title">' + (0, ui_4.icon)("hash") + 'The counts the rule names</p><div class="av-table-wrap" tabindex="0" role="region" aria-label="Counts the rule names"><table class="av-table av-table--named"><thead><tr><th scope="col">Arm</th>' + cols.map(c => '<th scope="col" class="is-num">' + c.head + '</th>').join("") + '</tr></thead><tbody>' +
                     rows.map(r => '<tr' + r.attr + '><th scope="row">' + r.head + '</th>' + cols.map(c => cell(r, c)).join("") + '</tr>').join("") + '</tbody></table></div>' +
@@ -2193,36 +2192,36 @@ const body = '<div class="av-decision av-v--' + kind + '">' + sealHtml(kind, lab
 return (0, frame_1.frame)("verdict", { ...input, title: input.title }, body, { "data-av-verdict": kind });
     }
 function figures(input) {
-const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_1.isObject)(it) && (0, common_1.text)(it.label));
+const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_2.isObject)(it) && (0, common_2.text)(it.label));
 if (!items.length)
 return (0, frame_1.frame)("figures", input, (0, frame_1.empty)("No figures were given."));
-const units = items.length + items.filter(it => (0, common_1.text)(it.note).length > 48).length;
+const units = items.length + items.filter(it => (0, common_2.text)(it.note).length > 48).length;
 const body = '<dl class="av-figs' + (input.layout === "lead" ? " av-figs--lead" : "") + '"' + (units > items.length ? ' style="--units:' + units + '"' : "") + '>' + items.map(it => {
 const v = it.value;
 const tone = ["pass", "fail", "warn", "invalid"].includes(String(it.tone)) ? String(it.tone) : "neutral";
 const shown = typeof v === "number" ? (0, core_10.fmtExact)(v) : typeof v === "string" && v.trim() ? v : "—";
 const count = typeof v === "number" && Number.isFinite(v) && Number.isInteger(v) && Math.abs(v) < 1e9 ? ' data-av-count="' + v + '"' : "";
 const isText = typeof v === "string" && shown.length > 7;
-const told = (0, common_1.text)(it.note).length > 48;
-return '<div class="av-fig av-fig--' + tone + (told ? " av-fig--told" : "") + '"><dt class="av-fig-label">' + (0, core_10.esc)((0, common_1.text)(it.label)) + '</dt><dd class="av-fig-value av-num' + (isText ? " is-text" : "") + '"' + count + '>' + (0, core_10.esc)(shown) + '</dd>' + ((0, common_1.text)(it.note) ? '<dd class="av-fig-note">' + (0, ui_4.inline)((0, common_1.text)(it.note)) + '</dd>' : "") + '</div>';
+const told = (0, common_2.text)(it.note).length > 48;
+return '<div class="av-fig av-fig--' + tone + (told ? " av-fig--told" : "") + '"><dt class="av-fig-label">' + (0, core_10.esc)((0, common_2.text)(it.label)) + '</dt><dd class="av-fig-value av-num' + (isText ? " is-text" : "") + '"' + count + '>' + (0, core_10.esc)(shown) + '</dd>' + ((0, common_2.text)(it.note) ? '<dd class="av-fig-note">' + (0, ui_4.inline)((0, common_2.text)(it.note)) + '</dd>' : "") + '</div>';
         }).join("") + '</dl>';
 return (0, frame_1.frame)("figures", input, body);
     }
-const pairsOf = (v) => (Array.isArray(v) ? v : []).filter((p) => (0, common_1.isObject)(p) && typeof p.base === "string" && typeof p.variant === "string" && p.base !== p.variant)
+const pairsOf = (v) => (Array.isArray(v) ? v : []).filter((p) => (0, common_2.isObject)(p) && typeof p.base === "string" && typeof p.variant === "string" && p.base !== p.variant)
         .filter((p, i, all) => all.findIndex(q => q.variant === p.variant) === i)
-        .map(p => ({ base: p.base, variant: p.variant, label: (0, common_1.text)(p.label), ...((0, common_1.text)(p.note) ? { note: (0, common_1.text)(p.note) } : {}) }));
+        .map(p => ({ base: p.base, variant: p.variant, label: (0, common_2.text)(p.label), ...((0, common_2.text)(p.note) ? { note: (0, common_2.text)(p.note) } : {}) }));
 const pairNote = (pairs, c) => pairs.find(p => p.variant === c)?.note || "";
 function ladder(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
-const identical = (Array.isArray(input.identical) ? input.identical : []).map(common_1.strings).filter(g => g.length > 1);
-const baseline = (0, common_1.text)(input.baseline);
+const data = (0, common_2.trialOf)(ctx);
+const identical = (Array.isArray(input.identical) ? input.identical : []).map(common_2.strings).filter(g => g.length > 1);
+const baseline = (0, common_2.text)(input.baseline);
 const pairs = pairsOf(input.pairs);
 const rows = [];
 const skipped = [];
 let scopeNotes = "";
 if (Array.isArray(input.rows)) {
 input.rows.forEach((r, i) => {
-if (!(0, common_1.isObject)(r)) {
+if (!(0, common_2.isObject)(r)) {
 skipped.push("row " + (i + 1));
 return;
                 }
@@ -2237,8 +2236,8 @@ const caseId = typeof r.case === "string" && r.case ? r.case : undefined;
 const perCase = arm && data ? (0, trial_model_5.armCases)(data, arm) : null;
 const pooling = r.interval === null || r.unstated === true ? null : (0, stats_2.countPooling)(perCase ? perCase.values() : null, r.cases, input.independent);
 const t = { pass: k, fail: n - k, invalid: inv, runs: n + inv, valid: n, rate: n ? k / n : null, interval: pooling === 0 ? (0, core_10.wilson)(k, n) : null, cases: pooling && pooling > 1 ? pooling : 1, over: pooling && pooling > 1 ? (0, stats_2.casesWords)(pooling, false) : "" };
-const head = arm ? ctx.arms.tag(arm) : caseId ? (0, common_1.caseTag)(ctx, caseId, pairs) : '<span class="av-case-name">Row ' + (i + 1) + '</span>';
-rows.push({ key: "r" + i, head, arm, caseId, t, note: (0, common_1.text)(r.note) || (arm ? (0, common_1.text)(ctx.arms.note(arm)) : caseId ? pairNote(pairs, caseId) : ""), trace: arm || caseId ? (0, ui_4.traceRuns)({ arm, case: caseId }, (arm ? ctx.arms.label(arm) : "") + (caseId ? (arm ? " on " : "") + (0, common_1.caseName)(ctx, caseId) : "")) : "", unstated: pooling === null, ticks: [] });
+const head = arm ? ctx.arms.tag(arm) : caseId ? (0, common_2.caseTag)(ctx, caseId, pairs) : '<span class="av-case-name">Row ' + (i + 1) + '</span>';
+rows.push({ key: "r" + i, head, arm, caseId, t, note: (0, common_2.text)(r.note) || (arm ? (0, common_2.text)(ctx.arms.note(arm)) : caseId ? pairNote(pairs, caseId) : ""), trace: arm || caseId ? (0, ui_4.traceRuns)({ arm, case: caseId }, (arm ? ctx.arms.label(arm) : "") + (caseId ? (arm ? " on " : "") + (0, common_2.caseName)(ctx, caseId) : "")) : "", unstated: pooling === null, ticks: [] });
             });
         }
         else if (data) {
@@ -2256,19 +2255,19 @@ by.set(r.scenario, l);
                 }
 if (by.size < 2)
 return [];
-return [...by].map(([c, rs]) => ({ c, t: (0, trial_model_5.tally)(rs) })).filter(x => x.t.valid > 0).map(x => ({ rate: x.t.rate, tip: (0, common_1.caseName)(ctx, x.c) + ": " + x.t.pass + " of " + x.t.valid + " passed" }));
+return [...by].map(([c, rs]) => ({ c, t: (0, trial_model_5.tally)(rs) })).filter(x => x.t.valid > 0).map(x => ({ rate: x.t.rate, tip: (0, common_2.caseName)(ctx, x.c) + ": " + x.t.pass + " of " + x.t.valid + " passed" }));
             };
 if (input.by === "case") {
 for (const c of (0, trial_model_5.pairedOrder)(sc.caseSel.ids, pairs)) {
-const runs = (0, common_1.runsOf)(ctx, armList, [c]);
-rows.push({ key: "c-" + c, head: (0, common_1.caseTag)(ctx, c, pairs), caseId: c, t: (0, trial_model_5.tally)(runs), note: pairNote(pairs, c), trace: (0, ui_4.traceRuns)({ arm: sc.arms.asked ? armList : undefined, case: c }, (0, common_1.caseName)(ctx, c)), unstated: false, ticks: [] });
+const runs = (0, common_2.runsOf)(ctx, armList, [c]);
+rows.push({ key: "c-" + c, head: (0, common_2.caseTag)(ctx, c, pairs), caseId: c, t: (0, trial_model_5.tally)(runs), note: pairNote(pairs, c), trace: (0, ui_4.traceRuns)({ arm: sc.arms.asked ? armList : undefined, case: c }, (0, common_2.caseName)(ctx, c)), unstated: false, ticks: [] });
                 }
             }
             else {
 for (const a of armList) {
-const runs = (0, common_1.runsOf)(ctx, [a], caseFilter);
+const runs = (0, common_2.runsOf)(ctx, [a], caseFilter);
 const t = caseFilter ? (0, trial_model_5.tally)(runs) : (0, trial_model_5.armTally)(data, a);
-rows.push({ key: "a-" + a, head: ctx.arms.tag(a), arm: a, t, note: (0, common_1.text)(ctx.arms.note(a)), trace: (0, ui_4.traceRuns)({ arm: a, case: caseFilter ?? undefined }, ctx.arms.label(a) + (caseFilter?.length === 1 ? " on " + (0, common_1.caseName)(ctx, caseFilter[0]) : caseFilter ? " on " + caseFilter.length + " cases" : "")), unstated: false, ticks: t.interval ? [] : caseTicks(runs) });
+rows.push({ key: "a-" + a, head: ctx.arms.tag(a), arm: a, t, note: (0, common_2.text)(ctx.arms.note(a)), trace: (0, ui_4.traceRuns)({ arm: a, case: caseFilter ?? undefined }, ctx.arms.label(a) + (caseFilter?.length === 1 ? " on " + (0, common_2.caseName)(ctx, caseFilter[0]) : caseFilter ? " on " + caseFilter.length + " cases" : "")), unstated: false, ticks: t.interval ? [] : caseTicks(runs) });
                 }
             }
         }
@@ -2279,7 +2278,7 @@ rows.sort((a, b) => (b.t.rate ?? -1) - (a.t.rate ?? -1));
 if (!rows.length)
 return (0, frame_1.frame)("ladder", input, (0, frame_1.empty)("There is nothing to draw: no rows had usable counts." + (skipped.length ? " Left out: " + skipped.join(", ") + "." : "")));
 const s = (0, ui_4.scale)(0, 1);
-const refs = (Array.isArray(input.references) ? input.references : []).filter(r => (0, common_1.isObject)(r) && (0, core_10.isNum)(r.value) && (0, common_1.text)(r.label));
+const refs = (Array.isArray(input.references) ? input.references : []).filter(r => (0, common_2.isObject)(r) && (0, core_10.isNum)(r.value) && (0, common_2.text)(r.label));
 const baseRow = baseline ? rows.find(r => r.arm === baseline) : undefined;
 const bands = identical.map(g => rows.filter(r => r.arm && g.includes(r.arm) && r.t.rate !== null).map(r => r.t.rate)).filter(v => v.length > 1).map(v => [Math.min(...v), Math.max(...v)]);
 const anyPooled = rows.some(r => !r.t.interval && r.t.cases > 1), anyTicks = rows.some(r => r.ticks.length), anyUnstated = rows.some(r => r.unstated && r.t.valid);
@@ -2288,16 +2287,16 @@ const trackExtras = bands.map(b => '<span class="av-band" style="left:' + (s.at(
             refs.map(r => (0, ui_4.refLine)(s, r.value, r.label + ": " + (0, core_10.fmtPct)(r.value), "av-ref--author")).join("");
 const rowHtml = rows.map(r => {
 const pooled = !r.t.interval && r.t.cases > 1;
-const idg = r.arm ? (0, common_1.identicalIndex)(identical, r.arm) : -1;
+const idg = r.arm ? (0, common_2.identicalIndex)(identical, r.arm) : -1;
 const isBase = !!r.arm && r.arm === baseline;
 const mark = r.arm ? ctx.arms.glyph(r.arm) : '<i class="av-dot"></i>';
 const ticks = r.ticks.map(tk => '<span class="av-casetick" style="left:' + (s.at(tk.rate) * 100).toFixed(3) + '%"' + (0, ui_4.tipAttr)(tk.tip) + '></span>').join("");
 const track = r.t.valid ? trackExtras + ticks + (0, ui_4.intervalMark)(s, { lo: r.t.interval?.[0], hi: r.t.interval?.[1], est: r.t.rate, mark, hollow: pooled, style: r.arm ? "--c:" + ctx.arms.color(r.arm) : "" }) : trackExtras + '<span class="av-track-empty">no valid runs</span>';
-const label = (r.arm ? ctx.arms.label(r.arm) : r.caseId ? (0, common_1.caseName)(ctx, r.caseId) : "Row") + ": " + (0, common_1.tallyWords)(r.t);
+const label = (r.arm ? ctx.arms.label(r.arm) : r.caseId ? (0, common_2.caseName)(ctx, r.caseId) : "Row") + ": " + (0, common_2.tallyWords)(r.t);
 return '<div class="av-lrow' + (isBase ? " is-baseline" : "") + (r.trace ? " is-traceable" : "") + '"' + (r.arm ? ' data-arm="' + (0, core_10.esc)(r.arm) + '"' : "") + (r.trace ? r.trace + ' role="button" tabindex="0" aria-label="' + (0, core_10.esc)(label + ". Open the runs behind it.") + '"' : "") + '>' +
                 '<div class="av-lrow-label">' + r.head + (isBase ? '<span class="av-flag av-flag--base"' + (0, ui_4.tipAttr)("The reference the other arms are compared with") + '>baseline</span>' : "") + (idg >= 0 ? '<span class="av-flag av-flag--ident"' + (0, ui_4.tipAttr)("Received identical material to " + (0, ui_4.listWords)(identical[idg].filter(x => x !== r.arm).map(x => ctx.arms.label(x))) + ": the gap between them is chance") + '>identical copy</span>' : "") + (r.note ? '<span class="av-lrow-note">' + (0, ui_4.inline)(r.note) + '</span>' : "") + '</div>' +
                 '<div class="av-lrow-track av-track" dir="ltr">' + track + '</div>' +
-                '<div class="av-lrow-value">' + (0, common_1.rateCell)(r.t) + '</div></div>';
+                '<div class="av-lrow-value">' + (0, common_2.rateCell)(r.t) + '</div></div>';
         }).join("");
 const legend = [
             '<span class="av-lg"><i class="av-lg-iv"></i>95% interval</span>',
@@ -2313,9 +2312,9 @@ const notes = [
             anyUnstated ? "Rows without an interval do not say how their runs were sampled, so none is drawn." : "",
             skipped.length ? "Left out for unusable counts: " + skipped.join(", ") + "." : "",
         ].filter(Boolean);
-const table = (0, ui_4.dataTable)("Pass rates", ["Row", { label: "Passed", numeric: true }, { label: "Valid", numeric: true }, { label: "Invalid", numeric: true }, { label: "Rate", numeric: true }, "95% interval", "Note"], rows.map(r => [r.arm ? ctx.arms.label(r.arm) : r.caseId ? (0, common_1.caseName)(ctx, r.caseId) : "Row", r.t.pass, r.t.valid, r.t.invalid, r.t.valid ? (0, core_10.fmtPct)(r.t.rate) : "", r.t.interval ? (0, ui_4.pctRange)(r.t.interval) : r.t.cases > 1 ? "none: pooled over " + r.t.over : "", r.note || (r.arm === baseline ? "baseline" : "")]), { hidden: true });
-const body = '<div class="av-chart av-ladder" style="' + (0, ui_4.gridStyle)(s, common_1.percentTicks, [0.5]) + '" data-av-reveal>' + '<div class="av-chart-head" aria-hidden="true"><span>' + (input.by === "case" ? "Case" : rows.some(r => r.arm) ? "Arm" : "") + '</span><span class="av-chart-head-track">Pass rate</span><span class="av-chart-head-value">Passed of valid</span></div>' +
-            rowHtml + '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + (0, ui_4.axisRow)(s, common_1.percentTicks, common_1.pctLabel) + '<span></span></div></div>' +
+const table = (0, ui_4.dataTable)("Pass rates", ["Row", { label: "Passed", numeric: true }, { label: "Valid", numeric: true }, { label: "Invalid", numeric: true }, { label: "Rate", numeric: true }, "95% interval", "Note"], rows.map(r => [r.arm ? ctx.arms.label(r.arm) : r.caseId ? (0, common_2.caseName)(ctx, r.caseId) : "Row", r.t.pass, r.t.valid, r.t.invalid, r.t.valid ? (0, core_10.fmtPct)(r.t.rate) : "", r.t.interval ? (0, ui_4.pctRange)(r.t.interval) : r.t.cases > 1 ? "none: pooled over " + r.t.over : "", r.note || (r.arm === baseline ? "baseline" : "")]), { hidden: true });
+const body = '<div class="av-chart av-ladder" style="' + (0, ui_4.gridStyle)(s, common_2.percentTicks, [0.5]) + '" data-av-reveal>' + '<div class="av-chart-head" aria-hidden="true"><span>' + (input.by === "case" ? "Case" : rows.some(r => r.arm) ? "Arm" : "") + '</span><span class="av-chart-head-track">Pass rate</span><span class="av-chart-head-value">Passed of valid</span></div>' +
+            rowHtml + '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + (0, ui_4.axisRow)(s, common_2.percentTicks, common_2.pctLabel) + '<span></span></div></div>' +
             '<div class="av-legend">' + legend + '</div>' + (notes.length ? '<p class="av-chart-note">' + notes.map(core_10.esc).join(" ") + '</p>' : "") + scopeNotes + table;
 return (0, frame_1.frame)("ladder", input, body);
     }
@@ -2324,7 +2323,7 @@ const i = ctx.runIndex.get(r), o = (0, trial_model_5.outcomeOf)(r);
 const rep = typeof r.repeat === "number" ? " repeat " + r.repeat : "";
 const why = o === "pass" ? "" : (0, failure_1.failureCause)(r, (0, trial_model_5.scenarioOf)(ctx.trial, r.scenario)).text;
 const words = core_10.outcomeLabel[o] + (why ? ": " + (0, failure_1.clip)(why, 160) : "");
-return '<button type="button" class="av-rd av-rd--' + o + '" data-av-run="' + i + '" data-arm="' + (0, core_10.esc)(r.arm) + '" tabindex="-1" aria-label="' + (0, core_10.esc)(ctx.arms.label(r.arm) + " on " + (0, common_1.caseName)(ctx, r.scenario) + rep + ": " + words) + '"' + (0, ui_4.tipAttr)(ctx.arms.label(r.arm) + " · " + (0, common_1.caseName)(ctx, r.scenario) + (rep ? " ·" + rep : "") + " · " + words) + '>' + (0, ui_4.outcomeMark)(o) + '</button>';
+return '<button type="button" class="av-rd av-rd--' + o + '" data-av-run="' + i + '" data-arm="' + (0, core_10.esc)(r.arm) + '" tabindex="-1" aria-label="' + (0, core_10.esc)(ctx.arms.label(r.arm) + " on " + (0, common_2.caseName)(ctx, r.scenario) + rep + ": " + words) + '"' + (0, ui_4.tipAttr)(ctx.arms.label(r.arm) + " · " + (0, common_2.caseName)(ctx, r.scenario) + (rep ? " ·" + rep : "") + " · " + words) + '>' + (0, ui_4.outcomeMark)(o) + '</button>';
     }
 function tapCount(t, interval) {
 const counted = t.valid ? (0, core_10.fmtInt)(t.pass) + "/" + (0, core_10.fmtInt)(t.valid) : '<span aria-hidden="true">—</span><span class="av-sr">no valid runs</span>';
@@ -2332,7 +2331,7 @@ const tip = interval && t.interval ? (0, ui_4.tipAttr)((0, core_10.fmtInt)(t.pas
 return '<span class="av-tcount av-num"' + tip + '>' + counted + (t.invalid ? '<span class="av-inv-count">+' + (0, core_10.fmtInt)(t.invalid) + '<span class="av-sr"> invalid</span></span>' : "") + '</span>';
     }
 function tapestry(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 if (!data)
 return (0, frame_1.frame)("tapestry", input, (0, frame_1.empty)("This view needs the trial's runs."));
 const sc = viewScope("tapestry", input, (0, trial_model_5.trialAxes)(data), { arms: input.arms, cases: input.cases });
@@ -2352,29 +2351,29 @@ cell.set(k, l);
         }
 for (const l of cell.values())
 l.sort((a, b) => (a.repeat ?? 0) - (b.repeat ?? 0));
-const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => (0, common_1.isObject)(g) && (0, common_1.text)(g.label)).map(g => ({ label: (0, common_1.text)(g.label), note: (0, common_1.text)(g.note), cases: (0, trial_model_5.pairedOrder)((0, common_1.strings)(g.cases).filter(c => caseList.includes(c)), pairs) })).filter(g => g.cases.length);
+const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => (0, common_2.isObject)(g) && (0, common_2.text)(g.label)).map(g => ({ label: (0, common_2.text)(g.label), note: (0, common_2.text)(g.note), cases: (0, trial_model_5.pairedOrder)((0, common_2.strings)(g.cases).filter(c => caseList.includes(c)), pairs) })).filter(g => g.cases.length);
 const grouped = new Set(groups.flatMap(g => g.cases));
 const rest = caseList.filter(c => !grouped.has(c));
 const sets = groups.length ? [...groups, ...(rest.length ? [{ label: "In no group", note: "", cases: rest }] : [])] : [{ label: "", note: "", cases: caseList }];
 const transpose = !groups.length && (typeof input.transpose === "boolean" ? input.transpose : armList.length > 8 && caseList.length < armList.length);
 const cols = transpose ? caseList : armList;
-const noteOf = (c) => pairNote(pairs, c) ? (0, ui_4.tipAttr)((0, common_1.caseName)(ctx, c) + ": " + pairNote(pairs, c)) : "";
+const noteOf = (c) => pairNote(pairs, c) ? (0, ui_4.tipAttr)((0, common_2.caseName)(ctx, c) + ": " + pairNote(pairs, c)) : "";
 const cellHtml = (c, a) => {
 const runs = cell.get(c + "\u0000" + a) || [];
 if (!runs.length)
 return '<div class="av-tcell is-empty" role="gridcell"><span class="av-muted" aria-hidden="true">—</span><span class="av-sr">not run</span></div>';
 return '<div class="av-tcell" role="gridcell" data-arm="' + (0, core_10.esc)(a) + '"><span class="av-tdots">' + runs.map(r => runDot(ctx, r)).join("") + '</span>' + tapCount((0, trial_model_5.tally)(runs), true) + '</div>';
         };
-const head = '<div class="av-trow av-trow--head" role="row"><div class="av-thead-corner" role="columnheader">' + (transpose ? "Arm" : "Case") + '</div>' + cols.map(x => '<div class="av-thead" role="columnheader"' + (transpose ? noteOf(x) : "") + '>' + (transpose ? (0, common_1.caseTag)(ctx, x, pairs) : ctx.arms.tag(x)) + '</div>').join("") + '</div>';
+const head = '<div class="av-trow av-trow--head" role="row"><div class="av-thead-corner" role="columnheader">' + (transpose ? "Arm" : "Case") + '</div>' + cols.map(x => '<div class="av-thead" role="columnheader"' + (transpose ? noteOf(x) : "") + '>' + (transpose ? (0, common_2.caseTag)(ctx, x, pairs) : ctx.arms.tag(x)) + '</div>').join("") + '</div>';
 let body = "";
 if (transpose) {
 body = armList.map(a => '<div class="av-trow" role="row" data-arm="' + (0, core_10.esc)(a) + '"><div class="av-tlabel" role="rowheader">' + ctx.arms.tag(a) + '</div>' + caseList.map(c => cellHtml(c, a)).join("") + '</div>').join("");
         }
         else {
 body = sets.map(set => (set.label ? '<div class="av-trow av-trow--group" role="row"><div class="av-tgroup" role="rowheader">' + (0, ui_4.inline)(set.label) + (set.note ? '<span class="av-tgroup-note">' + (0, ui_4.inline)(set.note) + '</span>' : "") + '</div></div>' : "") +
-                set.cases.map(c => '<div class="av-trow' + (pairs.some(p => p.variant === c) ? " is-variant" : "") + '" role="row"><div class="av-tlabel" role="rowheader"' + noteOf(c) + '>' + (0, common_1.caseTag)(ctx, c, pairs) + '</div>' + armList.map(a => cellHtml(c, a)).join("") + '</div>').join("")).join("");
+                set.cases.map(c => '<div class="av-trow' + (pairs.some(p => p.variant === c) ? " is-variant" : "") + '" role="row"><div class="av-tlabel" role="rowheader"' + noteOf(c) + '>' + (0, common_2.caseTag)(ctx, c, pairs) + '</div>' + armList.map(a => cellHtml(c, a)).join("") + '</div>').join("")).join("");
         }
-const totals = '<div class="av-trow av-trow--total" role="row"><div class="av-tlabel" role="rowheader">All ' + (transpose ? "arms" : "cases") + '</div>' + (transpose ? caseList.map(c => '<div class="av-tcell av-tcell--total" role="gridcell">' + tapCount((0, trial_model_5.tally)((0, common_1.runsOf)(ctx, armList, [c])), false) + '</div>') : armList.map(a => '<div class="av-tcell av-tcell--total" role="gridcell" data-arm="' + (0, core_10.esc)(a) + '">' + tapCount((0, trial_model_5.tally)((0, common_1.runsOf)(ctx, [a], caseList)), false) + '</div>')).join("") + '</div>';
+const totals = '<div class="av-trow av-trow--total" role="row"><div class="av-tlabel" role="rowheader">All ' + (transpose ? "arms" : "cases") + '</div>' + (transpose ? caseList.map(c => '<div class="av-tcell av-tcell--total" role="gridcell">' + tapCount((0, trial_model_5.tally)((0, common_2.runsOf)(ctx, armList, [c])), false) + '</div>') : armList.map(a => '<div class="av-tcell av-tcell--total" role="gridcell" data-arm="' + (0, core_10.esc)(a) + '">' + tapCount((0, trial_model_5.tally)((0, common_2.runsOf)(ctx, [a], caseList)), false) + '</div>')).join("") + '</div>';
 const legend = '<div class="av-legend"><span class="av-lg">' + (0, ui_4.outcomeMark)("pass") + 'passed</span><span class="av-lg">' + (0, ui_4.outcomeMark)("fail") + 'failed</span><span class="av-lg">' + (0, ui_4.outcomeMark)("invalid") + 'invalid: no result</span><span class="av-lg av-lg--note">passed / valid in each cell, invalid runs beside (+n); a cell’s 95% interval is on its count, and totals pool cases or arms, so they carry none</span></div>';
 return (0, frame_1.frame)("tapestry", input, '<div class="av-tap-scroll" tabindex="0" role="region" aria-label="Every run"><div class="av-tap" role="grid" data-av-roving style="--cols:' + cols.length + '" aria-label="Runs by ' + (transpose ? "arm and case" : "case and arm") + '">' + head + body + totals + '</div></div>' + legend + sc.notes);
     }
@@ -2388,17 +2387,17 @@ const every = some >= all;
 return '<span class="av-flag av-flag--req' + (every ? "" : " av-flag--some") + '"' + (0, ui_4.tipAttr)(every ? "Required in every case: decides the pass there" : "Required in " + (0, core_10.fmtInt)(some) + " of " + (0, ui_4.plural)(all, "case") + ": decides the pass there, and is only recorded in the others") + '>' + (every ? "required" : "required in " + (0, core_10.fmtInt)(some) + " of " + (0, ui_4.plural)(all, "case")) + '</span>';
     }
 function checks(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 if (!data)
 return (0, frame_1.frame)("checks", input, (0, frame_1.empty)("This view needs the trial's runs."));
 const sc = viewScope("checks", input, (0, trial_model_5.trialAxes)(data), { arms: input.arms, cases: input.cases });
 if (sc.refusal)
 return sc.refusal;
 const armList = sc.arms.ids, caseFilter = sc.cases;
-const names = (0, common_1.strings)(input.checks);
+const names = (0, common_2.strings)(input.checks);
 const pairs = pairsOf(input.pairs);
 const head = '<thead><tr><th scope="col">' + "Check" + '</th>' + armList.map(a => '<th scope="col" class="av-sc-head" data-arm="' + (0, core_10.esc)(a) + '">' + ctx.arms.tag(a, { id: false }) + '</th>').join("") + '</tr></thead>';
-const reqSets = (0, common_1.uniq)((data.plan?.scenarios || []).filter(s => (0, common_1.isObject)(s) && (!caseFilter || caseFilter.includes(String(s.name))) && Array.isArray(s.required) && s.required.length).map(s => JSON.stringify((0, common_1.strings)(s.required).slice().sort())));
+const reqSets = (0, common_2.uniq)((data.plan?.scenarios || []).filter(s => (0, common_2.isObject)(s) && (!caseFilter || caseFilter.includes(String(s.name))) && Array.isArray(s.required) && s.required.length).map(s => JSON.stringify((0, common_2.strings)(s.required).slice().sort())));
 if (input.by === "case" || input.required === false || (input.by !== "check" && reqSets.length > 1)) {
 const cs = (0, trial_model_5.pairedOrder)(sc.caseSel.ids, pairs);
 const parts = cs.map(c => {
@@ -2408,18 +2407,18 @@ const meas = cc.measures.filter(m => !names.length || names.includes(m.name));
 if (!req.length && !meas.length && !(cc.judge && input.required !== false))
 return "";
 const rows = [
-                    ...req.map(r => '<tr><th scope="row"><span class="av-checkname"><code>' + (0, core_10.esc)(r.name) + '</code><span class="av-flag av-flag--req">required</span></span></th>' + armList.map(a => shareCell(r.cells[a]?.k || 0, r.cells[a]?.n || 0, "pass", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_1.caseName)(ctx, c)))).join("") + '</tr>'),
-                    ...(cc.judge && input.required !== false ? ['<tr><th scope="row"><span class="av-checkname">' + (0, ui_4.icon)("judge") + 'Judge said pass</span></th>' + armList.map(a => shareCell(cc.judge[a]?.k || 0, cc.judge[a]?.n || 0, "pass", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_1.caseName)(ctx, c)))).join("") + '</tr>'] : []),
+                    ...req.map(r => '<tr><th scope="row"><span class="av-checkname"><code>' + (0, core_10.esc)(r.name) + '</code><span class="av-flag av-flag--req">required</span></span></th>' + armList.map(a => shareCell(r.cells[a]?.k || 0, r.cells[a]?.n || 0, "pass", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_2.caseName)(ctx, c)))).join("") + '</tr>'),
+                    ...(cc.judge && input.required !== false ? ['<tr><th scope="row"><span class="av-checkname">' + (0, ui_4.icon)("judge") + 'Judge said pass</span></th>' + armList.map(a => shareCell(cc.judge[a]?.k || 0, cc.judge[a]?.n || 0, "pass", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_2.caseName)(ctx, c)))).join("") + '</tr>'] : []),
                     ...meas.map(m => '<tr class="is-measure"><th scope="row"><span class="av-checkname"><code>' + (0, core_10.esc)(m.name) + '</code><span class="av-flag">recorded</span></span></th>' + armList.map(a => {
 const x = m.cells[a];
 if (!x || !x.n)
 return '<td class="av-sc is-empty"><span class="av-muted">—</span></td>';
 if (m.kind === "boolean")
-return shareCell(x.k, x.n, "accent", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_1.caseName)(ctx, c)));
+return shareCell(x.k, x.n, "accent", (0, ui_4.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_2.caseName)(ctx, c)));
 return '<td class="av-sc"><span class="av-sc-pct av-num">' + (0, core_10.fmtNum)(x.median) + '</span><span class="av-sc-kn av-muted">median of ' + (0, core_10.fmtInt)(x.n) + (x.min !== null && x.max !== null && x.min !== x.max ? " · " + (0, core_10.fmtNum)(x.min) + "–" + (0, core_10.fmtNum)(x.max) : "") + '</span></td>';
                     }).join("") + '</tr>'),
                 ];
-return '<tbody><tr class="av-group-row"><th scope="rowgroup" colspan="' + (armList.length + 1) + '">' + (0, common_1.caseTag)(ctx, c, pairs) + '</th></tr>' + rows.join("") + '</tbody>';
+return '<tbody><tr class="av-group-row"><th scope="rowgroup" colspan="' + (armList.length + 1) + '">' + (0, common_2.caseTag)(ctx, c, pairs) + '</th></tr>' + rows.join("") + '</tbody>';
             }).filter(Boolean);
 if (!parts.length)
 return (0, frame_1.frame)("checks", input, (0, frame_1.empty)(input.required === false ? "No case recorded measures besides its required checks." : "No checks were recorded.") + sc.notes);
@@ -2427,7 +2426,7 @@ return (0, frame_1.frame)("checks", input, sc.notes + '<div class="av-table-wrap
         }
 const scoped = caseFilter ? { ...data, runs: data.runs.filter(r => caseFilter.includes(r.scenario)) } : data;
 const rows = (0, trial_model_5.checkTable)(scoped, armList).filter(r => !names.length || names.includes(r.name));
-const judgeRuns = (a) => (0, common_1.runsOf)(ctx, [a], caseFilter).filter(r => r.passed !== null && (r.judge?.verdict === "pass" || r.judge?.verdict === "fail"));
+const judgeRuns = (a) => (0, common_2.runsOf)(ctx, [a], caseFilter).filter(r => r.passed !== null && (r.judge?.verdict === "pass" || r.judge?.verdict === "fail"));
 const hasJudge = armList.some(a => judgeRuns(a).length > 0);
 if (!rows.length && !hasJudge)
 return (0, frame_1.frame)("checks", input, (0, frame_1.empty)("No pass-or-fail checks were recorded.") + sc.notes);
@@ -2443,7 +2442,7 @@ return (0, frame_1.frame)("checks", input, body);
     }
 const PAIR_FIELDS = [["a", "a_wins"], ["b", "b_wins"], ["tie", "tie"], ["inconsistent", "inconsistent"], ["invalid", "invalid"]];
 function pairCounts(st) {
-const rec = (0, common_1.isObject)(st) ? st : {};
+const rec = (0, common_2.isObject)(st) ? st : {};
 const whole = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
 const got = Object.fromEntries(PAIR_FIELDS.map(([k, f]) => [k, whole(rec[f])]));
 const c = { a: got.a ?? 0, b: got.b ?? 0, tie: got.tie ?? 0, inconsistent: got.inconsistent ?? 0, invalid: got.invalid ?? 0 };
@@ -2462,9 +2461,9 @@ return '<div class="av-tug" style="width:' + (most ? c.total / most * 100 : 0).t
             seg("av-tug-b", c.b, ctx.arms.label(b) + " won " + c.b, ";--c:" + ctx.arms.color(b)) + '</div>';
     }
 function pairwise(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 const valid = data ? (0, trial_model_5.wellFormedPairs)(data) : [];
-const recorded = data && (0, common_1.isObject)(data.pairwise) ? Object.keys(data.pairwise).filter(k => !k.startsWith("$")).length : 0;
+const recorded = data && (0, common_2.isObject)(data.pairwise) ? Object.keys(data.pairwise).filter(k => !k.startsWith("$")).length : 0;
 const refused = recorded - valid.length;
 const keys = typeof input.pair === "string" && input.pair ? valid.filter(([k]) => k === input.pair) : valid;
 const refusedNote = refused > 0 ? '<p class="av-chart-note">' + (0, ui_4.plural)(refused, "pairwise record") + ' the checks refuse ' + (refused === 1 ? "is" : "are") + ' not drawn.</p>' : "";
@@ -2477,7 +2476,7 @@ const p = raw;
 const [a, b] = p.arms;
 const la = ctx.arms.label(a), lb = ctx.arms.label(b);
 const o = pairCounts(p.overall);
-const judge = (0, common_1.isObject)(p.judge) ? [p.judge.executor, p.judge.model, p.judge.effort ? (0, common_1.text)(p.judge.effort) + " effort" : ""].map(common_1.text).filter(Boolean).join(" · ") : "";
+const judge = (0, common_2.isObject)(p.judge) ? [p.judge.executor, p.judge.model, p.judge.effort ? (0, common_2.text)(p.judge.effort) + " effort" : ""].map(common_2.text).filter(Boolean).join(" · ") : "";
 const scen = Object.keys(p.scenarios).filter(k => !k.startsWith("$")).map(c => ({ c, st: pairCounts(p.scenarios[c]) }));
 const most = Math.max(o.total, ...scen.map(x => x.st.total));
 const pooled = scen.length ? (0, stats_2.pooledCases)(scen.map(x => x.st.decisive), true) : one ? 0 : null;
@@ -2491,15 +2490,15 @@ const verdictLine = rate === null ? "Neither arm won a pair in both orders, so t
 const rateSub = rate === null ? "" : (0, core_10.fmtInt)(o.a) + " of " + (0, core_10.fmtInt)(o.decisive) + " decisive" + (iv ? " · 95% " + (0, ui_4.pctRange)(iv) : pooled ? " · pooled over " + over + ", no interval" : " · no interval");
 const caseRows = scen.map(({ c, st }) => {
 const civ = st.decisive ? (0, core_10.wilson)(st.a, st.decisive) : null;
-return '<div class="av-pw-case"><div class="av-pw-case-label">' + (0, common_1.caseTag)(ctx, c) + '</div>' + tug(ctx, a, b, st, most, (0, ui_4.traceRuns)({ arm: [a, b], case: c }, la + " and " + lb + " on " + (0, common_1.caseName)(ctx, c)), (0, common_1.caseName)(ctx, c)) +
+return '<div class="av-pw-case"><div class="av-pw-case-label">' + (0, common_2.caseTag)(ctx, c) + '</div>' + tug(ctx, a, b, st, most, (0, ui_4.traceRuns)({ arm: [a, b], case: c }, la + " and " + lb + " on " + (0, common_2.caseName)(ctx, c)), (0, common_2.caseName)(ctx, c)) +
                     '<div class="av-pw-case-extra av-num"><span>' + (st.decisive ? (0, core_10.fmtInt)(st.a) + " of " + (0, core_10.fmtInt)(st.decisive) + " decisive" + (civ ? ' · <span class="av-ci">' + (0, ui_4.pctRange)(civ) + '</span>' : "") : "no decisive pair") + '</span>' + (st.inconsistent ? '<span' + (0, ui_4.tipAttr)("Judged differently in the two orders") + '>' + (0, core_10.fmtInt)(st.inconsistent) + ' inconsistent</span>' : "") + (st.invalid ? '<span class="av-inv-count">' + (0, core_10.fmtInt)(st.invalid) + ' invalid</span>' : "") + (st.missing.length ? '<span>' + (0, core_10.esc)((0, ui_4.listWords)(st.missing)) + ' not recorded</span>' : "") + '</div></div>';
             }).join("");
 const row = (label, c, civ, ivText) => [label, c.missing.includes("a_wins") ? null : c.a, c.missing.includes("tie") ? null : c.tie, c.missing.includes("b_wins") ? null : c.b, c.missing.includes("inconsistent") ? null : c.inconsistent, c.missing.includes("invalid") ? null : c.invalid, c.total, c.decisive, c.decisive ? (0, core_10.fmtPct)(c.a / c.decisive) : "", civ ? (0, ui_4.pctRange)(civ) : ivText];
-const table = (0, ui_4.dataTable)("Pairwise judgments: " + la + " against " + lb, ["Cases", { label: la + " won", numeric: true }, { label: "Tied", numeric: true }, { label: lb + " won", numeric: true }, { label: "Inconsistent", numeric: true }, { label: "Invalid", numeric: true }, { label: "Pairs", numeric: true }, { label: "Decisive", numeric: true }, { label: la + "’s win rate", numeric: true }, "95% interval"], [row(over ? "All cases (" + over + ")" : "All pairs", o, iv, pooled ? "none: pooled over " + over : "none"), ...scen.map(({ c, st }) => row((0, common_1.caseName)(ctx, c), st, st.decisive ? (0, core_10.wilson)(st.a, st.decisive) : null, ""))], { hidden: true });
+const table = (0, ui_4.dataTable)("Pairwise judgments: " + la + " against " + lb, ["Cases", { label: la + " won", numeric: true }, { label: "Tied", numeric: true }, { label: lb + " won", numeric: true }, { label: "Inconsistent", numeric: true }, { label: "Invalid", numeric: true }, { label: "Pairs", numeric: true }, { label: "Decisive", numeric: true }, { label: la + "’s win rate", numeric: true }, "95% interval"], [row(over ? "All cases (" + over + ")" : "All pairs", o, iv, pooled ? "none: pooled over " + over : "none"), ...scen.map(({ c, st }) => row((0, common_2.caseName)(ctx, c), st, st.decisive ? (0, core_10.wilson)(st.a, st.decisive) : null, ""))], { hidden: true });
 return '<div class="av-pw">' +
                 '<div class="av-pw-head"><span class="av-pw-side">' + ctx.arms.tag(a) + '</span><span class="av-pw-vs">vs</span><span class="av-pw-side av-pw-side--b">' + ctx.arms.tag(b) + '</span>' + (judge ? '<span class="av-pw-judge">' + (0, ui_4.icon)("judge") + (0, core_10.esc)(judge) + '</span>' : "") + '</div>' +
                 '<div class="av-pw-overall">' + tug(ctx, a, b, o, most, "", over ? "all cases" : "") + '<div class="av-pw-counts av-num"><span><b>' + countText(o, "a_wins", o.a) + '</b> ' + (0, core_10.esc)(la) + ' won</span><span><b>' + countText(o, "tie", o.tie) + '</b> tied</span><span><b>' + countText(o, "b_wins", o.b) + '</b> ' + (0, core_10.esc)(lb) + ' won</span><span class="av-muted"><b>' + countText(o, "inconsistent", o.inconsistent) + '</b> inconsistent · <b>' + countText(o, "invalid", o.invalid) + '</b> invalid · ' + (0, ui_4.plural)(o.total, "pair") + (o.unaccounted ? " (" + (0, core_10.fmtInt)(o.unaccounted) + " not in any count)" : "") + '</span></div></div>' +
-                '<div class="av-pw-rate"><p class="av-pw-rate-label">' + (0, core_10.esc)(la) + '’s win rate over decisive pairs</p><div class="av-pw-rate-track av-track" dir="ltr" aria-hidden="true" style="' + (0, ui_4.gridStyle)(s, common_1.percentTicks, [0.5]) + '">' + (0, ui_4.refLine)(s, 0.5, "50%: no preference", "av-ref--even") + (rate !== null ? (0, ui_4.intervalMark)(s, { lo: iv?.[0], hi: iv?.[1], est: rate, mark: ctx.arms.glyph(a), hollow: !iv, style: "--c:" + ctx.arms.color(a) }) : "") + '</div>' + (0, ui_4.axisRow)(s, common_1.percentTicks, common_1.pctLabel) +
+                '<div class="av-pw-rate"><p class="av-pw-rate-label">' + (0, core_10.esc)(la) + '’s win rate over decisive pairs</p><div class="av-pw-rate-track av-track" dir="ltr" aria-hidden="true" style="' + (0, ui_4.gridStyle)(s, common_2.percentTicks, [0.5]) + '">' + (0, ui_4.refLine)(s, 0.5, "50%: no preference", "av-ref--even") + (rate !== null ? (0, ui_4.intervalMark)(s, { lo: iv?.[0], hi: iv?.[1], est: rate, mark: ctx.arms.glyph(a), hollow: !iv, style: "--c:" + ctx.arms.color(a) }) : "") + '</div>' + (0, ui_4.axisRow)(s, common_2.percentTicks, common_2.pctLabel) +
                 '<p class="av-pw-rate-value"><b class="av-num">' + (rate !== null ? (0, core_10.fmtPct)(rate) : "—") + '</b> ' + (rateSub ? '<span class="av-muted">' + (0, core_10.esc)(rateSub) + '</span>' : "") + '</p><p class="av-pw-verdict">' + (0, core_10.esc)(verdictLine) + '</p></div>' +
                 (caseRows ? '<div class="av-pw-cases"><p class="av-dim-title">By case</p>' + caseRows + '</div>' : "") + table + '</div>';
         }).join("");
@@ -2512,25 +2511,25 @@ const m = sorted.length >> 1;
 return sorted.length % 2 ? sorted[m] : (0, core_10.exactSum)([sorted[m - 1] / 2, sorted[m] / 2]);
     }
 function cost(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 if (!data)
 return (0, frame_1.frame)("cost", input, (0, frame_1.empty)("This view needs the trial's runs."));
 const sc = viewScope("cost", input, (0, trial_model_5.trialAxes)(data), { arms: input.arms });
 if (sc.refusal)
 return sc.refusal;
 const armList = sc.arms.ids;
-const names = (0, common_1.strings)(input.measures);
-const invalidRuns = (0, common_1.runsOf)(ctx, armList).filter(r => (0, trial_model_5.outcomeOf)(r) === "invalid").length;
+const names = (0, common_2.strings)(input.measures);
+const invalidRuns = (0, common_2.runsOf)(ctx, armList).filter(r => (0, trial_model_5.outcomeOf)(r) === "invalid").length;
 const ms = (0, trial_model_5.costMeasures)(data).filter(m => !names.length || names.includes(m.id));
 const none = "No usage or time was recorded for valid runs." + (invalidRuns ? " " + (0, ui_4.plural)(invalidRuns, "invalid run") + (invalidRuns === 1 ? " is" : " are") + " left out of every measure, whatever " + (invalidRuns === 1 ? "it" : "they") + " recorded." : "");
 if (!ms.length)
 return (0, frame_1.frame)("cost", input, (0, frame_1.empty)(none) + sc.notes);
-const execOf = (a) => { const e = data.plan?.arms?.[a]; return (0, common_1.isObject)(e) && typeof e.executor === "string" ? e.executor : ""; };
-const execs = (0, common_1.uniq)(armList.map(execOf).filter(Boolean));
+const execOf = (a) => { const e = data.plan?.arms?.[a]; return (0, common_2.isObject)(e) && typeof e.executor === "string" ? e.executor : ""; };
+const execs = (0, common_2.uniq)(armList.map(execOf).filter(Boolean));
 const parts = ms.map(m => {
 const f = unitFmt(m.unit), x = unitExact(m.unit);
 const per = armList.map(a => {
-const all = (0, common_1.runsOf)(ctx, [a]), valid = all.filter(r => (0, trial_model_5.outcomeOf)(r) !== "invalid");
+const all = (0, common_2.runsOf)(ctx, [a]), valid = all.filter(r => (0, trial_model_5.outcomeOf)(r) !== "invalid");
 const runs = valid.map(r => ({ r, v: m.get(r) })).filter((y) => (0, core_10.isNum)(y.v));
 return { a, runs, unreported: valid.length - runs.length, invalid: all.length - valid.length };
             });
@@ -2553,7 +2552,7 @@ const med = exactMedian(sorted);
 const dots = p.runs.map(y => {
 const i = ctx.runIndex.get(y.r) ?? 0;
 const jitter = 18 + (parseInt((0, core_10.hash)(String(i)), 36) % 64);
-const said = (0, common_1.caseName)(ctx, y.r.scenario) + (typeof y.r.repeat === "number" ? " repeat " + y.r.repeat : "") + ", " + core_10.outcomeLabel[(0, trial_model_5.outcomeOf)(y.r)] + ": " + x(y.v);
+const said = (0, common_2.caseName)(ctx, y.r.scenario) + (typeof y.r.repeat === "number" ? " repeat " + y.r.repeat : "") + ", " + core_10.outcomeLabel[(0, trial_model_5.outcomeOf)(y.r)] + ": " + x(y.v);
 return '<button type="button" class="av-cdot av-cdot--' + (0, trial_model_5.outcomeOf)(y.r) + '" style="left:' + (s.at(y.v) * 100).toFixed(3) + '%;top:' + jitter + '%;--c:' + ctx.arms.color(p.a) + '" data-av-run="' + i + '" tabindex="-1" aria-label="' + (0, core_10.esc)(ctx.arms.label(p.a) + " on " + said) + '"' + (0, ui_4.tipAttr)(ctx.arms.label(p.a) + " on " + said) + '></button>';
                 }).join("");
 return '<div class="av-crow" data-arm="' + (0, core_10.esc)(p.a) + '"><div class="av-crow-label">' + ctx.arms.tag(p.a) + '</div><div class="av-crow-track av-track" dir="ltr" data-av-roving>' + dots + '<span class="av-cmed" style="left:' + (s.at(med) * 100).toFixed(3) + '%;--c:' + ctx.arms.color(p.a) + '"' + (0, ui_4.tipAttr)(ctx.arms.label(p.a) + ": median " + x(med) + " over " + (0, ui_4.plural)(sorted.length, "run")) + '></span></div>' +
@@ -2583,7 +2582,7 @@ by.set(k, l);
 const total = ctx.runs.length;
 const cards = [...by].sort((a, b) => b[1].length - a[1].length).map(([code, runs]) => {
 const why = (0, trial_model_5.invalidReason)(code);
-const arms = (0, common_1.uniq)(runs.map(r => r.arm)), cases = (0, common_1.uniq)(runs.map(r => r.scenario));
+const arms = (0, common_2.uniq)(runs.map(r => r.arm)), cases = (0, common_2.uniq)(runs.map(r => r.scenario));
 const shown = runs.slice(0, 6);
 return '<div class="av-inv">' +
                 '<div class="av-inv-head"><span class="av-inv-icon">' + (0, ui_4.outcomeMark)("invalid") + '</span><code class="av-inv-code">' + (0, core_10.esc)(code) + '</code><span class="av-inv-n av-num">' + (0, ui_4.plural)(runs.length, "run") + ' · ' + (0, core_10.fmtPct)(runs.length / total) + ' of all</span></div>' +
@@ -2602,10 +2601,10 @@ const cols = [
             { id: "n", label: "#", numeric: true, get: r => (ctx.runIndex.get(r) ?? 0) + 1 },
             { id: "outcome", label: "Outcome", get: r => core_10.outcomeLabel[(0, trial_model_5.outcomeOf)(r)] },
             { id: "arm", label: "Arm", get: r => ctx.arms.label(r.arm) },
-            { id: "case", label: "Case", get: r => (0, common_1.caseName)(ctx, r.scenario) },
+            { id: "case", label: "Case", get: r => (0, common_2.caseName)(ctx, r.scenario) },
             { id: "repeat", label: "Repeat", numeric: true, get: r => (0, core_10.isNum)(r.repeat) ? r.repeat : null },
             { id: "why", label: "Why", get: r => (0, failure_1.failureCause)(r, (0, trial_model_5.scenarioOf)(ctx.trial, r.scenario)).text },
-            { id: "judge", label: "Judge", get: r => (0, common_1.isObject)(r.judge) && (0, common_1.text)(r.judge.verdict) ? (0, common_1.text)(r.judge.verdict) : null },
+            { id: "judge", label: "Judge", get: r => (0, common_2.isObject)(r.judge) && (0, common_2.text)(r.judge.verdict) ? (0, common_2.text)(r.judge.verdict) : null },
             { id: "seconds", label: "Time", numeric: true, get: r => (0, core_10.isNum)(r.seconds) ? r.seconds : null },
             { id: "tokens", label: "Output tokens", numeric: true, get: r => usage(r, "output_tokens") },
             { id: "cost", label: "Cost", numeric: true, get: r => usage(r, "total_cost_usd") },
@@ -2621,7 +2620,7 @@ return '<td class="av-lr-out">' + (0, ui_4.outcomeMark)(o) + '<span>' + (0, core
 if (c.id === "arm")
 return '<td class="av-lr-arm">' + ctx.arms.glyph(r.arm) + '<span>' + (0, core_10.esc)(ctx.arms.label(r.arm)) + '</span></td>';
 if (c.id === "case")
-return '<td class="av-lr-case">' + (0, core_10.esc)((0, common_1.caseName)(ctx, r.scenario)) + '</td>';
+return '<td class="av-lr-case">' + (0, core_10.esc)((0, common_2.caseName)(ctx, r.scenario)) + '</td>';
 if (c.id === "why")
 return '<td class="av-lr-why">' + (v ? (0, core_10.esc)((0, failure_1.clip)(v, 140)) : o === "pass" ? '<span class="av-muted">—</span>' : "") + '</td>';
 if (c.id === "judge")
@@ -2638,7 +2637,7 @@ return '<tr class="av-lr av-lr--' + o + '" data-av-run="' + i + '" data-arm="' +
     }
 exports.LEDGER_PAGE = 400;
 function ledger(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 if (!data || !ctx.runs.length)
 return (0, frame_1.frame)("ledger", input, (0, frame_1.empty)("No runs were recorded."));
 const axes = (0, trial_model_5.trialAxes)(data);
@@ -2648,7 +2647,7 @@ const n = (o) => runs.filter(r => (0, trial_model_5.outcomeOf)(r) === o).length;
 const controls = '<div class="av-lctl" data-av-ledger-controls>' +
             '<div class="av-seg av-seg--outcome" role="group" aria-label="Outcome">' + [["", "All", runs.length], ["pass", "Passed", n("pass")], ["fail", "Failed", n("fail")], ["invalid", "Invalid", n("invalid")]].map(([v, l, c]) => '<button type="button" class="av-seg-btn" data-av-filter-o="' + v + '" aria-pressed="' + (v === "" ? "true" : "false") + '"' + (v && !Number(c) ? " disabled" : "") + '>' + (v ? (0, ui_4.outcomeMark)(v) : "") + (0, core_10.esc)(String(l)) + ' <span class="av-seg-n av-num">' + (0, core_10.fmtInt)(Number(c)) + '</span></button>').join("") + '</div>' +
             (axes.arms.length > 1 ? '<label class="av-select"><span class="av-sr">Arm</span><select data-av-filter="arm"><option value="">All arms</option>' + axes.arms.map(a => '<option value="' + (0, core_10.esc)(a) + '">' + (0, core_10.esc)(ctx.arms.label(a)) + '</option>').join("") + '</select>' + (0, ui_4.icon)("chevron-down") + '</label>' : "") +
-            (axes.cases.length > 1 ? '<label class="av-select"><span class="av-sr">Case</span><select data-av-filter="case"><option value="">All cases</option>' + axes.cases.map(c => '<option value="' + (0, core_10.esc)(c) + '">' + (0, core_10.esc)((0, common_1.caseName)(ctx, c)) + '</option>').join("") + '</select>' + (0, ui_4.icon)("chevron-down") + '</label>' : "") +
+            (axes.cases.length > 1 ? '<label class="av-select"><span class="av-sr">Case</span><select data-av-filter="case"><option value="">All cases</option>' + axes.cases.map(c => '<option value="' + (0, core_10.esc)(c) + '">' + (0, core_10.esc)((0, common_2.caseName)(ctx, c)) + '</option>').join("") + '</select>' + (0, ui_4.icon)("chevron-down") + '</label>' : "") +
             '<label class="av-searchbox">' + (0, ui_4.icon)("search") + '<input type="search" data-av-filter="q" placeholder="Search runs" aria-label="Search runs: arm, case, reason, output"></label>' +
             '<button type="button" class="av-btn av-btn--ghost av-lclear" data-av-ledger-clear hidden>' + (0, ui_4.icon)("x") + 'Clear filters</button>' +
             '<span class="av-lctl-gap"></span><span class="av-lcount av-num" data-av-ledger-count aria-live="polite">' + (0, ui_4.plural)(runs.length, "run") + '</span>' +
@@ -2664,18 +2663,18 @@ const body = '<div class="av-ledger-wrap" data-av-ledger data-av-total="' + runs
 return (0, frame_1.frame)("ledger", input, body);
     }
 function plan(input, ctx) {
-const data = (0, common_1.trialOf)(ctx);
+const data = (0, common_2.trialOf)(ctx);
 const p = data?.plan;
-if (!data || !(0, common_1.isObject)(p))
+if (!data || !(0, common_2.isObject)(p))
 return (0, frame_1.frame)("plan", input, (0, frame_1.empty)("The trial records no plan."));
 const axes = (0, trial_model_5.trialAxes)(data);
 const armRows = axes.arms.map(a => {
-const e = (0, common_1.isObject)(p.arms) && (0, common_1.isObject)(p.arms[a]) ? p.arms[a] : {};
+const e = (0, common_2.isObject)(p.arms) && (0, common_2.isObject)(p.arms[a]) ? p.arms[a] : {};
 const judge = (0, trial_model_5.judgeFor)(data, a);
-return [ctx.arms.label(a), (0, common_1.text)(e.executor), (0, common_1.text)(e.model), (0, common_1.text)(e.effort), typeof e.instructions_sha256 === "string" ? e.instructions_sha256.slice(0, 12) : "", judge ? [(0, common_1.text)(judge.executor), (0, common_1.text)(judge.model), (0, common_1.text)(judge.effort)].filter(Boolean).join(" · ") : ""];
+return [ctx.arms.label(a), (0, common_2.text)(e.executor), (0, common_2.text)(e.model), (0, common_2.text)(e.effort), typeof e.instructions_sha256 === "string" ? e.instructions_sha256.slice(0, 12) : "", judge ? [(0, common_2.text)(judge.executor), (0, common_2.text)(judge.model), (0, common_2.text)(judge.effort)].filter(Boolean).join(" · ") : ""];
         });
-const scen = (Array.isArray(p.scenarios) ? p.scenarios : []).filter(common_1.isObject);
-const caseRows = scen.map(s => [(0, common_1.caseName)(ctx, String(s.name)), (0, common_1.strings)(s.required).join(", "), (0, trial_model_5.judgeQuestion)(s) || "", (0, trial_model_5.judgePassWhen)(s) || "", Array.isArray(s.followups) ? s.followups.length : 0]);
+const scen = (Array.isArray(p.scenarios) ? p.scenarios : []).filter(common_2.isObject);
+const caseRows = scen.map(s => [(0, common_2.caseName)(ctx, String(s.name)), (0, common_2.strings)(s.required).join(", "), (0, trial_model_5.judgeQuestion)(s) || "", (0, trial_model_5.judgePassWhen)(s) || "", Array.isArray(s.followups) ? s.followups.length : 0]);
 const body = '<p class="av-inner-title">Arms</p>' + (0, ui_4.dataTable)("Arms as planned", ["Arm", "Executor", "Model", "Effort", "Instructions", "Judge"], armRows) +
             (caseRows.length ? '<p class="av-inner-title">Cases</p>' + (0, ui_4.dataTable)("Cases as planned", ["Case", "Required checks", "Judge question", "Passes when", { label: "Follow-ups", numeric: true }], caseRows) : "") +
             (typeof p.decision_rule === "string" && p.decision_rule ? '<div class="av-rule"><div class="av-rule-head">' + (0, ui_4.icon)("lock") + '<span>Decision rule</span></div><div class="av-rule-body">' + (0, ui_4.prose)(p.decision_rule) + '</div></div>' : "") +
@@ -2995,7 +2994,7 @@ const html = '<div class="av-diff" data-av-diff><div class="av-table-wrap" data-
 return { html, rows };
     }
 });
-define("blocks/general", ["require", "exports", "core", "trial-model", "stats", "diff", "figures", "blocks/frame", "blocks/diff-view", "markdown", "ui", "blocks/common"], function (require, exports, core_14, trial_model_6, stats_3, diff_2, figures_1, frame_2, diff_view_1, markdown_2, ui_6, common_2) {
+define("blocks/general", ["require", "exports", "core", "trial-model", "stats", "diff", "figures", "blocks/frame", "blocks/diff-view", "markdown", "ui", "blocks/common"], function (require, exports, core_14, trial_model_6, stats_3, diff_2, figures_1, frame_2, diff_view_1, markdown_2, ui_6, common_3) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.text_ = text_;
@@ -3016,28 +3015,28 @@ const TONE_ICON = { neutral: "info", note: "info", accent: "spark", pass: "check
 const TONE_WORD = { pass: "Met", fail: "Not met", invalid: "Invalid", warn: "Partly", missing: "Not assessed", neutral: "", accent: "", note: "", limit: "" };
 function text_(input) {
 const body = (0, ui_6.prose)(input.text, "av-prose av-prose--body");
-return (0, frame_2.frame)("text", input, body || (0, frame_2.empty)("No text was given."), { "data-av-plain": !(0, common_2.text)(input.title) });
+return (0, frame_2.frame)("text", input, body || (0, frame_2.empty)("No text was given."), { "data-av-plain": !(0, common_3.text)(input.title) });
     }
 function callout(input) {
 const tone = (0, ui_6.toneOf)(input.tone, "note");
-const label = (0, common_2.text)(input.label) || (tone === "limit" ? "Limit" : tone === "warn" ? "Caution" : tone === "pass" ? "Holds" : tone === "fail" ? "Does not hold" : "Note");
+const label = (0, common_3.text)(input.label) || (tone === "limit" ? "Limit" : tone === "warn" ? "Caution" : tone === "pass" ? "Holds" : tone === "fail" ? "Does not hold" : "Note");
 const body = '<div class="av-callout av-callout--' + tone + '"><span class="av-callout-icon">' + (0, ui_6.icon)(TONE_ICON[tone] || "info") + '</span><div class="av-callout-main"><p class="av-callout-label">' + (0, core_14.esc)(label) + '</p>' + (0, ui_6.prose)(input.text, "av-prose") + '</div></div>';
-return (0, frame_2.frame)("callout", input, body, { "data-av-plain": !(0, common_2.text)(input.title) });
+return (0, frame_2.frame)("callout", input, body, { "data-av-plain": !(0, common_3.text)(input.title) });
     }
 function list(input) {
-const items = (Array.isArray(input.items) ? input.items : []).map(it => (0, common_2.isObject)(it) ? { text: (0, common_2.text)(it.text), tone: typeof it.tone === "string" ? (0, ui_6.toneOf)(it.tone) : null, detail: (0, common_2.text)(it.detail) } : { text: (0, common_2.text)(it), tone: null, detail: "" }).filter(it => it.text);
+const items = (Array.isArray(input.items) ? input.items : []).map(it => (0, common_3.isObject)(it) ? { text: (0, common_3.text)(it.text), tone: typeof it.tone === "string" ? (0, ui_6.toneOf)(it.tone) : null, detail: (0, common_3.text)(it.detail) } : { text: (0, common_3.text)(it), tone: null, detail: "" }).filter(it => it.text);
 if (!items.length)
 return (0, frame_2.frame)("list", input, (0, frame_2.empty)("The list is empty."));
 const tag = input.ordered ? "ol" : "ul";
 const body = '<' + tag + ' class="av-list' + (items.some(i => i.tone) ? " has-tones" : "") + '">' + items.map(it => '<li' + (it.tone ? ' class="av-li--' + it.tone + '"' : "") + '>' + (it.tone ? '<span class="av-li-mark av-li-tone--' + it.tone + '">' + (0, ui_6.icon)(TONE_ICON[it.tone] || "dot") + '</span>' : "") + '<div><span class="av-li-text">' + (0, ui_6.inline)(it.text) + '</span>' + (it.detail ? '<span class="av-li-detail">' + (0, ui_6.inline)(it.detail) + '</span>' : "") + '</div></li>').join("") + '</' + tag + '>';
-return (0, frame_2.frame)("list", input, body, { "data-av-plain": !(0, common_2.text)(input.title) });
+return (0, frame_2.frame)("list", input, body, { "data-av-plain": !(0, common_3.text)(input.title) });
     }
 function facts(input) {
-const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_2.isObject)(it) && (0, common_2.text)(it.label));
+const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_3.isObject)(it) && (0, common_3.text)(it.label));
 if (!items.length)
 return (0, frame_2.frame)("facts", input, (0, frame_2.empty)("No facts were given."));
-const val = (v, mono) => v === true ? '<span class="av-yes">' + (0, ui_6.icon)("check") + 'Yes</span>' : v === false ? '<span class="av-no">' + (0, ui_6.icon)("x") + 'No</span>' : v === null || v === undefined || v === "" ? '<span class="av-muted">not recorded</span>' : mono ? '<code>' + (0, core_14.esc)((0, common_2.text)(v)) + '</code>' : (0, ui_6.inline)((0, common_2.text)(v));
-const body = '<dl class="av-facts">' + items.map(it => '<div class="av-fact"><dt>' + (0, core_14.esc)((0, common_2.text)(it.label)) + '</dt><dd>' + val(it.value, it.mono === true) + (it.mono === true && (0, common_2.text)(it.value) ? (0, ui_6.copyButton)((0, common_2.text)(it.value), "Copy " + (0, common_2.text)(it.label)) : "") + '</dd></div>').join("") + '</dl>';
+const val = (v, mono) => v === true ? '<span class="av-yes">' + (0, ui_6.icon)("check") + 'Yes</span>' : v === false ? '<span class="av-no">' + (0, ui_6.icon)("x") + 'No</span>' : v === null || v === undefined || v === "" ? '<span class="av-muted">not recorded</span>' : mono ? '<code>' + (0, core_14.esc)((0, common_3.text)(v)) + '</code>' : (0, ui_6.inline)((0, common_3.text)(v));
+const body = '<dl class="av-facts">' + items.map(it => '<div class="av-fact"><dt>' + (0, core_14.esc)((0, common_3.text)(it.label)) + '</dt><dd>' + val(it.value, it.mono === true) + (it.mono === true && (0, common_3.text)(it.value) ? (0, ui_6.copyButton)((0, common_3.text)(it.value), "Copy " + (0, common_3.text)(it.label)) : "") + '</dd></div>').join("") + '</dl>';
 return (0, frame_2.frame)("facts", input, body);
     }
 const KN = /^\s*(\d+)\s*\/\s*(\d+)\s*$/;
@@ -3046,21 +3045,21 @@ const strayStatus = (s, known) => typeof s === "string" && s.trim() && !known ? 
 function table(input) {
 const rows = (Array.isArray(input.rows) ? input.rows : []).filter(Array.isArray);
 const given = Array.isArray(input.columns) ? input.columns : [];
-const cols = Array.from({ length: Math.max(given.length, ...rows.map(r => r.length)) }, (_, i) => (0, common_2.text)(given[i]) || "Column " + (i + 1));
+const cols = Array.from({ length: Math.max(given.length, ...rows.map(r => r.length)) }, (_, i) => (0, common_3.text)(given[i]) || "Column " + (i + 1));
 if (!cols.length)
 return (0, frame_2.frame)("table", input, (0, frame_2.empty)("The table has no columns."));
 const id = typeof input.id === "string" && /^[A-Za-z][A-Za-z0-9_.:-]*$/.test(input.id) ? input.id : "av-table-" + (0, core_14.hash)(cols.join("\u0000") + "\u0000" + rows.length);
 const numericCols = new Set((Array.isArray(input.numeric) ? input.numeric : []).filter(core_14.isNum));
-const valueOf = (c) => (0, common_2.isObject)(c) ? c.value : c;
+const valueOf = (c) => (0, common_3.isObject)(c) ? c.value : c;
 const knCols = new Set(cols.map((_, i) => i).filter(i => { const vs = rows.map(r => valueOf(r[i])).filter(v => v !== null && v !== undefined && v !== ""); return vs.length > 0 && vs.filter(v => typeof v === "string" && KN.test(v)).length >= Math.max(1, Math.ceil(vs.length * 0.6)); }));
 const isNumCol = (i) => numericCols.has(i) || (rows.length > 0 && rows.every(r => { const v = valueOf(r[i]); return v === null || v === undefined || v === "" || typeof v === "number" || (typeof v === "string" && /^[\s$€£¥+−-]*[\d.,]+\s*(%|x|×|s|ms|k|M)?\s*$/.test(v)); }) && rows.some(r => valueOf(r[i]) !== null && valueOf(r[i]) !== undefined && valueOf(r[i]) !== ""));
 const notes = [];
 const shownOf = (v) => v === true ? "Yes" : v === false ? "No" : v === null || v === undefined || v === "" ? "" : typeof v === "number" ? ((0, core_14.isNum)(v) ? (0, core_14.numText)(v) : "") : String(v);
 const cell = (c, i, header) => {
-const obj = (0, common_2.isObject)(c) ? c : null;
+const obj = (0, common_3.isObject)(c) ? c : null;
 const v = obj ? obj.value : c;
 const status = knownStatus(obj?.status);
-const note = obj ? (0, common_2.text)(obj.note) : "";
+const note = obj ? (0, common_3.text)(obj.note) : "";
 let shown = shownOf(v);
 let html = shown === "" ? '<span class="av-muted" role="img" aria-label="nothing recorded">—</span>' : obj?.mono ? '<code>' + (0, core_14.esc)(shown) + '</code>' : (0, core_14.esc)(shown);
 if (knCols.has(i) && typeof v === "string" && KN.test(v)) {
@@ -3084,32 +3083,32 @@ const head = '<thead><tr>' + cols.map((c, i) => '<th scope="col"' + (isNumCol(i)
 const rowHeader = input.rowHeader !== false;
 const body = '<tbody>' + rows.map(r => '<tr>' + cols.map((_, i) => cell(r[i] === undefined ? null : r[i], i, i === 0 && rowHeader)).join("") + '</tr>').join("") + '</tbody>';
 const wide = cols.length > 5;
-const html = '<div class="av-table-wrap' + (rowHeader ? " has-rowheader" : "") + '" data-av-scroll="' + (0, core_14.esc)((0, common_2.text)(input.title) || "Table") + '"><table class="av-table av-table--data' + (wide ? " is-wide" : "") + '" data-av-datatable' + (0, markdown_2.tableMeasure)(cols, rows.map(r => cols.map((_, i) => shownOf(valueOf(r[i])))), i => isNumCol(i) || knCols.has(i)) + '>' + head + body + '</table></div>' +
+const html = '<div class="av-table-wrap' + (rowHeader ? " has-rowheader" : "") + '" data-av-scroll="' + (0, core_14.esc)((0, common_3.text)(input.title) || "Table") + '"><table class="av-table av-table--data' + (wide ? " is-wide" : "") + '" data-av-datatable' + (0, markdown_2.tableMeasure)(cols, rows.map(r => cols.map((_, i) => shownOf(valueOf(r[i])))), i => isNumCol(i) || knCols.has(i)) + '>' + head + body + '</table></div>' +
             (notes.length ? '<ol class="av-footnotes">' + notes.map((n, i) => '<li id="' + (0, core_14.esc)(id) + '-fn-' + (i + 1) + '">' + (0, core_14.esc)(n) + '</li>').join("") + '</ol>' : "");
 return (0, frame_2.frame)("table", { ...input, id }, rows.length ? html : (0, frame_2.empty)("The table has no rows."));
     }
 function matrix(input, ctx) {
-const cols = (Array.isArray(input.columns) ? input.columns : []).filter(c => (0, common_2.isObject)(c) && (0, common_2.text)(c.id));
-const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_2.isObject)(r) && (0, common_2.text)(r.id));
-const cells = (Array.isArray(input.cells) ? input.cells : []).filter(c => (0, common_2.isObject)(c));
+const cols = (Array.isArray(input.columns) ? input.columns : []).filter(c => (0, common_3.isObject)(c) && (0, common_3.text)(c.id));
+const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_3.isObject)(r) && (0, common_3.text)(r.id));
+const cells = (Array.isArray(input.cells) ? input.cells : []).filter(c => (0, common_3.isObject)(c));
 if (!cols.length || !rows.length)
 return (0, frame_2.frame)("matrix", input, (0, frame_2.empty)("The matrix needs rows and columns."));
 const at = (r, c) => cells.find(x => x.row === r && x.column === c);
-const head = '<thead><tr><th scope="col">Requirement</th>' + cols.map(c => '<th scope="col" class="av-mx-col">' + (c.arm ? ctx.arms.tag(c.id) : (0, core_14.esc)((0, common_2.text)(c.label) || c.id)) + '</th>').join("") + '</tr></thead>';
-const body = '<tbody>' + rows.map(r => '<tr><th scope="row"><span class="av-mx-label">' + (0, core_14.esc)((0, common_2.text)(r.label) || r.id) + '</span>' + ((0, common_2.text)(r.detail) ? '<span class="av-mx-detail">' + (0, core_14.esc)((0, common_2.text)(r.detail)) + '</span>' : "") + '</th>' + cols.map(c => {
+const head = '<thead><tr><th scope="col">Requirement</th>' + cols.map(c => '<th scope="col" class="av-mx-col">' + (c.arm ? ctx.arms.tag(c.id) : (0, core_14.esc)((0, common_3.text)(c.label) || c.id)) + '</th>').join("") + '</tr></thead>';
+const body = '<tbody>' + rows.map(r => '<tr><th scope="row"><span class="av-mx-label">' + (0, core_14.esc)((0, common_3.text)(r.label) || r.id) + '</span>' + ((0, common_3.text)(r.detail) ? '<span class="av-mx-detail">' + (0, core_14.esc)((0, common_3.text)(r.detail)) + '</span>' : "") + '</th>' + cols.map(c => {
 const x = at(r.id, c.id);
 const given = x ? knownStatus(x.status, ["missing"]) : "missing";
 const status = given || "neutral";
 const word = TONE_WORD[status] || "";
 const mark = status === "missing" ? '<span class="av-mx-mark">' + (0, ui_6.icon)("minus") + '</span>' : TONE_ICON[status] ? '<span class="av-mx-mark">' + (0, ui_6.icon)(TONE_ICON[status]) + '</span>' : "";
-return '<td class="av-mx av-mx--' + status + '"' + (x && (0, common_2.text)(x.note) ? (0, ui_6.tipAttr)((0, common_2.text)(x.note)) : "") + '>' + (status === "neutral" || status === "accent" ? "" : mark) + '<span class="av-mx-text">' + (x && (0, common_2.text)(x.text) ? (0, core_14.esc)((0, common_2.text)(x.text)) : word ? (0, core_14.esc)(word) : status === "missing" ? "Not assessed" : "") + strayStatus(x?.status, given) + '</span>' + (x && (0, common_2.text)(x.note) ? '<span class="av-mx-note">' + (0, core_14.esc)((0, common_2.text)(x.note)) + '</span>' : "") + '</td>';
+return '<td class="av-mx av-mx--' + status + '"' + (x && (0, common_3.text)(x.note) ? (0, ui_6.tipAttr)((0, common_3.text)(x.note)) : "") + '>' + (status === "neutral" || status === "accent" ? "" : mark) + '<span class="av-mx-text">' + (x && (0, common_3.text)(x.text) ? (0, core_14.esc)((0, common_3.text)(x.text)) : word ? (0, core_14.esc)(word) : status === "missing" ? "Not assessed" : "") + strayStatus(x?.status, given) + '</span>' + (x && (0, common_3.text)(x.note) ? '<span class="av-mx-note">' + (0, core_14.esc)((0, common_3.text)(x.note)) + '</span>' : "") + '</td>';
         }).join("") + '</tr>').join("") + '</tbody>';
-return (0, frame_2.frame)("matrix", input, '<div class="av-table-wrap" data-av-scroll="' + (0, core_14.esc)((0, common_2.text)(input.title) || "Requirements") + '"><table class="av-table av-matrix" data-av-datatable>' + head + body + '</table></div>');
+return (0, frame_2.frame)("matrix", input, '<div class="av-table-wrap" data-av-scroll="' + (0, core_14.esc)((0, common_3.text)(input.title) || "Requirements") + '"><table class="av-table av-matrix" data-av-datatable>' + head + body + '</table></div>');
     }
 const noInterval = (pooled) => pooled > 1 ? "pooled over " + (0, stats_3.casesWords)(pooled, false) + ", no interval" : pooled === -1 ? "sampling not stated, no interval" : "";
 function intervals(input, ctx) {
-const data = (0, common_2.trialOf)(ctx);
-const raw = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_2.isObject)(r));
+const data = (0, common_3.trialOf)(ctx);
+const raw = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_3.isObject)(r));
 const rows = raw.map((r, i) => {
 const arm = typeof r.arm === "string" && r.arm ? r.arm : undefined;
 if ((0, core_14.isNum)(r.k) && (0, core_14.isNum)(r.n)) {
@@ -3120,7 +3119,7 @@ const pooling = (0, stats_3.countPooling)(perCase ? perCase.values() : null, r.c
 const iv = pooling === 0 ? (0, core_14.wilson)(r.k, r.n) : null;
 return { i, r, arm, value: r.k / r.n, lo: iv ? iv[0] : null, hi: iv ? iv[1] : null, kn: [r.k, r.n], pooled: pooling ?? -1, why: noInterval(pooling ?? -1), bad: false };
             }
-return { i, r, arm, value: (0, common_2.num)(r.value), lo: (0, common_2.num)(r.lo), hi: (0, common_2.num)(r.hi), kn: null, pooled: 0, why: "", bad: false };
+return { i, r, arm, value: (0, common_3.num)(r.value), lo: (0, common_3.num)(r.lo), hi: (0, common_3.num)(r.hi), kn: null, pooled: 0, why: "", bad: false };
         });
 if (!rows.length)
 return (0, frame_2.frame)("intervals", input, (0, frame_2.empty)("No rows were given."));
@@ -3135,28 +3134,28 @@ if (Array.isArray(input.domain) && input.domain.length === 2 && input.domain.eve
 const t = (0, core_14.axisTicks)(Math.min(0, ...vals, (0, core_14.isNum)(input.reference?.value) ? input.reference.value : Infinity), Math.max(...vals, (0, core_14.isNum)(input.reference?.value) ? input.reference.value : -Infinity), 4);
 [lo, hi] = [t[0], t[t.length - 1]];
         }
-const ticks = percent && lo === 0 && hi === 1 ? common_2.percentTicks : (0, core_14.niceTicks)(lo, hi, 4).filter(t => t >= lo - 1e-9 && t <= hi + 1e-9);
+const ticks = percent && lo === 0 && hi === 1 ? common_3.percentTicks : (0, core_14.niceTicks)(lo, hi, 4).filter(t => t >= lo - 1e-9 && t <= hi + 1e-9);
 const s = (0, ui_6.scale)(lo, hi);
-const unit = (0, common_2.text)(input.unit);
+const unit = (0, common_3.text)(input.unit);
 const fmt = (x) => percent ? (0, core_14.fmtPct)(x, Math.abs(x) < 0.1 && x !== 0 ? 1 : 0) : (0, core_14.fmtNum)(x) + (unit ? " " + unit : "");
-const ref = (0, common_2.isObject)(input.reference) && (0, core_14.isNum)(input.reference.value) ? input.reference : null;
+const ref = (0, common_3.isObject)(input.reference) && (0, core_14.isNum)(input.reference.value) ? input.reference : null;
 const rowHtml = rows.map(x => {
-const head = x.arm ? ctx.arms.tag(x.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_2.text)(x.r.label) || "Row " + (x.i + 1)) + '</span>';
-const sub = x.arm && (0, common_2.text)(x.r.label) && (0, common_2.text)(x.r.label) !== ctx.arms.label(x.arm) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(x.r.label)) + '</span>' : "";
+const head = x.arm ? ctx.arms.tag(x.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_3.text)(x.r.label) || "Row " + (x.i + 1)) + '</span>';
+const sub = x.arm && (0, common_3.text)(x.r.label) && (0, common_3.text)(x.r.label) !== ctx.arms.label(x.arm) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(x.r.label)) + '</span>' : "";
 const pooled = x.pooled > 1;
-const track = x.bad ? '<span class="av-track-empty">unusable counts</span>' : (ref ? (0, ui_6.refLine)(s, ref.value, (0, common_2.text)(ref.label) + ": " + fmt(ref.value), "av-ref--author") : "") + (0, ui_6.intervalMark)(s, { lo: x.lo, hi: x.hi, est: x.value, mark: x.arm ? ctx.arms.glyph(x.arm) : undefined, hollow: pooled, style: x.arm ? "--c:" + ctx.arms.color(x.arm) : "" });
+const track = x.bad ? '<span class="av-track-empty">unusable counts</span>' : (ref ? (0, ui_6.refLine)(s, ref.value, (0, common_3.text)(ref.label) + ": " + fmt(ref.value), "av-ref--author") : "") + (0, ui_6.intervalMark)(s, { lo: x.lo, hi: x.hi, est: x.value, mark: x.arm ? ctx.arms.glyph(x.arm) : undefined, hollow: pooled, style: x.arm ? "--c:" + ctx.arms.color(x.arm) : "" });
 const value = x.value === null ? '<span class="av-rate"><span class="av-rate-main">—</span><span class="av-rate-sub">' + (x.bad ? "unusable counts" : "no value") + '</span></span>'
-                : '<span class="av-rate' + (pooled ? " is-pooled" : "") + '"><span class="av-rate-main av-num">' + (0, core_14.esc)(fmt(x.value)) + '</span><span class="av-rate-sub av-num">' + (x.kn ? (0, ui_6.kn)(x.kn[0], x.kn[1]) + " " : "") + ((0, core_14.isNum)(x.lo) && (0, core_14.isNum)(x.hi) ? '<span class="av-ci">' + (0, core_14.esc)(fmt(x.lo) + "–" + fmt(x.hi)) + '</span>' : (0, core_14.esc)(x.why)) + '</span>' + (x.kn && !pooled ? (0, common_2.units)(x.kn[0], x.kn[1], 0, 16) : "") + '</span>';
-return '<div class="av-lrow"' + (x.arm ? ' data-arm="' + (0, core_14.esc)(x.arm) + '"' : "") + '><div class="av-lrow-label">' + head + sub + ((0, common_2.text)(x.r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(x.r.note)) + '</span>' : "") + '</div><div class="av-lrow-track av-track" dir="ltr">' + track + '</div><div class="av-lrow-value">' + value + '</div></div>';
+                : '<span class="av-rate' + (pooled ? " is-pooled" : "") + '"><span class="av-rate-main av-num">' + (0, core_14.esc)(fmt(x.value)) + '</span><span class="av-rate-sub av-num">' + (x.kn ? (0, ui_6.kn)(x.kn[0], x.kn[1]) + " " : "") + ((0, core_14.isNum)(x.lo) && (0, core_14.isNum)(x.hi) ? '<span class="av-ci">' + (0, core_14.esc)(fmt(x.lo) + "–" + fmt(x.hi)) + '</span>' : (0, core_14.esc)(x.why)) + '</span>' + (x.kn && !pooled ? (0, common_3.units)(x.kn[0], x.kn[1], 0, 16) : "") + '</span>';
+return '<div class="av-lrow"' + (x.arm ? ' data-arm="' + (0, core_14.esc)(x.arm) + '"' : "") + '><div class="av-lrow-label">' + head + sub + ((0, common_3.text)(x.r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(x.r.note)) + '</span>' : "") + '</div><div class="av-lrow-track av-track" dir="ltr">' + track + '</div><div class="av-lrow-value">' + value + '</div></div>';
         }).join("");
-const table = (0, ui_6.dataTable)("Values", ["Row", { label: "Value", numeric: true }, "95% interval", { label: "Counts", numeric: true }, "Note"], rows.map(x => [x.arm ? ctx.arms.label(x.arm) : (0, common_2.text)(x.r.label) || "Row " + (x.i + 1), x.value === null ? "" : fmt(x.value), (0, core_14.isNum)(x.lo) && (0, core_14.isNum)(x.hi) ? fmt(x.lo) + "–" + fmt(x.hi) : x.why, x.kn ? x.kn[0] + " of " + x.kn[1] + (x.pooled > 1 ? " across " + (0, stats_3.casesWords)(x.pooled, false) : "") : "", (0, common_2.text)(x.r.note)]), { hidden: true });
+const table = (0, ui_6.dataTable)("Values", ["Row", { label: "Value", numeric: true }, "95% interval", { label: "Counts", numeric: true }, "Note"], rows.map(x => [x.arm ? ctx.arms.label(x.arm) : (0, common_3.text)(x.r.label) || "Row " + (x.i + 1), x.value === null ? "" : fmt(x.value), (0, core_14.isNum)(x.lo) && (0, core_14.isNum)(x.hi) ? fmt(x.lo) + "–" + fmt(x.hi) : x.why, x.kn ? x.kn[0] + " of " + x.kn[1] + (x.pooled > 1 ? " across " + (0, stats_3.casesWords)(x.pooled, false) : "") : "", (0, common_3.text)(x.r.note)]), { hidden: true });
 const body = '<div class="av-chart av-ladder" style="' + (0, ui_6.gridStyle)(s, ticks, lo < 0 && hi > 0 ? [0] : []) + '" data-av-reveal>' + rowHtml + '<div class="av-lrow av-lrow--axis" aria-hidden="true"><span></span>' + (0, ui_6.axisRow)(s, ticks, fmt) + '<span></span></div></div>' +
-            '<div class="av-legend"><span class="av-lg"><i class="av-lg-iv"></i>95% interval</span>' + (ref ? '<span class="av-lg"><i class="av-lg-ref"></i>' + (0, core_14.esc)((0, common_2.text)(ref.label)) + '</span>' : "") + (rows.some(x => x.pooled > 1) ? '<span class="av-lg"><i class="av-lg-ring"></i>pooled over cases: no interval</span>' : "") + '</div>' + table;
+            '<div class="av-legend"><span class="av-lg"><i class="av-lg-iv"></i>95% interval</span>' + (ref ? '<span class="av-lg"><i class="av-lg-ref"></i>' + (0, core_14.esc)((0, common_3.text)(ref.label)) + '</span>' : "") + (rows.some(x => x.pooled > 1) ? '<span class="av-lg"><i class="av-lg-ring"></i>pooled over cases: no interval</span>' : "") + '</div>' + table;
 return (0, frame_2.frame)("intervals", input, body);
     }
 function bars(input, ctx) {
-const segs = (Array.isArray(input.segments) ? input.segments : []).filter(s => (0, common_2.isObject)(s) && (0, common_2.text)(s.id));
-const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_2.isObject)(r) && (0, common_2.isObject)(r.values));
+const segs = (Array.isArray(input.segments) ? input.segments : []).filter(s => (0, common_3.isObject)(s) && (0, common_3.text)(s.id));
+const rows = (Array.isArray(input.rows) ? input.rows : []).filter(r => (0, common_3.isObject)(r) && (0, common_3.isObject)(r.values));
 if (!segs.length || !rows.length)
 return (0, frame_2.frame)("bars", input, (0, frame_2.empty)("The view needs segments and rows."));
 const percent = input.scale === "percent";
@@ -3169,34 +3168,34 @@ const share = (v, total) => (0, core_14.fmtPct)(v / total, digits);
 const color = (s, i) => s.tone ? "var(--av-seg-" + (0, ui_6.toneOf)(s.tone) + ")" : "var(--av-id-" + (i % 8) + ")";
 const rowHtml = rows.map((r, ri) => {
 const total = totals[ri];
-const head = typeof r.arm === "string" && r.arm ? ctx.arms.tag(r.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_2.text)(r.label) || "Row " + (ri + 1)) + '</span>';
+const head = typeof r.arm === "string" && r.arm ? ctx.arms.tag(r.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_3.text)(r.label) || "Row " + (ri + 1)) + '</span>';
 const parts = segs.map((s, i) => {
 const v = r.values[s.id];
 if (!usable(v) || v === 0)
 return "";
 const w = percent ? (total ? v / total : 0) : v / max;
-return '<span class="av-seg-part' + (s.tone === "invalid" ? " is-invalid" : "") + '" style="width:' + (w * 100).toFixed(3) + '%;--c:' + color(s, i) + '"' + (0, ui_6.tipAttr)((0, common_2.text)(s.label) + ": " + (0, core_14.fmtExact)(v) + (total ? " (" + share(v, total) + ")" : "")) + '>' + (w > 0.06 ? '<b class="av-num">' + (percent ? share(v, total) : (0, core_14.fmtNum)(v)) + '</b>' : "") + '</span>';
+return '<span class="av-seg-part' + (s.tone === "invalid" ? " is-invalid" : "") + '" style="width:' + (w * 100).toFixed(3) + '%;--c:' + color(s, i) + '"' + (0, ui_6.tipAttr)((0, common_3.text)(s.label) + ": " + (0, core_14.fmtExact)(v) + (total ? " (" + share(v, total) + ")" : "")) + '>' + (w > 0.06 ? '<b class="av-num">' + (percent ? share(v, total) : (0, core_14.fmtNum)(v)) + '</b>' : "") + '</span>';
             }).join("");
-const missing = segs.filter(s => r.values[s.id] === null || r.values[s.id] === undefined).map(s => (0, common_2.text)(s.label));
-const unusable = segs.filter(s => r.values[s.id] !== null && r.values[s.id] !== undefined && !usable(r.values[s.id])).map(s => (0, common_2.text)(s.label));
+const missing = segs.filter(s => r.values[s.id] === null || r.values[s.id] === undefined).map(s => (0, common_3.text)(s.label));
+const unusable = segs.filter(s => r.values[s.id] !== null && r.values[s.id] !== undefined && !usable(r.values[s.id])).map(s => (0, common_3.text)(s.label));
 const gaps = [missing.length ? (0, core_14.esc)(missing.join(", ")) + " not recorded" : "", unusable.length ? (0, core_14.esc)(unusable.join(", ")) + " not usable" : ""].filter(Boolean).join("; ");
-return '<div class="av-brow"' + (typeof r.arm === "string" ? ' data-arm="' + (0, core_14.esc)(r.arm) + '"' : "") + '><div class="av-brow-label">' + head + (typeof r.arm === "string" && (0, common_2.text)(r.label) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(r.label)) + '</span>' : "") + ((0, common_2.text)(r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(r.note)) + '</span>' : "") + '</div><div class="av-brow-bar" dir="ltr">' + parts + '</div><div class="av-brow-value av-num">' + (known[ri] ? (0, core_14.fmtExact)(total) : "—") + (gaps ? '<span class="av-rate-sub">' + gaps + '</span>' : "") + '</div></div>';
+return '<div class="av-brow"' + (typeof r.arm === "string" ? ' data-arm="' + (0, core_14.esc)(r.arm) + '"' : "") + '><div class="av-brow-label">' + head + (typeof r.arm === "string" && (0, common_3.text)(r.label) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(r.label)) + '</span>' : "") + ((0, common_3.text)(r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(r.note)) + '</span>' : "") + '</div><div class="av-brow-bar" dir="ltr">' + parts + '</div><div class="av-brow-value av-num">' + (known[ri] ? (0, core_14.fmtExact)(total) : "—") + (gaps ? '<span class="av-rate-sub">' + gaps + '</span>' : "") + '</div></div>';
         }).join("");
-const legend = '<div class="av-legend">' + segs.map((s, i) => '<span class="av-lg"><i class="av-lg-seg' + (s.tone === "invalid" ? " is-invalid" : "") + '" style="--c:' + color(s, i) + '"></i>' + (0, core_14.esc)((0, common_2.text)(s.label)) + '</span>').join("") + (percent ? '<span class="av-lg av-lg--note">each row as 100%</span>' : "") + '</div>';
-const table = (0, ui_6.dataTable)("Parts of each row", ["Row", ...segs.map(s => ({ label: (0, common_2.text)(s.label), numeric: true })), { label: "Total", numeric: true }], rows.map((r, ri) => [typeof r.arm === "string" ? ctx.arms.label(r.arm) : (0, common_2.text)(r.label) || "Row " + (ri + 1), ...segs.map(s => { const v = r.values[s.id]; return usable(v) ? (0, core_14.numText)(v) : v === null || v === undefined ? null : "not usable"; }), known[ri] ? (0, core_14.numText)(totals[ri]) : null]), { hidden: true });
+const legend = '<div class="av-legend">' + segs.map((s, i) => '<span class="av-lg"><i class="av-lg-seg' + (s.tone === "invalid" ? " is-invalid" : "") + '" style="--c:' + color(s, i) + '"></i>' + (0, core_14.esc)((0, common_3.text)(s.label)) + '</span>').join("") + (percent ? '<span class="av-lg av-lg--note">each row as 100%</span>' : "") + '</div>';
+const table = (0, ui_6.dataTable)("Parts of each row", ["Row", ...segs.map(s => ({ label: (0, common_3.text)(s.label), numeric: true })), { label: "Total", numeric: true }], rows.map((r, ri) => [typeof r.arm === "string" ? ctx.arms.label(r.arm) : (0, common_3.text)(r.label) || "Row " + (ri + 1), ...segs.map(s => { const v = r.values[s.id]; return usable(v) ? (0, core_14.numText)(v) : v === null || v === undefined ? null : "not usable"; }), known[ri] ? (0, core_14.numText)(totals[ri]) : null]), { hidden: true });
 return (0, frame_2.frame)("bars", input, '<div class="av-bars" data-av-reveal>' + rowHtml + '</div>' + legend + table);
     }
 function units(input, ctx) {
-const rows = (Array.isArray(input.rows) ? input.rows : []).filter(common_2.isObject);
+const rows = (Array.isArray(input.rows) ? input.rows : []).filter(common_3.isObject);
 if (!rows.length)
 return (0, frame_2.frame)("units", input, (0, frame_2.empty)("No counts were given."));
-const unit = (0, common_2.text)(input.unit) || "run";
+const unit = (0, common_3.text)(input.unit) || "run";
 const unitWord = (n) => (0, core_14.esc)(unit) + (n === 1 ? "" : "s");
 const rowHtml = rows.map((r, i) => {
-const head = typeof r.arm === "string" && r.arm ? ctx.arms.tag(r.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_2.text)(r.label) || "Row " + (i + 1)) + '</span>';
-const label = '<div class="av-urow-label">' + head + (typeof r.arm === "string" && (0, common_2.text)(r.label) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(r.label)) + '</span>' : "") + ((0, common_2.text)(r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_2.text)(r.note)) + '</span>' : "") + '</div>';
-const inv = (0, common_2.invalidCount)(r.invalid);
-if (!(0, common_2.wholeCounts)(r.k, r.n) || inv === null) {
+const head = typeof r.arm === "string" && r.arm ? ctx.arms.tag(r.arm) : '<span class="av-case-name">' + (0, ui_6.inline)((0, common_3.text)(r.label) || "Row " + (i + 1)) + '</span>';
+const label = '<div class="av-urow-label">' + head + (typeof r.arm === "string" && (0, common_3.text)(r.label) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(r.label)) + '</span>' : "") + ((0, common_3.text)(r.note) ? '<span class="av-lrow-note">' + (0, ui_6.inline)((0, common_3.text)(r.note)) + '</span>' : "") + '</div>';
+const inv = (0, common_3.invalidCount)(r.invalid);
+if (!(0, common_3.wholeCounts)(r.k, r.n) || inv === null) {
 return '<div class="av-urow"' + (typeof r.arm === "string" ? ' data-arm="' + (0, core_14.esc)(r.arm) + '"' : "") + '>' + label + '<div class="av-urow-squares"></div><div class="av-urow-value"><span class="av-rate av-rate--none"><span class="av-rate-main">—</span><span class="av-rate-sub">unusable counts</span></span></div></div>';
             }
 const k = r.k, n = r.n, total = n + inv;
@@ -3212,15 +3211,15 @@ return '<div class="av-urow"' + (typeof r.arm === "string" ? ' data-arm="' + (0,
 return (0, frame_2.frame)("units", input, '<div class="av-units-view">' + rowHtml + '</div><div class="av-legend"><span class="av-lg"><i class="av-u is-pass"></i>passed</span><span class="av-lg"><i class="av-u is-fail"></i>failed</span><span class="av-lg"><i class="av-u is-invalid"></i>invalid: no result</span><span class="av-lg av-lg--note">one square per ' + (0, core_14.esc)(unit) + '</span></div>');
     }
 function trend(input, ctx) {
-const data = (0, common_2.trialOf)(ctx);
-const stages = (Array.isArray(input.stages) ? input.stages : []).map(common_2.text).filter(Boolean);
-const series = (Array.isArray(input.series) ? input.series : []).filter(s => (0, common_2.isObject)(s) && Array.isArray(s.points));
+const data = (0, common_3.trialOf)(ctx);
+const stages = (Array.isArray(input.stages) ? input.stages : []).map(common_3.text).filter(Boolean);
+const series = (Array.isArray(input.series) ? input.series : []).filter(s => (0, common_3.isObject)(s) && Array.isArray(s.points));
 if (stages.length < 1 || !series.length)
 return (0, frame_2.frame)("trend", input, (0, frame_2.empty)("The view needs stages and series."));
-const percent = input.percent === true || series.some(s => s.points.some(p => (0, common_2.isObject)(p) && (0, core_14.isNum)(p.k) && (0, core_14.isNum)(p.n)));
-const unit = (0, common_2.text)(input.unit);
+const percent = input.percent === true || series.some(s => s.points.some(p => (0, common_3.isObject)(p) && (0, core_14.isNum)(p.k) && (0, core_14.isNum)(p.n)));
+const unit = (0, common_3.text)(input.unit);
 const pts = series.map((s, si) => ({ s, si, points: stages.map(st => {
-const p = s.points.find(q => (0, common_2.isObject)(q) && (0, common_2.text)(q.stage) === st);
+const p = s.points.find(q => (0, common_3.isObject)(q) && (0, common_3.text)(q.stage) === st);
 if (!p)
 return null;
 if ((0, core_14.isNum)(p.k) && (0, core_14.isNum)(p.n) && (0, stats_3.validCount)(p.k, p.n)) {
@@ -3229,13 +3228,13 @@ const pooling = (0, stats_3.countPooling)(perCase ? perCase.values() : null, p.c
 const iv = pooling === 0 ? (0, core_14.wilson)(p.k, p.n) : null;
 return { v: p.k / p.n, lo: iv ? iv[0] : null, hi: iv ? iv[1] : null, kn: [p.k, p.n], why: noInterval(pooling ?? -1) };
                 }
-return (0, core_14.isNum)(p.value) ? { v: p.value, lo: (0, common_2.num)(p.lo), hi: (0, common_2.num)(p.hi), kn: null, why: "" } : null;
+return (0, core_14.isNum)(p.value) ? { v: p.value, lo: (0, common_3.num)(p.lo), hi: (0, common_3.num)(p.hi), kn: null, why: "" } : null;
             }) }));
 const vals = pts.flatMap(x => x.points.flatMap(p => p ? [p.v, p.lo, p.hi].filter(core_14.isNum) : []));
 if (!vals.length)
 return (0, frame_2.frame)("trend", input, (0, frame_2.empty)("No series has a usable value."));
 const [lo, hi] = percent ? [0, 1] : (() => { const t = (0, core_14.axisTicks)(Math.min(0, ...vals), Math.max(...vals), 4); return [t[0], t[t.length - 1]]; })();
-const ticks = percent ? common_2.percentTicks : (0, core_14.niceTicks)(lo, hi, 4).filter(t => t >= lo - 1e-9 && t <= hi + 1e-9);
+const ticks = percent ? common_3.percentTicks : (0, core_14.niceTicks)(lo, hi, 4).filter(t => t >= lo - 1e-9 && t <= hi + 1e-9);
 const fmt = (x) => percent ? (0, core_14.fmtPct)(x) : (0, core_14.fmtNum)(x) + (unit ? " " + unit : "");
 const digits = percent ? (0, core_14.pctDigits)(pts.flatMap(x => x.points.flatMap(p => p ? [p.v] : []))) : 0;
 const exact = (x) => percent ? (0, core_14.fmtPct)(x, digits) : (0, core_14.fmtExact)(x) + (unit ? " " + unit : "");
@@ -3258,16 +3257,16 @@ return segs.map(d => '<path d="' + d + '" style="--c:' + color(x) + '" vector-ef
 const marks = pts.map(x => x.points.map((p, i) => {
 if (!p)
 return "";
-const tip = (0, common_2.text)(x.s.label) + " · " + stages[i] + ": " + exact(p.v) + (p.kn ? " (" + p.kn[0] + " of " + p.kn[1] + ")" : "") + ((0, core_14.isNum)(p.lo) && (0, core_14.isNum)(p.hi) ? ", 95% " + exact(p.lo) + "–" + exact(p.hi) : p.why ? ", " + p.why : "");
+const tip = (0, common_3.text)(x.s.label) + " · " + stages[i] + ": " + exact(p.v) + (p.kn ? " (" + p.kn[0] + " of " + p.kn[1] + ")" : "") + ((0, core_14.isNum)(p.lo) && (0, core_14.isNum)(p.hi) ? ", 95% " + exact(p.lo) + "–" + exact(p.hi) : p.why ? ", " + p.why : "");
 return ((0, core_14.isNum)(p.lo) && (0, core_14.isNum)(p.hi) ? '<span class="av-tr-iv" style="left:' + X(i).toFixed(2) + '%;top:' + Y(p.hi).toFixed(2) + '%;height:' + (Y(p.lo) - Y(p.hi)).toFixed(2) + '%;--c:' + color(x) + '"></span>' : "") +
                 '<span class="av-tr-pt" style="left:' + X(i).toFixed(2) + '%;top:' + Y(p.v).toFixed(2) + '%;--c:' + color(x) + '"' + (0, ui_6.tipAttr)(tip) + '>' + (x.s.arm ? ctx.arms.glyph(x.s.arm) : '<i class="av-dot"></i>') + '</span>';
         }).join("")).join("");
-const ends = pts.map(x => { const last = [...x.points.keys()].reverse().find(i => x.points[i]); return last === undefined ? "" : '<span class="av-tr-end" style="top:' + Y(x.points[last].v).toFixed(2) + '%;--c:' + color(x) + '">' + (0, core_14.esc)((0, common_2.text)(x.s.label)) + '</span>'; }).join("");
+const ends = pts.map(x => { const last = [...x.points.keys()].reverse().find(i => x.points[i]); return last === undefined ? "" : '<span class="av-tr-end" style="top:' + Y(x.points[last].v).toFixed(2) + '%;--c:' + color(x) + '">' + (0, core_14.esc)((0, common_3.text)(x.s.label)) + '</span>'; }).join("");
 const grid = ticks.map(t => '<span class="av-tr-gl" style="top:' + Y(t).toFixed(2) + '%"><span>' + (0, core_14.esc)(fmt(t)) + '</span></span>').join("");
 const xaxis = stages.map((st, i) => '<span class="av-tr-x" style="left:' + X(i).toFixed(2) + '%">' + (0, ui_6.inline)(st) + '</span>').join("");
-const table = (0, ui_6.dataTable)("Values by stage", ["Series", ...stages], pts.map(x => [(0, common_2.text)(x.s.label), ...x.points.map(p => p ? exact(p.v) + ((0, core_14.isNum)(p.lo) && (0, core_14.isNum)(p.hi) ? " (" + exact(p.lo) + "–" + exact(p.hi) + ")" : p.why ? " (" + p.why + ")" : "") : null)]), { hidden: true });
+const table = (0, ui_6.dataTable)("Values by stage", ["Series", ...stages], pts.map(x => [(0, common_3.text)(x.s.label), ...x.points.map(p => p ? exact(p.v) + ((0, core_14.isNum)(p.lo) && (0, core_14.isNum)(p.hi) ? " (" + exact(p.lo) + "–" + exact(p.hi) + ")" : p.why ? " (" + p.why + ")" : "") : null)]), { hidden: true });
 const body = '<div class="av-trend" dir="ltr" data-av-reveal><div class="av-tr-plot">' + grid + '<svg class="av-tr-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' + marks + '<div class="av-tr-ends">' + ends + '</div></div><div class="av-tr-xaxis">' + xaxis + '</div></div>' +
-            '<div class="av-legend">' + pts.map(x => '<span class="av-lg" style="--c:' + color(x) + '">' + (x.s.arm ? ctx.arms.glyph(x.s.arm) : '<i class="av-dot"></i>') + (0, core_14.esc)((0, common_2.text)(x.s.label)) + '</span>').join("") + '<span class="av-lg av-lg--note">stages in the order given</span></div>' + table;
+            '<div class="av-legend">' + pts.map(x => '<span class="av-lg" style="--c:' + color(x) + '">' + (x.s.arm ? ctx.arms.glyph(x.s.arm) : '<i class="av-dot"></i>') + (0, core_14.esc)((0, common_3.text)(x.s.label)) + '</span>').join("") + '<span class="av-lg av-lg--note">stages in the order given</span></div>' + table;
 return (0, frame_2.frame)("trend", input, body);
     }
 const SOURCE_PARTS = /^(.+?)(\s+[·•|—–]\s+)(.+)$/s;
@@ -3277,13 +3276,13 @@ return m ? '<span class="av-ex-who">' + (0, core_14.esc)(m[1]) + '</span><span c
             : '<span class="' + (underArm ? "av-ex-what" : "av-ex-who") + '">' + (0, core_14.esc)(source) + '</span>';
     }
 function excerpts(input, ctx) {
-const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_2.isObject)(it) && typeof it.text === "string");
+const items = (Array.isArray(input.items) ? input.items : []).filter(it => (0, common_3.isObject)(it) && typeof it.text === "string");
 if (!items.length)
 return (0, frame_2.frame)("excerpts", input, (0, frame_2.empty)("No excerpts were given."));
 const heads = items.map(it => {
 const o = it.outcome === "pass" || it.outcome === "fail" || it.outcome === "invalid" ? it.outcome : undefined;
 const arm = typeof it.arm === "string" && it.arm ? it.arm : "";
-const source = (0, common_2.text)(it.source);
+const source = (0, common_3.text)(it.source);
 return { o, arm, source, head: (arm ? ctx.arms.tag(arm) : "") + (source ? sourceHead(source, !!arm) : "") + (o ? (0, ui_6.outcomeBadge)(o) : "") };
         });
 const attributed = heads.some(h => h.head);
@@ -3291,18 +3290,18 @@ const turns = items.map((it, i) => {
 const { o, arm, source, head } = heads[i];
 return '<li class="av-ex"' + (arm ? ' data-arm="' + (0, core_14.esc)(arm) + '"' : "") + ' style="--i:' + i + (arm ? ";--c:" + ctx.arms.color(arm) : "") + '">' +
                 (0, ui_6.message)(it.text, { head: head || (attributed ? '<span class="av-ex-what">No source given</span>' : ""), outcome: o, title: source || (arm ? ctx.arms.label(arm) : "") || "Excerpt" }) +
-                ((0, common_2.text)(it.note) ? '<p class="av-ex-note">' + (0, ui_6.inline)((0, common_2.text)(it.note)) + '</p>' : "") + '</li>';
+                ((0, common_3.text)(it.note) ? '<p class="av-ex-note">' + (0, ui_6.inline)((0, common_3.text)(it.note)) + '</p>' : "") + '</li>';
         }).join("");
 return (0, frame_2.frame)("excerpts", input, '<div class="av-transcript"><ol class="av-excerpts' + (attributed ? " is-attributed" : "") + '" role="list" data-av-reveal>' + turns + '</ol></div>');
     }
 function diff(input, ctx) {
-const a = (0, common_2.isObject)(input.a) && typeof input.a.text === "string" ? input.a : null, b = (0, common_2.isObject)(input.b) && typeof input.b.text === "string" ? input.b : null;
+const a = (0, common_3.isObject)(input.a) && typeof input.a.text === "string" ? input.a : null, b = (0, common_3.isObject)(input.b) && typeof input.b.text === "string" ? input.b : null;
 if (!a || !b)
 return (0, frame_2.frame)("diff", input, (0, frame_2.empty)("A difference needs both texts."));
 const armOf = (s) => typeof s.arm === "string" && s.arm ? s.arm : "";
-const plainName = (s, fallback) => (0, common_2.text)(s.label) || (armOf(s) ? ctx.arms.label(armOf(s)) : fallback);
+const plainName = (s, fallback) => (0, common_3.text)(s.label) || (armOf(s) ? ctx.arms.label(armOf(s)) : fallback);
 const name = (s, fallback) => {
-const arm = armOf(s), label = (0, common_2.text)(s.label);
+const arm = armOf(s), label = (0, common_3.text)(s.label);
 return arm ? ctx.arms.tag(arm) + (label && label !== ctx.arms.label(arm) ? '<span class="av-case-name">' + (0, core_14.esc)(label) + '</span>' : "") : '<span class="av-case-name">' + (0, core_14.esc)(label || fallback) + '</span>';
         };
 const lines = (0, diff_2.lineDiff)(a.text, b.text);
@@ -3318,18 +3317,18 @@ const breakNotes = [
 const same = a.text === b.text
             ? '<p class="av-callout-inline">' + (0, ui_6.icon)("check") + '<span>The two texts are identical.</span></p>'
             : '<p class="av-callout-inline">' + (0, ui_6.icon)("alert") + '<span>Every line matches, but the texts differ in their line breaks: ' + (0, core_14.esc)((breakNotes.length ? breakNotes : ["the line breaks are written differently"]).join("; ")) + '.</span></p>';
-const head = '<div class="av-diff-head"><span class="av-diff-side av-diff-side--a">' + (0, ui_6.icon)("minus") + name(a, "Before") + ((0, common_2.text)(a.source) ? '<code class="av-diff-src">' + (0, core_14.esc)((0, common_2.text)(a.source)) + '</code>' : "") + '</span><span class="av-diff-arrow">' + (0, ui_6.icon)("arrow-right") + '</span><span class="av-diff-side av-diff-side--b">' + (0, ui_6.icon)("plus") + name(b, "After") + ((0, common_2.text)(b.source) ? '<code class="av-diff-src">' + (0, core_14.esc)((0, common_2.text)(b.source)) + '</code>' : "") + '</span><span class="av-diff-stats av-num"><span class="av-add">+' + st.added + '</span> <span class="av-del">−' + st.removed + '</span> <span class="av-muted">' + st.same + ' same</span></span></div>';
+const head = '<div class="av-diff-head"><span class="av-diff-side av-diff-side--a">' + (0, ui_6.icon)("minus") + name(a, "Before") + ((0, common_3.text)(a.source) ? '<code class="av-diff-src">' + (0, core_14.esc)((0, common_3.text)(a.source)) + '</code>' : "") + '</span><span class="av-diff-arrow">' + (0, ui_6.icon)("arrow-right") + '</span><span class="av-diff-side av-diff-side--b">' + (0, ui_6.icon)("plus") + name(b, "After") + ((0, common_3.text)(b.source) ? '<code class="av-diff-src">' + (0, core_14.esc)((0, common_3.text)(b.source)) + '</code>' : "") + '</span><span class="av-diff-stats av-num"><span class="av-add">+' + st.added + '</span> <span class="av-del">−' + st.removed + '</span> <span class="av-muted">' + st.same + ' same</span></span></div>';
 return (0, frame_2.frame)("diff", input, head + (st.added || st.removed ? view.html : same));
     }
 function diagram(input) {
 if (typeof input.source !== "string" || !input.source.trim())
 return (0, frame_2.frame)("diagram", input, (0, frame_2.empty)("A diagram needs its Mermaid source."));
-const title = (0, common_2.text)(input.title) || "Diagram";
-const body = (0, figures_1.mermaidDiagram)({ title, source: input.source, ...((0, common_2.text)(input.caption) ? { caption: (0, common_2.text)(input.caption) } : {}), ...((0, common_2.isObject)(input.config) ? { config: input.config } : {}) });
+const title = (0, common_3.text)(input.title) || "Diagram";
+const body = (0, figures_1.mermaidDiagram)({ title, source: input.source, ...((0, common_3.text)(input.caption) ? { caption: (0, common_3.text)(input.caption) } : {}), ...((0, common_3.isObject)(input.config) ? { config: input.config } : {}) });
 return (0, frame_2.frame)("diagram", input, body, { "data-av-has-diagram": true });
     }
 });
-define("blocks/setup", ["require", "exports", "trial-model", "core", "diff", "blocks/frame", "blocks/diff-view", "ui", "blocks/common", "markdown"], function (require, exports, trial_model_7, core_15, diff_3, frame_3, diff_view_2, ui_7, common_3, markdown_3) {
+define("blocks/setup", ["require", "exports", "trial-model", "core", "diff", "blocks/frame", "blocks/diff-view", "ui", "blocks/common", "markdown"], function (require, exports, trial_model_7, core_15, diff_3, frame_3, diff_view_2, ui_7, common_4, markdown_3) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.printed = exports.canon = void 0;
@@ -3340,7 +3339,7 @@ exports.identicalFlags = identicalFlags;
 exports.setup = setup;
 const finite = (v) => typeof v !== "number" || Number.isFinite(v);
 const canon = (v) => JSON.stringify(v === undefined ? "\u0000undefined" : v, (_k, x) => typeof x === "number" && !Number.isFinite(x) ? "\u0000" + String(x)
-        : (0, common_3.isObject)(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+        : (0, common_4.isObject)(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 exports.canon = canon;
 const printed = (v) => v === undefined ? "" : typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : v === null ? "null"
         : Array.isArray(v) && v.length && v.every(x => typeof x === "string" || (typeof x === "number" && Number.isFinite(x))) ? v.join(", ") : JSON.stringify(v);
@@ -3390,7 +3389,7 @@ const noneNote = none.length ? '<p class="av-chart-note">' + (0, core_15.esc)((0
 return '<div class="av-setup-part"><p class="av-dim-title">' + (0, ui_7.icon)("file") + (0, core_15.esc)(t.label) + (has.length > 1 ? ", compared line by line" : "") + '</p>' + refNote + parts + refText + cutNote + absentNote + noneNote + '</div>';
     }
 function identicalCheck(ctx, c) {
-const listed = c.listed.map(g => (0, common_3.uniq)(g.filter(a => c.ids.includes(a)))).filter(g => g.length > 1);
+const listed = c.listed.map(g => (0, common_4.uniq)(g.filter(a => c.ids.includes(a)))).filter(g => g.length > 1);
 const mismatch = (g) => c.fields.filter(k => g.some(a => (0, exports.canon)(c.read(a, k)) !== (0, exports.canon)(c.read(g[0], k))));
 const byMaterial = new Map();
 for (const a of c.ids) {
@@ -3403,7 +3402,7 @@ const confirmed = [...listed.filter(g => !mismatch(g).length), ...found.filter(g
 const disputed = listed.filter(g => mismatch(g).length);
 const html = confirmed.length || disputed.length ? '<div class="av-setup-part"><p class="av-dim-title">' + (0, ui_7.icon)("target") + 'Identical copies</p>' + [...disputed, ...confirmed].map(g => {
 const diffs = mismatch(g);
-return '<p class="av-identcheck ' + (diffs.length ? "is-bad" : "is-ok") + '">' + (0, ui_7.icon)(diffs.length ? "alert" : "check") + '<span>' + g.map(a => ctx.arms.tag(a, { id: false })).join(' <span class="av-muted">and</span> ') + (diffs.length ? ' are called identical, but their recorded ' + (0, core_15.esc)((0, ui_7.listWords)((0, common_3.uniq)(diffs.map(c.label)))) + ' differ.' : ' received the same recorded ' + (0, core_15.esc)(c.noun) + ', so the gap between them is what chance alone produces.') + '</span></p>';
+return '<p class="av-identcheck ' + (diffs.length ? "is-bad" : "is-ok") + '">' + (0, ui_7.icon)(diffs.length ? "alert" : "check") + '<span>' + g.map(a => ctx.arms.tag(a, { id: false })).join(' <span class="av-muted">and</span> ') + (diffs.length ? ' are called identical, but their recorded ' + (0, core_15.esc)((0, ui_7.listWords)((0, common_4.uniq)(diffs.map(c.label)))) + ' differ.' : ' received the same recorded ' + (0, core_15.esc)(c.noun) + ', so the gap between them is what chance alone produces.') + '</span></p>';
         }).join("") + '</div>' : "";
 return { html, confirmed, disputed };
     }
@@ -3435,30 +3434,30 @@ return (lo === hi ? (0, core_15.fmtInt)(lo) : (0, core_15.fmtInt)(lo) + "–" + 
     }
 function setup(input, ctx) {
 input = input || {};
-const data = (0, common_3.trialOf)(ctx);
-const explicit = (0, common_3.isObject)(input.settings);
-const recorded = explicit ? input.settings : (0, common_3.isObject)(data?.plan?.arms) ? data.plan.arms : {};
+const data = (0, common_4.trialOf)(ctx);
+const explicit = (0, common_4.isObject)(input.settings);
+const recorded = explicit ? input.settings : (0, common_4.isObject)(data?.plan?.arms) ? data.plan.arms : {};
 const planned = (0, core_15.entriesOf)(recorded).map(([k]) => k);
-const ran = data ? (0, common_3.uniq)(data.runs.filter(r => r && typeof r.arm === "string").map(r => r.arm)) : [];
-const known = explicit ? planned : (0, common_3.uniq)([...planned, ...ran]);
+const ran = data ? (0, common_4.uniq)(data.runs.filter(r => r && typeof r.arm === "string").map(r => r.arm)) : [];
+const known = explicit ? planned : (0, common_4.uniq)([...planned, ...ran]);
 const sel = (0, trial_model_7.selection)(input.arms, known);
 const unknownNote = sel.unknown.length ? '<p class="av-chart-note">' + (0, ui_7.icon)("alert") + 'Not arms of this trial, so left out: ' + (0, ui_7.listWords)(sel.unknown.map(a => '<code>' + (0, core_15.esc)(a) + '</code>')) + '.</p>' : "";
 if (sel.asked && !sel.ids.length)
 return (0, frame_3.frame)("setup", input, (0, frame_3.empty)("None of the arms this view names are in this trial, so it compares none.") + unknownNote);
 const identity = ctx.arms.ids(), rank = (a) => identity.includes(a) ? identity.indexOf(a) : identity.length + known.indexOf(a);
 const arms = sel.asked ? sel.ids : sel.ids.slice().sort((a, b) => rank(a) - rank(b));
-const withSettings = arms.filter(a => (0, common_3.isObject)(recorded[a]));
-const noSettings = arms.filter(a => !(0, common_3.isObject)(recorded[a]));
+const withSettings = arms.filter(a => (0, common_4.isObject)(recorded[a]));
+const noSettings = arms.filter(a => !(0, common_4.isObject)(recorded[a]));
 if (!withSettings.length)
 return (0, frame_3.frame)("setup", input, (0, frame_3.empty)("No arm settings were recorded" + (arms.length ? " for " + (0, ui_7.listWords)(arms) : "") + ".") + unknownNote);
 const single = withSettings.length === 1;
 const baseline = typeof input.baseline === "string" && withSettings.includes(input.baseline) ? input.baseline : typeof data?.baseline === "string" && withSettings.includes(data.baseline) ? data.baseline : "";
 const ref = baseline || withSettings[0];
-const keys = (0, common_3.uniq)(withSettings.flatMap(a => Object.keys(recorded[a]).filter(k => !k.startsWith("$") && !SKIP.has(k))));
+const keys = (0, common_4.uniq)(withSettings.flatMap(a => Object.keys(recorded[a]).filter(k => !k.startsWith("$") && !SKIP.has(k))));
 const textKeys = TEXTS.flatMap(t => [t.text, t.cut]);
 const runDir = data && typeof data.run_directory === "string" && data.run_directory ? (0, trial_model_7.displayPath)(data.run_directory.replace(/\/+$/, "")) + "/" : "";
 const ident = identicalCheck(ctx, {
-            ids: withSettings, listed: (Array.isArray(input.identical) ? input.identical : []).map(common_3.strings), fields: [...keys, ...textKeys, "judge"],
+            ids: withSettings, listed: (Array.isArray(input.identical) ? input.identical : []).map(common_4.strings), fields: [...keys, ...textKeys, "judge"],
             read: (a, k) => recorded[a][k], material: a => material(recorded[a]), label: fieldWords, noun: "settings and texts",
         });
 const casesRun = new Map();
@@ -3468,14 +3467,14 @@ if (!casesRun.has(r.arm))
 casesRun.set(r.arm, new Set());
 casesRun.get(r.arm).add(String(r.scenario));
             }
-const allCases = (0, common_3.uniq)((data?.runs || []).filter(r => r && arms.includes(r.arm)).map(r => String(r.scenario)));
+const allCases = (0, common_4.uniq)((data?.runs || []).filter(r => r && arms.includes(r.arm)).map(r => String(r.scenario)));
 const idle = data ? arms.filter(a => !casesRun.has(a)) : [];
 const partial = arms.filter(a => casesRun.has(a) && casesRun.get(a).size < allCases.length);
 const cards = '<div class="av-armcards">' + arms.map(a => {
 const reps = repeatsWords(data, a);
 return '<div class="av-armcard" data-arm="' + (0, core_15.esc)(a) + '" style="--c:' + ctx.arms.color(a) + '"><div class="av-armcard-head">' + ctx.arms.tag(a) + (reps ? '<span class="av-armcard-runs av-num">' + reps + '</span>' : "") + '</div>' + (ctx.arms.note(a) ? '<p class="av-armcard-note">' + (0, ui_7.inline)(ctx.arms.note(a)) + '</p>' : "") +
                 '<div class="av-armcard-flags">' + (a === baseline ? '<span class="av-flag av-flag--base">baseline</span>' : "") + identicalFlags(ctx, a, ident.confirmed, ident.disputed) +
-                (!(0, common_3.isObject)(recorded[a]) ? '<span class="av-flag av-flag--warn">no recorded settings</span>' : "") + (idle.includes(a) ? '<span class="av-flag av-flag--warn">never ran</span>' : "") + '</div></div>';
+                (!(0, common_4.isObject)(recorded[a]) ? '<span class="av-flag av-flag--warn">no recorded settings</span>' : "") + (idle.includes(a) ? '<span class="av-flag av-flag--warn">never ran</span>' : "") + '</div></div>';
         }).join("") + '</div>';
 const coverage = idle.length || partial.length ? '<p class="av-callout-inline">' + (0, ui_7.icon)("alert") + '<span>Not every arm ran the same cases: ' + [
             ...idle.map(a => (0, core_15.esc)(ctx.arms.label(a)) + " never ran"),
@@ -3483,7 +3482,7 @@ const coverage = idle.length || partial.length ? '<p class="av-callout-inline">'
         ].join("; ") + '.</span></p>' : "";
 const missingNote = noSettings.length ? '<p class="av-callout-inline">' + (0, ui_7.icon)("alert") + '<span>' + (0, core_15.esc)((0, ui_7.listWords)(noSettings.map(a => ctx.arms.label(a)))) + ' ran with no recorded settings, so ' + (noSettings.length === 1 ? "it is" : "they are") + ' left out of the comparison below.</span></p>' : "";
 const pairList = !data || input.pairs === "off" ? [] : Array.isArray(input.pairs)
-            ? input.pairs.map(p => Array.isArray(p) ? { base: p[0], variant: p[1] } : (0, common_3.isObject)(p) ? { base: p.base, variant: p.variant } : null)
+            ? input.pairs.map(p => Array.isArray(p) ? { base: p[0], variant: p[1] } : (0, common_4.isObject)(p) ? { base: p.base, variant: p.variant } : null)
                 .filter((p) => !!p && typeof p.base === "string" && typeof p.variant === "string" && p.base !== p.variant).map(p => ({ ...p, label: "" }))
             : (0, trial_model_7.casePairs)(data);
 const pairsHere = pairList.filter(p => (0, trial_model_7.scenarioOf)(data || undefined, p.base) && (0, trial_model_7.scenarioOf)(data || undefined, p.variant));
@@ -3497,14 +3496,14 @@ byTurns.set(k, { extra, pairs: [...(byTurns.get(k)?.pairs || []), p] });
         }
 const pairsHtml = byTurns.size || pairsLeft.length ? '<div class="av-setup-part"><p class="av-dim-title">' + (0, ui_7.icon)("split") + 'Case variants</p>' + [...byTurns.values()].map(({ extra, pairs }) => {
 const turns = extra || ((0, trial_model_7.scenarioOf)(data, pairs[0].variant)?.followups || []).map(String);
-return '<div class="av-variant-set"><ul class="av-variants">' + pairs.map(p => '<li>' + (0, common_3.caseTag)(ctx, p.base) + (0, ui_7.icon)("arrow-right") + (0, common_3.caseTag)(ctx, p.variant) + '</li>').join("") + '</ul>' +
+return '<div class="av-variant-set"><ul class="av-variants">' + pairs.map(p => '<li>' + (0, common_4.caseTag)(ctx, p.base) + (0, ui_7.icon)("arrow-right") + (0, common_4.caseTag)(ctx, p.variant) + '</li>').join("") + '</ul>' +
                 '<p class="av-chart-note">' + (extra === null ? (pairs.length === 1 ? "This variant changes" : "These variants change") + " the follow-up turns rather than adding to them; " + (pairs.length === 1 ? "its" : "their") + " turns:" : extra.length ? (pairs.length === 1 ? "The variant adds " : "Each variant adds ") + (0, core_15.esc)((0, trial_model_7.addedTurnsLabel)(extra).replace(/^\+ /, "")) + ":" : "No follow-up turn is added.") + '</p>' +
                 turns.map((t, i) => (0, ui_7.message)(t, { label: (extra === null ? "Turn " : "Added turn ") + (i + 1), clamp: 6 })).join("") + '</div>';
         }).join("") + (pairsLeft.length ? '<p class="av-chart-note">' + (0, ui_7.icon)("alert") + 'Left out pairs whose cases the plan does not list: ' + (0, ui_7.listWords)(pairsLeft.map(p => '<code>' + (0, core_15.esc)(p.base) + '</code> → <code>' + (0, core_15.esc)(p.variant) + '</code>')) + '.</p>' : "") +
             '<p class="av-chart-note">A variant is the same case with something added; it is set against its base case, not counted as another case.</p></div>' : "";
 const textsDiffer = TEXTS.some(t => withSettings.some(a => (0, exports.canon)(recorded[a][t.text]) !== (0, exports.canon)(recorded[ref][t.text])));
 const settingsHtml = settingsCompare(ctx, {
-            ids: withSettings, ref, values: recorded, noun: "arm", hide: (0, common_3.strings)(input.hide),
+            ids: withSettings, ref, values: recorded, noun: "arm", hide: (0, common_4.strings)(input.hide),
             sharedTitle: single ? "Recorded settings" : noSettings.length ? "Shared by every arm with recorded settings" : "Shared by every arm",
             sameWords: (noSettings.length ? "Every recorded setting is the same among the arms that record settings" : "Every recorded setting is the same for all arms") + (textsDiffer ? "; only their texts differ, below." : "."),
         }, keys).html;
@@ -3520,7 +3519,7 @@ return textCompare(ctx, {
         }).join("");
 const judges = new Map();
 for (const a of arms) {
-const j = input.judge === null ? null : (0, common_3.isObject)(input.judge) ? input.judge : (0, trial_model_7.judgeFor)(data || undefined, a);
+const j = input.judge === null ? null : (0, common_4.isObject)(input.judge) ? input.judge : (0, trial_model_7.judgeFor)(data || undefined, a);
 if (!j)
 continue;
 const k = (0, exports.canon)(j);
@@ -3535,14 +3534,14 @@ return '<div class="av-judgecard"><dl class="av-facts av-facts--compact">' + Obj
 return (0, frame_3.frame)("setup", input, cards + coverage + missingNote + pairsHtml + settingsHtml + texts + ident.html + judgeHtml + unknownNote);
     }
 });
-define("blocks/contrast", ["require", "exports", "trial-model", "stats", "core", "blocks/frame", "ui", "blocks/common"], function (require, exports, trial_model_8, stats_4, core_16, frame_4, ui_8, common_4) {
+define("blocks/contrast", ["require", "exports", "trial-model", "stats", "core", "blocks/frame", "ui", "blocks/common"], function (require, exports, trial_model_8, stats_4, core_16, frame_4, ui_8, common_5) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fmtPoints = fmtPoints;
 exports.fmtPasses = fmtPasses;
 exports.variantSuffix = variantSuffix;
 exports.contrast = contrast;
-function fmtPoints(x) { return (0, core_16.isNum)(x) ? (0, common_4.ptsLabel)(x) : "—"; }
+function fmtPoints(x) { return (0, core_16.isNum)(x) ? (0, common_5.ptsLabel)(x) : "—"; }
 function fmtPasses(d) {
 return d === 0 ? "no change in passes" : (d > 0 ? "+" : "−") + (0, core_16.fmtInt)(Math.abs(d)) + (Math.abs(d) === 1 ? " pass" : " passes");
     }
@@ -3579,23 +3578,23 @@ const passesOf = (a, b) => (usable(a, b) ? (0, trial_model_8.passDifference)(a.k
 const sharedOf = (x, y) => { const s = new Set(y); return x.filter(r => s.has(r)).length; };
 function contrast(input, ctx) {
 input = input || {};
-const data = (0, common_4.trialOf)(ctx);
+const data = (0, common_5.trialOf)(ctx);
 const explicit = Array.isArray(input.rows) && input.rows.length > 0;
 if (!explicit && !data)
 return (0, frame_4.frame)("contrast", input, (0, frame_4.empty)("This view needs the trial's runs, or rows of counts."));
 const axes = data ? (0, trial_model_8.trialAxes)(data) : { arms: [], cases: [] };
 const notes = [];
-const thrRaw = (0, core_16.isNum)(input.threshold) ? input.threshold : (0, common_4.isObject)(input.threshold) && (0, core_16.isNum)(input.threshold.value) ? input.threshold.value : null;
+const thrRaw = (0, core_16.isNum)(input.threshold) ? input.threshold : (0, common_5.isObject)(input.threshold) && (0, core_16.isNum)(input.threshold.value) ? input.threshold.value : null;
 if (thrRaw !== null && Math.abs(thrRaw) > 1)
 notes.push("A threshold is a difference between pass rates as shares, from −1 to 1 (0.15 for 15 points); " + thrRaw + " is outside that range, so none is drawn.");
 const thr = thrRaw === null || Math.abs(thrRaw) > 1 ? null : thrRaw;
-const thrLabel = thr === null ? "" : ((0, common_4.isObject)(input.threshold) && (0, common_4.text)(input.threshold.label)) || "Threshold " + fmtPoints(thr);
+const thrLabel = thr === null ? "" : ((0, common_5.isObject)(input.threshold) && (0, common_5.text)(input.threshold.label)) || "Threshold " + fmtPoints(thr);
 const by0 = typeof input.by === "string" && BY.includes(input.by) ? input.by : undefined;
 if (input.by !== undefined && !by0)
 notes.push("“by” is one of arm, case or none; " + JSON.stringify(input.by) + " was ignored.");
 const rows = [];
-const sideA = (0, common_4.isObject)(input.a) ? input.a : null, sideB = (0, common_4.isObject)(input.b) ? input.b : null;
-let firstWord = (0, common_4.text)(sideA?.label) || "first", secondWord = (0, common_4.text)(sideB?.label) || "second", modeNote = (0, common_4.text)(sideA?.label) || (0, common_4.text)(sideB?.label) ? firstWord + " minus " + secondWord + "." : "";
+const sideA = (0, common_5.isObject)(input.a) ? input.a : null, sideB = (0, common_5.isObject)(input.b) ? input.b : null;
+let firstWord = (0, common_5.text)(sideA?.label) || "first", secondWord = (0, common_5.text)(sideB?.label) || "second", modeNote = (0, common_5.text)(sideA?.label) || (0, common_5.text)(sideB?.label) ? firstWord + " minus " + secondWord + "." : "";
 let floored = false;
 const armLabel = (a) => ctx.arms.label(a);
 const trace = (fs, title) => (0, ui_8.traceRuns)(fs, title);
@@ -3617,7 +3616,7 @@ worst = c;
                 }
             }
 const pct = (x) => Math.round(x * 100) + "%";
-return gap >= MIX_GAP ? "The sides weight the cases differently: " + (0, common_4.caseName)(ctx, worst) + " is " + pct(A.m.get(worst) / A.n) + " of " + wa + "’s valid runs and " + pct(B.m.get(worst) / B.n) + " of " + wb + "’s, so the pooled difference mixes how hard each case is with the difference between the sides; read the cases." : "";
+return gap >= MIX_GAP ? "The sides weight the cases differently: " + (0, common_5.caseName)(ctx, worst) + " is " + pct(A.m.get(worst) / A.n) + " of " + wa + "’s valid runs and " + pct(B.m.get(worst) / B.n) + " of " + wb + "’s, so the pooled difference mixes how hard each case is with the difference between the sides; read the cases." : "";
         };
 const row = (r) => ({ ...r, shared: r.shared || 0, uneven: r.uneven || "", d: diffOf(r.a, r.b), iv: ivOf(r.a, r.b, r.shared || 0) });
 if (explicit) {
@@ -3639,7 +3638,7 @@ const bad = k === null || n === null ? "missing" : n < 0 || k < 0 || k > n ? "im
 return { k: k ?? 0, n: n ?? 0, inv: (0, core_16.isNum)(inv) && inv > 0 ? Math.floor(inv) : 0, pooled, over: pooled ? (0, ui_8.plural)(pooled, "case") : "", mixed: false, ...(bad ? { bad, given: (k === null ? "?" : (0, core_16.fmtInt)(k)) + "/" + (n === null ? "?" : (0, core_16.fmtInt)(n)) } : {}) };
             };
 for (const r of input.rows || []) {
-if (!(0, common_4.isObject)(r)) {
+if (!(0, common_5.isObject)(r)) {
 notes.push("Left out a row that is not an object.");
 continue;
                 }
@@ -3647,9 +3646,9 @@ const arm = typeof r.arm === "string" ? r.arm : undefined, vs = typeof r.vs === 
 const p1 = (0, stats_4.countPooling)(perCase(arm), r.cases, input.independent), p2 = (0, stats_4.countPooling)(perCase(vs), r.cases, input.independent);
 const a = side(r.k1, r.n1, r.invalid1, p1), b = side(r.k2, r.n2, r.invalid2, p2);
 const known = (x) => !!x && axes.arms.includes(x);
-const head = (0, common_4.text)(r.label) ? (0, ui_8.inline)((0, common_4.text)(r.label)) : arm || vs ? (arm ? (known(arm) ? ctx.arms.tag(arm) : (0, core_16.esc)(arm)) : "First") + '<span class="av-vs">vs</span>' + (vs ? (known(vs) ? ctx.arms.tag(vs) : (0, core_16.esc)(vs)) : "second") : "Row " + (rows.length + 1);
-const plain = (0, common_4.text)(r.label) || [arm ? (known(arm) ? armLabel(arm) : arm) : "first", vs ? (known(vs) ? armLabel(vs) : vs) : "second"].join(" vs ");
-rows.push(row({ level: 0, head, plain, arm: known(arm) ? arm : undefined, a, b, identical: r.identical === true, note: (0, common_4.text)(r.note), band: null, trace: known(arm) || known(vs) ? trace([...(known(arm) ? [{ arm, as: "First" }] : []), ...(known(vs) ? [{ arm: vs, as: "Second" }] : [])], plain) : "" }));
+const head = (0, common_5.text)(r.label) ? (0, ui_8.inline)((0, common_5.text)(r.label)) : arm || vs ? (arm ? (known(arm) ? ctx.arms.tag(arm) : (0, core_16.esc)(arm)) : "First") + '<span class="av-vs">vs</span>' + (vs ? (known(vs) ? ctx.arms.tag(vs) : (0, core_16.esc)(vs)) : "second") : "Row " + (rows.length + 1);
+const plain = (0, common_5.text)(r.label) || [arm ? (known(arm) ? armLabel(arm) : arm) : "first", vs ? (known(vs) ? armLabel(vs) : vs) : "second"].join(" vs ");
+rows.push(row({ level: 0, head, plain, arm: known(arm) ? arm : undefined, a, b, identical: r.identical === true, note: (0, common_5.text)(r.note), band: null, trace: known(arm) || known(vs) ? trace([...(known(arm) ? [{ arm, as: "First" }] : []), ...(known(vs) ? [{ arm: vs, as: "Second" }] : [])], plain) : "" }));
             }
 if (floored)
 notes.push("Fractional counts were rounded down to whole runs.");
@@ -3672,9 +3671,9 @@ return none("arms");
 if (!caseSel.ids.length)
 return none("cases");
 const arms = armSel.ids, cases = caseSel.ids;
-const identical = (Array.isArray(input.identical) ? input.identical : []).map(common_4.strings).map(g => g.filter(a => axes.arms.includes(a))).filter(g => g.length > 1);
+const identical = (Array.isArray(input.identical) ? input.identical : []).map(common_5.strings).map(g => g.filter(a => axes.arms.includes(a))).filter(g => g.length > 1);
 const sameGroup = (x, y) => identical.some(g => g.includes(x) && g.includes(y));
-const suffix = input.pair === undefined ? "" : (0, common_4.isObject)(input.pair) ? (0, common_4.text)(input.pair.suffix) : (0, common_4.text)(input.pair);
+const suffix = input.pair === undefined ? "" : (0, common_5.isObject)(input.pair) ? (0, common_5.text)(input.pair.suffix) : (0, common_5.text)(input.pair);
 const sideCases = (s) => !!s && (s.cases !== undefined || s.case !== undefined);
 if (baselineSel.asked && !baselines.length)
 return (0, frame_4.frame)("contrast", input, (0, frame_4.empty)("The baseline this view names is not an arm of this trial, so it compares nothing. " + notes.join(" ")));
@@ -3690,7 +3689,7 @@ const found = (0, trial_model_8.casePairs)(data).filter(p => cases.includes(p.ba
 const auto = found.length ? null : variantSuffix(cases);
 const list = found.length ? found.map(p => [p.variant, p.base]) : auto ? cases.filter(c => c.endsWith(auto) && c.length > auto.length && cases.includes(c.slice(0, -auto.length))).map(c => [c, c.slice(0, -auto.length)]) : [];
 if (list.length) {
-pairing = { a: list.map(x => x[0]), b: list.map(x => x[1]), aLabel: list.length === 1 ? (0, common_4.caseName)(ctx, list[0][0]) : found.length ? "Variants" : "Variant (" + auto + ")", bLabel: list.length === 1 ? (0, common_4.caseName)(ctx, list[0][1]) : "Base cases" };
+pairing = { a: list.map(x => x[0]), b: list.map(x => x[1]), aLabel: list.length === 1 ? (0, common_5.caseName)(ctx, list[0][0]) : found.length ? "Variants" : "Variant (" + auto + ")", bLabel: list.length === 1 ? (0, common_5.caseName)(ctx, list[0][1]) : "Base cases" };
 notes.push(found.length ? "Each variant repeats its base case’s task and adds follow-up turns, as the plan records them." : "Paired by the name suffix “" + auto + "”: the plan does not record these cases as one task with turns added, so check that each pair differs only by what the suffix names.");
                 }
             }
@@ -3698,7 +3697,7 @@ if (sideA || sideB || pairing) {
 const pick = (s, key, one, all, known) => {
 if (!s || (s[key] === undefined && s[one] === undefined))
 return all;
-const sel = (0, trial_model_8.selection)((0, common_4.strings)(s[key]).concat(typeof s[one] === "string" ? [s[one]] : []), known);
+const sel = (0, trial_model_8.selection)((0, common_5.strings)(s[key]).concat(typeof s[one] === "string" ? [s[one]] : []), known);
 named(sel, key);
 return sel.ids.length ? sel.ids : null;
                 };
@@ -3707,12 +3706,12 @@ const aCases0 = pairing ? pairing.a : pick(sideA, "cases", "case", cases, axes.c
 if (!aArms || !bArms || !aCases0 || !bCases0 || !aArms.length || !bArms.length)
 return (0, frame_4.frame)("contrast", input, (0, frame_4.empty)("A side names no arm or case of this trial, so there is nothing to compare. " + notes.join(" ")));
 const aCases = aCases0, bCases = bCases0;
-const auto = (s, as, cs, first) => (0, common_4.text)(s?.label) || (pairing ? (first ? pairing.aLabel : pairing.bLabel) : as.length !== arms.length || as.length === 1 ? (0, ui_8.listWords)(as.map(armLabel)) : cs.length === 1 ? (0, common_4.caseName)(ctx, cs[0]) : first ? "First side" : "Second side");
+const auto = (s, as, cs, first) => (0, common_5.text)(s?.label) || (pairing ? (first ? pairing.aLabel : pairing.bLabel) : as.length !== arms.length || as.length === 1 ? (0, ui_8.listWords)(as.map(armLabel)) : cs.length === 1 ? (0, common_5.caseName)(ctx, cs[0]) : first ? "First side" : "Second side");
 const aLabel = auto(sideA, aArms, aCases, true), bLabel = auto(sideB, bArms, bCases, false);
 firstWord = aLabel;
 secondWord = bLabel;
 modeNote = aLabel + " minus " + bLabel + ".";
-const runsA = (0, common_4.runsOf)(ctx, aArms, aCases), runsB = (0, common_4.runsOf)(ctx, bArms, bCases);
+const runsA = (0, common_5.runsOf)(ctx, aArms, aCases), runsB = (0, common_5.runsOf)(ctx, bArms, bCases);
 const by = by0 || (aCases.length > 1 && aCases.length === bCases.length ? "case" : "none");
 const A = sideOf(runsA), B = sideOf(runsB), shared = sharedOf(runsA, runsB);
 if (shared)
@@ -3721,7 +3720,7 @@ const headTitle = aLabel + " vs " + bLabel;
 rows.push(row({ level: 0, head: '<span class="av-dside">' + (0, core_16.esc)(aLabel) + '</span><span class="av-vs">vs</span><span class="av-dside">' + (0, core_16.esc)(bLabel) + '</span>', plain: headTitle, a: A, b: B, shared, uneven: caseMix(runsA, runsB, aLabel, bLabel), identical: false, note: by !== "none" ? "All together" : "", band: null, trace: trace([{ arm: aArms, case: aCases, as: aLabel }, { arm: bArms, case: bCases, as: bLabel }], headTitle) }));
 if (by === "arm") {
 for (const arm of aArms.filter(x => bArms.includes(x))) {
-const ra = (0, common_4.runsOf)(ctx, [arm], aCases), rb = (0, common_4.runsOf)(ctx, [arm], bCases);
+const ra = (0, common_5.runsOf)(ctx, [arm], aCases), rb = (0, common_5.runsOf)(ctx, [arm], bCases);
 rows.push(row({ level: 1, head: ctx.arms.tag(arm), plain: armLabel(arm), arm, a: sideOf(ra), b: sideOf(rb), shared: sharedOf(ra, rb), uneven: caseMix(ra, rb, aLabel, bLabel), identical: false, note: "", band: null, trace: trace([{ arm, case: aCases, as: aLabel }, { arm, case: bCases, as: bLabel }], armLabel(arm) + ": " + headTitle) }));
                     }
                 }
@@ -3729,9 +3728,9 @@ rows.push(row({ level: 1, head: ctx.arms.tag(arm), plain: armLabel(arm), arm, a:
 const positional = aCases.length === bCases.length && aCases.some((c, i) => c !== bCases[i]);
 const list = positional ? aCases.map((c, i) => [c, bCases[i]]) : aCases.filter(c => bCases.includes(c)).map(c => [c, c]);
 for (const [ca, cb] of list) {
-const ra = (0, common_4.runsOf)(ctx, aArms, [ca]), rb = (0, common_4.runsOf)(ctx, bArms, [cb]);
-const head = ca === cb ? (0, common_4.caseTag)(ctx, ca) : (0, common_4.caseTag)(ctx, ca) + '<span class="av-vs">vs</span>' + (0, common_4.caseTag)(ctx, cb);
-const plain = ca === cb ? (0, common_4.caseName)(ctx, ca) : (0, common_4.caseName)(ctx, ca) + " vs " + (0, common_4.caseName)(ctx, cb);
+const ra = (0, common_5.runsOf)(ctx, aArms, [ca]), rb = (0, common_5.runsOf)(ctx, bArms, [cb]);
+const head = ca === cb ? (0, common_5.caseTag)(ctx, ca) : (0, common_5.caseTag)(ctx, ca) + '<span class="av-vs">vs</span>' + (0, common_5.caseTag)(ctx, cb);
+const plain = ca === cb ? (0, common_5.caseName)(ctx, ca) : (0, common_5.caseName)(ctx, ca) + " vs " + (0, common_5.caseName)(ctx, cb);
 rows.push(row({ level: 1, head, plain, caseId: ca, a: sideOf(ra), b: sideOf(rb), shared: sharedOf(ra, rb), identical: false, note: "", band: null, trace: trace([{ arm: aArms, case: ca, as: aLabel }, { arm: bArms, case: cb, as: bLabel }], plain) }));
                     }
                 }
@@ -3764,9 +3763,9 @@ const note = (key, d) => { if (d !== null)
 chance.set(key, Math.max(chance.get(key) || 0, Math.abs(d))); };
 for (const g of identical)
 for (const x of g.slice(1)) {
-note("*", diffOf(sideOf((0, common_4.runsOf)(ctx, [x], cases)), sideOf((0, common_4.runsOf)(ctx, [g[0]], cases))));
+note("*", diffOf(sideOf((0, common_5.runsOf)(ctx, [x], cases)), sideOf((0, common_5.runsOf)(ctx, [g[0]], cases))));
 for (const c of cases)
-note(c, diffOf(sideOf((0, common_4.runsOf)(ctx, [x], [c])), sideOf((0, common_4.runsOf)(ctx, [g[0]], [c]))));
+note(c, diffOf(sideOf((0, common_5.runsOf)(ctx, [x], [c])), sideOf((0, common_5.runsOf)(ctx, [g[0]], [c]))));
                     }
 const extra = identical.flatMap(g => g.slice(1).map(x => [x, g[0]])).filter(([x, y]) => !pairs.some(([p, q]) => (p === x && q === y) || (p === y && q === x)));
 pairs = [...pairs, ...extra];
@@ -3774,15 +3773,15 @@ const by = by0 === "arm" ? "none" : by0 || (cases.length > 1 ? "case" : "none");
 const multiBase = baselines.length > 1;
 for (const [a, b] of pairs) {
 const ident = sameGroup(a, b);
-const ra = (0, common_4.runsOf)(ctx, [a], cases), rb = (0, common_4.runsOf)(ctx, [b], cases);
+const ra = (0, common_5.runsOf)(ctx, [a], cases), rb = (0, common_5.runsOf)(ctx, [b], cases);
 const plain = armLabel(a) + " vs " + armLabel(b);
 rows.push(row({ level: 0, head: ctx.arms.tag(a) + '<span class="av-vs">vs</span>' + ctx.arms.tag(b, { id: false }), plain, arm: a, a: sideOf(ra), b: sideOf(rb), uneven: caseMix(ra, rb, armLabel(a), armLabel(b)), identical: ident, note: "", band: ident ? null : chance.get("*") ?? null, trace: trace([{ arm: a, case: cases, as: armLabel(a) }, { arm: b, case: cases, as: armLabel(b) }], plain) }));
 if (by === "case" && cases.length > 1)
 for (const c of cases) {
-const ca = sideOf((0, common_4.runsOf)(ctx, [a], [c])), cb = sideOf((0, common_4.runsOf)(ctx, [b], [c]));
+const ca = sideOf((0, common_5.runsOf)(ctx, [a], [c])), cb = sideOf((0, common_5.runsOf)(ctx, [b], [c]));
 if (!ca.n && !cb.n && !ca.inv && !cb.inv)
 continue;
-rows.push(row({ level: 1, head: (0, common_4.caseTag)(ctx, c), plain: plain + " · " + (0, common_4.caseName)(ctx, c), arm: a, caseId: c, a: ca, b: cb, identical: ident, note: "", band: ident ? null : chance.get(c) ?? null, trace: trace([{ arm: a, case: c, as: armLabel(a) }, { arm: b, case: c, as: armLabel(b) }], plain + " · " + (0, common_4.caseName)(ctx, c)) }));
+rows.push(row({ level: 1, head: (0, common_5.caseTag)(ctx, c), plain: plain + " · " + (0, common_5.caseName)(ctx, c), arm: a, caseId: c, a: ca, b: cb, identical: ident, note: "", band: ident ? null : chance.get(c) ?? null, trace: trace([{ arm: a, case: c, as: armLabel(a) }, { arm: b, case: c, as: armLabel(b) }], plain + " · " + (0, common_5.caseName)(ctx, c)) }));
                         }
                 }
 modeNote = baselines.length ? "Each arm minus " + (multiBase ? "each baseline in turn" : armLabel(baselines[0])) + "." : identical.length ? "Each copy minus the first of its identical group." : "";
@@ -3889,7 +3888,7 @@ const body = '<div class="av-chart av-contrast" style="' + (0, ui_8.gridStyle)(s
 return (0, frame_4.frame)("contrast", input, body);
     }
 });
-define("blocks/cases", ["require", "exports", "trial-model", "stats", "core", "failure", "blocks/frame", "ui", "blocks/common", "blocks/contrast", "report"], function (require, exports, trial_model_9, stats_5, core_17, failure_2, frame_5, ui_9, common_5, contrast_1, report_1) {
+define("blocks/cases", ["require", "exports", "trial-model", "stats", "core", "failure", "blocks/frame", "ui", "blocks/common", "blocks/contrast", "report"], function (require, exports, trial_model_9, stats_5, core_17, failure_2, frame_5, ui_9, common_6, contrast_1, report_1) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.caseAnchor = caseAnchor;
@@ -3931,30 +3930,30 @@ if (typeof p[0] === "string" && typeof p[1] === "string")
 add(p[0], p[1], undefined, "explicit");
 continue;
             }
-if (!(0, common_5.isObject)(p))
+if (!(0, common_6.isObject)(p))
 continue;
 if ("suffix" in p && typeof p.suffix === "string" && p.suffix) {
 const suffix = p.suffix, found = cases.filter(c => c.endsWith(suffix) && c.length > suffix.length && cases.includes(c.slice(0, -suffix.length)));
 if (!found.length)
 notes.push("No case of this view ends with “" + suffix + "” while its base case also ran, so that suffix pairs nothing.");
 for (const c of found)
-add(c.slice(0, -suffix.length), c, (0, common_5.text)(p.label) || undefined, "explicit", (0, common_5.text)(p.baseLabel) || undefined);
+add(c.slice(0, -suffix.length), c, (0, common_6.text)(p.label) || undefined, "explicit", (0, common_6.text)(p.baseLabel) || undefined);
 continue;
             }
 const q = p;
 if (typeof q.base !== "string")
 continue;
-const baseLabel = (0, common_5.text)(q.baseLabel) || undefined;
+const baseLabel = (0, common_6.text)(q.baseLabel) || undefined;
 if (typeof q.variant === "string")
-add(q.base, q.variant, (0, common_5.text)(q.label) || undefined, "explicit", baseLabel);
+add(q.base, q.variant, (0, common_6.text)(q.label) || undefined, "explicit", baseLabel);
 if (Array.isArray(q.variants)) {
 for (const v of q.variants)
 if (typeof v === "string")
-add(q.base, v, (0, common_5.text)(q.label) || undefined, "explicit", baseLabel);
+add(q.base, v, (0, common_6.text)(q.label) || undefined, "explicit", baseLabel);
             }
-            else if ((0, common_5.isObject)(q.variants)) {
+            else if ((0, common_6.isObject)(q.variants)) {
 for (const [v, l] of Object.entries(q.variants))
-add(q.base, v, (0, common_5.text)(l) || (0, common_5.text)(q.label) || undefined, "explicit", baseLabel);
+add(q.base, v, (0, common_6.text)(l) || (0, common_6.text)(q.label) || undefined, "explicit", baseLabel);
             }
         }
 return { sets, notes };
@@ -3962,13 +3961,13 @@ return { sets, notes };
 function dots(ctx, runs) {
 return runs.slice().sort((a, b) => (a.repeat ?? 0) - (b.repeat ?? 0)).map(r => {
 const o = (0, trial_model_9.outcomeOf)(r), i = ctx.runIndex.get(r);
-const said = (0, common_5.caseName)(ctx, r.scenario) + " · " + ctx.arms.label(r.arm) + (typeof r.repeat === "number" ? " · repeat " + r.repeat : "") + " · " + core_17.outcomeLabel[o];
+const said = (0, common_6.caseName)(ctx, r.scenario) + " · " + ctx.arms.label(r.arm) + (typeof r.repeat === "number" ? " · repeat " + r.repeat : "") + " · " + core_17.outcomeLabel[o];
 return '<button type="button" class="av-rd av-rd--' + o + '" data-av-run="' + i + '" tabindex="-1" aria-label="' + (0, core_17.esc)(said) + '"' + (0, ui_9.tipAttr)(said) + '>' + (0, ui_9.outcomeMark)(o) + '</button>';
         }).join("");
     }
 const whole = (t) => Math.max(6, t.split(/\r\n?|\n/).length + 1, Math.ceil(t.length / 90) + 1);
 function cases(input, ctx) {
-const data = (0, common_5.trialOf)(ctx);
+const data = (0, common_6.trialOf)(ctx);
 if (!data)
 return (0, frame_5.frame)("cases", input, (0, frame_5.empty)("This view needs the trial's runs."));
 const axes = (0, trial_model_9.trialAxes)(data);
@@ -3991,9 +3990,9 @@ if (!caseList.length)
 return (0, frame_5.frame)("cases", input, (0, frame_5.empty)("No case ran."));
 const anchors = new Map(caseList.map(c => [c, (0, report_1.claimId)(ctx, caseAnchor(c), ["-tab"])]));
 const anchorOf = (c) => anchors.get(c) || caseAnchor(c);
-const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => (0, common_5.isObject)(g) && (0, common_5.text)(g.label)).map(g => ({ label: (0, common_5.text)(g.label), cases: (0, common_5.strings)(g.cases), note: (0, common_5.text)(g.note) }));
+const groups = (Array.isArray(input.groups) ? input.groups : []).filter(g => (0, common_6.isObject)(g) && (0, common_6.text)(g.label)).map(g => ({ label: (0, common_6.text)(g.label), cases: (0, common_6.strings)(g.cases), note: (0, common_6.text)(g.note) }));
 const groupOf = (c) => groups.find(g => g.cases.includes(c));
-const desc = (0, common_5.isObject)(input.descriptions) ? input.descriptions : {};
+const desc = (0, common_6.isObject)(input.descriptions) ? input.descriptions : {};
 const multi = arms.length > 1;
 const uid = (0, core_17.hash)(caseList.join("|") + (input.id || ""));
 const passWords = (d) => d === null ? "" : '<span class="av-dos-passes av-num">' + (0, core_17.esc)((0, contrast_1.fmtPasses)(d)) + '</span>';
@@ -4001,7 +4000,7 @@ const dossier = (c, i) => {
 const sc = (0, trial_model_9.scenarioOf)(data, c);
 const pair = pairs.find(p => p.variant === c);
 const variantsOf = pairs.filter(p => p.base === c);
-const runsAll = (0, common_5.runsOf)(ctx, arms, [c]);
+const runsAll = (0, common_6.runsOf)(ctx, arms, [c]);
 const t = (0, trial_model_9.tally)(runsAll);
 const description = (0, ui_9.prose)(desc[c], "av-prose") || (sc && typeof sc.description === "string" && sc.description ? (0, ui_9.prose)(sc.description, "av-prose") : "");
 const followups = Array.isArray(sc?.followups) ? sc.followups.filter(f => typeof f === "string") : [];
@@ -4009,8 +4008,8 @@ const required = Array.isArray(sc?.required) ? sc.required.filter(x => typeof x 
 const jq = (0, trial_model_9.judgeQuestion)(sc), jp = (0, trial_model_9.judgePassWhen)(sc);
 const judging = (0, trial_model_9.judgeRole)(sc), decides = judging === "decides", advisory = judging === "advisory";
 const unjudged = decides ? arms.filter(a => !(0, trial_model_9.judgeFor)(data, a)) : [];
-const asks = '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("quote") + 'What it asked</p>' + (sc && typeof sc.prompt === "string" ? (0, ui_9.message)(sc.prompt, { label: "Prompt", clamp: 10, title: "Prompt: " + (0, common_5.caseName)(ctx, c) }) : '<p class="av-muted">The plan records no prompt for this case.</p>') +
-                followups.map((f, k) => (0, ui_9.message)(f, { label: "Follow-up " + (k + 1), clamp: 6, title: "Follow-up " + (k + 1) + ": " + (0, common_5.caseName)(ctx, c) })).join("") +
+const asks = '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("quote") + 'What it asked</p>' + (sc && typeof sc.prompt === "string" ? (0, ui_9.message)(sc.prompt, { label: "Prompt", clamp: 10, title: "Prompt: " + (0, common_6.caseName)(ctx, c) }) : '<p class="av-muted">The plan records no prompt for this case.</p>') +
+                followups.map((f, k) => (0, ui_9.message)(f, { label: "Follow-up " + (k + 1), clamp: 6, title: "Follow-up " + (k + 1) + ": " + (0, common_6.caseName)(ctx, c) })).join("") +
                 (description ? "" : '<p class="av-muted">The plan records no description for this case.</p>') + '</div>';
 const role = sc && typeof sc.judge_role === "string" && sc.judge_role ? sc.judge_role : "";
 const passWhen = '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("target") + 'What counted as a pass</p>' +
@@ -4021,18 +4020,18 @@ const passWhen = '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.
                 (jq ? (0, ui_9.message)(jq, { label: "Judge question", clamp: whole(jq) }) : "") + (jp ? (0, ui_9.message)(jp, { label: "The judge passes it when", clamp: whole(jp) }) : "") + (role ? (0, ui_9.message)(role, { label: "Judge role", clamp: 6 }) : "") +
                 (sc && typeof sc.artifact === "string" && sc.artifact ? '<p class="av-chart-note">Artifact: <code>' + (0, core_17.esc)(sc.artifact) + '</code></p>' : "") + '</div>';
 const results = '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("grid") + (multi ? "How each arm did" : "How it went") + '</p><div class="av-dos-results">' + arms.map(a => {
-const rs = (0, common_5.runsOf)(ctx, [a], [c]);
+const rs = (0, common_6.runsOf)(ctx, [a], [c]);
 if (!rs.length)
 return '<div class="av-dos-arm is-unrun" data-arm="' + (0, core_17.esc)(a) + '"><div class="av-dos-arm-label">' + ctx.arms.tag(a) + '</div><p class="av-muted">Did not run this case.</p></div>';
 const ta = (0, trial_model_9.tally)(rs);
 let vs = "";
 if (pair) {
-const tb = (0, trial_model_9.tally)((0, common_5.runsOf)(ctx, [a], [pair.base]));
+const tb = (0, trial_model_9.tally)((0, common_6.runsOf)(ctx, [a], [pair.base]));
 const d = ta.valid && tb.valid ? ta.pass / ta.valid - tb.pass / tb.valid : null;
 const iv = d !== null && ta.interval && tb.interval ? (0, stats_5.newcombe)(ta.pass, ta.valid, tb.pass, tb.valid) : null;
-vs = d === null ? "" : '<span class="av-dos-vs"' + (0, ui_9.tipAttr)("Against its base case, " + (0, common_5.caseName)(ctx, pair.base) + ": " + (tb.pass + " of " + tb.valid)) + '>' + (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(Math.round(d * 100)) + ' pts vs base' + (iv ? ' <span class="av-muted">(' + (iv[0] > 0 ? "+" : iv[0] < 0 ? "−" : "") + Math.abs(Math.round(iv[0] * 100)) + " to " + (iv[1] > 0 ? "+" : iv[1] < 0 ? "−" : "") + Math.abs(Math.round(iv[1] * 100)) + ')</span>' : "") + '</span>' + passWords((0, trial_model_9.passDifference)(ta.pass, ta.valid, tb.pass, tb.valid));
+vs = d === null ? "" : '<span class="av-dos-vs"' + (0, ui_9.tipAttr)("Against its base case, " + (0, common_6.caseName)(ctx, pair.base) + ": " + (tb.pass + " of " + tb.valid)) + '>' + (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(Math.round(d * 100)) + ' pts vs base' + (iv ? ' <span class="av-muted">(' + (iv[0] > 0 ? "+" : iv[0] < 0 ? "−" : "") + Math.abs(Math.round(iv[0] * 100)) + " to " + (iv[1] > 0 ? "+" : iv[1] < 0 ? "−" : "") + Math.abs(Math.round(iv[1] * 100)) + ')</span>' : "") + '</span>' + passWords((0, trial_model_9.passDifference)(ta.pass, ta.valid, tb.pass, tb.valid));
                 }
-return '<div class="av-dos-arm" data-arm="' + (0, core_17.esc)(a) + '"><div class="av-dos-arm-label">' + ctx.arms.tag(a) + '</div><div class="av-dos-dots" data-av-roving>' + dots(ctx, rs) + '</div><div class="av-dos-rate">' + '<button type="button" class="av-cellbtn"' + (0, ui_9.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_5.caseName)(ctx, c)) + '>' + (0, common_5.rateCell)(ta, { units: false }) + '</button>' + vs + '</div></div>';
+return '<div class="av-dos-arm" data-arm="' + (0, core_17.esc)(a) + '"><div class="av-dos-arm-label">' + ctx.arms.tag(a) + '</div><div class="av-dos-dots" data-av-roving>' + dots(ctx, rs) + '</div><div class="av-dos-rate">' + '<button type="button" class="av-cellbtn"' + (0, ui_9.traceRuns)({ arm: a, case: c }, ctx.arms.label(a) + " on " + (0, common_6.caseName)(ctx, c)) + '>' + (0, common_6.rateCell)(ta, { units: false }) + '</button>' + vs + '</div></div>';
             }).join("") + '</div></div>';
 const failed = runsAll.filter(r => r.passed === false);
 const causes = new Map();
@@ -4078,28 +4077,28 @@ const cc = (0, trial_model_9.caseChecks)(data, c, arms);
 const checkRows = [...cc.required.map(r => ({ name: r.name, req: true, cells: r.cells })), ...(cc.judge ? [{ name: "judge", req: true, cells: cc.judge }] : []), ...cc.measures.filter(m => m.kind === "boolean").map(m => ({ name: m.name, req: false, cells: m.cells }))];
 const checksHtml = checkRows.length ? '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("check") + 'Checks over valid runs</p><div class="av-table-wrap" tabindex="0" role="region" aria-label="Checks in this case"><table class="av-table av-table--mini"><thead><tr><th scope="col">Check</th>' + arms.map(a => '<th scope="col">' + ctx.arms.tag(a, { id: false }) + '</th>').join("") + '</tr></thead><tbody>' +
                 checkRows.map(r => '<tr' + (r.req ? "" : ' class="is-measure"') + '><th scope="row">' + (r.name === "judge" ? (0, ui_9.icon)("judge") + "Judge said pass" : '<code>' + (0, core_17.esc)(r.name) + '</code>') + (r.req ? "" : ' <span class="av-flag">recorded</span>') + '</th>' + arms.map(a => { const x = r.cells[a]; return '<td>' + (x && x.n ? (0, ui_9.meter)(x.k, x.n, r.req ? "pass" : "accent") + ' ' + (0, ui_9.kn)(x.k, x.n) : '<span class="av-muted">—</span>') + '</td>'; }).join("") + '</tr>').join("") + '</tbody></table></div></div>' : "";
-const nav = '<div class="av-dos-nav">' + (i > 0 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i - 1]) + '" data-av-case-step="-1">' + (0, ui_9.icon)("arrow-left") + (0, core_17.esc)((0, common_5.caseName)(ctx, caseList[i - 1])) + '</a>' : "<span></span>") + (i < caseList.length - 1 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i + 1]) + '" data-av-case-step="1">' + (0, core_17.esc)((0, common_5.caseName)(ctx, caseList[i + 1])) + (0, ui_9.icon)("arrow-right") + '</a>' : "") + '</div>';
+const nav = '<div class="av-dos-nav">' + (i > 0 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i - 1]) + '" data-av-case-step="-1">' + (0, ui_9.icon)("arrow-left") + (0, core_17.esc)((0, common_6.caseName)(ctx, caseList[i - 1])) + '</a>' : "<span></span>") + (i < caseList.length - 1 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i + 1]) + '" data-av-case-step="1">' + (0, core_17.esc)((0, common_6.caseName)(ctx, caseList[i + 1])) + (0, ui_9.icon)("arrow-right") + '</a>' : "") + '</div>';
 const group = groupOf(c);
-const baseTally = pair ? (0, trial_model_9.tally)((0, common_5.runsOf)(ctx, arms, [pair.base])) : null;
+const baseTally = pair ? (0, trial_model_9.tally)((0, common_6.runsOf)(ctx, arms, [pair.base])) : null;
 return '<section class="av-dossier" id="' + anchorOf(c) + '" data-case="' + (0, core_17.esc)(c) + '" role="tabpanel" aria-labelledby="' + anchorOf(c) + '-tab" tabindex="-1">' +
-                '<header class="av-dos-head"><p class="av-dos-kicker av-num">Case ' + (i + 1) + ' of ' + caseList.length + (group ? ' · ' + (0, core_17.esc)(group.label) : "") + '</p>' + (group?.note && input.index === false ? '<p class="av-dos-group-note av-muted">' + (0, core_17.esc)(group.note) + '</p>' : "") + '<h4 class="av-dos-title">' + (0, common_5.caseTag)(ctx, c, pairs) + (baseLabels.has(c) ? '<span class="av-variant-tag">' + (0, core_17.esc)(baseLabels.get(c)) + '</span>' : "") + '</h4>' +
-                (pair ? '<p class="av-dos-variant">' + (0, ui_9.icon)("split") + 'A variant of <a href="#' + anchorOf(pair.base) + '" data-av-case-link>' + (0, core_17.esc)((0, common_5.caseName)(ctx, pair.base)) + '</a>' + (baseLabels.has(pair.base) ? ' (' + (0, core_17.esc)(baseLabels.get(pair.base)) + ')' : "") + ': ' + (0, core_17.esc)(pair.label || "variant") + '</p>' : variantsOf.length ? '<p class="av-dos-variant">' + (0, ui_9.icon)("split") + 'Also run as ' + variantsOf.map(p => '<a href="#' + anchorOf(p.variant) + '" data-av-case-link>' + (0, core_17.esc)((0, common_5.caseName)(ctx, p.variant)) + '</a> (' + (0, core_17.esc)(p.label) + ')').join(", ") + '</p>' : "") +
+                '<header class="av-dos-head"><p class="av-dos-kicker av-num">Case ' + (i + 1) + ' of ' + caseList.length + (group ? ' · ' + (0, core_17.esc)(group.label) : "") + '</p>' + (group?.note && input.index === false ? '<p class="av-dos-group-note av-muted">' + (0, core_17.esc)(group.note) + '</p>' : "") + '<h4 class="av-dos-title">' + (0, common_6.caseTag)(ctx, c, pairs) + (baseLabels.has(c) ? '<span class="av-variant-tag">' + (0, core_17.esc)(baseLabels.get(c)) + '</span>' : "") + '</h4>' +
+                (pair ? '<p class="av-dos-variant">' + (0, ui_9.icon)("split") + 'A variant of <a href="#' + anchorOf(pair.base) + '" data-av-case-link>' + (0, core_17.esc)((0, common_6.caseName)(ctx, pair.base)) + '</a>' + (baseLabels.has(pair.base) ? ' (' + (0, core_17.esc)(baseLabels.get(pair.base)) + ')' : "") + ': ' + (0, core_17.esc)(pair.label || "variant") + '</p>' : variantsOf.length ? '<p class="av-dos-variant">' + (0, ui_9.icon)("split") + 'Also run as ' + variantsOf.map(p => '<a href="#' + anchorOf(p.variant) + '" data-av-case-link>' + (0, core_17.esc)((0, common_6.caseName)(ctx, p.variant)) + '</a> (' + (0, core_17.esc)(p.label) + ')').join(", ") + '</p>' : "") +
                 '<p class="av-dos-sum av-num">' + (t.valid ? '<b>' + (0, core_17.fmtInt)(t.pass) + '</b> of ' + (0, core_17.fmtInt)(t.valid) + ' valid runs passed' + (multi ? " across all arms" : "") + (t.interval && !multi ? " · " + (0, core_17.fmtPct)(t.rate) + " (95% " + (0, ui_9.pctRange)(t.interval) + ")" : "") : "No valid run") + (t.invalid ? ' · <span class="av-inv-count">' + (0, ui_9.plural)(t.invalid, "invalid run") + '</span>' : "") +
-                (baseTally && (0, trial_model_9.passDifference)(t.pass, t.valid, baseTally.pass, baseTally.valid) !== null ? ' · ' + passWords((0, trial_model_9.passDifference)(t.pass, t.valid, baseTally.pass, baseTally.valid)) + ' against ' + (0, core_17.esc)((0, common_5.caseName)(ctx, pair.base)) + ' (' + (0, core_17.fmtInt)(baseTally.pass) + ' of ' + (0, core_17.fmtInt)(baseTally.valid) + ')' : "") + '</p></header>' +
+                (baseTally && (0, trial_model_9.passDifference)(t.pass, t.valid, baseTally.pass, baseTally.valid) !== null ? ' · ' + passWords((0, trial_model_9.passDifference)(t.pass, t.valid, baseTally.pass, baseTally.valid)) + ' against ' + (0, core_17.esc)((0, common_6.caseName)(ctx, pair.base)) + ' (' + (0, core_17.fmtInt)(baseTally.pass) + ' of ' + (0, core_17.fmtInt)(baseTally.valid) + ')' : "") + '</p></header>' +
                 (description ? '<div class="av-dos-desc">' + description + '</div>' : "") + results + asks + passWhen + why + invalidHtml + checksHtml + nav + '</section>';
         };
 const index = input.index === false ? "" : '<div class="av-cases-index" role="tablist" aria-orientation="vertical" aria-label="Cases">' + caseList.map((c, i) => {
-const t = (0, trial_model_9.tally)((0, common_5.runsOf)(ctx, arms, [c]));
-const pips = arms.map(a => { const ta = (0, trial_model_9.tally)((0, common_5.runsOf)(ctx, [a], [c])); return '<span class="av-pip" style="--c:' + ctx.arms.color(a) + ';--v:' + (ta.valid ? (ta.pass / ta.valid * 100).toFixed(1) : 0) + '%"' + (ta.valid ? "" : ' data-empty') + '></span>'; }).join("");
+const t = (0, trial_model_9.tally)((0, common_6.runsOf)(ctx, arms, [c]));
+const pips = arms.map(a => { const ta = (0, trial_model_9.tally)((0, common_6.runsOf)(ctx, [a], [c])); return '<span class="av-pip" style="--c:' + ctx.arms.color(a) + ';--v:' + (ta.valid ? (ta.pass / ta.valid * 100).toFixed(1) : 0) + '%"' + (ta.valid ? "" : ' data-empty') + '></span>'; }).join("");
 const isVariant = pairs.some(p => p.variant === c);
 const g = groupOf(c), prev = i > 0 ? groupOf(caseList[i - 1]) : undefined;
-return (g && g !== prev ? '<p class="av-cases-group">' + (0, core_17.esc)(g.label) + (g.note ? '<span class="av-cases-group-note">' + (0, core_17.esc)(g.note) + '</span>' : "") + '</p>' : "") + '<a class="av-case-tab' + (isVariant ? " is-variant" : "") + '" role="tab" id="' + anchorOf(c) + '-tab" href="#' + anchorOf(c) + '" aria-controls="' + anchorOf(c) + '" aria-selected="' + (i === 0 ? "true" : "false") + '" data-av-case-tab="' + (0, core_17.esc)(c) + '"><span class="av-case-tab-name">' + (0, core_17.esc)((0, common_5.caseName)(ctx, c)) + (isVariant ? '<span class="av-variant-tag">' + (0, core_17.esc)(pairs.find(p => p.variant === c)?.label || "variant") + '</span>' : baseLabels.has(c) ? '<span class="av-variant-tag">' + (0, core_17.esc)(baseLabels.get(c)) + '</span>' : "") + '</span><span class="av-case-tab-meta"><span class="av-pips" aria-hidden="true">' + pips + '</span><span class="av-num">' + (t.valid ? (0, core_17.fmtInt)(t.pass) + "/" + (0, core_17.fmtInt)(t.valid) : "—") + '</span></span></a>';
+return (g && g !== prev ? '<p class="av-cases-group">' + (0, core_17.esc)(g.label) + (g.note ? '<span class="av-cases-group-note">' + (0, core_17.esc)(g.note) + '</span>' : "") + '</p>' : "") + '<a class="av-case-tab' + (isVariant ? " is-variant" : "") + '" role="tab" id="' + anchorOf(c) + '-tab" href="#' + anchorOf(c) + '" aria-controls="' + anchorOf(c) + '" aria-selected="' + (i === 0 ? "true" : "false") + '" data-av-case-tab="' + (0, core_17.esc)(c) + '"><span class="av-case-tab-name">' + (0, core_17.esc)((0, common_6.caseName)(ctx, c)) + (isVariant ? '<span class="av-variant-tag">' + (0, core_17.esc)(pairs.find(p => p.variant === c)?.label || "variant") + '</span>' : baseLabels.has(c) ? '<span class="av-variant-tag">' + (0, core_17.esc)(baseLabels.get(c)) + '</span>' : "") + '</span><span class="av-case-tab-meta"><span class="av-pips" aria-hidden="true">' + pips + '</span><span class="av-num">' + (t.valid ? (0, core_17.fmtInt)(t.pass) + "/" + (0, core_17.fmtInt)(t.valid) : "—") + '</span></span></a>';
         }).join("") + '</div>';
 const legend = multi ? '<div class="av-legend av-cases-legend">' + arms.map(a => '<span class="av-lg">' + ctx.arms.glyph(a) + (0, core_17.esc)(ctx.arms.label(a)) + '</span>').join("") + '<span class="av-lg av-lg--note">bars: each arm’s pass rate in the case</span></div>' : "";
 return (0, frame_5.frame)("cases", input, '<div class="av-cases' + (index ? "" : " no-index") + '" data-av-cases="' + uid + '">' + index + '<div class="av-cases-stage" data-av-cases-stage>' + caseList.map(dossier).join("") + '</div></div>' + legend + notesHtml(notes));
     }
 });
-define("blocks/failures", ["require", "exports", "trial-model", "failure", "core", "blocks/frame", "ui", "blocks/common", "blocks/cases"], function (require, exports, trial_model_10, failure_3, core_18, frame_6, ui_10, common_6, cases_1) {
+define("blocks/failures", ["require", "exports", "trial-model", "failure", "core", "blocks/frame", "ui", "blocks/common", "blocks/cases"], function (require, exports, trial_model_10, failure_3, core_18, frame_6, ui_10, common_7, cases_1) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.failures = failures;
@@ -4138,7 +4137,7 @@ return [...groups.values()].sort((a, b) => Number(a.kind === "none") - Number(b.
     }
 function failures(input, ctx) {
 input = input || {};
-const data = (0, common_6.trialOf)(ctx);
+const data = (0, common_7.trialOf)(ctx);
 if (!data)
 return (0, frame_6.frame)("failures", input, (0, frame_6.empty)("This view needs the trial's runs."));
 const axes = (0, trial_model_10.trialAxes)(data);
@@ -4149,14 +4148,14 @@ const unknown = (armSel.unknown.length ? '<p class="av-chart-note">' + (0, ui_10
 if (!arms.length || !cases.length)
 return (0, frame_6.frame)("failures", input, (0, frame_6.empty)("None of the " + (!arms.length ? "arms" : "cases") + " this view names ran in this trial, so it shows no runs.") + unknown);
 const scenario = (r) => (0, trial_model_10.scenarioOf)(data, r.scenario);
-const runs = (0, common_6.runsOf)(ctx, arms, cases);
+const runs = (0, common_7.runsOf)(ctx, arms, cases);
 const validRuns = runs.filter(isValid), failed = runs.filter(r => r.passed === false);
 const invalid = runs.filter(r => !isValid(r));
 if (!failed.length)
 return unknown ? (0, frame_6.frame)("failures", input, (0, frame_6.empty)(validRuns.length ? "No valid run failed." : "No valid run to judge.") + unknown) : "";
 const reasons = typeof input.reasons === "number" && Number.isFinite(input.reasons) && input.reasons >= 0 ? Math.floor(input.reasons) : 1;
 const multiArm = arms.length > 1;
-const caseWords = (ids) => (0, ui_10.listWords)(ids.map(c => (0, core_18.esc)((0, common_6.caseName)(ctx, c))));
+const caseWords = (ids) => (0, ui_10.listWords)(ids.map(c => (0, core_18.esc)((0, common_7.caseName)(ctx, c))));
 const codes = new Map();
 for (const r of invalid) {
 const c = (0, failure_3.oneLine)(r.invalid_reason) || (r.status && r.status !== "ok" ? (0, failure_3.oneLine)(r.status) : "");
@@ -4166,9 +4165,9 @@ const invalidNote = invalid.length ? ' <span class="av-fail-invalid">' + (0, ui_
             [...codes].sort((a, b) => b[1] - a[1]).map(([c, n]) => '<span class="av-fail-code"' + (c ? (0, ui_10.tipAttr)((0, failure_3.plainText)((0, trial_model_10.invalidReason)(c).text)) + '><code>' + (0, core_18.esc)(c) + '</code>' : '>no reason recorded') + ' <b class="av-num">' + (0, core_18.fmtInt)(n) + '</b></span>').join(", ") + '.</span>' : "";
 const mark = (r) => {
 const i = ctx.runIndex.get(r), why = (0, failure_3.failureCause)(r, scenario(r)).text;
-const who = ctx.arms.label(r.arm) + ", " + (0, common_6.caseName)(ctx, r.scenario) + ", repeat " + repeatOf(r);
+const who = ctx.arms.label(r.arm) + ", " + (0, common_7.caseName)(ctx, r.scenario) + ", repeat " + repeatOf(r);
 return '<button type="button" class="av-rd av-rd--fail"' + (i !== undefined ? ' data-av-run="' + i + '"' : "") + ' aria-label="' + (0, core_18.esc)("Open run: " + who + ". Failed: " + why) + '"' +
-                (0, ui_10.tipAttr)(ctx.arms.label(r.arm) + " · " + (0, common_6.caseName)(ctx, r.scenario) + " · #" + (repeatOf(r) === "unknown" ? "?" : repeatOf(r)) + " — Failed: " + why) + '>' + (0, ui_10.outcomeMark)("fail") + '</button>';
+                (0, ui_10.tipAttr)(ctx.arms.label(r.arm) + " · " + (0, common_7.caseName)(ctx, r.scenario) + " · #" + (repeatOf(r) === "unknown" ? "?" : repeatOf(r)) + " — Failed: " + why) + '>' + (0, ui_10.outcomeMark)("fail") + '</button>';
         };
 const marks = (rs, max) => rs.slice(0, max).map(mark).join("") + (rs.length > max ? '<span class="av-more av-num">+' + (0, core_18.fmtInt)(rs.length - max) + '</span>' : "");
 const reasonOf = (g, r) => {
@@ -4226,10 +4225,10 @@ const rs = failed.filter(r => r.scenario === c), vs = validRuns.filter(r => r.sc
 const sub = conditionsOf(rs, vs, scenario);
 return '<li class="av-fail">' +
                     '<div class="av-fail-n"><b class="av-num" data-av-count="' + rs.length + '">' + (0, core_18.fmtInt)(rs.length) + '</b><span>of ' + (0, core_18.fmtInt)(vs.length) + ' valid</span></div>' +
-                    '<div class="av-fail-main"><h4 class="av-fail-title"><a href="#' + (0, core_18.esc)((0, cases_1.caseAnchor)(c)) + '" data-av-case-link>' + (0, core_18.esc)((0, common_6.caseName)(ctx, c)) + '</a></h4>' + armSplit(rs, vs) +
+                    '<div class="av-fail-main"><h4 class="av-fail-title"><a href="#' + (0, core_18.esc)((0, cases_1.caseAnchor)(c)) + '" data-av-case-link>' + (0, core_18.esc)((0, common_7.caseName)(ctx, c)) + '</a></h4>' + armSplit(rs, vs) +
                     '<ul class="av-fail-causes">' + sub.map(g => '<li><p class="av-fail-cause"><span class="av-cause-n av-num">' + (0, core_18.fmtInt)(g.runs.length) + '×</span><span class="av-cause-text">' + titleOf(g) + '</span>' +
                     (g.kind !== "none" ? ' <span class="av-muted av-num">of ' + (0, core_18.fmtInt)(g.eligible.length) + ' valid</span>' : "") + '</p>' + stateWords(g) + quotes(g, g.runs) + '</li>').join("") + '</ul>' +
-                    '<button type="button" class="av-btn av-btn--ghost av-btn--sm"' + (0, ui_10.traceRuns)({ run: rs.map(r => ctx.runIndex.get(r)).filter((i) => i !== undefined) }, "Failed runs: " + (0, common_6.caseName)(ctx, c)) + '>' + (0, ui_10.icon)("list") + 'Open ' + (rs.length === 1 ? "the failed run" : "all " + (0, core_18.fmtInt)(rs.length) + " failed runs") + '</button></div></li>';
+                    '<button type="button" class="av-btn av-btn--ghost av-btn--sm"' + (0, ui_10.traceRuns)({ run: rs.map(r => ctx.runIndex.get(r)).filter((i) => i !== undefined) }, "Failed runs: " + (0, common_7.caseName)(ctx, c)) + '>' + (0, ui_10.icon)("list") + 'Open ' + (rs.length === 1 ? "the failed run" : "all " + (0, core_18.fmtInt)(rs.length) + " failed runs") + '</button></div></li>';
             }).join("");
 const intro = '<p class="av-fail-intro"><b class="av-num">' + (0, core_18.fmtInt)(failed.length) + '</b> of ' + (0, core_18.fmtInt)(validRuns.length) + ' valid runs failed' + (cases.length > 1 ? " in " + (0, core_18.fmtInt)(withFailures.length) + " of " + (0, ui_10.plural)(cases.length, "case") : "") + '.' + invalidNote + '</p>';
 const tail = (clean.length ? '<p class="av-chart-note">' + (0, ui_10.icon)("check") + 'No failed run in ' + caseWords(clean) + '.</p>' : "") + (noValid.length ? '<p class="av-chart-note">No valid run in ' + caseWords(noValid) + '.</p>' : "");
@@ -5015,7 +5014,7 @@ function invalidJudgments(data, metric, filter = {}) {
 return duels(data, metric, filter).filter(d => !d.valid).length;
     }
 });
-define("blocks/cmp", ["require", "exports", "comparison-stats", "stats", "ui", "core", "blocks/common"], function (require, exports, comparison_stats_1, stats_8, ui_11, core_20, common_7) {
+define("blocks/cmp", ["require", "exports", "comparison-stats", "stats", "ui", "core", "blocks/common"], function (require, exports, comparison_stats_1, stats_8, ui_11, core_20, common_8) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.isRate = exports.SMALL_N = void 0;
@@ -5046,7 +5045,7 @@ exports.selectionNotes = selectionNotes;
 exports.evidenceWarnings = evidenceWarnings;
 exports.SMALL_N = 10;
 function cmpOf(input, ctx) {
-const own = input && (0, common_7.isObject)(input.data) ? input.data : undefined;
+const own = input && (0, common_8.isObject)(input.data) ? input.data : undefined;
 const d = own || ctx.comparison;
 if (!d || !Array.isArray(d.metrics))
 return undefined;
@@ -5058,7 +5057,7 @@ return d;
     }
 function filterOf(input) {
 const f = {};
-const alts = (0, common_7.strings)(input.alternatives), cases = (0, common_7.strings)(input.cases), groups = (0, common_7.strings)(input.groups), caseGroups = (0, common_7.strings)(input.caseGroups);
+const alts = (0, common_8.strings)(input.alternatives), cases = (0, common_8.strings)(input.cases), groups = (0, common_8.strings)(input.groups), caseGroups = (0, common_8.strings)(input.caseGroups);
 if (alts.length)
 f.alternatives = alts;
 if (cases.length)
@@ -5073,16 +5072,16 @@ function altOrder(data, f, extra = []) {
 const base = f.alternatives && f.alternatives.length ? f.alternatives : (0, comparison_stats_1.alternativeIds)(data);
 return [...new Set([...base, ...extra.filter(x => !f.alternatives || f.alternatives.includes(x))])];
     }
-function metricName(m, id = "") { return m ? (0, common_7.text)(m.label) || m.id : id; }
+function metricName(m, id = "") { return m ? (0, common_8.text)(m.label) || m.id : id; }
 function caseLabel(data, ctx, id) {
 if ((0, comparison_stats_1.caseKey)(id) === comparison_stats_1.NO_CASE)
 return "No case named";
 const c = (Array.isArray(data.cases) ? data.cases : []).find(x => x && x.id === id);
-return (c && (0, common_7.text)(c.label)) || ctx.caseLabels[id] || id;
+return (c && (0, common_8.text)(c.label)) || ctx.caseLabels[id] || id;
     }
 function caseIds(data, f = {}) {
 const declared = (Array.isArray(data.cases) ? data.cases : []).filter(c => c && typeof c.id === "string").map(c => c.id);
-const named = [...(Array.isArray(data.observations) ? data.observations : []), ...(Array.isArray(data.aggregates) ? data.aggregates : [])].filter(common_7.isObject).map(o => o.case);
+const named = [...(Array.isArray(data.observations) ? data.observations : []), ...(Array.isArray(data.aggregates) ? data.aggregates : [])].filter(common_8.isObject).map(o => o.case);
 const out = [...declared];
 let none = false;
 for (const c of named) {
@@ -5228,14 +5227,14 @@ if (given === null)
 return null;
 if ((0, core_20.isNum)(given))
 return { value: given, label: "Threshold " + fmtVal(m, given) };
-if ((0, common_7.isObject)(given) && (0, core_20.isNum)(given.value))
-return { value: given.value, label: (0, common_7.text)(given.label) || "Threshold " + fmtVal(m, given.value) };
+if ((0, common_8.isObject)(given) && (0, core_20.isNum)(given.value))
+return { value: given.value, label: (0, common_8.text)(given.label) || "Threshold " + fmtVal(m, given.value) };
 if (given === undefined && m && (0, core_20.isNum)(m.threshold))
 return { value: m.threshold, label: "Threshold " + fmtVal(m, m.threshold) };
 return null;
     }
 function metricsOf(data, ids) {
-const want = (0, common_7.strings)(ids);
+const want = (0, common_8.strings)(ids);
 const all = (Array.isArray(data.metrics) ? data.metrics : []).filter(m => m && typeof m.id === "string");
 return want.length ? want.map(id => (0, comparison_stats_1.metricOf)(data, id)).filter((m) => !!m) : all;
     }
@@ -5244,10 +5243,10 @@ function identicalGroups(data, given) {
 if (given === false)
 return [];
 const src = Array.isArray(given) ? given : data.identical;
-return (Array.isArray(src) ? src : []).map(common_7.strings).filter(g => g.length > 1);
+return (Array.isArray(src) ? src : []).map(common_8.strings).filter(g => g.length > 1);
     }
 function pickMetric(data, asked) {
-const id = (0, common_7.text)(asked);
+const id = (0, common_8.text)(asked);
 if (id) {
 const m = (0, comparison_stats_1.metricOf)(data, id);
 return m ? { m, missing: "" } : { missing: id };
@@ -5336,7 +5335,7 @@ return (gaps.length ? box("Unequal cases", gaps, "Not every alternative has vali
     }
 const uniqOrder = (xs) => [...new Set(xs)];
 });
-define("blocks/compare", ["require", "exports", "comparison-stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/cmp"], function (require, exports, comparison_stats_2, core_21, frame_7, ui_12, common_8, cmp_1) {
+define("blocks/compare", ["require", "exports", "comparison-stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/cmp"], function (require, exports, comparison_stats_2, core_21, frame_7, ui_12, common_9, cmp_1) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fmtShare = fmtShare;
@@ -5391,12 +5390,12 @@ return (0, frame_7.frame)("metric", input, (0, frame_7.empty)(missing ? "The com
 const f = (0, cmp_1.filterOf)(input), ev = (0, comparison_stats_2.evidenceAs)(data, f);
 const center = input.center === "median" ? "median" : "mean";
 const by = input.by === "case" || input.by === "group" ? input.by : "alternative";
-const baseline = (0, common_8.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+const baseline = (0, common_9.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
 const identical = (0, cmp_1.identicalGroups)(data);
 const thr = (0, cmp_1.thresholdOf)(input.threshold, m);
 const levels = m.kind === "ordinal" ? (0, comparison_stats_2.ordinalLevels)(data, m) : [];
 const title = Object.assign({}, input, { title: input.title ?? (0, cmp_1.metricName)(m) });
-const desc = (0, common_8.text)(m.description);
+const desc = (0, common_9.text)(m.description);
 if (desc && !input.description && input.title === undefined)
 title.description = desc;
 if (by === "case")
@@ -5533,13 +5532,13 @@ const data = (0, cmp_1.cmpOf)(input, ctx);
 if (!data)
 return (0, frame_7.frame)("scorecard", input, (0, frame_7.empty)("This view needs a comparison."));
 const f = (0, cmp_1.filterOf)(input), ev = (0, comparison_stats_2.evidenceAs)(data, f);
-const named = (0, common_8.strings)(input.metrics), unknownMetrics = named.filter(id => !(0, comparison_stats_2.metricOf)(data, id));
+const named = (0, common_9.strings)(input.metrics), unknownMetrics = named.filter(id => !(0, comparison_stats_2.metricOf)(data, id));
 const ms = (0, cmp_1.metricsOf)(data, input.metrics);
 const metricNote = unknownMetrics.length ? '<p class="av-chart-note">' + (0, ui_12.icon)("alert") + 'The comparison names no metric ' + (0, ui_12.listWords)(unknownMetrics.map(x => '<code>' + (0, core_21.esc)(x) + '</code>')) + '.</p>' : "";
 if (!ms.length)
 return (0, frame_7.frame)("scorecard", input, (0, frame_7.empty)("The comparison has no metrics" + (named.length ? " by those names" : "") + ".") + metricNote);
 const center = input.center === "median" ? "median" : "mean";
-const baseline = (0, common_8.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+const baseline = (0, common_9.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
 const sums = new Map(ms.map(m => [m.id, (0, comparison_stats_2.summarize)(ev, m.id, f)]));
 const alts = (0, cmp_1.altOrder)(data, f, [...sums.values()].flatMap(x => x.map(s => s.alternative))).filter(a => (data.alternatives || []).some(x => x && x.id === a) || [...sums.values()].some(x => x.some(s => s.alternative === a)));
 const withBase = alts.includes(baseline) ? baseline : "";
@@ -5575,7 +5574,7 @@ const refused = [];
 if (Array.isArray(given)) {
 const pairs = [];
 for (const raw of given) {
-const p = (0, common_8.strings)(raw);
+const p = (0, common_9.strings)(raw);
 if (p.length !== 2) {
 refused.push((p.length ? (0, ui_12.listWords)(p.map(x => "<code>" + (0, core_21.esc)(x) + "</code>")) : "an empty pair") + " (a pair needs two different alternatives)");
 continue;
@@ -5609,14 +5608,14 @@ const data = (0, cmp_1.cmpOf)(input, ctx);
 if (!data)
 return (0, frame_7.frame)("difference", input, (0, frame_7.empty)("This view needs a comparison."));
 const f = (0, cmp_1.filterOf)(input), ev = (0, comparison_stats_2.evidenceAs)(data, f);
-const named = (0, common_8.strings)(input.metrics).length ? (0, common_8.strings)(input.metrics) : (0, common_8.text)(input.metric) ? [(0, common_8.text)(input.metric)] : [];
+const named = (0, common_9.strings)(input.metrics).length ? (0, common_9.strings)(input.metrics) : (0, common_9.text)(input.metric) ? [(0, common_9.text)(input.metric)] : [];
 const unknownMetrics = named.filter(id => !(0, comparison_stats_2.metricOf)(data, id));
 const ms = named.length ? (0, cmp_1.metricsOf)(data, named) : [(0, cmp_1.pickMetric)(data, undefined).m].filter((m) => !!m);
 const metricNote = unknownMetrics.length ? '<p class="av-chart-note">' + (0, ui_12.icon)("alert") + 'The comparison names no metric ' + (0, ui_12.listWords)(unknownMetrics.map(x => '<code>' + (0, core_21.esc)(x) + '</code>')) + '.</p>' : "";
 if (!ms.length)
 return (0, frame_7.frame)("difference", input, (0, frame_7.empty)(named.length ? "The comparison names none of the metrics this view asks for." : "The comparison has no metrics.") + metricNote);
 const center = input.center === "median" ? "median" : "mean";
-const baseline = (0, common_8.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+const baseline = (0, common_9.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
 const alts = (0, cmp_1.altOrder)(data, f).filter(a => (0, comparison_stats_2.alternativeIds)(data).includes(a));
 const identical = (0, cmp_1.identicalGroups)(data, input.identical);
 const chosen = pairsFor(alts, input.pairs, baseline);
@@ -5788,7 +5787,7 @@ return "";
 return '<div class="av-subhead">' + (0, ui_12.icon)("compare") + 'Between sibling groups</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Differences between sibling groups"><table class="av-table av-table--mini"><thead><tr><th scope="col">Groups (later minus earlier)</th><th scope="col">Difference</th><th scope="col">95% interval</th><th scope="col">Method</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div>';
     }
 });
-define("blocks/judgments", ["require", "exports", "comparison-stats", "stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/cmp", "blocks/compare", "blocks/setup"], function (require, exports, comparison_stats_3, stats_9, core_22, frame_8, ui_13, common_9, cmp_2, compare_1, setup_1) {
+define("blocks/judgments", ["require", "exports", "comparison-stats", "stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/cmp", "blocks/compare", "blocks/setup"], function (require, exports, comparison_stats_3, stats_9, core_22, frame_8, ui_13, common_10, cmp_2, compare_1, setup_1) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.alternatives = alternatives;
@@ -5801,25 +5800,25 @@ const data = (0, cmp_2.cmpOf)(input, ctx);
 if (!data)
 return (0, frame_8.frame)("alternatives", input, (0, frame_8.empty)("This view needs a comparison."));
 const all = (Array.isArray(data.alternatives) ? data.alternatives : []).filter(a => a && typeof a.id === "string");
-const named = (0, common_9.strings)(input.alternatives);
+const named = (0, common_10.strings)(input.alternatives);
 const asked = named.filter(id => all.some(a => a.id === id));
 const unknown = named.filter(id => !all.some(a => a.id === id));
 const unknownNote = unknown.length ? '<p class="av-chart-note">' + (0, ui_13.icon)("alert") + 'Not alternatives of this comparison, so left out: ' + (0, ui_13.listWords)(unknown.map(a => '<code>' + (0, core_22.esc)(a) + '</code>')) + '.</p>' : "";
 if (named.length && !asked.length)
 return (0, frame_8.frame)("alternatives", input, (0, frame_8.empty)("None of the alternatives this view names are in the comparison.") + unknownNote);
-const list = asked.length ? (0, common_9.uniq)(asked).map(id => all.find(a => a.id === id)) : all;
+const list = asked.length ? (0, common_10.uniq)(asked).map(id => all.find(a => a.id === id)) : all;
 if (!list.length)
 return (0, frame_8.frame)("alternatives", input, (0, frame_8.empty)("The comparison lists no alternatives."));
 const ids = list.map(a => a.id);
-const baseline = (0, common_9.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
+const baseline = (0, common_10.text)(input.baseline) || (typeof data.baseline === "string" ? data.baseline : "");
 const ref = ids.includes(baseline) ? baseline : ids[0];
-const hide = new Set((0, common_9.strings)(input.hide));
+const hide = new Set((0, common_10.strings)(input.hide));
 const groupWords = (g) => (Array.isArray(g) ? g.map(String) : typeof g === "string" && g ? [g] : []).join(" › ");
 const values = {};
 for (const a of list)
-values[a.id] = (0, common_9.isObject)(a.attributes) ? Object.fromEntries(Object.entries(a.attributes).filter(([k]) => !k.startsWith("$"))) : {};
+values[a.id] = (0, common_10.isObject)(a.attributes) ? Object.fromEntries(Object.entries(a.attributes).filter(([k]) => !k.startsWith("$"))) : {};
 const content = (id) => { const c = list.find(a => a.id === id)?.content; return typeof c === "string" && c ? c : undefined; };
-const keys = (0, common_9.uniq)(list.flatMap(a => Object.keys(values[a.id])));
+const keys = (0, common_10.uniq)(list.flatMap(a => Object.keys(values[a.id])));
 const ident = (0, setup_1.identicalCheck)(ctx, {
             ids, listed: (0, cmp_2.identicalGroups)(data, input.identical), fields: [...keys, "content"],
             read: (id, k) => (k === "content" ? content(id) : values[id][k]),
@@ -5828,8 +5827,8 @@ const ident = (0, setup_1.identicalCheck)(ctx, {
         });
 const cards = '<div class="av-armcards">' + list.map(a => '<div class="av-armcard" data-arm="' + (0, core_22.esc)(a.id) + '" style="--c:' + ctx.arms.color(a.id) + '"><div class="av-armcard-head">' + ctx.arms.tag(a.id) + '</div>' +
             (groupWords(a.group) && !hide.has("group") ? '<p class="av-armcard-group">' + (0, ui_13.icon)("layers") + (0, core_22.esc)(groupWords(a.group)) + '</p>' : "") +
-            ((0, common_9.text)(a.description) && !hide.has("description") ? (0, ui_13.prose)(a.description, "av-prose av-armcard-note") : "") +
-            ((0, common_9.text)(a.note) && !hide.has("note") ? '<p class="av-armcard-note av-muted">' + (0, ui_13.inline)(a.note) + '</p>' : "") +
+            ((0, common_10.text)(a.description) && !hide.has("description") ? (0, ui_13.prose)(a.description, "av-prose av-armcard-note") : "") +
+            ((0, common_10.text)(a.note) && !hide.has("note") ? '<p class="av-armcard-note av-muted">' + (0, ui_13.inline)(a.note) + '</p>' : "") +
             '<div class="av-armcard-flags">' + (a.id === baseline ? '<span class="av-flag av-flag--base">baseline</span>' : "") + (0, setup_1.identicalFlags)(ctx, a.id, ident.confirmed, ident.disputed, "attributes or content") + '</div></div>').join("") + '</div>';
 const valueWords = (_k, v) => (v === null ? "none" : typeof v === "boolean" ? (v ? "yes" : "no") : (0, setup_1.printed)(v));
 const attrs = keys.length ? (0, setup_1.settingsCompare)(ctx, { ids, ref, values, noun: "alternative", what: "attribute", keyLabel: k => k, shown: valueWords, hide }, keys).html : "";
@@ -5845,7 +5844,7 @@ const data = (0, cmp_2.cmpOf)(input, ctx);
 if (!data)
 return (0, frame_8.frame)("preferences", input, (0, frame_8.empty)("This view needs a comparison."));
 const f = (0, cmp_2.filterOf)(input), ev = (0, comparison_stats_3.evidenceAs)(data, f);
-const asked = (0, common_9.text)(input.metric);
+const asked = (0, common_10.text)(input.metric);
 const m = asked ? (0, comparison_stats_3.metricOf)(data, asked) : undefined;
 if (asked && !m)
 return (0, frame_8.frame)("preferences", input, (0, frame_8.empty)("The comparison names no metric “" + asked + "”."));
@@ -5858,14 +5857,14 @@ const invalid = (0, comparison_stats_3.invalidJudgments)(ev, mid, fR);
 const sideOk = (id) => typeof id === "string" && (!restrict || known.includes(id));
 const altFiltered = !!(f.alternatives || f.groups);
 const judgedHere = (0, comparison_stats_3.judgmentIn)(data, mid, { cases: f.cases, caseGroups: f.caseGroups });
-const prefsHere = (Array.isArray(data.preferences) ? data.preferences : []).filter(p => (0, common_9.isObject)(p) && judgedHere(p)).filter(p => {
+const prefsHere = (Array.isArray(data.preferences) ? data.preferences : []).filter(p => (0, common_10.isObject)(p) && judgedHere(p)).filter(p => {
 const sides = [p.a, p.b].filter(sideOk);
 return sides.length ? sides.every(s => allowed.has(s)) : !altFiltered;
         });
-const ranksHere = (Array.isArray(data.rankings) ? data.rankings : []).filter(r => (0, common_9.isObject)(r) && Array.isArray(r.order) && judgedHere(r)).filter(r => r.order.some(id => allowed.has(id)) || (!altFiltered && !r.order.some(sideOk)));
+const ranksHere = (Array.isArray(data.rankings) ? data.rankings : []).filter(r => (0, common_10.isObject)(r) && Array.isArray(r.order) && judgedHere(r)).filter(r => r.order.some(id => allowed.has(id)) || (!altFiltered && !r.order.some(sideOk)));
 const selfPairs = prefsHere.filter(p => p.a === p.b).length;
 const strangers = prefsHere.filter(p => p.a !== p.b && (!sideOk(p.a) || !sideOk(p.b)));
-const strangerIds = (0, common_9.uniq)([...strangers.flatMap(p => [p.a, p.b]), ...ranksHere.flatMap(r => r.order)].filter(id => !sideOk(id)).map(String));
+const strangerIds = (0, common_10.uniq)([...strangers.flatMap(p => [p.a, p.b]), ...ranksHere.flatMap(r => r.order)].filter(id => !sideOk(id)).map(String));
 const order = (0, cmp_2.altOrder)(data, fR, wm.ids);
 const at = new Map(wm.ids.map((id, i) => [id, i]));
 const ids = order.filter(id => at.has(id));
@@ -5912,12 +5911,12 @@ const n = x.wm.wins.reduce((a, row) => a + row.reduce((p, q) => p + q, 0), 0), t
 return '<tr' + (x.current ? ' class="is-current"' : "") + '><th scope="row">' + (0, core_22.esc)(x.label) + '<span class="av-rate-sub av-num">' + (0, ui_13.plural)(n, "decisive judgment") + (t ? " · " + (0, ui_13.plural)(t, "tie") : "") + '</span></th>' + ids.map(id => { const i = pos.get(id); if (i === undefined)
 return '<td><span class="av-muted">—</span></td>'; const w = x.wm.wins[i].reduce((a, b) => a + b, 0), l = x.wm.wins.reduce((a, row) => a + row[i], 0), tt = x.wm.ties[i].reduce((a, b) => a + b, 0); return '<td data-arm="' + (0, core_22.esc)(id) + '">' + shareCell(ctx.arms.label(id), w, l, tt, x.interval) + '</td>'; }).join("") + '</tr>';
             }).join("") + '</tbody></table></div>';
-const casesHere = (0, common_9.uniq)([...prefsHere.map(p => (0, comparison_stats_3.caseKey)(p.case)), ...ranksHere.map(r => (0, comparison_stats_3.caseKey)(r.case))]);
+const casesHere = (0, common_10.uniq)([...prefsHere.map(p => (0, comparison_stats_3.caseKey)(p.case)), ...ranksHere.map(r => (0, comparison_stats_3.caseKey)(r.case))]);
 const caseLines = casesHere.map(c => ({ label: c === comparison_stats_3.NO_CASE ? "No case named" : (0, cmp_2.caseLabel)(data, ctx, c), wm: (0, comparison_stats_3.winMatrix)(ev, mid, { ...fR, cases: [c] }), interval: true })).filter(x => x.wm.wins.some(r => r.some(v => v > 0)) || x.wm.ties.some(r => r.some(v => v > 0)));
 const byCase = caseLines.length > 1 ? splitTable("By case", "Case", caseLines) +
             '<p class="av-chart-note">Each case carries its own 95% Wilson interval; the record above pools the cases.</p>' : "";
 const criteria = (Array.isArray(data.metrics) ? data.metrics : []).filter(x => x && typeof x.id === "string" && (x.kind === "preference" || x.kind === "rank"));
-const overallHas = (kind) => !(0, comparison_stats_3.judgmentMetric)(data, kind) && (kind === "preference" ? (data.preferences || []).some(p => (0, common_9.isObject)(p) && !(0, common_9.text)(p.metric)) : (data.rankings || []).some(r => (0, common_9.isObject)(r) && !(0, common_9.text)(r.metric)));
+const overallHas = (kind) => !(0, comparison_stats_3.judgmentMetric)(data, kind) && (kind === "preference" ? (data.preferences || []).some(p => (0, common_10.isObject)(p) && !(0, common_10.text)(p.metric)) : (data.rankings || []).some(r => (0, common_10.isObject)(r) && !(0, common_10.text)(r.metric)));
 const criterionLines = [
             ...(overallHas("preference") || overallHas("rank") ? [{ label: "Overall (no criterion named)", wm: (0, comparison_stats_3.winMatrix)(ev, undefined, fR), current: !mid }] : []),
             ...criteria.map(c => ({ label: (0, cmp_2.metricName)(c), wm: (0, comparison_stats_3.winMatrix)(ev, c.id, fR), current: c.id === mid })),
@@ -5952,7 +5951,7 @@ return '<tr data-arm="' + (0, core_22.esc)(id) + '"><th scope="row">' + ctx.arms
 const judgeCount = new Map();
 let unnamed = 0;
 for (const p of prefsHere) {
-const j = (0, common_9.text)(p.judge);
+const j = (0, common_10.text)(p.judge);
 if (!j) {
 unnamed++;
 continue;
@@ -5962,7 +5961,7 @@ e.p++;
 judgeCount.set(j, e);
         }
 for (const r of ranksHere) {
-const j = (0, common_9.text)(r.judge);
+const j = (0, common_10.text)(r.judge);
 if (!j) {
 unnamed++;
 continue;
@@ -5986,28 +5985,28 @@ return (0, frame_8.frame)("preferences", Object.assign({}, input, { title: input
 function decisionMatrix(input, ctx) {
 input = input || {};
 const data = (0, cmp_2.cmpOf)(input, ctx);
-const criteria = (Array.isArray(input.criteria) ? input.criteria : []).filter(c => (0, common_9.isObject)(c) && typeof c.id === "string");
+const criteria = (Array.isArray(input.criteria) ? input.criteria : []).filter(c => (0, common_10.isObject)(c) && typeof c.id === "string");
 if (!criteria.length)
 return (0, frame_8.frame)("decision-matrix", input, (0, frame_8.empty)("The matrix names no criteria."));
-const allCells = (Array.isArray(input.cells) ? input.cells : []).filter(c => (0, common_9.isObject)(c) && typeof c.criterion === "string" && typeof c.alternative === "string");
-const given = Array.isArray(input.alternatives) && input.alternatives.length ? input.alternatives.map(a => (typeof a === "string" ? { id: a, label: "" } : (0, common_9.isObject)(a) && typeof a.id === "string" ? { id: a.id, label: (0, common_9.text)(a.label) } : null)).filter((a) => !!a) : [];
+const allCells = (Array.isArray(input.cells) ? input.cells : []).filter(c => (0, common_10.isObject)(c) && typeof c.criterion === "string" && typeof c.alternative === "string");
+const given = Array.isArray(input.alternatives) && input.alternatives.length ? input.alternatives.map(a => (typeof a === "string" ? { id: a, label: "" } : (0, common_10.isObject)(a) && typeof a.id === "string" ? { id: a.id, label: (0, common_10.text)(a.label) } : null)).filter((a) => !!a) : [];
 const fromData = data ? (0, comparison_stats_3.alternativeIds)(data) : [];
-const scoreIds = criteria.flatMap(c => ((0, common_9.isObject)(c.scores) ? Object.keys(c.scores).filter(k => !k.startsWith("$")) : []));
-const altList = given.length ? given : fromData.length ? fromData.map(id => ({ id, label: "" })) : (0, common_9.uniq)([...allCells.map(c => c.alternative), ...scoreIds]).map(id => ({ id, label: "" }));
+const scoreIds = criteria.flatMap(c => ((0, common_10.isObject)(c.scores) ? Object.keys(c.scores).filter(k => !k.startsWith("$")) : []));
+const altList = given.length ? given : fromData.length ? fromData.map(id => ({ id, label: "" })) : (0, common_10.uniq)([...allCells.map(c => c.alternative), ...scoreIds]).map(id => ({ id, label: "" }));
 for (const a of altList)
 if (a.label)
 ctx.arms.add(a.id, { label: a.label });
-const alts = (0, common_9.uniq)(altList.map(a => a.id));
+const alts = (0, common_10.uniq)(altList.map(a => a.id));
 if (!alts.length)
 return (0, frame_8.frame)("decision-matrix", input, (0, frame_8.empty)("The matrix names no alternatives."));
 const critIds = criteria.map(c => c.id);
-const critName = (c) => (0, common_9.text)(c.label) || c.id;
-const sc = (0, common_9.isObject)(input.scale) ? input.scale : {};
+const critName = (c) => (0, common_10.text)(c.label) || c.id;
+const sc = (0, common_10.isObject)(input.scale) ? input.scale : {};
 const levels = Array.isArray(sc.levels) ? sc.levels.map(String) : [];
 const lo = levels.length ? 1 : (0, core_22.isNum)(sc.min) ? sc.min : null;
 const hi = levels.length ? levels.length : (0, core_22.isNum)(sc.max) ? sc.max : null;
 const bounded = lo !== null && hi !== null && lo < hi;
-const labels = (0, common_9.isObject)(sc.labels) ? sc.labels : {};
+const labels = (0, common_10.isObject)(sc.labels) ? sc.labels : {};
 const cellAt = new Map();
 let strays = 0, repeats = 0;
 const strayNames = [];
@@ -6024,14 +6023,14 @@ repeats++;
 cellAt.set(k, c);
         }
 for (const c of criteria)
-if ((0, common_9.isObject)(c.scores))
+if ((0, common_10.isObject)(c.scores))
 for (const id of Object.keys(c.scores))
 if (!id.startsWith("$") && !alts.includes(id)) {
 strays++;
 strayNames.push(id);
                     }
 const cellOf = (c, a) => cellAt.get(c + "\u0000" + a);
-const scoreOf = (c, a) => ((0, common_9.isObject)(c.scores) && Object.prototype.hasOwnProperty.call(c.scores, a) ? c.scores[a] : undefined);
+const scoreOf = (c, a) => ((0, common_10.isObject)(c.scores) && Object.prototype.hasOwnProperty.call(c.scores, a) ? c.scores[a] : undefined);
 const ratingOf = (c, a) => { const cell = cellOf(c.id, a); return cell && cell.rating !== undefined ? cell.rating : scoreOf(c, a); };
 const valueOf = (r) => {
 if (r === null || r === undefined)
@@ -6086,11 +6085,11 @@ const ev = Array.isArray(cell?.evidence) ? cell.evidence : typeof cell?.evidence
 const missing = r === null || r === undefined;
 const shown = missing ? (measuredOnly(c) ? "" : '<span class="av-muted"' + (0, ui_13.tipAttr)("No rating given: missing, never zero") + '>not rated</span>')
                 : '<span class="av-dm-rating"' + (v === null ? (0, ui_13.tipAttr)("Not used in a total: " + why) : typeof r === "string" ? (0, ui_13.tipAttr)(r + ": level " + v + " of " + levels.length) : "") + '><b class="av-num">' + (0, core_22.esc)(typeof r === "boolean" ? (r ? "yes" : "no") : String(r)) + '</b>' + (v !== null ? pips(v) : "") + (typeof r === "number" && labels[String(r)] ? '<span class="av-dm-word">' + (0, core_22.esc)(labels[String(r)]) + '</span>' : "") + (v === null && !(typeof r === "boolean") && (typeof r !== "string" || levels.length) ? '<span class="av-flag av-flag--warn">' + (0, core_22.esc)(why) + '</span>' : "") + '</span>';
-return '<td class="av-dm-cell' + (missing ? " is-missing" : "") + '" data-arm="' + (0, core_22.esc)(a) + '">' + shown + ((0, common_9.text)(cell?.text) ? '<span class="av-dm-text">' + (0, ui_13.inline)(cell.text) + '</span>' : "") + (ev.length ? '<ul class="av-dm-ev">' + ev.map(e => '<li>' + (0, ui_13.inline)(e) + '</li>').join("") + '</ul>' : "") + metricCell(c, a) + '</td>';
+return '<td class="av-dm-cell' + (missing ? " is-missing" : "") + '" data-arm="' + (0, core_22.esc)(a) + '">' + shown + ((0, common_10.text)(cell?.text) ? '<span class="av-dm-text">' + (0, ui_13.inline)(cell.text) + '</span>' : "") + (ev.length ? '<ul class="av-dm-ev">' + ev.map(e => '<li>' + (0, ui_13.inline)(e) + '</li>').join("") + '</ul>' : "") + metricCell(c, a) + '</td>';
         };
 const maxW = Math.max(0, ...criteria.map(c => ((0, core_22.isNum)(c.weight) && c.weight > 0 ? c.weight : 0)));
 const head = '<thead><tr><th scope="col">Criterion</th><th scope="col" class="av-dm-w">Weight</th>' + alts.map(a => '<th scope="col" data-arm="' + (0, core_22.esc)(a) + '">' + ctx.arms.tag(a, { id: false }) + '</th>').join("") + '</tr></thead>';
-const bodyRows = criteria.map(c => '<tr' + (omit.has(c.id) && weightedAny ? ' class="is-untotalled"' : "") + '><th scope="row"><span class="av-dm-crit">' + (0, core_22.esc)(critName(c)) + '</span>' + (c.better === "lower" ? '<span class="av-flag"' + (0, ui_13.tipAttr)("Lower ratings are better on this criterion; a total counts it reversed") + '>lower is better</span>' : c.better === "none" ? '<span class="av-flag">no direction</span>' : "") + ((0, common_9.text)(c.description) ? '<span class="av-dm-desc">' + (0, ui_13.inline)(c.description) + '</span>' : "") + ((0, common_9.text)(c.note) ? '<span class="av-dm-desc av-muted">' + (0, ui_13.inline)(c.note) + '</span>' : "") + '</th>' +
+const bodyRows = criteria.map(c => '<tr' + (omit.has(c.id) && weightedAny ? ' class="is-untotalled"' : "") + '><th scope="row"><span class="av-dm-crit">' + (0, core_22.esc)(critName(c)) + '</span>' + (c.better === "lower" ? '<span class="av-flag"' + (0, ui_13.tipAttr)("Lower ratings are better on this criterion; a total counts it reversed") + '>lower is better</span>' : c.better === "none" ? '<span class="av-flag">no direction</span>' : "") + ((0, common_10.text)(c.description) ? '<span class="av-dm-desc">' + (0, ui_13.inline)(c.description) + '</span>' : "") + ((0, common_10.text)(c.note) ? '<span class="av-dm-desc av-muted">' + (0, ui_13.inline)(c.note) + '</span>' : "") + '</th>' +
             '<td class="av-dm-w av-num">' + ((0, core_22.isNum)(c.weight) ? '<b>' + (0, core_22.esc)(String(c.weight)) + '</b>' + (maxW && c.weight > 0 ? '<span class="av-dm-wbar" style="--v:' + (c.weight / maxW * 100).toFixed(1) + '%"></span>' : "") : '<span class="av-muted">—</span>') + '</td>' +
             alts.map(a => ratingHtml(c, a)).join("") + '</tr>').join("");
 const fmtN = (x) => (Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100));
@@ -6101,8 +6100,8 @@ const totalRow = totals ? '<tr class="av-dm-total"><th scope="row">Weighted tota
                 (t.ok.length ? '<span class="av-dm-math av-num">' + (0, core_22.esc)(t.ok.map(term).join(" + ") + " = " + fmtN(t.sum)) + '</span>' : "") + '</td>').join("") + '</tr>' : "";
 const notes = [];
 notes.push(levels.length ? "Levels, counted from one: " + levels.map((l, i) => l + " " + (i + 1)).join(", ") + "." + (weightedAny ? " A total counts them as those numbers, which treats the levels as evenly spaced." : "") : bounded ? "Ratings run from " + lo + " to " + hi + (Object.keys(labels).length ? " (" + Object.entries(labels).map(([k, v]) => k + " " + v).join(", ") + ")" : "") + "." : "The scale gives no min and max" + (lo !== null || hi !== null ? " together" : "") + ".");
-if ((0, common_9.text)(sc.note))
-notes.push((0, common_9.text)(sc.note));
+if ((0, common_10.text)(sc.note))
+notes.push((0, common_10.text)(sc.note));
 if (!weightedAny)
 notes.push((criteria.some(c => c.weight !== undefined) ? "No criterion carries a usable weight" : "No weights were given") + ", so no total is computed: the library never supplies weights.");
         else if (cannotReverse)
@@ -6117,7 +6116,7 @@ if (totals && totals.some(t => t.gaps.length))
 notes.push("A total marked incomplete leaves out a weighted criterion without a usable rating for that alternative, so it cannot be compared with complete totals.");
         }
 if (strays)
-notes.push((0, ui_13.plural)(strays, "stray rating") + " name" + (strays === 1 ? "s" : "") + " a criterion or alternative this matrix does not list, so " + (strays === 1 ? "it is" : "they are") + " left out: " + (0, ui_13.listWords)((0, common_9.uniq)(strayNames)) + ".");
+notes.push((0, ui_13.plural)(strays, "stray rating") + " name" + (strays === 1 ? "s" : "") + " a criterion or alternative this matrix does not list, so " + (strays === 1 ? "it is" : "they are") + " left out: " + (0, ui_13.listWords)((0, common_10.uniq)(strayNames)) + ".");
 if (repeats)
 notes.push((0, ui_13.plural)(repeats, "duplicate cell") + " repeat" + (repeats === 1 ? "s" : "") + " a criterion and alternative already rated; the first is used.");
 const noteHtml = notes.map((n, i) => '<p class="av-chart-note">' + (i === 0 ? (0, ui_13.icon)("scale") : "") + (0, core_22.esc)(n) + '</p>').join("");
@@ -6130,13 +6129,13 @@ const data = (0, cmp_2.cmpOf)(input, ctx);
 if (!data)
 return (0, frame_8.frame)("observations", input, (0, frame_8.empty)("This view needs a comparison."));
 const f = (0, cmp_2.filterOf)(input);
-const wantMetrics = (0, common_9.strings)(input.metrics).concat((0, common_9.text)(input.metric) ? [(0, common_9.text)(input.metric)] : []);
+const wantMetrics = (0, common_10.strings)(input.metrics).concat((0, common_10.text)(input.metric) ? [(0, common_10.text)(input.metric)] : []);
 const okAlt = (id) => (!f.alternatives || f.alternatives.includes(id)) && (!f.groups || (() => { const a = (data.alternatives || []).find(x => x.id === id); const p = Array.isArray(a?.group) ? a.group.map(String) : typeof a?.group === "string" ? [a.group] : []; return f.groups.every((g, i) => p[i] === g); })());
 const wantCases = f.cases ? f.cases.map(comparison_stats_3.caseKey) : null;
 const okCase = (c) => !wantCases || wantCases.includes((0, comparison_stats_3.caseKey)(c));
 const status = (0, comparison_stats_3.observationStatus)(data);
-const obs = (Array.isArray(data.observations) ? data.observations : []).map((o, i) => ({ o, i, why: status[i] })).filter(x => (0, common_9.isObject)(x.o) && okAlt(String(x.o.alternative)) && okCase(x.o.case) && (!wantMetrics.length || wantMetrics.includes(String(x.o.metric))));
-const aggs = (Array.isArray(data.aggregates) ? data.aggregates : []).filter(a => (0, common_9.isObject)(a) && okAlt(String(a.alternative)) && okCase(a.case) && (!wantMetrics.length || wantMetrics.includes(String(a.metric))));
+const obs = (Array.isArray(data.observations) ? data.observations : []).map((o, i) => ({ o, i, why: status[i] })).filter(x => (0, common_10.isObject)(x.o) && okAlt(String(x.o.alternative)) && okCase(x.o.case) && (!wantMetrics.length || wantMetrics.includes(String(x.o.metric))));
+const aggs = (Array.isArray(data.aggregates) ? data.aggregates : []).filter(a => (0, common_10.isObject)(a) && okAlt(String(a.alternative)) && okCase(a.case) && (!wantMetrics.length || wantMetrics.includes(String(a.metric))));
 if (!obs.length && !aggs.length)
 return (0, frame_8.frame)("observations", input, (0, frame_8.empty)("No observations or supplied totals match."));
 const mName = (id) => (0, cmp_2.metricName)((0, comparison_stats_3.metricOf)(data, id), id);
@@ -6167,9 +6166,9 @@ return { words: v ? "yes" : "no", sort: v ? 1 : 0 };
 return { words: typeof v === "number" ? ((0, core_22.isNum)(v) ? (0, core_22.fmtNum)(v) : "not a finite number") : String(v), sort: (0, core_22.isNum)(v) ? v : null };
         };
 const valueText = (o) => valueOf(o).words;
-const altsIn = (0, common_9.uniq)(obs.map(x => String(x.o.alternative)).concat(aggs.map(a => String(a.alternative))));
-const metricsIn = (0, common_9.uniq)(obs.map(x => String(x.o.metric)).concat(aggs.map(a => String(a.metric))));
-const casesIn = (0, common_9.uniq)(obs.map(x => (0, comparison_stats_3.caseKey)(x.o.case)).concat(aggs.map(a => (0, comparison_stats_3.caseKey)(a.case))));
+const altsIn = (0, common_10.uniq)(obs.map(x => String(x.o.alternative)).concat(aggs.map(a => String(a.alternative))));
+const metricsIn = (0, common_10.uniq)(obs.map(x => String(x.o.metric)).concat(aggs.map(a => String(a.metric))));
+const casesIn = (0, common_10.uniq)(obs.map(x => (0, comparison_stats_3.caseKey)(x.o.case)).concat(aggs.map(a => (0, comparison_stats_3.caseKey)(a.case))));
 const invalidN = obs.filter(x => x.why || x.o.valid === false).length;
 const select = (key, label, opts) => opts.length > 1 ? '<label class="av-select"><span class="av-select-label">' + (0, core_22.esc)(label) + '</span><select data-av-obs-filter="' + key + '"><option value="">All</option>' + opts.map(([v, t]) => '<option value="' + (0, core_22.esc)(v) + '">' + (0, core_22.esc)(t) + '</option>').join("") + '</select></label>' : "";
 const rowId = ctx.uid("obs");
@@ -6183,22 +6182,22 @@ const controls = obs.length || aggs.length ? '<div class="av-ledger-controls av-
 const sortHead = (key, label) => '<th scope="col" aria-sort="none"><button type="button" class="av-sortbtn" data-av-obs-sort="' + key + '" aria-label="Sort by ' + (0, core_22.esc)(label.toLowerCase()) + '">' + (0, core_22.esc)(label) + (0, ui_13.icon)("sort") + '</button></th>';
 const rows = obs.map(({ o, i, why }) => {
 const invalid = !!why || o.valid === false;
-const reason = why || (0, common_9.text)(o.invalid_reason) || (o.valid === false ? "marked invalid" : "");
+const reason = why || (0, common_10.text)(o.invalid_reason) || (o.valid === false ? "marked invalid" : "");
 const q = [ctx.arms.label(String(o.alternative)), mName(String(o.metric)), cName(o.case), valueText(o), o.note, o.excerpt, o.source, o.unit, reason].filter(x => x !== undefined && x !== null && x !== "").join(" ").toLowerCase();
 const sortBy = invalid ? null : valueOf(o).sort;
 return '<tr id="' + (0, core_22.esc)(rowId + "-" + i) + '" data-obs="' + i + '" data-kind="observation"' + (sortBy !== null ? ' data-sort-value="' + sortBy + '"' : "") + ' data-alt="' + (0, core_22.esc)(o.alternative) + '" data-metric="' + (0, core_22.esc)(o.metric) + '" data-case="' + (0, core_22.esc)(encodeURIComponent((0, comparison_stats_3.caseKey)(o.case))) + '" data-valid="' + (invalid ? "invalid" : "valid") + '" data-q="' + (0, core_22.esc)(q) + '"' + (i >= OBS_PAGE ? ' data-av-page' : "") + '>' +
                 '<td>' + ctx.arms.tag(String(o.alternative), { id: false }) + '</td><td class="av-obs-metric">' + (0, core_22.esc)(mName(String(o.metric))) + '</td><td class="av-obs-case">' + (cName(o.case) ? (0, core_22.esc)(cName(o.case)) : '<span class="av-muted">—</span>') + '</td>' +
                 '<td class="av-obs-val">' + (invalid ? '<span class="av-inv-count">' + (0, ui_13.icon)("slash") + 'invalid</span><span class="av-obs-reason">' + (0, core_22.esc)(reason) + '</span>' : '<b class="av-num">' + (0, core_22.esc)(valueText(o)) + '</b>') + '</td>' +
                 '<td class="av-muted">' + (0, core_22.esc)(o.unit === undefined || o.unit === null ? "" : String(o.unit)) + '</td>' +
-                '<td class="av-obs-detail">' + ((0, common_9.text)(o.note) ? '<span class="av-obs-note">' + (0, ui_13.inline)(o.note) + '</span>' : "") + ((0, common_9.text)(o.excerpt) ? (0, ui_13.message)(o.excerpt, { label: "Excerpt", clamp: 3, cls: "av-msg--compact", title: "Excerpt: " + ctx.arms.label(String(o.alternative)) }) : "") +
-                ((0, common_9.text)(o.source) || (0, common_9.text)(o.id) ? '<span class="av-obs-src">' + ((0, common_9.text)(o.source) ? sourceHtml((0, common_9.text)(o.source)) : "") + ((0, common_9.text)(o.id) ? '<code class="av-obs-id">' + (0, core_22.esc)(o.id) + '</code>' : "") + '</span>' : "") +
-                ((0, common_9.text)(o.note) || (0, common_9.text)(o.excerpt) || (0, common_9.text)(o.source) || (0, common_9.text)(o.id) ? "" : '<span class="av-muted">—</span>') + '</td></tr>';
+                '<td class="av-obs-detail">' + ((0, common_10.text)(o.note) ? '<span class="av-obs-note">' + (0, ui_13.inline)(o.note) + '</span>' : "") + ((0, common_10.text)(o.excerpt) ? (0, ui_13.message)(o.excerpt, { label: "Excerpt", clamp: 3, cls: "av-msg--compact", title: "Excerpt: " + ctx.arms.label(String(o.alternative)) }) : "") +
+                ((0, common_10.text)(o.source) || (0, common_10.text)(o.id) ? '<span class="av-obs-src">' + ((0, common_10.text)(o.source) ? sourceHtml((0, common_10.text)(o.source)) : "") + ((0, common_10.text)(o.id) ? '<code class="av-obs-id">' + (0, core_22.esc)(o.id) + '</code>' : "") + '</span>' : "") +
+                ((0, common_10.text)(o.note) || (0, common_10.text)(o.excerpt) || (0, common_10.text)(o.source) || (0, common_10.text)(o.id) ? "" : '<span class="av-muted">—</span>') + '</td></tr>';
         }).join("");
 const table = obs.length ? '<div class="av-table-wrap av-obs-wrap" tabindex="0" role="region" aria-label="Observations"><table class="av-table av-obs" data-av-obs-table><thead><tr>' + sortHead("alt", "Alternative") + sortHead("metric", "Metric") + sortHead("case", "Case") + sortHead("value", "Value") + '<th scope="col">Unit</th><th scope="col">Note, excerpt and source</th></tr></thead><tbody data-av-obs-body>' + rows + '</tbody></table>' +
             '<p class="av-empty" data-av-obs-empty hidden>No observation matches. <button type="button" class="av-linkbtn" data-av-obs-clear>Clear the filters</button></p>' +
             (obs.length > OBS_PAGE ? '<p class="av-chart-note" data-av-obs-more-note>Showing the first ' + (0, core_22.fmtInt)(OBS_PAGE) + ' of ' + (0, core_22.fmtInt)(obs.length) + '. <button type="button" class="av-linkbtn" data-av-obs-more>Show all</button></p>' : "") + '</div>' : "";
 const aggTable = aggs.length ? '<div class="av-subhead">' + (0, ui_13.icon)("table") + 'Supplied totals</div><div class="av-table-wrap" tabindex="0" role="region" aria-label="Supplied totals"><table class="av-table av-obs"><thead><tr><th scope="col">Alternative</th><th scope="col">Metric</th><th scope="col">Case</th><th scope="col">Total</th><th scope="col">Source and note</th></tr></thead><tbody>' +
-            aggs.map(a => { const am = (0, comparison_stats_3.metricOf)(data, String(a.metric)), rated = (0, cmp_2.isRate)(am); const parts = [(0, core_22.isNum)(a.k) && (0, core_22.isNum)(a.n) ? (0, core_22.fmtInt)(a.k) + " of " + (0, core_22.fmtInt)(a.n) + (a.n > 0 && a.k >= 0 && a.k <= a.n ? " · " + (0, cmp_2.fmtRate)(a.k / a.n) : "") : "", (0, core_22.isNum)(a.mean) ? "mean " + (0, cmp_2.fmtVal)((0, comparison_stats_3.metricOf)(data, String(a.metric)), a.mean) : "", (0, core_22.isNum)(a.sd) ? "sd " + a.sd : "", (0, core_22.isNum)(a.median) ? "median " + (0, cmp_2.fmtVal)(am, a.median) : "", (0, core_22.isNum)(a.lo) && (0, core_22.isNum)(a.hi) ? "interval as reported " + (rated ? (0, cmp_2.fmtRate)(a.lo) + " to " + (0, cmp_2.fmtRate)(a.hi) : (0, cmp_2.fmtVal)(am, a.lo) + " to " + (0, cmp_2.fmtVal)(am, a.hi)) : "", (0, common_9.isObject)(a.counts) ? Object.entries(a.counts).map(([k, v]) => k + " " + v).join(", ") : "", !(0, core_22.isNum)(a.k) && (0, core_22.isNum)(a.n) ? "n " + a.n : ""].filter(Boolean); return '<tr data-kind="aggregate" data-alt="' + (0, core_22.esc)(a.alternative) + '" data-metric="' + (0, core_22.esc)(a.metric) + '" data-case="' + (0, core_22.esc)(encodeURIComponent((0, comparison_stats_3.caseKey)(a.case))) + '"><td>' + ctx.arms.tag(String(a.alternative), { id: false }) + '</td><td>' + (0, core_22.esc)(mName(String(a.metric))) + '</td><td>' + (cName(a.case) ? (0, core_22.esc)(cName(a.case)) : '<span class="av-muted">—</span>') + '</td><td class="av-num">' + (0, core_22.esc)(parts.join(" · ") || "—") + '</td><td>' + ((0, common_9.text)(a.source) ? sourceHtml((0, common_9.text)(a.source)) : "") + ((0, common_9.text)(a.note) ? ' <span class="av-muted">' + (0, ui_13.inline)(a.note) + '</span>' : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : "";
+            aggs.map(a => { const am = (0, comparison_stats_3.metricOf)(data, String(a.metric)), rated = (0, cmp_2.isRate)(am); const parts = [(0, core_22.isNum)(a.k) && (0, core_22.isNum)(a.n) ? (0, core_22.fmtInt)(a.k) + " of " + (0, core_22.fmtInt)(a.n) + (a.n > 0 && a.k >= 0 && a.k <= a.n ? " · " + (0, cmp_2.fmtRate)(a.k / a.n) : "") : "", (0, core_22.isNum)(a.mean) ? "mean " + (0, cmp_2.fmtVal)((0, comparison_stats_3.metricOf)(data, String(a.metric)), a.mean) : "", (0, core_22.isNum)(a.sd) ? "sd " + a.sd : "", (0, core_22.isNum)(a.median) ? "median " + (0, cmp_2.fmtVal)(am, a.median) : "", (0, core_22.isNum)(a.lo) && (0, core_22.isNum)(a.hi) ? "interval as reported " + (rated ? (0, cmp_2.fmtRate)(a.lo) + " to " + (0, cmp_2.fmtRate)(a.hi) : (0, cmp_2.fmtVal)(am, a.lo) + " to " + (0, cmp_2.fmtVal)(am, a.hi)) : "", (0, common_10.isObject)(a.counts) ? Object.entries(a.counts).map(([k, v]) => k + " " + v).join(", ") : "", !(0, core_22.isNum)(a.k) && (0, core_22.isNum)(a.n) ? "n " + a.n : ""].filter(Boolean); return '<tr data-kind="aggregate" data-alt="' + (0, core_22.esc)(a.alternative) + '" data-metric="' + (0, core_22.esc)(a.metric) + '" data-case="' + (0, core_22.esc)(encodeURIComponent((0, comparison_stats_3.caseKey)(a.case))) + '"><td>' + ctx.arms.tag(String(a.alternative), { id: false }) + '</td><td>' + (0, core_22.esc)(mName(String(a.metric))) + '</td><td>' + (cName(a.case) ? (0, core_22.esc)(cName(a.case)) : '<span class="av-muted">—</span>') + '</td><td class="av-num">' + (0, core_22.esc)(parts.join(" · ") || "—") + '</td><td>' + ((0, common_10.text)(a.source) ? sourceHtml((0, common_10.text)(a.source)) : "") + ((0, common_10.text)(a.note) ? ' <span class="av-muted">' + (0, ui_13.inline)(a.note) + '</span>' : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : "";
 const intro = '<p class="av-fail-intro"><b class="av-num">' + (0, core_22.fmtInt)(obs.length) + '</b> ' + (obs.length === 1 ? "observation" : "observations") + (invalidN ? ', <span class="av-inv-count">' + (0, core_22.fmtInt)(invalidN) + ' invalid</span> (kept, with why, never counted as a low value)' : "") + (aggs.length ? ' · ' + (0, ui_13.plural)(aggs.length, "supplied total") : "") + '.</p>';
 return (0, frame_8.frame)("observations", input, (0, cmp_2.selectionNotes)(data, ctx, f, altsIn, "") + intro + controls + table + aggTable + '<noscript><p class="av-chart-note">Every row is shown; filters need scripts.</p></noscript>');
     }
@@ -7375,7 +7374,7 @@ return {
         };
     }
 });
-define("blocks/collection", ["require", "exports", "model", "collection", "stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/trial", "blocks/cmp"], function (require, exports, model_2, collection_1, stats_12, core_27, frame_9, ui_14, common_10, trial_2, cmp_3) {
+define("blocks/collection", ["require", "exports", "model", "collection", "stats", "core", "blocks/frame", "ui", "blocks/common", "blocks/trial", "blocks/cmp"], function (require, exports, model_2, collection_1, stats_12, core_27, frame_9, ui_14, common_11, trial_2, cmp_3) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.INDEX_LAYOUTS = void 0;
@@ -7564,7 +7563,7 @@ if (!m || !s.rows.length)
 return '<p class="av-cx-none">' + (0, ui_14.icon)("info") + (0, core_27.esc)(s.kind === "spec" ? "A specification: it shows views, not one headline measure." : "No setup has a headline value.") + '</p>';
 const ax = axisOf(m);
 const shown = s.rows.slice(0, opts.limit ?? Infinity);
-const lanes = (0, common_10.uniq)(shown.map(r => r.lane));
+const lanes = (0, common_11.uniq)(shown.map(r => r.lane));
 const named = (lane) => lanes.length > 1 || (opts.lanes === "always" && !!lane);
 const body = lanes.map(lane => (named(lane) ? '<p class="av-cx-lane">' + (0, core_27.esc)(lane || "no model named") + '</p>' : "") + shown.filter(r => r.lane === lane).map(r => setupRow(s, r, ax, !!opts.focus)).join("")).join("");
 const more = s.rows.length > shown.length ? '<p class="av-cx-cut">' + (0, ui_14.icon)("info") + (0, core_27.esc)((0, ui_14.plural)(s.rows.length - shown.length, "more setup")) + ' in the table layout and in the report itself.</p>' : "";
@@ -7710,12 +7709,12 @@ const ms = (0, collection_1.selectMembers)(model, input);
 if (!ms.length)
 return (0, frame_9.frame)("reports", input, (0, frame_9.empty)("No report matches."));
 const groups = (0, collection_1.selectGroups)(model, input).filter(g => g.members.length);
-const requested = (0, common_10.strings)(input.layouts).filter(l => exports.INDEX_LAYOUTS.includes(l));
-const offered = (0, common_10.uniq)(requested.length ? requested : [...exports.INDEX_LAYOUTS]);
+const requested = (0, common_11.strings)(input.layouts).filter(l => exports.INDEX_LAYOUTS.includes(l));
+const offered = (0, common_11.uniq)(requested.length ? requested : [...exports.INDEX_LAYOUTS]);
 const first = offered[0] || "cards";
 const verdicts = VERDICTS.filter(v => ms.some(s => s.verdict === v));
-const themes = (0, common_10.uniq)(ms.map(s => s.theme)).filter(Boolean);
-const models = (0, common_10.uniq)(ms.flatMap(s => s.models));
+const themes = (0, common_11.uniq)(ms.map(s => s.theme)).filter(Boolean);
+const models = (0, common_11.uniq)(ms.flatMap(s => s.models));
 const position = new Map(ms.map((s, i) => [s.id, i]));
 const changes = changeGroups(ms);
 const has = {
@@ -7819,8 +7818,8 @@ const controls = '<div class="av-cx-controls" data-av-coll-controls><div class="
             (themes.length > 1 ? select("Theme", 'data-av-coll-filter="theme"', [["", "All themes"], ...themes.map(t => [t, themeLabel(model, t)])]) : "") +
             (models.length > 1 ? select("Model", 'data-av-coll-filter="model"', [["", "All models"], ...models.map(m => [m, m])]) : "") +
             '<span class="av-cx-order">' + select("Order", "data-av-coll-sort", orders) + '<button type="button" class="av-cx-dir" data-av-coll-dir aria-pressed="false">' + sortIcon + '<span>Descending</span></button></span>' +
-            (offered.length > 1 ? seg("data-av-layout", offered.map(l => [l, (0, ui_14.icon)(layoutIcon[l]) + (0, core_27.esc)(cap(l))]), first, "Layout") : "") + '</div></div>' +
-            '<div class="av-cx-tray" data-av-compare-tray hidden><span class="av-cx-tray-icon" aria-hidden="true">' + (0, ui_14.icon)("split") + '</span><span class="av-cx-tray-names" data-av-compare-picked></span><a class="av-btn av-btn--primary" data-av-compare-go href="#">' + (0, ui_14.icon)("compare") + 'Read side by side</a><button type="button" class="av-btn av-btn--ghost" data-av-compare-clear>Clear</button></div>';
+            (offered.length > 1 ? seg("data-av-layout", offered.map(l => [l, (0, ui_14.icon)(layoutIcon[l]) + (0, core_27.esc)(cap(l))]), first, "Layout") : "") + '</div></div>';
+const tray = '<div class="av-cx-tray" role="region" aria-label="Reports to compare" data-av-compare-tray hidden><span class="av-cx-tray-icon" aria-hidden="true">' + (0, ui_14.icon)("split") + '</span><span class="av-cx-tray-names" data-av-compare-picked></span><a class="av-btn av-btn--primary" data-av-compare-go href="#">' + (0, ui_14.icon)("compare") + 'Read side by side</a><button type="button" class="av-btn av-btn--ghost" data-av-compare-clear>Clear</button></div>';
 const grouped = (render, cls) => groups.map(g => {
 const header = groups.length > 1 || g.summary || g.id ? '<header class="av-cx-group-head"><h4 class="av-cx-group-title">' + (0, core_27.esc)(g.label) + '</h4><span class="av-cx-group-n av-num" data-av-coll-gcount="' + g.members.length + '">' + (0, ui_14.plural)(g.members.length, "report") + '</span>' + (g.summary ? (0, ui_14.prose)(g.summary, "av-prose av-prose--sm av-cx-group-story") : "") + '</header>' : "";
 return '<section class="av-cx-group" data-av-coll-group>' + header + '<ol class="' + cls + '" data-av-coll-items>' + g.members.map(render).join("") + '</ol></section>';
@@ -7831,7 +7830,7 @@ const views = '<div class="av-cx-views" data-layout="' + first + '" data-av-coll
             (offered.includes("table") ? '<div class="av-cx-view" data-view="table">' + table + '</div>' : "") +
             (offered.includes("matrix") ? '<div class="av-cx-view" data-view="matrix">' + matrix + '</div>' : "") + '</div>' +
             '<div class="av-empty" data-av-coll-empty hidden>' + (0, ui_14.icon)("search") + '<p>No report matches. <button type="button" class="av-linkbtn" data-av-coll-clear>Clear the filters</button></p></div>';
-return (0, frame_9.frame)("reports", input, controls + views);
+return (0, frame_9.frame)("reports", input, controls + views + tray);
     }
 function shifts(input, ctx) {
 input = input || {};
@@ -7959,7 +7958,7 @@ for (let v = -sx.end; v <= sx.end + 1e-9; v += sx.step)
 xt.push(Math.round(v));
 for (let v = -sy.end; v <= sy.end + 1e-9; v += sy.step)
 yt.push(Math.round(v));
-const dirs = (0, common_10.uniq)(drawn.map(p => p.s.measure.better));
+const dirs = (0, common_11.uniq)(drawn.map(p => p.s.measure.better));
 const known = dirs.length === 1 && dirs[0] !== "none";
 const up = known ? (dirs[0] === "higher" ? "better" : "worse") : "higher", down = known ? (dirs[0] === "higher" ? "worse" : "better") : "lower";
 const quads = [up + ", cheaper", up + ", dearer", down + ", cheaper", down + ", dearer"];
@@ -7993,7 +7992,7 @@ return '<tr><td class="av-cx-k-n">' + (n ? '<span class="av-cx-cg-tok is-key" st
                     '<td class="av-num av-cx-k-gain" data-label="Gain"><b>' + (0, core_27.esc)(fmtChange(s.measure, g.delta)) + '</b>' + toneWord(t) + '</td><td class="av-num av-cx-k-iv" data-label="Its interval">' + (0, core_27.esc)(g.interval ? changeRange(s.measure, g.interval) : g.cases > 1 ? "none: pooled over " + g.over : "none") + '</td><td class="av-num av-cx-k-cost" data-label="Cost per run">' + costWords(g.costChange) + '</td><td class="av-cx-k-dec">' + stampHtml(s) + '</td></tr>';
             }).join("") + '</tbody></table>') + '</div>';
 const left = ms.map(s => {
-const why = (0, common_10.uniq)(s.gains.filter(g => !all.some(p => p.g === g) || !s.measure?.percent).map(g => !(0, core_27.isNum)(g.delta) ? (s.measure?.kind === "ordinal" ? "a change between levels has no size" : "no change could be taken") : !(0, core_27.isNum)(g.costChange) ? "no cost difference recorded" : "measured in " + (s.measure?.unit || s.measure?.label || "its own units") + ", not a rate"));
+const why = (0, common_11.uniq)(s.gains.filter(g => !all.some(p => p.g === g) || !s.measure?.percent).map(g => !(0, core_27.isNum)(g.delta) ? (s.measure?.kind === "ordinal" ? "a change between levels has no size" : "no change could be taken") : !(0, core_27.isNum)(g.costChange) ? "no cost difference recorded" : "measured in " + (s.measure?.unit || s.measure?.label || "its own units") + ", not a rate"));
 if (!s.gains.length)
 why.push(s.measure && (0, collection_1.relativeMeasure)(s.measure) ? "a preference or rank has no change from a reference" : "no change from a reference");
 return why.length ? '<li><a href="' + link(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a>: ' + (0, core_27.esc)(why.join("; ")) + '</li>' : "";
@@ -8034,7 +8033,7 @@ input = input || {};
 const model = modelOf(ctx);
 if (!model)
 return needs("matchups", input);
-const given = (Array.isArray(input.pairs) ? input.pairs : []).filter(p => (0, common_10.isObject)(p) && model.byId.has(String(p.a)) && model.byId.has(String(p.b)) && p.a !== p.b);
+const given = (Array.isArray(input.pairs) ? input.pairs : []).filter(p => (0, common_11.isObject)(p) && model.byId.has(String(p.a)) && model.byId.has(String(p.b)) && p.a !== p.b);
 const allowed = new Set((0, collection_1.selectMembers)(model, input).map(s => s.id));
 const pairs = (given.length ? given.map(p => ({ ...p, source: "pair" })) : model.pairs).filter(p => allowed.has(p.a) && allowed.has(p.b));
 if (!pairs.length)
@@ -8065,11 +8064,11 @@ function ownViews(model, s, letter, page) {
 const spec = model.spec(s.id);
 if (!spec || !Array.isArray(spec.sections))
 return "";
-const ctx = { ...(0, model_2.createContext)(spec, (0, common_10.isObject)(spec.cases) ? spec.cases : {}), uid: (base) => page.uid(base) };
+const ctx = { ...(0, model_2.createContext)(spec, (0, common_11.isObject)(spec.cases) ? spec.cases : {}), uid: (base) => page.uid(base) };
 const found = [];
 for (const sec of spec.sections)
-for (const b of ((0, common_10.isObject)(sec) && Array.isArray(sec.blocks) ? sec.blocks : [])) {
-if (!(0, common_10.isObject)(b))
+for (const b of ((0, common_11.isObject)(sec) && Array.isArray(sec.blocks) ? sec.blocks : [])) {
+if (!(0, common_11.isObject)(b))
 continue;
 const t = String(b.type);
 if ((t === "verdict" || (t === "ladder" && s.kind === "trial")) && !found.some(f => f.type === t))
@@ -8096,7 +8095,7 @@ if (!model)
 return needs("report-compare", input);
 const a = model.byId.get(String(input.a)), b = model.byId.get(String(input.b));
 if (!a || !b)
-return (0, frame_9.frame)("report-compare", input, (0, frame_9.empty)("“" + (0, common_10.text)(!a ? input.a : input.b) + "” is not a report in this collection."));
+return (0, frame_9.frame)("report-compare", input, (0, frame_9.empty)("“" + (0, common_11.text)(!a ? input.a : input.b) + "” is not a report in this collection."));
 if (a === b)
 return (0, frame_9.frame)("report-compare", input, (0, frame_9.empty)("“" + nameOf(a) + "” is set against itself: side by side needs two different reports."));
 const fact = (k, v) => v ? '<div class="av-cx-fact"><dt>' + (0, core_27.esc)(k) + '</dt><dd>' + (0, ui_14.inline)(v) + '</dd></div>' : "";
@@ -11534,6 +11533,7 @@ exports.copyText = copyText;
 exports.download = download;
 exports.prefixIds = prefixIds;
 exports.trapTab = trapTab;
+exports.holdPage = holdPage;
 exports.raf = raf;
 const qs = (root, sel) => root.querySelector(sel);
 exports.qs = qs;
@@ -11715,6 +11715,51 @@ ev.preventDefault();
 first.focus();
         }
     }
+const LIVE = "[aria-live]:not([aria-live='off']),[role=status],[role=alert],[role=log]";
+const holding = new WeakMap();
+function holdPage(layer) {
+const doc = layer.ownerDocument;
+let open = [];
+try {
+open = (0, exports.qsa)(doc, ":popover-open");
+        }
+        catch { }
+for (const p of open)
+if (!layer.contains(p)) {
+try {
+p.hidePopover();
+                }
+                catch { }
+            }
+const inerted = [], raised = [];
+for (let n = layer; n.parentElement && n !== doc.body; n = n.parentElement) {
+for (const c of Array.from(n.parentElement.children))
+if (c !== n && !c.inert && !c.matches(LIVE)) {
+c.inert = true;
+inerted.push(c);
+                }
+if (n.parentElement.matches(".av-app"))
+raised.push(n.parentElement);
+        }
+for (const a of raised) {
+holding.set(a, (holding.get(a) || 0) + 1);
+a.classList.add("av-holding");
+        }
+let held = true;
+return () => {
+if (!held)
+return;
+held = false;
+for (const c of inerted)
+c.inert = false;
+for (const a of raised) {
+const k = (holding.get(a) || 1) - 1;
+holding.set(a, k);
+if (!k)
+a.classList.remove("av-holding");
+            }
+        };
+    }
 function raf(doc, fn) {
 let pending = 0;
 const w = doc.defaultView;
@@ -11738,7 +11783,13 @@ docks.set(doc, d);
     } return d; }
 const ACTIVE = "a[href],button,summary,input,select,textarea,[role=button],[role=tab],[role=checkbox],[role=switch],[role=option],[data-av-run],[data-run],[data-av-runs],[data-av-obs]";
 const OPENS = "[data-av-run],[data-run],[data-av-runs],[data-av-obs],[data-av-data],[data-av-msg-open],[data-av-diff-open],a[href]:not([data-av-case-tab],[data-av-case-step],[data-av-case-link])";
-const STRIP = ".av-frame-tools,.av-how,[popover],[data-av-datatable].av-sr";
+const STRIP = ".av-frame-tools,.av-how,[data-av-datatable].av-sr";
+const openPopover = (root) => { try {
+return root.querySelector(":popover-open");
+    }
+    catch {
+return null;
+    } };
 const APP_ATTRS = ["data-av-kind", "data-av-verdict", "data-av-js", "data-av-motion"];
 const NAV_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
 const FIELD = "input,select,textarea";
@@ -11767,11 +11818,12 @@ this.loaders = [];
 this.host = null;
 this.invoker = null;
 this.onClose = null;
-this.inerted = [];
+this.release = null;
 this.offs = [];
 this.origin = null;
 this.split = 0.5;
 this.room = { stacked: false, lo: SPLIT_EDGE, hi: 1 - SPLIT_EDGE };
+this.room0 = null;
         }
         attach(host, resolve) {
 if (!this.host || !this.host.isConnected || host.contains(this.host))
@@ -11788,6 +11840,7 @@ if (this.host === host) {
 this.close(false);
 this.bar?.remove();
 this.bar = null;
+this.publishRoom();
 this.host = null;
                 }
             };
@@ -11811,12 +11864,33 @@ return this.isPinned(p.member, p.frame);
         }
         address() { return this.pins.length === 2 ? "#pair/" + this.pins.map(part).join("/") : ""; }
         changed() { this.paint(); this.mark(); this.doc.dispatchEvent(new CustomEvent("av-pins")); }
+        publishRoom() {
+const root = this.doc.documentElement, win = this.doc.defaultView;
+if (!this.bar || !win) {
+this.room0?.();
+this.room0 = null;
+root.style.removeProperty("--av-dock-room");
+return;
+            }
+if (this.room0)
+return;
+const bar = this.bar;
+const set = () => { if (bar.isConnected)
+root.style.setProperty("--av-dock-room", Math.max(0, root.clientHeight - bar.offsetTop) + "px"); };
+const RO = win.ResizeObserver;
+const ro = RO ? new RO(set) : null;
+ro?.observe(bar);
+win.addEventListener("resize", set, { passive: true });
+this.room0 = () => { ro?.disconnect(); win.removeEventListener("resize", set); };
+set();
+        }
         paint() {
 if (!this.host)
 return;
 if (!this.pins.length) {
 this.bar?.remove();
 this.bar = null;
+this.publishRoom();
 return;
             }
 if (!this.bar) {
@@ -11847,6 +11921,7 @@ const chip = (p, k) => '<span class="av-dock-pin" data-slot="' + LETTER[k] + '">
 this.bar.innerHTML = '<span class="av-dock-title">' + svg("pin") + '<span class="av-dock-title-text">Pinned</span></span>' + this.pins.map(chip).join("") +
                 (two ? '<button type="button" class="av-btn av-btn--primary av-btn--sm av-dock-go" data-av-jux>' + svg("split") + "Side by side</button>"
                     : '<span class="av-dock-pin av-dock-hint" data-slot="B"><span class="av-dock-letter" aria-hidden="true">B</span>Pin one more view to read the two side by side</span>');
+this.publishRoom();
         }
         mark() {
 const want = new Map();
@@ -11969,11 +12044,7 @@ this.addressed(jux);
 this.host.appendChild(jux);
 this.jux = jux;
 this.fit(stage, divider);
-for (const c of Array.from(this.host.children))
-if (c !== jux && !c.inert) {
-c.inert = true;
-this.inerted.push(c);
-                }
+this.release = (0, dom_1.holdPage)(jux);
 doc.documentElement.classList.add("av-locked");
 this.wire(jux, box, stage, divider);
 box.focus({ preventScroll: true });
@@ -12095,9 +12166,11 @@ win.history.replaceState(win.history.state, "", was);
 if (this.jux === jux)
 this.mirror(side);
             };
+let popped = false;
+jux.addEventListener("pointerdown", () => { popped = !!openPopover(jux); }, true);
 jux.addEventListener("click", ev => {
 const t = ev.target;
-if (t.closest("[data-av-jux-close]") || t === jux) {
+if (t.closest("[data-av-jux-close]") || (t === jux && !popped)) {
 this.close();
 return;
                 }
@@ -12131,11 +12204,14 @@ if (!twin || !side.pane.contains(twin))
 return;
 if (twin.matches(FIELD))
 return;
+const pop = twin.getAttribute("popovertarget"), held = pop ? doc.getElementById(pop) : null;
+if (held && side.pane.contains(held))
+return;
 ev.preventDefault();
 const real = side.twins[Number(twin.dataset.avTwin)], src = side.src;
 if (!real || !src)
 return;
-if (real.matches(OPENS)) {
+if (real.matches(OPENS) || real.hasAttribute("popovertarget")) {
 this.close(false);
 this.follow(side.pin, src, real);
 return;
@@ -12164,6 +12240,8 @@ jux.addEventListener("keydown", ev => {
 const e = ev, t = e.target;
 if (e.key === "Escape") {
 e.stopPropagation();
+if (openPopover(jux))
+return;
 e.preventDefault();
 this.close();
 return;
@@ -12347,8 +12425,8 @@ off();
 this.jux.remove();
 this.jux = null;
 this.sides = [];
-for (const c of this.inerted.splice(0))
-c.inert = false;
+this.release?.();
+this.release = null;
 this.doc.documentElement.classList.remove("av-locked");
 const done = this.onClose, inv = this.invoker;
 this.onClose = null;
@@ -12446,7 +12524,7 @@ const layer = doc.createElement("div");
 layer.className = "av-reader";
 layer.hidden = true;
 layer.setAttribute("data-av-reader", "");
-layer.innerHTML = '<nav class="av-reader-bar" aria-label="' + (0, dom_2.esc)(collTitle) + '"><div class="av-reader-inner">' +
+layer.innerHTML = '<div data-av-reader-skips></div><nav class="av-reader-bar" aria-label="' + (0, dom_2.esc)(collTitle) + '"><div class="av-reader-inner">' +
             '<a class="av-reader-back" data-av-reader-back href="#"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span class="av-reader-back-text">' + (0, dom_2.esc)(collTitle) + '</span></a>' +
             '<span class="av-reader-here" aria-live="off"></span>' +
             '<span class="av-reader-gap"></span>' +
@@ -12455,6 +12533,7 @@ layer.innerHTML = '<nav class="av-reader-bar" aria-label="' + (0, dom_2.esc)(col
             '</div></nav><div class="av-reader-hosts"></div>';
 target.appendChild(layer);
 const hosts = (0, dom_2.qs)(layer, ".av-reader-hosts");
+const skips = (0, dom_2.qs)(layer, "[data-av-reader-skips]");
 const cache = new Map();
 const positions = new Map();
 let seen = win.location.hash, homeHash = "";
@@ -12537,6 +12616,16 @@ step.hidden = true;
 cmp.parentElement.hidden = true;
             }
         }
+function paintSkips(host) {
+skips.replaceChildren(...(0, dom_2.qsa)(host, ".av-skip").map(own => {
+const a = doc.createElement("a");
+a.className = "av-skip";
+a.href = own.getAttribute("href") || "#";
+a.textContent = own.textContent;
+a.addEventListener("click", ev => { ev.preventDefault(); own.click(); });
+return a;
+            }));
+        }
 function show(r, how) {
 const key = keyOf(r);
 const from = current;
@@ -12547,17 +12636,18 @@ return;
 positions.set(from, win.scrollY);
 if (!from && r)
 homeHash = seen;
+const at = win.location.hash, rest = restOf(at);
 const swap = () => {
 if (!r) {
 release(null);
+skips.replaceChildren();
 layer.hidden = true;
 home.hidden = false;
 doc.documentElement.classList.remove("av-reading");
 doc.title = pageTitle;
 current = "";
-const rest = restOf(win.location.hash);
 const homeApp = home.matches(".av-app") ? home : home.querySelector(".av-app");
-if (rest && homeApp && !(how === "pop" && win.location.hash === homeHash))
+if (rest && homeApp && !(how === "pop" && at === homeHash))
 homeApp.dispatchEvent(new CustomEvent("av-route", { detail: { path: rest, how: "reveal" } }));
                     else {
 const y = positions.get("") || 0;
@@ -12576,10 +12666,10 @@ home.hidden = true;
 layer.hidden = false;
 m.host.hidden = false;
 paintBar(r);
+paintSkips(m.host);
 doc.documentElement.classList.add("av-reading");
 doc.title = m.title + " · " + collTitle;
 current = key;
-const rest = restOf(win.location.hash);
 if (how === "pop" && positions.has(key))
 win.scrollTo(0, positions.get(key));
                 else if (!rest)
@@ -12740,11 +12830,12 @@ this.root = root;
 this.stack = [];
 this.invoker = null;
 this.offs = [];
+this.release = null;
 const doc = root.ownerDocument;
 const el = doc.createElement("div");
 el.className = "av-insp";
 el.hidden = true;
-el.innerHTML = '<div class="av-insp-scrim" data-av-insp-close></div><section class="av-insp-sheet" role="dialog" aria-modal="false" aria-labelledby="av-insp-title-' + rid(root) + '" tabindex="-1">' +
+el.innerHTML = '<div class="av-insp-scrim" data-av-insp-close></div><section class="av-insp-sheet" role="dialog" aria-modal="true" aria-labelledby="av-insp-title-' + rid(root) + '" tabindex="-1">' +
                 '<header class="av-insp-head"><button type="button" class="av-iconbtn av-insp-back" data-av-insp-back hidden aria-label="Back"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>' +
                 '<div class="av-insp-titles"><p class="av-insp-kicker"></p><h2 class="av-insp-title" id="av-insp-title-' + rid(root) + '"></h2></div>' +
                 '<div class="av-insp-nav"><button type="button" class="av-iconbtn" data-av-insp-prev aria-label="Previous"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="av-insp-pos av-num"></span><button type="button" class="av-iconbtn" data-av-insp-next aria-label="Next"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>' +
@@ -12792,6 +12883,7 @@ this.stack = [view];
 this.paint();
 if (!wasOpen) {
 this.el.hidden = false;
+this.release = (0, dom_3.holdPage)(this.el);
 this.root.classList.add("av-has-insp");
 void this.el.offsetWidth;
 this.el.classList.add("is-open");
@@ -12814,6 +12906,8 @@ this.stack = [];
 this.el.classList.remove("is-open");
 this.el.hidden = true;
 this.root.classList.remove("av-has-insp");
+this.release?.();
+this.release = null;
 (0, dom_3.qs)(this.el, ".av-insp-body").replaceChildren();
 for (const v of views.reverse())
 v.onClose?.();
@@ -12844,7 +12938,7 @@ if (v.nav) {
             }
         }
         cleanup() { for (const off of this.offs)
-off(); this.el.remove(); }
+off(); this.release?.(); this.release = null; this.el.remove(); }
     }
 exports.Inspector = Inspector;
 let seq = 0;
@@ -13764,6 +13858,8 @@ if (this.picks.length > 2)
 this.picks.shift();
             }
 this.syncPicks();
+if (on && this.picks.length === 2)
+(0, dom_5.announce)(this.root, ((0, dom_5.qs)(this.el, "[data-av-compare-picked]")?.textContent || "Two reports") + " picked. Read side by side is at the foot of the index.");
         }
         syncPicks() {
 (0, dom_5.qsa)(this.el, "[data-av-pick]").forEach(c => { c.checked = this.picks.includes(c.dataset.avPick || ""); });
@@ -13794,6 +13890,7 @@ this.items = [];
 this.shown = [];
 this.active = 0;
 this.invoker = null;
+this.release = null;
 const doc = root.ownerDocument;
 this.off = (0, dom_6.listen)(doc, "keydown", ev => {
 const e = ev;
@@ -13820,6 +13917,7 @@ const id = "av-pal-" + Math.random().toString(36).slice(2, 8);
 el.innerHTML = '<div class="av-palette-scrim" data-av-pal-close></div><div class="av-palette-box" role="dialog" aria-modal="true" aria-label="Search this report"><label class="av-palette-field"><svg class="av-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.35-4.35"/></svg><input type="text" role="combobox" aria-expanded="true" aria-controls="' + id + '" aria-autocomplete="list" placeholder="Jump to a section, view, case, setup, run or report…" autocomplete="off" spellcheck="false"><kbd class="av-kbd">Esc</kbd></label><ul class="av-palette-list" role="listbox" id="' + id + '"></ul><p class="av-palette-foot"><span><kbd class="av-kbd">↑</kbd><kbd class="av-kbd">↓</kbd> move</span><span><kbd class="av-kbd">Enter</kbd> go</span><span>Type a number like <b>#12</b> for that run</span></p></div>';
 this.root.appendChild(el);
 this.el = el;
+this.release = (0, dom_6.holdPage)(el);
 doc.documentElement.classList.add("av-locked");
 const input = (0, dom_6.qs)(el, "input");
 input.addEventListener("input", () => this.filter(input.value));
@@ -13839,6 +13937,8 @@ if (!this.el)
 return;
 this.el.remove();
 this.el = null;
+this.release?.();
+this.release = null;
 this.root.ownerDocument.documentElement.classList.remove("av-locked");
 if (this.invoker && this.invoker.isConnected)
 this.invoker.focus({ preventScroll: true });
@@ -14480,21 +14580,31 @@ setHash(s.panels[k].id.slice(prefix.length), false);
 const palette = new palette_1.Palette(app, () => paletteItems());
 on(() => palette.cleanup());
 on((0, dom_8.delegate)(app, "click", "[data-av-palette-open]", () => palette.open()));
+const wordsIn = (el, skip) => {
+if (!el)
+return "";
+const NF = win.NodeFilter, out = [], not = "script,style,template" + (skip ? "," + skip : "");
+const walk = doc.createTreeWalker(el, NF.SHOW_ELEMENT | NF.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && n.matches(not) ? NF.FILTER_REJECT : NF.FILTER_ACCEPT });
+for (let n = walk.nextNode(); n; n = walk.nextNode())
+if (n.nodeType === 3)
+out.push(n.nodeValue || "");
+return out.join(" ").replace(/\s+/g, " ").toLowerCase();
+        };
 const paletteItems = () => {
 const items = [];
 const go = (id) => () => { setHash(id, true); route(id, "click"); };
 for (const s of (0, dom_8.qsa)(app, "[data-av-section]")) {
-const id = s.id.slice(prefix.length);
-items.push({ group: "Sections", label: ((0, dom_8.qs)(s, ".av-section-title")?.textContent || id).trim(), hint: s.dataset.avNum, run: go(id) });
+const id = s.id.slice(prefix.length), toc = (0, dom_8.qsa)(app, "a[data-av-toc]").find(a => a.dataset.avToc === id);
+items.push({ group: "Sections", label: ((0, dom_8.qs)(s, ".av-section-title")?.textContent || id).trim(), hint: s.dataset.avNum, keywords: (toc?.textContent || "") + " " + wordsIn(s, "[data-av-frame]"), run: go(id) });
             }
 for (const f of (0, dom_8.qsa)(app, "[data-av-frame]")) {
 const id = f.id.slice(prefix.length);
 const sec = f.closest("[data-av-section]");
-items.push({ group: "Views", label: f.dataset.avLabel || id, hint: sec ? ((0, dom_8.qs)(sec, ".av-section-title")?.textContent || "").trim() : "", keywords: (0, dom_8.qs)(f, ".av-frame-shows")?.textContent || "", run: go(id) });
+items.push({ group: "Views", label: f.dataset.avLabel || id, hint: sec ? ((0, dom_8.qs)(sec, ".av-section-title")?.textContent || "").trim() : "", keywords: wordsIn(f, ".av-dossier"), run: go(id) });
             }
 for (const t of (0, dom_8.qsa)(app, "[data-av-case-tab]")) {
 const id = (t.getAttribute("href") || "").split("/").pop().replace(/^#/, "");
-items.push({ group: "Cases", label: ((0, dom_8.qs)(t, ".av-case-tab-name")?.textContent || "").trim(), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } });
+items.push({ group: "Cases", label: ((0, dom_8.qs)(t, ".av-case-tab-name")?.textContent || "").trim(), keywords: wordsIn(byId(id), ""), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } });
             }
 const seen = new Set();
 for (const a of (0, dom_8.qsa)(app, "[data-av-member]")) {

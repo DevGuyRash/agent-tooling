@@ -261,6 +261,44 @@ return [phone,wide,state()];
                     self.assertTrue(table["name"])
                 self.assertEqual(table["scrolls"], table["tab"], table)
 
+    def test_story_case_names_read_separately_from_their_ids(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        for width in (390, 1320):
+            with self.subTest(width=width):
+                gaps = self.drive(page, width=width, script="""
+await document.fonts.ready;
+return [...document.querySelectorAll('.av-story-cases dt')].map(label => {
+  const name = label.querySelector('.av-case-name'), id = label.querySelector('.av-case-id');
+  const end = [...name.getClientRects()].at(-1), start = id.getClientRects()[0];
+  return start.top >= end.bottom - 1 || start.left > end.right + 1;
+});
+""")["result"]
+                self.assertEqual(gaps, [True] * 4)
+
+    def test_switching_cases_keeps_the_following_evidence_in_place(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        for width in (320, 1280):
+            with self.subTest(width=width):
+                result = self.drive(page, width=width, reduced_motion=True, script="""
+await document.fonts.ready;
+const box = document.querySelector('[data-av-block=cases]');
+const frames = [...document.querySelectorAll('[data-av-frame]')];
+const following = frames[frames.indexOf(box) + 1];
+const positions = [], cases = [];
+for (const tab of box.querySelectorAll('[role=tab]')) {
+  tab.click();
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const open = [...box.querySelectorAll('[role=tabpanel]')].filter(el => el.getClientRects().length);
+  if (open.length !== 1 || open[0].id !== tab.getAttribute("aria-controls"))
+    throw Error("The chosen case did not open on its own");
+  cases.push(open[0].dataset.case);
+  positions.push(following.getBoundingClientRect().top + scrollY);
+}
+return {cases, shift: Math.max(...positions) - Math.min(...positions)};
+""")["result"]
+                self.assertCountEqual(result["cases"], ["label-a-photo", "summarize-minutes", "reply-to-complaint", "explain-a-chart"])
+                self.assertLessEqual(result["shift"], 1)
+
     def test_a_control_and_its_expanded_evidence_leave_the_other_views_in_place(self) -> None:
         page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
         for width in (390, 998):

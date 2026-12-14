@@ -1758,9 +1758,14 @@ button.av-dm-metric:hover{background:var(--av-accent-soft);}
 .av-cx-reset .av-icon{width:12px;height:12px;}
 .av-cx-sorticon{flex:none;width:12px;height:12px;fill:currentColor;}
 @media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}}
-.av-cx-tray{position:sticky;bottom:var(--av-s-4);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:0 auto var(--av-s-4);padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
+/* The tray closes the index and rides the window's lower edge while the index is in view, above the pinned views'
+   dock when there is one (the dock publishes the room it takes); inside a pair it rides the pane's edge instead. */
+.av-cx-tray{position:sticky;bottom:max(var(--av-s-4),calc(var(--av-dock-room,0px) + var(--av-s-2)));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:var(--av-s-4) auto 0;padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
 .av-cx-tray-icon .av-icon{width:18px;height:18px;}
 .av-cx-tray-names{font-weight:600;overflow-wrap:anywhere;}
+.av-cx-tray [data-av-compare-go]:not([hidden]){animation:av-pop-in var(--av-t-3) var(--av-ease-spring) both;}
+.av-jux .av-cx-tray{bottom:var(--av-s-4);}
+html:has(.av-cx-tray:not([hidden])){scroll-padding-bottom:calc(var(--av-dock-room,0px) + 5rem);}
 
 .av-cx-views{container:av-views/inline-size;}
 .av-cx-views>[data-view]{display:none;}
@@ -2095,6 +2100,9 @@ th[aria-sort="ascending"] .av-cx-sort .is-up,th[aria-sort="descending"] .av-cx-s
    None of them moves the page under it. */
 
 html.av-locked{overflow:hidden;}
+/* A report holding the page for a modal layer (holdPage in src/behave/dom.ts) stops isolating its stacking meanwhile,
+   so the layer stacks on the page's one z-index scale, over the collection reader's bar and the dock. */
+.av-app.av-holding{isolation:auto;}
 html.av-locked body{padding-inline-end:var(--av-scrollbar,0px);}
 
 /* ------------------------------------------------------------------ the inspector */
@@ -2254,10 +2262,13 @@ html.av-has-insp-open{overflow:hidden;}
 .av-dock-hint .av-dock-letter{background:transparent;color:inherit;border:1.5px dashed currentColor;animation:av-breathe 2.4s ease-in-out infinite;}
 .av-dock .av-iconbtn{color:inherit;opacity:.72;}
 .av-dock .av-iconbtn:hover{opacity:1;background:color-mix(in srgb,var(--av-ink-inverse) 18%,transparent);color:inherit;}
-.av-dock .av-btn--primary{position:relative;overflow:hidden;height:38px;padding-inline:var(--av-s-4);background:var(--av-ink-inverse);border-color:var(--av-ink-inverse);color:var(--av-ink);border-radius:var(--av-r-pill);font-weight:680;}
-.av-dock .av-btn--primary:hover{background:color-mix(in srgb,var(--av-ink-inverse) 86%,var(--av-accent));}
-.av-dock .av-btn--primary::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--av-accent) 35%,transparent) 50%,transparent 65%);translate:-100% 0;animation:av-sheen 1.1s var(--av-ease-out) .25s 1 both;pointer-events:none;}
-.av-dock :focus-visible{outline:2px solid var(--av-ink-inverse);outline-offset:2px;}
+/* The primary action on a dark bar, the dock's or an index's compare tray. */
+.av-dock .av-btn--primary,.av-cx-tray .av-btn--primary{position:relative;overflow:hidden;height:38px;padding-inline:var(--av-s-4);background:var(--av-ink-inverse);border-color:var(--av-ink-inverse);color:var(--av-ink);border-radius:var(--av-r-pill);font-weight:680;}
+.av-dock .av-btn--primary:hover,.av-cx-tray .av-btn--primary:hover{background:color-mix(in srgb,var(--av-ink-inverse) 86%,var(--av-accent));}
+.av-dock .av-btn--primary::after,.av-cx-tray .av-btn--primary::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--av-accent) 35%,transparent) 50%,transparent 65%);translate:-100% 0;animation:av-sheen 1.1s var(--av-ease-out) .25s 1 both;pointer-events:none;}
+.av-cx-tray .av-btn--ghost{color:color-mix(in srgb,var(--av-ink-inverse) 80%,transparent);border-color:transparent;background:transparent;}
+.av-cx-tray .av-btn--ghost:hover{color:var(--av-ink-inverse);background:color-mix(in srgb,var(--av-ink-inverse) 14%,transparent);}
+.av-dock :focus-visible,.av-cx-tray :focus-visible{outline:2px solid var(--av-ink-inverse);outline-offset:2px;}
 .av-dock-ghost{position:fixed;top:0;left:0;z-index:calc(var(--av-z-dock) + 1);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--av-side-a);color:var(--av-side-a-ink);font:800 var(--av-text-xs)/1 var(--av-font);box-shadow:0 8px 24px -6px color-mix(in srgb,var(--av-accent) 70%,transparent);pointer-events:none;}
 @media (max-width:640px){
   .av-dock{left:var(--av-s-3);right:var(--av-s-3);transform:none;flex-wrap:wrap;border-radius:var(--av-r-4);animation-name:av-rise-in;}
@@ -2339,7 +2350,7 @@ html.av-has-insp-open{overflow:hidden;}
   .av-jux-stage[data-stacked] .av-jux-side[data-side]:last-child{animation-name:av-jux-from-bottom;}
 }
 @media (prefers-reduced-motion:reduce){
-  .av-jux,.av-jux *,.av-dock,.av-dock *,[data-av-pin]::after{animation:none !important;transition:none !important;}
+  .av-jux,.av-jux *,.av-dock,.av-dock *,.av-cx-tray,.av-cx-tray *,[data-av-pin]::after{animation:none !important;transition:none !important;}
   .av-dock-ghost{display:none;}
 }
 ::view-transition-group(av-jux-side-0),::view-transition-group(av-jux-side-1){animation-duration:420ms;animation-timing-function:cubic-bezier(.3,.7,.2,1);}
@@ -2380,6 +2391,8 @@ html.av-reading{--av-reader-h:46px;}
 .av-reader-bar :focus-visible{outline-color:var(--av-ink-inverse);}
 .av-reader-cmp[hidden],.av-reader-step[hidden]{display:none;}
 .av-reader-hosts{position:relative;}
+/* A report read here gives its skip links to the reader, which shows them ahead of its bar. */
+.av-reader-host .av-skip{display:none;}
 .av-reader-host .av-topbar{top:var(--av-reader-h,46px);}
 .av-reader-host .av-rail{top:calc(var(--av-bar-h) + var(--av-reader-h,46px) + var(--av-s-6));max-height:calc(100vh - var(--av-bar-h) - var(--av-reader-h,46px) - var(--av-s-7));}
 .av-reader-host .av-section,.av-reader-host .av-frame,.av-reader-host .av-dossier{scroll-margin-top:calc(var(--av-bar-h) + var(--av-reader-h,46px) + var(--av-s-4));}
