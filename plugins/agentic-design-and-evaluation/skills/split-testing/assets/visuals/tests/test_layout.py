@@ -108,6 +108,13 @@ return {measured, violations:violations.slice(0,6)};
 """
 
 
+# Waiting inside the page: a frame at a time, until a condition holds or four seconds pass.
+WAIT = r"""
+const frame = () => new Promise(requestAnimationFrame);
+const until = async (ready, what) => { const end = performance.now() + 4000; do { await frame(); const r = ready(); if (r) return r; } while (performance.now() < end); throw Error("Waiting for " + what); };
+"""
+
+
 class LayoutTest(BrowserCase):
     def test_the_entire_section_index_is_reachable_and_the_bar_does_not_cover_the_destination(self) -> None:
         # The long contents list needs a reachable last entry, even on a narrow screen after a resize.
@@ -655,3 +662,108 @@ return {initial, labels, more:!!more?.getClientRects().length};
                 self.assertIsNotNone(out["tabs"])
                 self.assertIn(out["via"], [1, 2], "a direct route to the ledger must be available at the top")
                 self.assertLess(out["tabs"], 15, "too many Tab presses to reach the run ledger")
+
+    def test_how_to_read_opens_beside_its_button_on_desktop_and_phone(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        script = WAIT + """
+const place = async (button, where) => {
+  button.scrollIntoView({block: where, behavior: "instant"});
+  await frame();
+  button.click();
+  const note = await until(() => document.querySelector(".av-how:popover-open"), "the note");
+  await frame();
+  const b = button.getBoundingClientRect(), r = note.getBoundingClientRect();
+  const below = r.top >= b.bottom;
+  const out = {inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, side: below ? "below" : "above",
+    gap: Math.round(below ? r.top - b.bottom : b.top - r.bottom), rightEdge: Math.round(r.right - b.right), margins: [Math.round(r.left), Math.round(innerWidth - r.right)]};
+  note.hidePopover();
+  await frame();
+  return out;
+};
+const button = [...document.querySelectorAll("[data-av-how]")].filter(b => b.getClientRects().length)[2];
+return {top: await place(button, "start"), middle: await place(button, "center"), bottom: await place(button, "end")};
+"""
+        for width, height in ((1440, 900), (521, 730), (390, 844)):
+            out = self.drive(page, width=width, height=height, script=script)["result"]
+            for where, note in out.items():
+                with self.subTest(width=width, button=where):
+                    self.assertTrue(note["inside"], note)
+                    self.assertEqual(note["gap"], 8, note)
+                    if where == "bottom":
+                        self.assertEqual(note["side"], "above", note)
+                    if width == 1440:
+                        self.assertEqual(note["rightEdge"], 0, "the note lines up with its button")
+                    elif width == 390:
+                        self.assertEqual(note["margins"], [16, 16], "the note spans the phone's width")
+                    else:
+                        left, right = note["margins"]
+                        self.assertAlmostEqual(left, right, delta=1, msg="neither side of the button has room")
+            self.assertEqual(out["top"]["side"], "below")
+
+    def test_case_check_headings_wrap_whole_and_counts_stay_beside_their_meters(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        for width in (1440, 390):
+            with self.subTest(width=width):
+                out = self.drive(page, width=width, script=WAIT + """
+const title = [...document.querySelectorAll(".av-dim-title")].find(t => t.textContent.includes("Checks over valid runs") && t.getClientRects().length);
+const table = title.parentElement.querySelector("table");
+table.scrollIntoView({block: "center", behavior: "instant"});
+await frame();
+const heads = [...table.tHead.rows[0].cells].filter(th => th.querySelector(".av-arm-label"));
+const cut = heads.filter(th => { const l = th.querySelector(".av-arm-label"); return l.scrollWidth > l.clientWidth || l.getBoundingClientRect().right > th.getBoundingClientRect().right + 0.5; }).map(th => th.innerText);
+const counts = [...table.tBodies[0].querySelectorAll("td")].filter(td => td.querySelector(".av-meter"));
+const apart = counts.filter(td => { const m = td.querySelector(".av-meter").getBoundingClientRect(), k = td.querySelector(".av-kn").getBoundingClientRect(); return Math.abs(m.top + m.bottom - k.top - k.bottom) / 2 > 4; }).length;
+return {heads: heads.length, cut, counts: counts.length, apart};
+""")["result"]
+                self.assertEqual(out["heads"], 4)
+                self.assertEqual(out["cut"], [], "a setup's name is cut off in its heading")
+                self.assertGreater(out["counts"], 0)
+                self.assertEqual(out["apart"], 0, "a count wrapped away from its meter")
+
+    def test_the_data_behind_a_wide_view_opens_wide_enough_to_read_without_scrolling(self) -> None:
+        page = self.build("--trial", EXAMPLES / "fictional-trial.json", "--narrative", EXAMPLES / "fictional-narrative.json")
+        out = self.drive(page, width=1440, script=WAIT + """
+const out = [];
+for (const button of [...document.querySelectorAll("[data-av-data]")].filter(b => b.getClientRects().length)) {
+  button.scrollIntoView({block: "center", behavior: "instant"});
+  button.click();
+  const wrap = await until(() => document.querySelector(".av-insp.is-open .av-insp-data .av-table-wrap"), "the data");
+  await frame();
+  const sheet = wrap.closest(".av-insp-sheet").getBoundingClientRect();
+  out.push({scrolls: wrap.scrollWidth > wrap.clientWidth + 1, width: Math.round(sheet.width), left: Math.round(sheet.left), right: Math.round(innerWidth - sheet.right)});
+  document.querySelector(".av-insp.is-open [data-av-insp-close]").click();
+  await until(() => !document.querySelector(".av-insp.is-open"), "the sheet to close");
+}
+return out;
+""")["result"]
+        self.assertTrue(any(sheet["width"] > 700 for sheet in out), out)
+        for sheet in out:
+            with self.subTest(sheet=sheet):
+                self.assertLessEqual(sheet["width"], 1200)
+                self.assertTrue(not sheet["scrolls"] or sheet["width"] == 1200, "the sheet scrolls a table it had room to show")
+
+    def test_eight_headline_figures_with_a_told_one_fill_two_even_rows(self) -> None:
+        items = [{"label": f"Figure {i + 1}", "value": i + 1} for i in range(8)]
+        items[1]["note"] = "A note long enough to read as a sentence, which earns the figure a wider column."
+        spec = told_spec({"title": "Figures", "sections": [{"title": "At a glance", "blocks": [{"type": "figures", "title": "Eight figures", "items": items}]}]})
+        page = self.build("--spec", self.trial_file(spec))
+        for width in (1440, 1024):
+            with self.subTest(width=width):
+                rows = self.drive(page, width=width, script=WAIT + """
+const figs = [...document.querySelectorAll(".av-figs")][0];
+figs.scrollIntoView({block: "center", behavior: "instant"});
+await frame();
+const rows = {};
+for (const f of figs.children) rows[f.offsetTop] = (rows[f.offsetTop] || 0) + 1;
+return Object.values(rows);
+""")["result"]
+                self.assertEqual(rows, [4, 4], "the eighth figure is left alone on a row")
+
+    def test_ordinal_values_in_each_case_lane_span_the_whole_track(self) -> None:
+        page = self.build("--data", EXAMPLES / "comparisons/game-design.json", "--narrative", EXAMPLES / "comparisons/game-design-narrative.json")
+        shares = self.drive(page, width=1440, reduced_motion=True, script="""
+const bars = [...document.querySelectorAll(".av-track--lanes .av-ordbar--lane")].filter(b => b.getClientRects().length);
+return bars.map(b => Math.round(100 * b.getBoundingClientRect().width / b.closest(".av-track").getBoundingClientRect().width));
+""")["result"]
+        self.assertGreater(len(shares), 0)
+        self.assertEqual(set(shares), {100}, "an ordinal bar in a case lane is drawn narrower than its track")

@@ -169,7 +169,9 @@
 .av-cx-reset{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:0;border-radius:var(--av-r-pill);font:600 var(--av-text-xs)/1 var(--av-font);color:var(--av-accent-ink);background:var(--av-accent-soft);cursor:pointer;}
 .av-cx-reset .av-icon{width:12px;height:12px;}
 .av-cx-sorticon{flex:none;width:12px;height:12px;fill:currentColor;}
-@media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}}
+/* Stuck under the top bar, the toolbar hangs from it: a strip of the frame's surface fills the gap between them, so cards
+   scrolling up pass out of sight instead of showing through a slit. */
+@media (min-width:900px) and (min-height:640px){.av-cx-controls{position:sticky;top:calc(var(--av-bar-h,56px) + 8px);z-index:3;backdrop-filter:blur(14px) saturate(1.4);}.av-cx-controls::before{content:"";position:absolute;inset-inline:0;bottom:100%;height:9px;background:var(--av-surface);}}
 /* The tray closes the index and rides the window's lower edge while the index is in view, above the pinned views'
    dock when there is one (the dock publishes the room it takes); inside a pair it rides the pane's edge instead. */
 .av-cx-tray{position:sticky;bottom:max(var(--av-s-4),calc(var(--av-dock-room,0px) + var(--av-s-2)));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:var(--av-s-2) var(--av-s-3);width:fit-content;max-width:100%;margin:var(--av-s-4) auto 0;padding:var(--av-s-2) var(--av-s-2) var(--av-s-2) var(--av-s-4);border-radius:var(--av-r-4);background:var(--av-ink);color:var(--av-ink-inverse);box-shadow:var(--av-shadow-3);animation:av-cx-rise var(--av-t-3) var(--av-ease-spring) both;}
@@ -191,7 +193,7 @@ html:has(.av-cx-tray:not([hidden])){scroll-padding-bottom:calc(var(--av-dock-roo
 
 /* Cards: as many columns of at least 30rem as fit, so one card alone fills its row. A wide card sets its question beside
  * its evidence; a narrow one stacks them. */
-.av-cx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr));gap:var(--av-s-4);margin:0;padding:0;list-style:none;}
+.av-cx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr));align-items:start;gap:var(--av-s-4);margin:0;padding:0;list-style:none;}
 .av-cx-card{position:relative;display:flex;flex-wrap:wrap;align-content:start;gap:var(--av-s-3) var(--av-s-5);min-width:0;padding:var(--av-s-4) var(--av-s-4) var(--av-s-3);border-radius:var(--av-r-4);background:radial-gradient(120% 80% at 100% 0%,var(--av-v-glow),transparent 55%),var(--av-surface);box-shadow:inset 0 0 0 1px var(--av-line),var(--av-shadow-1);animation:av-cx-rise var(--av-t-4) var(--av-ease-out) both;animation-delay:calc(var(--i,0) * 55ms);transition:box-shadow var(--av-t-3);}
 .av-cx-card::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:var(--av-v);opacity:.85;}
 .av-cx-card:hover{box-shadow:inset 0 0 0 1px var(--av-line-2),var(--av-shadow-2);}
@@ -414,7 +416,8 @@ th[aria-sort="ascending"] .av-cx-sort .is-up,th[aria-sort="descending"] .av-cx-s
 .av-cx-timeline::before{content:"";position:absolute;top:6px;bottom:6px;left:13px;width:2px;border-radius:2px;background:linear-gradient(180deg,var(--av-accent),var(--av-line) 85%);transform-origin:top;animation:av-cx-grow var(--av-t-5) var(--av-ease-out) both;}
 @keyframes av-cx-grow{from{transform:scaleY(0);}to{transform:scaleY(1);}}
 .av-cx-tl-month{margin:var(--av-s-3) 0 0 -34px;font:700 var(--av-text-xs)/1 var(--av-font);letter-spacing:.08em;text-transform:uppercase;color:var(--av-ink-3);}
-.av-cx-tl-month span{display:inline-block;padding:4px 10px;border-radius:var(--av-r-pill);background:var(--av-surface-2);box-shadow:inset 0 0 0 1px var(--av-line);}
+.av-cx-tl-month:first-child{margin-top:0;}
+.av-cx-tl-month span{position:relative;display:inline-block;padding:4px 10px;border-radius:var(--av-r-pill);background:var(--av-surface-2);box-shadow:inset 0 0 0 1px var(--av-line);}
 .av-cx-tl-item{position:relative;animation:av-cx-rise var(--av-t-4) var(--av-ease-out) both;animation-delay:calc(var(--i,0) * 55ms);}
 .av-cx-tl-node{position:absolute;top:12px;left:-32px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:var(--av-v);background:var(--av-surface);box-shadow:0 0 0 2px var(--av-v),0 0 0 6px var(--av-v-glow);}
 .av-cx-tl-node .av-vicon{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;}

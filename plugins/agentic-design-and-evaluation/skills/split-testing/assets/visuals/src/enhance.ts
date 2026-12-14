@@ -365,8 +365,14 @@ export function enhance(rootIn: HTMLElement, ctxIn?: RenderContext, options: { h
     for (const s of qsa<HTMLElement>(app, "[data-av-section]")) { const id = s.id.slice(prefix.length), toc = qsa<HTMLElement>(app, "a[data-av-toc]").find(a => a.dataset.avToc === id); items.push({ group: "Sections", label: (qs(s, ".av-section-title")?.textContent || id).trim(), hint: s.dataset.avNum, keywords: (toc?.textContent || "") + " " + wordsIn(s, "[data-av-frame]"), run: go(id) }); }
     for (const f of qsa<HTMLElement>(app, "[data-av-frame]")) { const id = f.id.slice(prefix.length); const sec = f.closest<HTMLElement>("[data-av-section]"); items.push({ group: "Views", label: f.dataset.avLabel || id, hint: sec ? (qs(sec, ".av-section-title")?.textContent || "").trim() : "", keywords: wordsIn(f, ".av-dossier"), run: go(id) }); }
     for (const t of qsa<HTMLElement>(app, "[data-av-case-tab]")) { const id = (t.getAttribute("href") || "").split("/").pop()!.replace(/^#/, ""); items.push({ group: "Cases", label: (qs(t, ".av-case-tab-name")?.textContent || "").trim(), keywords: wordsIn(byId(id), ""), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } }); }
-    const seen = new Set<string>();
-    for (const a of qsa<HTMLElement>(app, "[data-av-member]")) { const id = a.dataset.avMember || ""; if (seen.has(id)) continue; seen.add(id); items.push({ group: "Reports", label: (a.textContent || id).trim(), hint: id, run: () => { win.location.hash = "#report/" + id; } }); }
+    // A report is listed once under its short name and found by everything any link to it shows (its entry's words).
+    const reports = new Map<string, PaletteItem>();
+    for (const a of qsa<HTMLElement>(app, "[data-av-member]")) {
+      const id = a.dataset.avMember || "", words = wordsIn(a, ""), known = reports.get(id);
+      if (known) { known.keywords += " " + words; continue; }
+      const item: PaletteItem = { group: "Reports", label: (a.dataset.avName || a.textContent || id).trim(), hint: id, keywords: words, run: () => { win.location.hash = "#report/" + id; } };
+      reports.set(id, item); items.push(item);
+    }
     const armsSeen = new Set<string>();
     for (const t of qsa<HTMLElement>(app, ".av-arm[data-arm]")) { const id = t.dataset.arm || ""; if (armsSeen.has(id)) continue; armsSeen.add(id); items.push({ group: "Setups", label: (qs(t, ".av-arm-label")?.textContent || id).trim(), hint: id, run: () => { const g = qs<HTMLElement>(app, '[data-av-frame] [data-arm="' + id.replace(/"/g, "") + '"]'); if (g) reveal(g, true); } }); }
     if (ctx.runs.length) ctx.runs.forEach((r, i) => { if (r && i < 5000) items.push({ group: "Runs", label: "Run " + (i + 1) + ": " + ctx.arms.label(r.arm) + " · " + (ctx.caseLabels[r.scenario] || r.scenario), hint: r.passed === true ? "passed" : r.passed === false ? "failed" : "invalid", keywords: "#" + (i + 1), run: () => { showRun(i, null, null, false); } }); });

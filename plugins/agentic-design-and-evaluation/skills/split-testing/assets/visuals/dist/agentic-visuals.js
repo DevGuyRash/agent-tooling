@@ -4076,7 +4076,7 @@ const invalidHtml = invalidRuns.length ? '<div class="av-dos-part"><p class="av-
 const cc = (0, trial_model_9.caseChecks)(data, c, arms);
 const checkRows = [...cc.required.map(r => ({ name: r.name, req: true, cells: r.cells })), ...(cc.judge ? [{ name: "judge", req: true, cells: cc.judge }] : []), ...cc.measures.filter(m => m.kind === "boolean").map(m => ({ name: m.name, req: false, cells: m.cells }))];
 const checksHtml = checkRows.length ? '<div class="av-dos-part"><p class="av-dim-title">' + (0, ui_9.icon)("check") + 'Checks over valid runs</p><div class="av-table-wrap" tabindex="0" role="region" aria-label="Checks in this case"><table class="av-table av-table--mini"><thead><tr><th scope="col">Check</th>' + arms.map(a => '<th scope="col">' + ctx.arms.tag(a, { id: false }) + '</th>').join("") + '</tr></thead><tbody>' +
-                checkRows.map(r => '<tr' + (r.req ? "" : ' class="is-measure"') + '><th scope="row">' + (r.name === "judge" ? (0, ui_9.icon)("judge") + "Judge said pass" : '<code>' + (0, core_17.esc)(r.name) + '</code>') + (r.req ? "" : ' <span class="av-flag">recorded</span>') + '</th>' + arms.map(a => { const x = r.cells[a]; return '<td>' + (x && x.n ? (0, ui_9.meter)(x.k, x.n, r.req ? "pass" : "accent") + ' ' + (0, ui_9.kn)(x.k, x.n) : '<span class="av-muted">—</span>') + '</td>'; }).join("") + '</tr>').join("") + '</tbody></table></div></div>' : "";
+                checkRows.map(r => '<tr' + (r.req ? "" : ' class="is-measure"') + '><th scope="row">' + (r.name === "judge" ? (0, ui_9.icon)("judge") + "Judge said pass" : '<code>' + (0, core_17.esc)(r.name) + '</code>') + (r.req ? "" : ' <span class="av-flag">recorded</span>') + '</th>' + arms.map(a => { const x = r.cells[a]; return '<td>' + (x && x.n ? '<span class="av-knc">' + (0, ui_9.meter)(x.k, x.n, r.req ? "pass" : "accent") + (0, ui_9.kn)(x.k, x.n) + '</span>' : '<span class="av-muted">—</span>') + '</td>'; }).join("") + '</tr>').join("") + '</tbody></table></div></div>' : "";
 const nav = '<div class="av-dos-nav">' + (i > 0 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i - 1]) + '" data-av-case-step="-1">' + (0, ui_9.icon)("arrow-left") + (0, core_17.esc)((0, common_6.caseName)(ctx, caseList[i - 1])) + '</a>' : "<span></span>") + (i < caseList.length - 1 ? '<a class="av-btn av-btn--ghost" href="#' + anchorOf(caseList[i + 1]) + '" data-av-case-step="1">' + (0, core_17.esc)((0, common_6.caseName)(ctx, caseList[i + 1])) + (0, ui_9.icon)("arrow-right") + '</a>' : "") + '</div>';
 const group = groupOf(c);
 const baseTally = pair ? (0, trial_model_9.tally)((0, common_6.runsOf)(ctx, arms, [pair.base])) : null;
@@ -7391,6 +7391,7 @@ function modelOf(ctx) { return ctx.collection && Array.isArray(ctx.collection.me
 const link = (id) => "#report/" + id;
 const pairLink = (a, b) => "#compare/" + a + "/" + b;
 const nameOf = (s) => s.short || s.title;
+const memberLink = (s) => 'href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '" data-av-name="' + (0, core_27.esc)(nameOf(s)) + '"';
 const plainHead = (s) => s.replace(/\*\*|__|\x60/g, "");
 const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const pc = (x) => (Math.max(0, Math.min(1, x)) * 100).toFixed(3) + "%";
@@ -7646,7 +7647,7 @@ counts.set(k, c);
 return [...counts].sort((a, b) => VERDICTS.indexOf(a[1].v) - VERDICTS.indexOf(b[1].v));
         };
 const bar = (ms) => '<span class="av-cx-tally" aria-hidden="true">' + tally(ms).map(([, c]) => '<i class="av-v--' + c.v + '" style="flex-grow:' + c.n + '"></i>').join("") + '</span>';
-const tile = (s, i) => '<li style="--i:' + i + '"><a class="av-cx-tile av-v--' + s.verdict + '" href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' +
+const tile = (s, i) => '<li style="--i:' + i + '"><a class="av-cx-tile av-v--' + s.verdict + '" ' + memberLink(s) + '>' +
             '<span class="av-cx-tile-top">' + stampHtml(s) + (s.dates ? '<span class="av-cx-tile-date av-num">' + (0, core_27.esc)(s.dates) + '</span>' : "") + '</span>' +
             '<span class="av-cx-tile-title">' + (0, core_27.esc)(nameOf(s)) + '</span>' +
             (s.headline ? '<span class="av-cx-tile-head">' + (0, ui_14.inline)(s.headline) + '</span>' : '<span class="av-cx-tile-head av-muted">' + (s.kind === "spec" ? "A specification: it shows views, not a decision." : "The report states no decision.") + '</span>') +
@@ -7736,7 +7737,7 @@ return f ? '<p class="av-cx-follows">' + (0, ui_14.icon)("arrow-up-right") + '<s
 const metaWords = (s) => [evidenceWords(s) || (s.kind === "spec" ? "views only" : "no evidence"), s.models.length ? (0, ui_14.listWords)(s.models) : "", casesWordsOf(s), (0, core_27.isNum)(s.cost) ? (0, core_27.fmtUsd)(s.cost) + " recorded" : ""].filter(Boolean).join(" · ");
 const card = (s, i) => '<li class="av-cx-card av-v--' + s.verdict + '"' + attrsOf(s) + ' style="--i:' + i + '">' +
             '<div class="av-cx-card-main"><div class="av-cx-card-top">' + stampHtml(s) + '<span class="av-cx-card-theme">' + (0, core_27.esc)(themeLabel(model, s.theme)) + '</span>' + (whenWords(s) ? '<span class="av-cx-card-date av-num">' + (0, core_27.esc)(whenWords(s)) + '</span>' : "") + '</div>' +
-            '<h4 class="av-cx-card-title"><a href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(s.title || s.short) + '</a></h4>' +
+            '<h4 class="av-cx-card-title"><a ' + memberLink(s) + '>' + (0, core_27.esc)(s.title || s.short) + '</a></h4>' +
             (s.question && s.question !== s.title ? '<p class="av-cx-card-q">' + (0, ui_14.inline)(s.question) + '</p>' : "") +
             (s.headline ? '<p class="av-cx-card-head">' + (0, ui_14.inline)(s.headline) + '</p>' : "") + (s.note ? '<p class="av-cx-card-note">' + (0, ui_14.inline)(s.note) + '</p>' : "") + follow(s) + '</div>' +
             '<div class="av-cx-card-ev">' + evidencePanel(s, { limit: 6 }) + '</div>' +
@@ -7755,7 +7756,7 @@ return '<span class="av-cx-dotrow" style="--c:' + s.arms.color(r.id) + '">' + (r
         };
 const chips = (s) => s.gains.map(g => { const p = gainParts(s, g); return '<span class="av-cx-gchip' + (p.tone ? " is-" + p.tone : "") + '">' + s.arms.glyph(g.arm) + '<b class="av-num">' + (0, core_27.esc)(p.delta) + '</b>' + toneWord(p.tone) + rangeHtml(g, p.range) + '</span>'; }).join("");
 const line = (s, i) => '<li class="av-cx-line av-v--' + s.verdict + '"' + attrsOf(s) + ' style="--i:' + i + '">' + stampHtml(s) +
-            '<span class="av-cx-line-main"><a class="av-cx-line-title" href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a><span class="av-cx-line-head">' + (s.headline ? (0, ui_14.inline)(s.headline) : '<span class="av-muted">' + (0, core_27.esc)(s.question || "") + '</span>') + '</span>' +
+            '<span class="av-cx-line-main"><a class="av-cx-line-title" ' + memberLink(s) + '>' + (0, core_27.esc)(nameOf(s)) + '</a><span class="av-cx-line-head">' + (s.headline ? (0, ui_14.inline)(s.headline) : '<span class="av-muted">' + (0, core_27.esc)(s.question || "") + '</span>') + '</span>' +
             '<span class="av-cx-line-meta av-num">' + (0, core_27.esc)([whenWords(s), evidenceWords(s)].filter(Boolean).join(" · ")) + '</span></span>' +
             '<span class="av-cx-line-ev">' + (s.measure && s.rows.length ? '<span class="av-cx-line-measure">' + (0, core_27.esc)(s.measure.label) + '</span>' : "") + dots(s) + (s.gains.length ? '<span class="av-cx-line-gains">' + chips(s) + '</span>' : "") + '</span>' + pick(s) + '</li>';
 const cols = [
@@ -7796,9 +7797,9 @@ const sortIcon = '<svg class="av-cx-sorticon" viewBox="0 0 16 16" aria-hidden="t
 const span = cols.length + 1;
 const rgroups = changes.groups.map((g, i) => '<tr class="av-cx-rgroup" data-av-coll-cgroup="' + i + '" hidden><th scope="colgroup" colspan="' + span + '">' + (0, core_27.esc)(g) + '</th></tr>').join("") + (changes.groups.length ? '<tr class="av-cx-rgroup" data-av-coll-cgroup="none" hidden><th scope="colgroup" colspan="' + span + '">No change to size: a preference or rank, or no change from a reference</th></tr>' : "");
 const table = scroller("Reports", '<table class="av-table av-cx-rtable"><thead><tr>' + cols.map(c => '<th scope="col" data-av-coll-th="' + c.key + '"><button type="button" class="av-cx-sort" data-av-coll-col="' + c.key + '"' + (sortHow[c.key] ? (0, ui_14.tipAttr)(sortHow[c.key]) : "") + '><span>' + (0, core_27.esc)(c.label) + '</span>' + sortIcon + '</button></th>').join("") + '<th scope="col"><span class="av-sr">Compare</span></th></tr></thead><tbody data-av-coll-items>' + rgroups +
-            ms.map(s => '<tr' + attrsOf(s) + '>' + cols.map(c => c.key === "title" ? '<th scope="row"><a href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a><span class="av-cx-rtable-q">' + (0, core_27.esc)(s.question || s.title) + '</span></th>' : '<td data-col="' + c.key + '">' + cellOf[c.key](s) + '</td>').join("") + '<td>' + pick(s) + '</td></tr>').join("") + '</tbody></table>');
+            ms.map(s => '<tr' + attrsOf(s) + '>' + cols.map(c => c.key === "title" ? '<th scope="row"><a ' + memberLink(s) + '>' + (0, core_27.esc)(nameOf(s)) + '</a><span class="av-cx-rtable-q">' + (0, core_27.esc)(s.question || s.title) + '</span></th>' : '<td data-col="' + c.key + '">' + cellOf[c.key](s) + '</td>').join("") + '<td>' + pick(s) + '</td></tr>').join("") + '</tbody></table>');
 const columns = [...models.map(m => ({ key: m, label: m })), ...(ms.some(s => !s.models.length) ? [{ key: "", label: "No model named" }] : [])];
-const entry = (s, col) => '<div class="av-cx-mx av-v--' + s.verdict + '"' + attrsOf(s) + ' data-col="' + (0, core_27.esc)(col) + '"><a class="av-cx-mx-link" href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '"' + (0, ui_14.tipAttr)(nameOf(s) + ": " + (s.stamp || trial_2.verdictWords[s.verdict]) + (s.question ? ". " + plainHead(s.question) : "")) + '>' +
+const entry = (s, col) => '<div class="av-cx-mx av-v--' + s.verdict + '"' + attrsOf(s) + ' data-col="' + (0, core_27.esc)(col) + '"><a class="av-cx-mx-link" ' + memberLink(s) + (0, ui_14.tipAttr)(nameOf(s) + ": " + (s.stamp || trial_2.verdictWords[s.verdict]) + (s.question ? ". " + plainHead(s.question) : "")) + '>' +
             '<span class="av-cx-mx-stamp">' + (trial_2.verdictIcons[s.verdict] || "") + '<span>' + (0, core_27.esc)(s.stamp || trial_2.verdictWords[s.verdict]) + '</span></span><span class="av-cx-mx-name">' + (0, core_27.esc)(nameOf(s)) + '</span></a>' + pick(s) + '</div>';
 const matrix = scroller("Decisions by theme and model", '<table class="av-table av-cx-matrix"><thead><tr><th scope="col">Theme</th>' + columns.map(c => '<th scope="col"' + (c.key ? "" : ' class="is-none"') + '>' + (0, core_27.esc)(c.label) + '</th>').join("") + '</tr></thead><tbody>' +
             groups.map(g => '<tr data-av-coll-row><th scope="row"><span class="av-cx-mx-theme">' + (0, core_27.esc)(g.label) + '</span><span class="av-cx-mx-n av-num" data-av-coll-gcount="' + g.members.length + '">' + (0, ui_14.plural)(g.members.length, "report") + '</span></th>' + columns.map(c => {
@@ -7840,7 +7841,7 @@ return needs("shifts", input);
 const ms = (0, collection_1.selectMembers)(model, input).filter(s => s.measure && s.rows.length);
 if (!ms.length)
 return (0, frame_9.frame)("shifts", input, (0, frame_9.empty)("No report has setups with a headline value."));
-const block = (s, i) => '<article class="av-cx-shift" data-member="' + (0, core_27.esc)(s.id) + '" style="--i:' + i + '"><header class="av-cx-shift-head">' + stampHtml(s) + '<a class="av-cx-shift-title" href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a>' + perCasePanel(s, ctx) + '</header>' +
+const block = (s, i) => '<article class="av-cx-shift" data-member="' + (0, core_27.esc)(s.id) + '" style="--i:' + i + '"><header class="av-cx-shift-head">' + stampHtml(s) + '<a class="av-cx-shift-title" ' + memberLink(s) + '>' + (0, core_27.esc)(nameOf(s)) + '</a>' + perCasePanel(s, ctx) + '</header>' +
             evidencePanel(s, { focus: true, lanes: "always", axis: "av-cx-saxis" }) + '</article>';
 const changes = (0, ui_14.dataTable)("Changes against each reference", ["Report", "Setup", "Model or group", "Reference", "Change", "95% interval", "Taken over"], ms.flatMap(s => s.gains.map(g => { const p = gainParts(s, g); return [nameOf(s), g.label, g.lane, p.base, p.delta, g.interval ? changeRange(s.measure, g.interval) : (0, core_27.isNum)(g.delta) && g.cases > 1 ? "none: pooled over " + g.over : "", g.method || g.over]; })), { hidden: true });
 const values = (0, ui_14.dataTable)("Every setup's value", ["Report", "Setup", "Model or group", "Value", "95% interval", "Case-balanced", "Invalid", "Reference"], ms.flatMap(s => s.rows.map(r => [nameOf(s), r.label, r.lane, r.text, r.interval ? valueRange(s.measure, r.interval) : r.cases > 1 ? "none: pooled over " + r.over : "", pooled(s.measure, r) ? balancedWords(s.measure, r.balanced) : "", r.invalid || "", r.baseline ? "the reference" : ""])), { hidden: true });
@@ -7975,7 +7976,7 @@ const leads = laid.map((l, b) => '<svg class="av-cx-cg-lead is-b' + b + '" viewB
 const dots = drawn.map((p, i) => '<i class="av-cx-cg-dot" style="--c:' + p.s.arms.color(p.g.arm) + ';' + vars("x", b => laid[b].dot[i][0] / CG_BOXES[b].w * 100) + ';' + vars("y", b => laid[b].dot[i][1] / laid[b].h * 100) + '"></i>').join("");
 const tokens = drawn.map((p, i) => {
 const n = i + 1, tone = toneOf(p.s.measure, p.g), words = n + ". " + what(p) + ": " + gainText(p) + "; cost per run " + costWords(p.g.costChange);
-return '<a class="av-cx-cg-pt' + (tone ? " is-" + tone : "") + (p.g.interval ? "" : " is-hollow") + '" href="' + link(p.s.id) + '" data-av-member="' + (0, core_27.esc)(p.s.id) + '" style="--c:' + p.s.arms.color(p.g.arm) + ';--tw:' + pts[i].w + 'px;--i:' + Math.min(i, 30) + ';' +
+return '<a class="av-cx-cg-pt' + (tone ? " is-" + tone : "") + (p.g.interval ? "" : " is-hollow") + '" ' + memberLink(p.s) + ' style="--c:' + p.s.arms.color(p.g.arm) + ';--tw:' + pts[i].w + 'px;--i:' + Math.min(i, 30) + ';' +
                     vars("x", b => laid[b].token[i][0] / CG_BOXES[b].w * 100) + ';' + vars("y", b => laid[b].token[i][1] / laid[b].h * 100) + '"' + (0, ui_14.tipAttr)(words) + '><span class="av-cx-cg-tok" aria-hidden="true">' + p.s.arms.glyph(p.g.arm) + '<b>' + n + '</b></span><span class="av-sr">' + (0, core_27.esc)(words) + '</span></a>';
             }).join("");
 const plot = '<div class="av-cx-cg-plot" dir="ltr" style="' + laid.map((l, b) => "--h" + b + ":" + l.h + "px").join(";") + '">' + voidZone + grid + quadHtml + whiskers + leads + dots + tokens + '</div>';
@@ -8021,7 +8022,7 @@ const follows = s.follows ? model.byId.get(s.follows) : undefined;
 const followers = ms.filter(x => x.follows === s.id);
 return head + '<li class="av-cx-tl-item av-v--' + s.verdict + '" data-member="' + (0, core_27.esc)(s.id) + '" style="--i:' + i + '"><span class="av-cx-tl-node" aria-hidden="true">' + (trial_2.verdictIcons[s.verdict] || "") + '</span><div class="av-cx-tl-card">' +
                 '<p class="av-cx-tl-when av-num">' + (0, core_27.esc)(s.dates || "No date") + (utcTime(s.time) ? '<span class="av-cx-tl-time">' + (0, core_27.esc)(utcTime(s.time)) + '</span>' : "") + '</p>' +
-                '<p class="av-cx-tl-title"><a href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a>' + stampHtml(s) + '</p>' + (s.headline ? '<p class="av-cx-tl-head">' + (0, ui_14.inline)(s.headline) + '</p>' : "") +
+                '<p class="av-cx-tl-title"><a ' + memberLink(s) + '>' + (0, core_27.esc)(nameOf(s)) + '</a>' + stampHtml(s) + '</p>' + (s.headline ? '<p class="av-cx-tl-head">' + (0, ui_14.inline)(s.headline) + '</p>' : "") +
                 (follows ? '<p class="av-cx-tl-rel">' + (0, ui_14.icon)("arrow-up-right") + '<span>Follows <a href="' + link(follows.id) + '">' + (0, core_27.esc)(nameOf(follows)) + '</a></span><a class="av-cx-tl-pair" href="' + pairLink(follows.id, s.id) + '">read side by side</a></p>' : "") +
                 (followers.length ? '<p class="av-cx-tl-rel">' + (0, ui_14.icon)("arrow-right") + '<span>Followed by ' + followers.map(f => '<a href="' + link(f.id) + '">' + (0, core_27.esc)(nameOf(f)) + '</a>').join(", ") + '</span></p>' : "") + '</div></li>';
         };
@@ -8041,7 +8042,7 @@ return (0, frame_9.frame)("matchups", input, (0, frame_9.empty)("No pair of repo
 const card = (p, i) => {
 const a = model.byId.get(p.a), b = model.byId.get(p.b);
 const apart = (0, collection_1.measuresApart)(a, b), same = (0, collection_1.sameMeasure)(a, b);
-const side = (s, letter) => '<div class="av-cx-mu-side"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p><a class="av-cx-mu-title" href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(nameOf(s)) + '</a>' + (s.headline ? '<p class="av-cx-mu-head">' + (0, ui_14.inline)(s.headline) + '</p>' : "") + evidencePanel(s, { limit: 6, lanes: "always" }) + '</div>';
+const side = (s, letter) => '<div class="av-cx-mu-side"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p><a class="av-cx-mu-title" ' + memberLink(s) + '>' + (0, core_27.esc)(nameOf(s)) + '</a>' + (s.headline ? '<p class="av-cx-mu-head">' + (0, ui_14.inline)(s.headline) + '</p>' : "") + evidencePanel(s, { limit: 6, lanes: "always" }) + '</div>';
 const words = [a.verdict !== b.verdict || a.stamp !== b.stamp ? "The decisions differ: " + a.stamp.toLowerCase() + " in A, " + b.stamp.toLowerCase() + " in B." : "Both reports decided " + a.stamp.toLowerCase() + ".",
                 same ? "Both measure " + a.metric + ", so their shared setups can sit on one scale." : apart ? cap(apart) + ": each stays on its own terms." : "",
                 a.models.join() !== b.models.join() && (a.models.length || b.models.length) ? "Models: " + (a.models.join(", ") || "none named") + " in A; " + (b.models.join(", ") || "none named") + " in B." : ""].filter(Boolean);
@@ -8100,7 +8101,7 @@ if (a === b)
 return (0, frame_9.frame)("report-compare", input, (0, frame_9.empty)("“" + nameOf(a) + "” is set against itself: side by side needs two different reports."));
 const fact = (k, v) => v ? '<div class="av-cx-fact"><dt>' + (0, core_27.esc)(k) + '</dt><dd>' + (0, ui_14.inline)(v) + '</dd></div>' : "";
 const side = (s, letter) => '<section class="av-cx-rc-side av-v--' + s.verdict + '" aria-label="' + (0, core_27.esc)(letter + ": " + nameOf(s)) + '"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p>' +
-            '<h4 class="av-cx-rc-title"><a href="' + link(s.id) + '" data-av-member="' + (0, core_27.esc)(s.id) + '">' + (0, core_27.esc)(s.title || s.short) + '</a></h4>' +
+            '<h4 class="av-cx-rc-title"><a ' + memberLink(s) + '>' + (0, core_27.esc)(s.title || s.short) + '</a></h4>' +
             (s.headline ? '<p class="av-cx-rc-head">' + (0, ui_14.inline)(s.headline) + '</p>' : '<p class="av-cx-rc-head av-muted">The report states no decision.</p>') +
             '<dl class="av-cx-facts">' + fact("Question", s.question) + fact("Measure", s.measure ? measureWords(s.measure) : s.metric) + fact("Evidence", evidenceWords(s)) + fact("Models", s.models.join(", ")) + fact("Judge", s.judge || "") + fact("Cases", casesWordsOf(s)) + fact("Ran", whenWords(s)) + '</dl>' +
             '<a class="av-cx-open" href="' + link(s.id) + '">Open ' + letter + ' in full' + (0, ui_14.icon)("arrow-right") + '</a></section>';
@@ -14606,13 +14607,16 @@ for (const t of (0, dom_8.qsa)(app, "[data-av-case-tab]")) {
 const id = (t.getAttribute("href") || "").split("/").pop().replace(/^#/, "");
 items.push({ group: "Cases", label: ((0, dom_8.qs)(t, ".av-case-tab-name")?.textContent || "").trim(), keywords: wordsIn(byId(id), ""), run: () => { const s = showCase(id); setHash(id, false); s?.box.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }); } });
             }
-const seen = new Set();
+const reports = new Map();
 for (const a of (0, dom_8.qsa)(app, "[data-av-member]")) {
-const id = a.dataset.avMember || "";
-if (seen.has(id))
+const id = a.dataset.avMember || "", words = wordsIn(a, ""), known = reports.get(id);
+if (known) {
+known.keywords += " " + words;
 continue;
-seen.add(id);
-items.push({ group: "Reports", label: (a.textContent || id).trim(), hint: id, run: () => { win.location.hash = "#report/" + id; } });
+                }
+const item = { group: "Reports", label: (a.dataset.avName || a.textContent || id).trim(), hint: id, keywords: words, run: () => { win.location.hash = "#report/" + id; } };
+reports.set(id, item);
+items.push(item);
             }
 const armsSeen = new Set();
 for (const t of (0, dom_8.qsa)(app, ".av-arm[data-arm]")) {

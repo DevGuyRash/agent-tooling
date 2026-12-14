@@ -31,6 +31,8 @@ function modelOf(ctx: RenderContext): CollectionModel | null { return ctx.collec
 const link = (id: string) => "#report/" + id;
 const pairLink = (a: string, b: string) => "#compare/" + a + "/" + b;
 const nameOf = (s: MemberSummary) => s.short || s.title;
+// A link that opens a member carries its id, which the reader routes by, and its name, which search lists it under.
+const memberLink = (s: MemberSummary) => 'href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '" data-av-name="' + esc(nameOf(s)) + '"';
 const plainHead = (s: string) => s.replace(/\*\*|__|\x60/g, "");
 const cap = (s: string) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const pc = (x: number) => (Math.max(0, Math.min(1, x)) * 100).toFixed(3) + "%";
@@ -293,7 +295,7 @@ export function decisions(input: Subset, ctx: RenderContext): string {
     return [...counts].sort((a, b) => VERDICTS.indexOf(a[1].v as typeof VERDICTS[number]) - VERDICTS.indexOf(b[1].v as typeof VERDICTS[number]));
   };
   const bar = (ms: MemberSummary[]) => '<span class="av-cx-tally" aria-hidden="true">' + tally(ms).map(([, c]) => '<i class="av-v--' + c.v + '" style="flex-grow:' + c.n + '"></i>').join("") + '</span>';
-  const tile = (s: MemberSummary, i: number) => '<li style="--i:' + i + '"><a class="av-cx-tile av-v--' + s.verdict + '" href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' +
+  const tile = (s: MemberSummary, i: number) => '<li style="--i:' + i + '"><a class="av-cx-tile av-v--' + s.verdict + '" ' + memberLink(s) + '>' +
     '<span class="av-cx-tile-top">' + stampHtml(s) + (s.dates ? '<span class="av-cx-tile-date av-num">' + esc(s.dates) + '</span>' : "") + '</span>' +
     '<span class="av-cx-tile-title">' + esc(nameOf(s)) + '</span>' +
     (s.headline ? '<span class="av-cx-tile-head">' + inline(s.headline) + '</span>' : '<span class="av-cx-tile-head av-muted">' + (s.kind === "spec" ? "A specification: it shows views, not a decision." : "The report states no decision.") + '</span>') +
@@ -381,7 +383,7 @@ export function reports(input: Subset & { layouts?: string[] }, ctx: RenderConte
   // Cards: each report's question and decision beside every setup's evidence; detail opens over the page.
   const card = (s: MemberSummary, i: number) => '<li class="av-cx-card av-v--' + s.verdict + '"' + attrsOf(s) + ' style="--i:' + i + '">' +
     '<div class="av-cx-card-main"><div class="av-cx-card-top">' + stampHtml(s) + '<span class="av-cx-card-theme">' + esc(themeLabel(model, s.theme)) + '</span>' + (whenWords(s) ? '<span class="av-cx-card-date av-num">' + esc(whenWords(s)) + '</span>' : "") + '</div>' +
-    '<h4 class="av-cx-card-title"><a href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(s.title || s.short) + '</a></h4>' +
+    '<h4 class="av-cx-card-title"><a ' + memberLink(s) + '>' + esc(s.title || s.short) + '</a></h4>' +
     (s.question && s.question !== s.title ? '<p class="av-cx-card-q">' + inline(s.question) + '</p>' : "") +
     (s.headline ? '<p class="av-cx-card-head">' + inline(s.headline) + '</p>' : "") + (s.note ? '<p class="av-cx-card-note">' + inline(s.note) + '</p>' : "") + follow(s) + '</div>' +
     '<div class="av-cx-card-ev">' + evidencePanel(s, { limit: 6 }) + '</div>' +
@@ -401,7 +403,7 @@ export function reports(input: Subset & { layouts?: string[] }, ctx: RenderConte
   };
   const chips = (s: MemberSummary) => s.gains.map(g => { const p = gainParts(s, g); return '<span class="av-cx-gchip' + (p.tone ? " is-" + p.tone : "") + '">' + s.arms.glyph(g.arm) + '<b class="av-num">' + esc(p.delta) + '</b>' + toneWord(p.tone) + rangeHtml(g, p.range) + '</span>'; }).join("");
   const line = (s: MemberSummary, i: number) => '<li class="av-cx-line av-v--' + s.verdict + '"' + attrsOf(s) + ' style="--i:' + i + '">' + stampHtml(s) +
-    '<span class="av-cx-line-main"><a class="av-cx-line-title" href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(nameOf(s)) + '</a><span class="av-cx-line-head">' + (s.headline ? inline(s.headline) : '<span class="av-muted">' + esc(s.question || "") + '</span>') + '</span>' +
+    '<span class="av-cx-line-main"><a class="av-cx-line-title" ' + memberLink(s) + '>' + esc(nameOf(s)) + '</a><span class="av-cx-line-head">' + (s.headline ? inline(s.headline) : '<span class="av-muted">' + esc(s.question || "") + '</span>') + '</span>' +
     '<span class="av-cx-line-meta av-num">' + esc([whenWords(s), evidenceWords(s)].filter(Boolean).join(" · ")) + '</span></span>' +
     '<span class="av-cx-line-ev">' + (s.measure && s.rows.length ? '<span class="av-cx-line-measure">' + esc(s.measure.label) + '</span>' : "") + dots(s) + (s.gains.length ? '<span class="av-cx-line-gains">' + chips(s) + '</span>' : "") + '</span>' + pick(s) + '</li>';
 
@@ -442,11 +444,11 @@ export function reports(input: Subset & { layouts?: string[] }, ctx: RenderConte
   const span = cols.length + 1;
   const rgroups = changes.groups.map((g, i) => '<tr class="av-cx-rgroup" data-av-coll-cgroup="' + i + '" hidden><th scope="colgroup" colspan="' + span + '">' + esc(g) + '</th></tr>').join("") + (changes.groups.length ? '<tr class="av-cx-rgroup" data-av-coll-cgroup="none" hidden><th scope="colgroup" colspan="' + span + '">No change to size: a preference or rank, or no change from a reference</th></tr>' : "");
   const table = scroller("Reports", '<table class="av-table av-cx-rtable"><thead><tr>' + cols.map(c => '<th scope="col" data-av-coll-th="' + c.key + '"><button type="button" class="av-cx-sort" data-av-coll-col="' + c.key + '"' + (sortHow[c.key] ? tipAttr(sortHow[c.key]) : "") + '><span>' + esc(c.label) + '</span>' + sortIcon + '</button></th>').join("") + '<th scope="col"><span class="av-sr">Compare</span></th></tr></thead><tbody data-av-coll-items>' + rgroups +
-    ms.map(s => '<tr' + attrsOf(s) + '>' + cols.map(c => c.key === "title" ? '<th scope="row"><a href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(nameOf(s)) + '</a><span class="av-cx-rtable-q">' + esc(s.question || s.title) + '</span></th>' : '<td data-col="' + c.key + '">' + cellOf[c.key](s) + '</td>').join("") + '<td>' + pick(s) + '</td></tr>').join("") + '</tbody></table>');
+    ms.map(s => '<tr' + attrsOf(s) + '>' + cols.map(c => c.key === "title" ? '<th scope="row"><a ' + memberLink(s) + '>' + esc(nameOf(s)) + '</a><span class="av-cx-rtable-q">' + esc(s.question || s.title) + '</span></th>' : '<td data-col="' + c.key + '">' + cellOf[c.key](s) + '</td>').join("") + '<td>' + pick(s) + '</td></tr>').join("") + '</tbody></table>');
 
   // Matrix: themes against the models their reports ran on, so a question checked on both families shows a decision in each column.
   const columns = [...models.map(m => ({ key: m, label: m })), ...(ms.some(s => !s.models.length) ? [{ key: "", label: "No model named" }] : [])];
-  const entry = (s: MemberSummary, col: string) => '<div class="av-cx-mx av-v--' + s.verdict + '"' + attrsOf(s) + ' data-col="' + esc(col) + '"><a class="av-cx-mx-link" href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '"' + tipAttr(nameOf(s) + ": " + (s.stamp || verdictWords[s.verdict]) + (s.question ? ". " + plainHead(s.question) : "")) + '>' +
+  const entry = (s: MemberSummary, col: string) => '<div class="av-cx-mx av-v--' + s.verdict + '"' + attrsOf(s) + ' data-col="' + esc(col) + '"><a class="av-cx-mx-link" ' + memberLink(s) + tipAttr(nameOf(s) + ": " + (s.stamp || verdictWords[s.verdict]) + (s.question ? ". " + plainHead(s.question) : "")) + '>' +
     '<span class="av-cx-mx-stamp">' + (verdictIcons[s.verdict] || "") + '<span>' + esc(s.stamp || verdictWords[s.verdict]) + '</span></span><span class="av-cx-mx-name">' + esc(nameOf(s)) + '</span></a>' + pick(s) + '</div>';
   const matrix = scroller("Decisions by theme and model", '<table class="av-table av-cx-matrix"><thead><tr><th scope="col">Theme</th>' + columns.map(c => '<th scope="col"' + (c.key ? "" : ' class="is-none"') + '>' + esc(c.label) + '</th>').join("") + '</tr></thead><tbody>' +
     groups.map(g => '<tr data-av-coll-row><th scope="row"><span class="av-cx-mx-theme">' + esc(g.label) + '</span><span class="av-cx-mx-n av-num" data-av-coll-gcount="' + g.members.length + '">' + plural(g.members.length, "report") + '</span></th>' + columns.map(c => {
@@ -492,7 +494,7 @@ export function shifts(input: Subset, ctx: RenderContext): string {
   if (!model) return needs("shifts", input);
   const ms = selectMembers(model, input).filter(s => s.measure && s.rows.length);
   if (!ms.length) return frame("shifts", input, empty("No report has setups with a headline value."));
-  const block = (s: MemberSummary, i: number) => '<article class="av-cx-shift" data-member="' + esc(s.id) + '" style="--i:' + i + '"><header class="av-cx-shift-head">' + stampHtml(s) + '<a class="av-cx-shift-title" href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(nameOf(s)) + '</a>' + perCasePanel(s, ctx) + '</header>' +
+  const block = (s: MemberSummary, i: number) => '<article class="av-cx-shift" data-member="' + esc(s.id) + '" style="--i:' + i + '"><header class="av-cx-shift-head">' + stampHtml(s) + '<a class="av-cx-shift-title" ' + memberLink(s) + '>' + esc(nameOf(s)) + '</a>' + perCasePanel(s, ctx) + '</header>' +
     evidencePanel(s, { focus: true, lanes: "always", axis: "av-cx-saxis" }) + '</article>';
   const changes = dataTable("Changes against each reference", ["Report", "Setup", "Model or group", "Reference", "Change", "95% interval", "Taken over"], ms.flatMap(s => s.gains.map(g => { const p = gainParts(s, g); return [nameOf(s), g.label, g.lane, p.base, p.delta, g.interval ? changeRange(s.measure, g.interval) : isNum(g.delta) && g.cases > 1 ? "none: pooled over " + g.over : "", g.method || g.over]; })), { hidden: true });
   const values = dataTable("Every setup's value", ["Report", "Setup", "Model or group", "Value", "95% interval", "Case-balanced", "Invalid", "Reference"], ms.flatMap(s => s.rows.map(r => [nameOf(s), r.label, r.lane, r.text, r.interval ? valueRange(s.measure!, r.interval) : r.cases > 1 ? "none: pooled over " + r.over : "", pooled(s.measure!, r) ? balancedWords(s.measure!, r.balanced) : "", r.invalid || "", r.baseline ? "the reference" : ""])), { hidden: true });
@@ -615,7 +617,7 @@ export function costGain(input: Subset, ctx: RenderContext): string {
     const dots = drawn.map((p, i) => '<i class="av-cx-cg-dot" style="--c:' + p.s.arms.color(p.g.arm) + ';' + vars("x", b => laid[b].dot[i][0] / CG_BOXES[b].w * 100) + ';' + vars("y", b => laid[b].dot[i][1] / laid[b].h * 100) + '"></i>').join("");
     const tokens = drawn.map((p, i) => {
       const n = i + 1, tone = toneOf(p.s.measure, p.g), words = n + ". " + what(p) + ": " + gainText(p) + "; cost per run " + costWords(p.g.costChange as number);
-      return '<a class="av-cx-cg-pt' + (tone ? " is-" + tone : "") + (p.g.interval ? "" : " is-hollow") + '" href="' + link(p.s.id) + '" data-av-member="' + esc(p.s.id) + '" style="--c:' + p.s.arms.color(p.g.arm) + ';--tw:' + pts[i].w + 'px;--i:' + Math.min(i, 30) + ';' +
+      return '<a class="av-cx-cg-pt' + (tone ? " is-" + tone : "") + (p.g.interval ? "" : " is-hollow") + '" ' + memberLink(p.s) + ' style="--c:' + p.s.arms.color(p.g.arm) + ';--tw:' + pts[i].w + 'px;--i:' + Math.min(i, 30) + ';' +
         vars("x", b => laid[b].token[i][0] / CG_BOXES[b].w * 100) + ';' + vars("y", b => laid[b].token[i][1] / laid[b].h * 100) + '"' + tipAttr(words) + '><span class="av-cx-cg-tok" aria-hidden="true">' + p.s.arms.glyph(p.g.arm) + '<b>' + n + '</b></span><span class="av-sr">' + esc(words) + '</span></a>';
     }).join("");
     const plot = '<div class="av-cx-cg-plot" dir="ltr" style="' + laid.map((l, b) => "--h" + b + ":" + l.h + "px").join(";") + '">' + voidZone + grid + quadHtml + whiskers + leads + dots + tokens + '</div>';
@@ -658,7 +660,7 @@ export function timeline(input: Subset, ctx: RenderContext): string {
     const followers = ms.filter(x => x.follows === s.id);
     return head + '<li class="av-cx-tl-item av-v--' + s.verdict + '" data-member="' + esc(s.id) + '" style="--i:' + i + '"><span class="av-cx-tl-node" aria-hidden="true">' + (verdictIcons[s.verdict] || "") + '</span><div class="av-cx-tl-card">' +
       '<p class="av-cx-tl-when av-num">' + esc(s.dates || "No date") + (utcTime(s.time) ? '<span class="av-cx-tl-time">' + esc(utcTime(s.time)) + '</span>' : "") + '</p>' +
-      '<p class="av-cx-tl-title"><a href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(nameOf(s)) + '</a>' + stampHtml(s) + '</p>' + (s.headline ? '<p class="av-cx-tl-head">' + inline(s.headline) + '</p>' : "") +
+      '<p class="av-cx-tl-title"><a ' + memberLink(s) + '>' + esc(nameOf(s)) + '</a>' + stampHtml(s) + '</p>' + (s.headline ? '<p class="av-cx-tl-head">' + inline(s.headline) + '</p>' : "") +
       (follows ? '<p class="av-cx-tl-rel">' + icon("arrow-up-right") + '<span>Follows <a href="' + link(follows.id) + '">' + esc(nameOf(follows)) + '</a></span><a class="av-cx-tl-pair" href="' + pairLink(follows.id, s.id) + '">read side by side</a></p>' : "") +
       (followers.length ? '<p class="av-cx-tl-rel">' + icon("arrow-right") + '<span>Followed by ' + followers.map(f => '<a href="' + link(f.id) + '">' + esc(nameOf(f)) + '</a>').join(", ") + '</span></p>' : "") + '</div></li>';
   };
@@ -679,7 +681,7 @@ export function matchups(input: Subset & { pairs?: Array<{ a: string; b: string;
   const card = (p: { a: string; b: string; title?: string; note?: string; source: "pair" | "follows" }, i: number) => {
     const a = model.byId.get(p.a)!, b = model.byId.get(p.b)!;
     const apart = measuresApart(a, b), same = sameMeasure(a, b);
-    const side = (s: MemberSummary, letter: string) => '<div class="av-cx-mu-side"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p><a class="av-cx-mu-title" href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(nameOf(s)) + '</a>' + (s.headline ? '<p class="av-cx-mu-head">' + inline(s.headline) + '</p>' : "") + evidencePanel(s, { limit: 6, lanes: "always" }) + '</div>';
+    const side = (s: MemberSummary, letter: string) => '<div class="av-cx-mu-side"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p><a class="av-cx-mu-title" ' + memberLink(s) + '>' + esc(nameOf(s)) + '</a>' + (s.headline ? '<p class="av-cx-mu-head">' + inline(s.headline) + '</p>' : "") + evidencePanel(s, { limit: 6, lanes: "always" }) + '</div>';
     const words = [a.verdict !== b.verdict || a.stamp !== b.stamp ? "The decisions differ: " + a.stamp.toLowerCase() + " in A, " + b.stamp.toLowerCase() + " in B." : "Both reports decided " + a.stamp.toLowerCase() + ".",
       same ? "Both measure " + a.metric + ", so their shared setups can sit on one scale." : apart ? cap(apart) + ": each stays on its own terms." : "",
       a.models.join() !== b.models.join() && (a.models.length || b.models.length) ? "Models: " + (a.models.join(", ") || "none named") + " in A; " + (b.models.join(", ") || "none named") + " in B." : ""].filter(Boolean);
@@ -738,7 +740,7 @@ export function reportCompare(input: { a: string; b: string; title?: string; des
   if (a === b) return frame("report-compare", input, empty("“" + nameOf(a) + "” is set against itself: side by side needs two different reports."));
   const fact = (k: string, v: string) => v ? '<div class="av-cx-fact"><dt>' + esc(k) + '</dt><dd>' + inline(v) + '</dd></div>' : "";
   const side = (s: MemberSummary, letter: string) => '<section class="av-cx-rc-side av-v--' + s.verdict + '" aria-label="' + esc(letter + ": " + nameOf(s)) + '"><p class="av-cx-mu-who"><span class="av-cx-letter">' + letter + '</span>' + stampHtml(s) + '</p>' +
-    '<h4 class="av-cx-rc-title"><a href="' + link(s.id) + '" data-av-member="' + esc(s.id) + '">' + esc(s.title || s.short) + '</a></h4>' +
+    '<h4 class="av-cx-rc-title"><a ' + memberLink(s) + '>' + esc(s.title || s.short) + '</a></h4>' +
     (s.headline ? '<p class="av-cx-rc-head">' + inline(s.headline) + '</p>' : '<p class="av-cx-rc-head av-muted">The report states no decision.</p>') +
     '<dl class="av-cx-facts">' + fact("Question", s.question) + fact("Measure", s.measure ? measureWords(s.measure) : s.metric) + fact("Evidence", evidenceWords(s)) + fact("Models", s.models.join(", ")) + fact("Judge", s.judge || "") + fact("Cases", casesWordsOf(s)) + fact("Ran", whenWords(s)) + '</dl>' +
     '<a class="av-cx-open" href="' + link(s.id) + '">Open ' + letter + ' in full' + icon("arrow-right") + '</a></section>';

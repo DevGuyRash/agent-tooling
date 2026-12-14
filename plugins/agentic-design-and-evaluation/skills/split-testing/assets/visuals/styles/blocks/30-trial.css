@@ -63,6 +63,10 @@
 /* A figure whose note is a sentence spans two columns, so the note reads in a line or two beside short values instead
    of a ribbon of single words; where the row holds fewer than two columns it simply takes the row. */
 @container av-figs (min-width:18rem){.av-fig--told{grid-column:span 2;}}
+/* Eight figures in fours, and six in threes, already fill balanced rows: there a told figure keeps to its one wide column
+   rather than pushing the last figure onto a row of its own. */
+@container av-figs (width > 35.2rem){.av-figs:has(> :nth-child(8):last-child) > .av-fig--told{grid-column:auto;}}
+@container av-figs (26.2rem < width <= 53.2rem){.av-figs:has(> :nth-child(6):last-child) > .av-fig--told{grid-column:auto;}}
 /* With such a figure the row is sized in units (--units, from the renderer): every unit gets one track while the row
    can hold them all at 7.5rem; when it cannot, a later figure fills any gap the wide one leaves at a row's end. */
 .av-figs:has(> .av-fig--told){grid-auto-flow:row dense;grid-template-columns:repeat(auto-fit,minmax(max(7.5rem,calc((100% - (var(--units) - 1) * var(--av-s-3)) / var(--units))),1fr));}

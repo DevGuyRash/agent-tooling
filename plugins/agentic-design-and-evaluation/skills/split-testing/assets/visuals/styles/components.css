@@ -117,10 +117,19 @@
 .av-says--section{margin-bottom:var(--av-s-5);}
 
 /* how to read (a popover over the page, inline in print) */
-.av-how{position:fixed;inset:auto;margin:0;width:min(440px,calc(100vw - 2rem));max-height:min(70vh,520px);overflow:auto;padding:var(--av-s-5) var(--av-s-5) var(--av-s-4);border:1px solid var(--av-line-2);border-radius:var(--av-r-3);background:var(--av-surface);color:var(--av-ink);box-shadow:var(--av-shadow-3);font:var(--av-text-md)/1.55 var(--av-font);}
+.av-how{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 2rem));height:fit-content;max-height:min(70vh,520px);overflow:auto;padding:var(--av-s-5) var(--av-s-5) var(--av-s-4);border:1px solid var(--av-line-2);border-radius:var(--av-r-3);background:var(--av-surface);color:var(--av-ink);box-shadow:var(--av-shadow-3);font:var(--av-text-md)/1.55 var(--av-font);}
 .av-how:not([popover]),.av-how:not(:popover-open){display:none;}
 .av-how:popover-open{display:block;}
 .av-how::backdrop{background:transparent;}
+/* The note opens under the button that asked for it, or above it when there is more room above, and stays beside it as
+   the page scrolls; a browser without anchor positioning centres it in the viewport instead. */
+@supports (position-area:block-end){
+  .av-how{inset:auto;margin:8px 0 0;max-height:min(70vh,520px,calc(100% - 8px));position-area:block-end span-inline-start;position-try-order:most-block-size;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline,--av-how-across,flip-block --av-how-across;}
+  /* a phone has no room beside the button for the note's width, so there it spans the screen, centred */
+  @media (max-width:520px){.av-how{position-area:block-end span-all;justify-self:center;}}
+  /* when neither side of the button has room for the note, it spans the screen, centred, below or above the button */
+  @position-try --av-how-across{position-area:block-end span-all;justify-self:center;}
+}
 .av-how-title{display:flex;align-items:center;gap:var(--av-s-2);margin:0 2rem var(--av-s-3) 0;font-weight:650;font-size:var(--av-text-sm);letter-spacing:.02em;color:var(--av-accent-ink);}
 .av-how-title .av-icon{width:16px;height:16px;}
 .av-how p{margin:0;}
@@ -295,6 +304,9 @@
 .av-table{width:100%;font-size:var(--av-text-md);}
 .av-table th,.av-table td{padding:.6rem .75rem;text-align:start;vertical-align:top;border-bottom:1px solid var(--av-line);}
 .av-table thead th{position:sticky;top:0;z-index:1;padding-block:.5rem;background:var(--av-surface);font-size:var(--av-text-xs);font-weight:640;letter-spacing:.01em;color:var(--av-ink-3);border-bottom:1px solid var(--av-line-2);white-space:nowrap;}
+/* A small table's headings wrap between words, so a long setup name takes a second line rather than being cut off. */
+.av-table--mini thead th{white-space:normal;}
+.av-table--mini .av-arm{grid-template-columns:auto minmax(min-content,auto);}
 .av-table tbody th{font-weight:560;}
 .av-table .is-num,.av-datatable .is-num{text-align:end;font-variant-numeric:tabular-nums;}
 .av-table tbody tr:last-child > *{border-bottom:0;}
