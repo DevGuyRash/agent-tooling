@@ -45,10 +45,11 @@ in their own build. Direct GLB needs portable materials. Use game.py for baking.
 """
 
 import argparse
-import os
 from pathlib import Path
 import sys
 
+sys.dont_write_bytecode = True
+import look
 import run
 
 
@@ -69,8 +70,12 @@ def main():
             p.error(f"{f} is not a file")
     src = a.model.resolve()
     out = a.out or src.with_name(src.stem + "-motion.blend")
-    if out.suffix.lower() not in (".blend", ".glb") or out.resolve() == src or (out.exists() and os.path.samefile(src, out)):
-        p.error("choose a different .blend or .glb for output")
+    if out.suffix.lower() not in (".blend", ".glb"):
+        p.error("the output ends in .blend or .glb")
+    try:
+        look.unharmed([src], [out])
+    except RuntimeError as error:
+        p.error(str(error))
     options = {k: v for k, v in vars(a).items() if k in ("seconds", "lift", "feet") and v is not None}
     if a.walk is not None:
         if a.moves or not a.walk > 0:

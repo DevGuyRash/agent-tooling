@@ -2,11 +2,11 @@
 
 Ask for a 3D model the way you'd ask a friend, and get one you can put in your game.
 
-> i want a really weird deep sea creature with lots of tentacles
+> so you run a bakery but for ghosts right and theres this one customer whos basically the last guy in the game. hes huge but super super polite. i need him
 
-![On the left, a painting of a purple sea creature with one huge eye, two frilled fins and a tangle of tentacles. On the right, the finished 3D model of the same creature.](assets/deep-sea-creature.webp)
+![The same request twice. Without the plugin, a flat drawing of a ghost in a coat and no 3D model. With it, a round 3D ghost holding his hat, shown large, from every side, beside a person and bowing, with a table of numbers such as 51,272 triangles and one draw call.](assets/ghost-customer.webp)
 
-That sentence was the whole request. The agent painted the creature on the left, then built the one on the right in Blender with 127 bones, so every tentacle can drift and curl. It took thirteen minutes.
+That was the whole request, sent once to the same AI with the plugin and once without. The plugin's side was painted first, built in Blender, and given four movements, including a bow. It took seven minutes. One of the commands, `show.py`, makes this page for any model.
 
 This release covers 3D: characters, creatures, weapons, props, vehicles, buildings and whole places, with their surfaces, movement, light and effects. Game mechanics, physics and engines come later. It's still being built, so expect things to change.
 

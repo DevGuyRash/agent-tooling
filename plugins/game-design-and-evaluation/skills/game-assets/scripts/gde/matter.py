@@ -1,14 +1,7 @@
-"""Matter: what things are made of. Every material here bakes into game textures.
-
-    brass = make("brass", "#a8772e", rough=(.22,.5), metal=1, wear="#e9c77a", grime="#2b1a0c", bump=.15, size=.2)
-    skin  = painted("skin", bump=.4, grain=.01, milk=.15)     # uses the colour painted on clay
-
-size is how big the object is in metres: every pattern scales from it.
-wear shows on outside edges, grime sits in corners, dust (or snow, moss) lies on what faces up.
-"""
+"""Materials built from shader nodes, all of which print into game textures."""
 import bpy
 import numpy as np
-from .clay import rgb
+from .basics import rgb
 
 
 class Nodes:
@@ -247,127 +240,15 @@ def make(name, color="#808080", rough=.5, metal=0., *, size=1., color2=None, var
     return m
 
 
-def _laid(o, me, P, V):
-    """Where on the piece each corner of a part lies, 0..1 across and up."""
-    N, area = np.empty(len(me.polygons) * 3, np.float32), np.empty(len(me.polygons), np.float32)
-    me.polygons.foreach_get("normal", N)
-    me.polygons.foreach_get("area", area)
-    N = N.reshape(-1, 3)
-    if area[np.abs(N).max(1) > .985].sum() > .7 * area.sum():        # boxes and boards: each face takes the piece straight on
-        Q = np.empty(len(me.vertices) * 3, np.float32)
-        me.vertices.foreach_get("co", Q)
-        Q = Q.reshape(-1, 3)
-        Q = ((Q - Q.min(0)) / np.maximum(np.ptp(Q, 0), 1e-9))[V]
-        side = np.repeat(np.abs(N).argmax(1), [p.loop_total for p in me.polygons])[:, None]
-        return np.where(side == 0, Q[:, [1, 2]], np.where(side == 1, Q[:, [0, 2]], Q[:, [0, 1]]))
-    # Everything else is wrapped round its longest way and mirrored where it meets itself, so no edge shows anywhere on it.
-    mid = (P.min(0) + P.max(0)) / 2
-    size, ways = np.linalg.eigh(np.cov((P - P.mean(0)).T))
-    long = ways[:, 2] if size[2] > 1.4 * size[1] else np.array((0., 0, 1))
-    if long[np.abs(long).argmax()] < 0:
-        long = -long
-    lies = abs(long[2]) < .7                                         # lying down: along it is across the piece, and up stays up
-    a = np.array((0., 0, 1)) if lies else np.array((1., 0, 0))
-    a = a - long * (a @ long)
-    a /= np.linalg.norm(a)
-    b = np.cross(long, a)
-    x, y, t = ((P - mid) @ w for w in (a, b, long))
-    x, y, t = (w / max(np.abs(w).max(), 1e-9) for w in (x, y, t))
-    round_ = 1 - np.abs(np.arctan2(y, x)) / np.pi                    # 1 on the side a points to, 0 opposite, the same on both halves
-    down = .5 + .5 * t * (1 + .4 * (1 - np.minimum(np.hypot(x, y), 1))) / 1.4     # the ends get a share too, or the piece smears across them
-    return (np.stack([down, round_], 1) if lies else np.stack([round_, down], 1))[V]
-
-
-def cover(obs, picture, box, name=None, rough=.7, metal=0., bump=.15, glow=0., turned=0, tint="#ffffff"):
-    """Paint parts with a piece of a picture: brushwork, fur, rock, bark, cloth straight from a painting of the thing. box=(left, top, right, bottom) in its
-    pixels, taken from inside the part you are covering. Each part shows the piece once across its front and once across its back, or along each flank if it
-    lies down, with what is up in the picture up on the part. So give each limb, lock and stone a piece of its own. turned=90 lays strokes the other way.
-    tint darkens or shifts it."""
-    from . import parts
-    im = bpy.data.images.load(bpy.path.abspath(picture), check_existing=True)
-    l, t, r, b = box
-    w, h = im.size
-    if not (0 <= l < r <= w and 0 <= t < b <= h):
-        raise ValueError("box is (left, top, right, bottom) in pixels of a %d x %d picture" % (w, h))
-    key = name or "%s %d %d %d %d" % (bpy.path.display_name_from_filepath(picture), l, t, r, b)
-    m = bpy.data.materials.get(key) or bpy.data.materials.new(key)
-    n = Nodes(m)
-    c = n.add("TexImage", dict(image=im, extension="EXTEND"), Vector=n.add("UVMap", dict(uv_map="UVMap")).outputs[0]).outputs[0]
-    tone = n.mix(1, c, rgb(tint), "MULTIPLY")
-    shade = n.add("BsdfPrincipled", Base_Color=tone, Roughness=rough, Metallic=metal)
-    if bump:
-        n.put(shade, "Normal", n.add("Bump", Strength=bump, Distance=.01, Height=n.add("RGBToBW", Color=c).outputs[0]).outputs[0])
-    if glow:
-        n.put(shade, "Emission Color", tone)
-        n.put(shade, "Emission Strength", glow)
-    n.t.links.new(shade.outputs[0], n.add("OutputMaterial").inputs[0])
-    m["flat_rough"] = float(rough)
-    for o in obs if isinstance(obs, (list, tuple)) else [obs]:
-        me = o.data
-        V = np.empty(len(me.loops), np.int32)
-        me.loops.foreach_get("vertex_index", V)
-        uv = _laid(o, me, parts.points(o), V)
-        if turned % 180:
-            uv = uv[:, ::-1]
-        uv = np.stack([(l + uv[:, 0] * (r - l)) / w, 1 - (b - uv[:, 1] * (b - t)) / h], 1)
-        layer = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
-        layer.data.foreach_set("uv", uv.astype(np.float32).ravel())
-        layer.active = layer.active_render = True
-        me.materials.clear()
-        me.materials.append(m)
-    return obs
-
-
 def painted(name="painted", **kw):
-    """The material for clay: colour, roughness, metal and glow come from what was painted on it."""
+    """A material whose colour, roughness, metal and glow come from what was painted on it."""
     kw = {"rough": (.44, .56), "vary": .15, "bump": None if kw.get("kind") else .08, **kw}
     return bpy.data.materials.get(name) if not kw.get("fresh") and name == "painted" and bpy.data.materials.get(name) else make(
         name, paint=True, **{k: v for k, v in kw.items() if k != "fresh"})
 
 
-def glass(name="glass", color="#ffffff", rough=.03, ior=1.45, **kw):
-    return make(name, color, rough=(rough, rough), clear=1., ior=ior, vary=0, bump=0, **kw)
-
-
 def glow(name, color, power=6.):
     return make(name, color, glow=color, glow_power=power, vary=0, bump=0, rough=.5)
-
-
-def flat(name, color="#ffffff", paint=False):
-    """One unlit colour: drawings, cartoons, ink. paint=True shows the colours painted on the clay instead."""
-    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    n = Nodes(m)
-    n.t.links.new(n.add("Emission", Color=n.add("VertexColor", dict(layer_name="Col")).outputs[0] if paint else rgb(color), Strength=1).outputs[0], n.add("OutputMaterial").inputs[0])
-    m["flat"], m["flat_color"] = True, [float(x) for x in rgb(color)]
-    m["painted"] = bool(paint)
-    m.diffuse_color = (*rgb(color), 1)
-    return m
-
-
-def toon(name, color, shade=None, light=None, at=(.35, .8), paint=False):
-    """Two or three flat tones that follow the light, EEVEE or Cycles. `at` is where each tone begins.
-    Without shade, the dark tone is the colour deepened and turned toward blue."""
-    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    n = Nodes(m)
-    c = rgb(color)
-    s = rgb(shade) if shade is not None else c * (.42, .4, .55)
-    nrm = n.add("NewGeometry").outputs["Normal"]
-    key = n.add("Attribute", dict(attribute_type="VIEW_LAYER", attribute_name="toon_light")).outputs["Vector"]
-    lit = n.add("VectorMath", dict(operation="DOT_PRODUCT"), i0=nrm, i1=key).outputs["Value"]
-    lit = n.math("ADD", n.math("MULTIPLY", lit, .5), .5)
-    base = n.add("VertexColor", dict(layer_name="Col")).outputs[0] if paint else c
-    dark = n.mix(1, base, (.42, .4, .55), "MULTIPLY") if paint else s
-    x = n.mix(n.ramp(lit, at[0] - .015, at[0] + .015), dark, base)
-    if light is not None:
-        x = n.mix(n.ramp(lit, at[1] - .015, at[1] + .015), x, rgb(light))
-    n.t.links.new(n.add("Emission", Color=x, Strength=1).outputs[0], n.add("OutputMaterial").inputs[0])
-    m["flat"], m["flat_color"] = True, [float(v) for v in c]
-    m["painted"] = bool(paint)
-    m.diffuse_color = (*c, 1)
-    vl = bpy.context.view_layer
-    if "toon_light" not in vl:
-        vl["toon_light"] = [-.45, -.6, .66]
-    return m
 
 
 def ink_room(P, others, width):
@@ -387,64 +268,3 @@ def ink_room(P, others, width):
     return room
 
 
-def ink(obs, width, color="#000000", mat=None):
-    """Draw a black line round each object: a hull pushed out by `width` metres with only its far side showing.
-    It is real geometry, so it exports and follows the rig."""
-    mat = mat or bpy.data.materials.get("ink") or flat("ink", color)
-    if not mat.get("ink"):
-        n = mat.node_tree
-        e = next(x for x in n.nodes if x.type == "EMISSION")
-        o = next(x for x in n.nodes if x.type == "OUTPUT_MATERIAL")
-        mx, tr, ge = n.nodes.new("ShaderNodeMixShader"), n.nodes.new("ShaderNodeBsdfTransparent"), n.nodes.new("ShaderNodeNewGeometry")
-        n.links.new(ge.outputs["Backfacing"], mx.inputs[0])
-        n.links.new(e.outputs[0], mx.inputs[1])
-        n.links.new(tr.outputs[0], mx.inputs[2])
-        n.links.new(mx.outputs[0], o.inputs[0])
-        mat["ink"] = True
-        mat.use_backface_culling = True
-    for o in obs if hasattr(obs, "__len__") else [obs]:
-        o.data.materials.append(mat)
-        s = o.modifiers.new("ink", "SOLIDIFY")
-        s.thickness, s.offset, s.use_flip_normals, s.use_rim = width, 1, True, False
-        s.material_offset = len(o.data.materials) - 1
-
-
-def ink_joints(obs, width, color="#000000", skip=()):
-    """The other half of drawn lines: one wherever two parts meet (hem on trouser, ear on head, shoe on leg).
-    ink() draws outlines, which vanish where surfaces touch; this lays a round line along each true crossing.
-    skip: pairs of object names that should flow into each other."""
-    from . import parts
-    out, off = [], [m for o in obs for m in o.modifiers if m.name == "ink"]
-    for m in off:
-        m.show_viewport = False
-    bpy.context.view_layer.update()
-    mat = flat("flat " + color, color)
-    no = {frozenset(p) for p in skip}
-    for a in obs:
-        m = a.modifiers.get("ink")
-        near = [b for b in obs if b is not a and "ink" in b.modifiers]
-        if m and near:
-            room = ink_room(parts.points(a), near, m.thickness)
-            g = a.vertex_groups.get("ink") or a.vertex_groups.new(name="ink")
-            for i in np.flatnonzero(room < .999):
-                g.add([int(i)], float(1 - room[i]), "REPLACE")
-            m.vertex_group, m.invert_vertex_group, m.thickness_vertex_group = "ink", True, 0.
-            a["ink_near"] = [b.name for b in near]
-    for i, a in enumerate(obs):
-        for b in obs[i + 1:]:
-            if frozenset((a.name, b.name)) in no:
-                continue
-            for P in parts.meet(a, b):
-                shut = bool(np.allclose(P[0], P[-1]))
-                q = parts.sweep(P[:-1] if shut else P, width / 2, smooth=False, seg=6, closed=shut, name="joint line")
-                q.data.materials.append(mat)
-                same = a.get("bone") if a.get("bone") and a.get("bone") == b.get("bone") else None
-                if same:
-                    q["bone"] = same
-                else:
-                    q["follow"] = (a if a.dimensions.length < b.dimensions.length else b).name
-                q["extra"] = "line"
-                out.append(q)
-    for m in off:
-        m.show_viewport = True
-    return out

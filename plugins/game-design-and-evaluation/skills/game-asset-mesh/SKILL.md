@@ -1,6 +1,7 @@
 ---
 name: game-asset-mesh
 description: Turn a 3D model into one a game can run. Build a light, clean version over a heavy sculpt, scan or generated model, with its fine detail carried over in textures. Use when a model is too heavy, slow, messy or tears when it bends.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Mesh

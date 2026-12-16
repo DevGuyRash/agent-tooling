@@ -1,0 +1,127 @@
+"""Films a small model the way a person would, and reads the GIF back with a decoder of its own."""
+
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent / "film"
+KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
+
+
+def unpack(data):
+    """A GIF's LZW codes as the dots they stand for, 8 bits each."""
+    bits = int.from_bytes(data, "little")
+    table, size, last, dots = [], 9, b"", bytearray()
+    while True:
+        code = bits & ((1 << size) - 1)
+        bits >>= size
+        if code == 257:
+            return bytes(dots)
+        if code == 256:
+            table, size, last = [bytes([i]) for i in range(256)] + [b"", b""], 9, b""
+            continue
+        entry = table[code] if code < len(table) else last + last[:1]
+        dots += entry
+        if last and len(table) < 4096:
+            table.append(last + entry[:1])
+        if len(table) == 1 << size and size < 12:
+            size += 1
+        last = entry
+
+
+def frames(path):
+    """Width, height and every whole picture of a GIF, each dot as (red, green, blue)."""
+    data = path.read_bytes()
+    assert data[:6] == b"GIF89a" and data[-1:] == b"\x3b", "not a whole GIF"
+    wide, high = struct.unpack("<HH", data[6:10])
+    palette = [tuple(data[13 + 3 * i : 16 + 3 * i]) for i in range(256)]
+    at, clear, shown, pictures = 13 + 768, None, [(0, 0, 0)] * (wide * high), []
+
+    def blocks(at):
+        joined = b""
+        while data[at]:
+            joined += data[at + 1 : at + 1 + data[at]]
+            at += 1 + data[at]
+        return joined, at + 1
+
+    while data[at] != 0x3B:
+        if data[at] == 0x21:
+            body, after = blocks(at + 2)
+            if data[at + 1] == 0xF9:
+                clear = body[3] if body[0] & 1 else None
+            at = after
+            continue
+        x, y, w, _ = struct.unpack("<HHHH", data[at + 1 : at + 9])
+        body, at = blocks(at + 11)
+        for i, dot in enumerate(unpack(body)):
+            if dot != clear:
+                shown[(y + i // w) * wide + x + i % w] = palette[dot]
+        pictures.append(list(shown))
+    return wide, high, pictures
+
+
+def red_box(wide, picture):
+    """The left, top, right and bottom of everything red."""
+    spots = [(i % wide, i // wide) for i, (r, g, b) in enumerate(picture) if r > 60 and r > 2 * max(g, b)]
+    return min(x for x, _ in spots), min(y for _, y in spots), max(x for x, _ in spots), max(y for _, y in spots)
+
+
+class Film(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.work = Path(folder.name)
+        cls.run_kit("run.py", HERE / "models.py", cls.work)
+
+    @classmethod
+    def run_kit(cls, command, *args, **env):
+        done = subprocess.run([sys.executable, KIT / command, *args], text=True, capture_output=True, cwd=cls.work, env=dict(os.environ, **env), timeout=600)
+        if done.returncode:
+            raise AssertionError(done.stdout + done.stderr)
+        return done.stdout
+
+    def leap(self, name, **env):
+        self.run_kit("film.py", "Ball.glb", "--clip", "Leap", "--view", "front", "--pixels", "48x64", "--size", "48x64", "--fps", "12", "-o", name, **env)
+        return frames(self.work / name)
+
+    def test_the_whole_leap_stays_in_the_picture(self):
+        wide, high, pictures = self.leap("leap.gif")
+        self.assertEqual((wide, high, len(pictures)), (48, 64, 12))
+        boxes = [red_box(wide, picture) for picture in pictures]
+        heights = [bottom - top for _, top, _, bottom in boxes]
+        self.assertLessEqual(max(heights) - min(heights), 2)  # whole in every picture, never cut off at the edge
+        self.assertEqual(min(range(12), key=lambda i: boxes[i][1]), 6)
+        self.assertGreater(boxes[0][1] - boxes[6][1], 4 * heights[0])  # it rises five times its own height
+        self.assertGreater(min(top for _, top, _, _ in boxes), 0)
+        self.assertLess(max(bottom for _, _, _, bottom in boxes), high - 1)
+
+    def test_it_films_where_no_other_process_may_start(self):
+        (self.work / "sandbox").mkdir()
+        (self.work / "sandbox" / "sitecustomize.py").write_text(
+            "import concurrent.futures.process as pools\n\n\nclass Refused:\n    def __init__(self, *_, **__):\n        raise PermissionError('no more processes here')\n\n\npools.ProcessPoolExecutor = Refused\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(len(self.leap("alone.gif", PYTHONPATH=str(self.work / "sandbox"))[2]), 12)
+
+    def test_it_asks_rather_than_film_something_else(self):
+        with self.assertRaisesRegex(AssertionError, "no view called sideways. There are: camera, .*front-left"):
+            self.run_kit("film.py", "Ball.glb", "--clip", "Leap", "--view", "sideways", "-o", "odd.gif")
+        with self.assertRaisesRegex(AssertionError, "several movements: Leap, Roll. Say which with --clip"):
+            self.run_kit("film.py", "Two.glb", "-o", "odd.gif")
+        self.assertFalse((self.work / "odd.gif").exists())
+
+    def test_a_film_that_fails_leaves_the_old_one_alone(self):
+        old = self.work / "old.gif"
+        old.write_bytes(b"the film from before")
+        with self.assertRaisesRegex(AssertionError, "no movement called Dance"):
+            self.run_kit("film.py", "Ball.glb", "--clip", "Dance", "-o", old)
+        self.assertEqual(old.read_bytes(), b"the film from before")
+
+
+if __name__ == "__main__":
+    unittest.main()

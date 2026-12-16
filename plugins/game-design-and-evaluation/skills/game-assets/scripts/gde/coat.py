@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from . import look
-from .clay import noise
+from .basics import noise
 
 GREY = np.array([.2126, .7152, .0722])
 _XYZ = np.array([[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]]) / np.array([[.9505], [1.], [1.089]])
@@ -544,7 +544,7 @@ def losses(*arts):
 def halves(lost, dots, k, n, even=.012):
     """How often groups of dots could be halved in size before anybody saw it, from 0 to 2, and below 0 where the dots are too coarse already. lost: from losses(), dots: where (rows, columns),
     k: the group each is in, n: how many there are of each."""
-    a, b, c = np.maximum.accumulate([np.bincount(k, l[dots], len(n)) / np.maximum(n, 1) for l in lost])
+    a, b, c = np.maximum.accumulate([np.sqrt(np.bincount(k, l[dots] ** 2, len(n)) / np.maximum(n, 1)) for l in lost])     # squared, or a plain average would lose a few thin marks on a calm ground
     less = np.where(b >= even, (even - a) / np.maximum(b - a, 1e-9), 1 + np.clip((even - b) / np.maximum(c - b, 1e-9), 0, 1))
     return np.where(a >= even, -np.clip(np.log2(np.maximum(a, 1e-9) / (3 * even)), 0, 1.5), less)
 

@@ -37,7 +37,8 @@ import sys
 import tempfile
 import zlib
 
-MEANT = ("still", "plain", "pieces", "alone")
+from wants import MEANT
+
 FORMATS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz"
 
 
@@ -182,9 +183,10 @@ def parse(argv):
     )
     p.add_argument(
         "--meant",
-        metavar="WHAT",
-        default="",
-        help=f"what it lacks on purpose, any of {', '.join(MEANT)}, with commas between",
+        metavar='WHAT="WHY"',
+        action="append",
+        default=[],
+        help="what a finding calls missing and they want left out, with the reason in their words",
     )
     p.add_argument("--facts", action="store_true", help="measure without drawing")
     p.add_argument("--width", type=int, choices=WIDTHS, help="pixels across a sheet or a single view")
@@ -212,15 +214,8 @@ def parse(argv):
         if args.view:
             p.error("--from with --near is a view of its own, drop --view")
         args.view = "there"
-    for name in (args.beside, args.view):
-        if (
-            name
-            and args.out
-            and Path(name).is_file()
-            and Path(args.out).is_file()
-            and Path(name).samefile(args.out)
-        ):
-            p.error("--out would overwrite an input picture")
+    if args.out:
+        unharmed([name for name in (args.beside, args.view) if name], [args.out])
     if args.beside:
         if not Path(args.beside).is_file():
             p.error(f"no picture at {args.beside!r}")
@@ -249,9 +244,12 @@ def parse(argv):
         if args.view == "camera" and args.near:
             p.error("--view camera has its own framing, drop --near")
     args.style = args.style or "color"
-    args.meant = [word.strip() for word in args.meant.split(",") if word.strip()]
-    if set(args.meant) - set(MEANT):
-        p.error(f"--meant takes {', '.join(MEANT)}")
+    args.meant = {what.strip(): why.strip() for what, _, why in (entry.partition("=") for entry in args.meant)}
+    for what, why in args.meant.items():
+        if what not in MEANT:
+            p.error(f"--meant takes {', '.join(MEANT)}, each with a reason")
+        if len(why.split()) < 2:
+            p.error(f'say why, in the words of whoever asked: --meant {what}="they want a statue"')
     args.width = args.width or (1200 if args.view else 1760)
     if args.view and (len(args.files) != 1 or (args.clip and args.time is None)):
         p.error("--view needs one model or one pose (--clip with --time)")
@@ -298,6 +296,8 @@ def find_blender():
     if named:
         raise FileNotFoundError(f"can't run BLENDER={named!r}, set it to the Blender executable")
     places = [Path("/Applications/Blender.app/Contents/MacOS/Blender"), Path("/snap/bin/blender")]
+    for root in (Path("/opt"), Path.home()):
+        places += sorted(root.glob("blender*/blender"), reverse=True)
     for root in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"))):
         places += sorted(Path(root, "Blender Foundation").glob("Blender */blender.exe"), reverse=True)
     for place in places:
@@ -326,6 +326,7 @@ def run_blender(args, scratch, script):
     env = dict(
         os.environ,
         PYTHONDONTWRITEBYTECODE="1",
+        GDE_FROM=os.getcwd(),
         TMPDIR=str(scratch),
         TMP=str(scratch),
         TEMP=str(scratch),
@@ -351,6 +352,14 @@ def run_blender(args, scratch, script):
     if attempt:
         text += "view: graphics failed, retried on the CPU\n"
     return text
+
+
+def unharmed(read, written):
+    """Stop before anything is written over a file that was read."""
+    read = [f for f in read if os.path.exists(f)]
+    for new in written:
+        if os.path.exists(new) and any(os.path.samefile(new, old) for old in read):
+            raise RuntimeError(f"{new} is a file this reads, and it stays as it is. Give the result another name or folder")
 
 
 def publish(png, path):

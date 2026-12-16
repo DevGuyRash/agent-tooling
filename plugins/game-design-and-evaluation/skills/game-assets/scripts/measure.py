@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
+import stats
 from stats import length, quantity
 import wants
 
@@ -670,6 +671,28 @@ def skin_notes(parts):
             yield f"{obj.name}: {subject} no positive weight for a deforming bone"
 
 
+def false_relief(parts):
+    """Materials whose normal map isn't one. Its dots are directions of length one that point out of the surface, which colours aren't."""
+    seen = {}
+
+    def points_out(image):
+        dots = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(dots)
+        dots = dots.reshape(-1, image.channels)[:: max(1, len(dots) // 400_000), :3]
+        ways = dots[dots.max(1) > 0] * 2 - 1  # black is the empty part of a sheet
+        long = np.linalg.norm(ways, axis=1)
+        return not len(ways) or ((ways[:, 2] > 0.1) & (abs(long - 1) < 0.3)).mean() > 0.75
+
+    for material in dict.fromkeys(m for p in parts for m in p.materials if m and m.node_tree):
+        for node in material.node_tree.nodes:
+            if node.type == "NORMAL_MAP" and node.outputs[0].is_linked:
+                for image in image_maps(material.node_tree, node.inputs["Color"]):
+                    if image not in seen:
+                        seen[image] = image.channels < 3 or points_out(image)
+                    if not seen[image]:
+                        yield material.name
+
+
 def image_maps(tree, into=None):
     """Follow connected nodes upstream from active outputs, or from one input. Ignore unused choices in the editor."""
     if tree is None:
@@ -874,19 +897,28 @@ def waste(subject, images):
 
 def missing(subject, motions, args, bare):
     """Whole layers it lacks, for wants.left(). What its maker says is meant isn't missing."""
+    if false := list(dict.fromkeys(false_relief(subject.parts))):
+        yield wants.RELIEF.format(names=listing(false, 3), wear="wears" if len(false) == 1 else "wear", file=wants.typed(wants.scene(subject.path)))
+    if lost := sorted({image.name for image in surfaces(subject.parts)[1] if not image.size[0]}):
+        yield wants.LOST.format(names=listing(lost, 3))
     if not motions and args.time is None and "still" not in args.meant:
         yield wants.STILL
     if "plain" not in args.meant:
-        share, names = sum(bare.values()), listing(list(bare), 3)
+        share, names = sum(bare.values()), "one flat colour each, most of all " + listing(list(bare), 3)
         if share <= 0.3 and (even := undercoat(subject.parts)) > 0.6:
-            share, names = share + even, "the largest parts"
+            share, names = share + even, "flat or fading colour without a mark on it"
         if share > 0.3:
-            yield wants.PLAIN.format(share=share, names=names, file=wants.source(subject.path))
-    if subject.clips.gltf and "pieces" not in args.meant:
+            yield wants.PLAIN.format(share=share, names=names, file=wants.typed(subject.path))
+    triangles, bones = sum(len(p.corners) for p in subject.parts), sum(len(rig.data.bones) for rig in subject.clips.rigs)
+    role = stats.guess(dict(extent=subject.high - subject.low, bones=bones))
+    heavy = stats.LIMITS["pc"][role][0]["triangles"][1]
+    if subject.clips.gltf and triangles > heavy:
+        yield wants.HEAVY.format(triangles=triangles, heavy=heavy, role=stats.ROLES[role], file=wants.typed(subject.path))
+    elif subject.clips.gltf and "pieces" not in args.meant:
         moving = {owner for entries in subject.clips.entries.values() for owner, *_ in entries}
         now, least = fewest_draws(subject.parts, moving)
         if now - least > max(4, least / 2):
-            yield wants.PIECES.format(now=now, least=least, file=wants.source(subject.path))
+            yield wants.PIECES.format(now=now, least=least, file=wants.typed(subject.path))
 
 
 def surfaces(parts):
@@ -941,7 +973,7 @@ def describe(subject, motions, args):
         lines.append("clips: none active")
     else:
         lines.append(f"pose: {args.clip} at {args.time:g} s")
-    notes = sorted(f"missing texture: {image.name}" for image in images if not image.size[0])
+    notes = []
     if subject.clips.gltf:
         notes.extend(waste(subject, present))
     if subject.clips.gltf and brightest_lamp() > 100:
@@ -998,7 +1030,7 @@ def describe(subject, motions, args):
     todo = list(missing(subject, motions, args, bare))
     if not todo and subject.clips.gltf:
         lines.append("nothing that can be measured is missing. The rest is for your eyes: open the picture beside the design")
-    return wants.left(todo) + lines
+    return wants.left(todo) + lines + wants.on_purpose(args.meant)
 
 
 def listing(names, most):

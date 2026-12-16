@@ -182,7 +182,7 @@ def load(path):
 def solve(request):
     """Every camera and every point at once, from rough positions, what's known for sure, and marks."""
     names = list(request["points"])
-    slots, start, known = {}, [], {}
+    slots, start = {}, []
 
     def slot(name, axis, trail=()):
         """Where a coordinate lives: a fixed value, or the number of the unknown it shares."""

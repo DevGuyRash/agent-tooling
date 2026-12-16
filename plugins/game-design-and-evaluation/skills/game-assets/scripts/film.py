@@ -12,8 +12,10 @@ In pixel art, whatever is thinner than a dot disappears, so make ropes, rain and
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -102,12 +104,14 @@ def gif(path, work, told):
     colours = told["palette"] + [[0, 0, 0]] * (256 - len(told["palette"]))
     delay = max(2, round(100 / told["fps"]))
     jobs = [(os.path.join(work, "frames"), i, w, h, scale, delay, 255) for i in range(n)]
-    with ProcessPoolExecutor() as pool, open(path, "wb") as f:
+    try:
+        with ProcessPoolExecutor() as pool:
+            parts = list(pool.map(frame, jobs, chunksize=1))
+    except (OSError, NotImplementedError, BrokenProcessPool):        # some sandboxes won't start another process
+        parts = [frame(job) for job in jobs]
+    with open(path, "wb") as f:
         f.write(b"GIF89a" + struct.pack("<HHBBB", w * scale, h * scale, 0xf7, 0, 0) + bytes(v for c in colours for v in c))
-        f.write(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0")
-        for part in pool.map(frame, jobs, chunksize=1):
-            f.write(part)
-        f.write(b"\x3b")
+        f.write(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0" + b"".join(parts) + b"\x3b")
 
 
 def main():
@@ -133,14 +137,16 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="film-") as work:
-        ask = dict(out=out, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
+        made = os.path.join(work, "film" + kind)
+        ask = dict(out=made, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
                    fps=a.fps or (12 if a.pixels else 20))
         code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(ask)))
         if code:
             sys.exit(code)
         if kind == ".gif":
             with open(os.path.join(work, "told.json"), encoding="utf-8") as f:
-                gif(out, work, json.load(f))
+                gif(made, work, json.load(f))
+        shutil.move(made, out)          # nobody finds half a film
     print("%s  %.1f MB" % (a.out, os.path.getsize(out) / 1e6))
 
 

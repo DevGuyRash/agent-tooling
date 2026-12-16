@@ -21,7 +21,7 @@ Asked for the same things without the plugin, GPT-6.3 Astra at medium effort usu
 
 **An image tool paints over a photograph of the model.** `look.py --to-paint` takes the photograph in even light and stores its cameras in it. `game.py --paint` divides the painting by the photograph, so the light cancels out and only the paint is left, and puts that back where it was. Laying a picture of the design over a model smeared, because no model matches its design to the pixel.
 
-**What's missing fails.** `look.py` ends with an error while a whole layer is missing from the file. The same words as advice were skipped.
+**What's missing fails.** `look.py` ends with an error while a whole layer is missing from the file. The same words as advice were skipped. Some models really are meant to stand still or stay plain, so `--meant` takes a layer off the list, but only with a reason in the words of whoever asked. A free switch was used to wave everything through. A lost picture, a false normal map and too many triangles can't be waved through at all.
 
 **Everything the player sees is in the file.** Asked for a monster to fight or a place to start, runs without this rule built small web games in which the page had the beauty and the model got what was left.
 

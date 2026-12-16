@@ -1,6 +1,8 @@
 """Runs show.py the way a person would and checks the page against models whose numbers are known."""
 
+import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,7 +44,8 @@ class Show(unittest.TestCase):
         self.assertIn("Turned.glb: turned", self.show("Turned.glb", "Crate.glb", "-o", "two.png", "--short"))
 
     def test_a_movement_is_shown_only_where_all_have_it(self):
-        self.assertIn("beside a person, moving: hop, its triangles", self.show("Hopper.glb", "Jumper.glb", "-o", "both.png"))
+        self.assertIn("beside a person, moving: jump, its triangles", self.show("Hopper.glb", "Jumper.glb", "-o", "both.png"))
+        self.assertIn("beside a person, moving: hop, its triangles", self.show("Jumper.glb", "Hopper.glb", "-o", "both.png"))
         self.assertIn("beside a person, without colour, its triangles", self.show("Crate.glb", "Hopper.glb", "-o", "one-of-two.png"))
 
     def test_a_master_alone_points_to_the_copy_a_game_needs(self):
@@ -55,9 +58,35 @@ class Show(unittest.TestCase):
         self.assertIn("triangles 12 (good)", copy)
         self.assertIn("unlike the master 0.0%", copy)
 
+    def test_a_game_copy_says_what_it_came_down_from_wherever_it_stands(self):
+        shutil.copy(self.work / "Crate.glb", self.work / "Light.glb")
+        master = {"triangles": 4000, "draws": 2, "materials": 9, "memory": 85.3, "images": [[4096, 4096]]}
+        (self.work / "Light.json").write_text(json.dumps({"master": master}), encoding="utf-8")
+        before, after = self.show("Turned.glb", "Light.glb", "-o", "copy-after.png", "--short", "--stats", "triangles,draws,materials").splitlines()[1:3]
+        self.assertNotIn("master", before)
+        self.assertIn("triangles 12 (good), down from 4,000 in the master", after)
+        self.assertIn("materials 2 (good), down from 9 in the master", after)
+        self.assertIn("draw calls 2 (good);", after)
+
+    def test_somebody_elses_notes_beside_a_model_are_left_alone(self):
+        shutil.copy(self.work / "Crate.glb", self.work / "Noted.glb")
+        for notes in '{"master": {"triangles": 5}}', '["shopping"]', "not even json":
+            (self.work / "Noted.json").write_text(notes, encoding="utf-8")
+            self.assertNotIn("master", self.show("Noted.glb", "-o", "noted.png", "--short", "--stats", "triangles"))
+
     def test_requests_go_to_all_or_to_each(self):
         self.show("Crate.glb", "Turned.glb", "-o", "said.png", "--short", "--words", "a red crate", "a red crate, the other way round")
         self.assertIn("so 1 or 2", self.show("Crate.glb", "Turned.glb", "-o", "said.png", "--words", "one", "two", "three", ok=False))
+
+    def test_a_photo_has_nothing_but_the_model_on_it(self):
+        self.assertEqual(self.show("Crate.glb", "-o", "photo.png", "--photo").splitlines(), [f"picture: {self.work.resolve() / 'photo.png'}"])
+        self.assertEqual(self.size("photo.png"), (2400, 1600))
+        self.assertIn("takes one model", self.show("Crate.glb", "Turned.glb", "-o", "x.png", "--photo", ok=False))
+
+    def test_it_says_which_model_made_each_and_how_hard_it_thought(self):
+        told = self.show("Crate.glb", "Turned.glb", "-o", "made.png", "--short", "--model", "Opus", "Astra", "--effort", "25", "high", "--under", "", "old version")
+        self.assertIn("Crate.glb by Opus, effort 25: ", told)
+        self.assertIn("Turned.glb by Astra, high effort, old version: ", told)
 
     def test_mistakes_are_named(self):
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))

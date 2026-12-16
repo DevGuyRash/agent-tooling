@@ -118,6 +118,7 @@ def main(argv):
     if not source.is_file() or out.suffix.lower() != ".json":
         parser.error("give a text file of points, and an output that ends in .json")
     request = argparse.Namespace(**read(source), out=str(out.absolute()))
+    look.unharmed([source, *(view["art"] for view in request.views.values())], [out, out.with_suffix(".png")])
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sight-") as work:
         print(look.run_blender(request, Path(work), "views.py") + f"measured: {out}\nmarks: {out.with_suffix('.png')}")

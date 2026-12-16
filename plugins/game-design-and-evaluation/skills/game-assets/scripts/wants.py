@@ -1,34 +1,56 @@
 """What a model can lack without looking broken, and what to do about it. Every command that opens one says it, because what nobody names gets skipped."""
+import os
 from pathlib import Path
+import shlex
 
 HERE = Path(__file__).resolve().parent
+LOOK = f"python3 {HERE / 'look.py'}"
 GAME = f"python3 {HERE / 'game.py'}"
 MOVES = f"python3 {HERE / 'move.py'}"
 
 STILL = (
     f"MOVEMENT. Nothing moves. Run {MOVES} on the model to list joints, then give it moves.json or --walk SPEED. "
-    "If it only ever stands there, say --meant still"
+    'If it only ever stands there, say --meant still="why, in their words"'
 )
 PLAIN = (
-    "PAINT. {share:.0%} of its surface is one flat colour after another, most of all {names}. "
-    f"{GAME} {{file}} --paint DESIGN.png grows the fur, stone or brushwork of your picture over all of it. "
-    "If their picture is just as flat, say --meant plain"
+    "PAINT. {share:.0%} of its surface is plain, {names}. "
+    f"{LOOK} {{file}} --to-paint -o plain.png photographs it for your image tool to paint over, and {GAME} {{file}} --paint painted.png "
+    'puts that paint back on it. If their picture is just as flat, say --meant plain="why, in their words"'
 )
 PIECES = (
     "GAME FILE. It's drawn in {now} pieces and {least} would do, which is what slows down a crowd or a phone. "
-    f"{GAME} {{file}} joins what moves together onto one sheet. If they come apart in the game, say --meant pieces"
+    f'{GAME} {{file}} joins what moves together onto one sheet. If they come apart in the game, say --meant pieces="why, in their words"'
+)
+HEAVY = (
+    "GAME FILE. This is still the heavy original. {triangles:,} triangles are too many for {role} in most games, where {heavy:,} is already heavy. "
+    f"{GAME} {{file}} makes the light copy they can use, and yours stays as it is"
+)
+RELIEF = (
+    "RELIEF. {names} {wear} an ordinary picture where a game expects a normal map, so light falls on them the wrong way, black in one game and washed out in the next. "
+    f"A Bump node turns into that on export. {GAME} {{file}} prints the real relief, or take the bump out and export again"
 )
 PLACE = (
     "PLACE. Their picture is full to its edges and {share:.0%} of this view is empty. They asked for the place around it "
-    "as much as for what stands in the middle. If they only want that, say --meant alone"
+    'as much as for what stands in the middle. If they only want that, say --meant alone="why, in their words"'
 )
-MEANT = ("still", "plain", "pieces", "alone")
+LOST = (
+    "PICTURES. {names} can't be found, so a game shows that surface pink, black or white. "
+    "Put the file back where the model looks for it, and pack it into what you hand over"
+)
+MEANT = dict(still="movement", plain="paint", pieces="fewer pieces", alone="the place around it")
 
 
-def source(path):
-    """What to run the game command on: the scene the file came from where it lies beside it, or else the file."""
+def typed(path):
+    """A file the way somebody would type it, from the folder they're in."""
+    path = os.path.abspath(path)
+    home = os.environ.get("GDE_FROM", os.getcwd()) + os.sep
+    return shlex.quote(path[len(home) :] if path.startswith(home) else path)
+
+
+def scene(path):
+    """The Blender scene a file came from, where it lies beside it, or else the file."""
     scene = Path(path).with_suffix(".blend")
-    return scene.name if scene.exists() else Path(path).name
+    return scene if scene.exists() else path
 
 
 def left(todo):
@@ -37,3 +59,8 @@ def left(todo):
         return []
     count = "1 thing" if len(todo) == 1 else f"{len(todo)} things"
     return [f"NOT FINISHED. {count} left:"] + [f"  {i}. {text}" for i, text in enumerate(todo, 1)]
+
+
+def on_purpose(meant):
+    """What its maker left out and why, so that whoever asked hears of it too. meant: the reason for each."""
+    return [f"left out on purpose, so tell them: {MEANT[what]}, because {why}" for what, why in meant.items()]

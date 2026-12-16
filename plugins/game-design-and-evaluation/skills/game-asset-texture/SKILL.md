@@ -1,6 +1,7 @@
 ---
 name: game-asset-texture
 description: Give a 3D model surfaces that look like what they're made of, in textures a game can load. Texture, paint, weather or restyle a model, or fix one that looks flat, plastic, blurry, stretched or grey in the game, while keeping its shape and movement.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Texture

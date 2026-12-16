@@ -1,11 +1,4 @@
-"""Look: photographs of the work from every side, fast enough to take after every change.
-
-    sheet("look/01.png")                              # eight sides in colour
-    sheet("look/02.png", mode="clay")                 # form alone, no colour to hide behind
-    sheet("look/03.png", views=["front"], mode=["shape", "clay", "color"])
-    closeup("look/04.png", at=(0,-.6,1.2), r=.25)     # the same spot from four sides
-    photo("final/hero.png", view=(-35, 12))           # the portrait
-"""
+"""Photograph the model for the proof beside a game copy, and find what's worth photographing."""
 import math
 import os
 import struct
@@ -13,8 +6,7 @@ import tempfile
 import zlib
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
-from .clay import rgb
+from mathutils import Vector
 
 VIEWS = {"front": (0, 5), "front-left": (40, 15), "left": (90, 5), "back-left": (140, 15), "back": (180, 5), "back-right": (220, 15),
          "right": (270, 5), "front-right": (320, 15), "top": (0, 89), "below": (20, -40), "above": (35, 50)}
@@ -25,7 +17,6 @@ _FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:/%+,()<> ", (
     "69996 26227 6924f e161e 99f11 f8e1e 68e96 f1244 69696 69716 00006 00f00 06060 1248f 91249 04e40 00024 24442 42224 24842 84248 00000").split()))
 
 
-# ---------------------------------------------------------------- pictures as arrays, row 0 at the top
 def load(path, size=None):
     """A picture file as an array of 0..1 values, height x width x 3."""
     im = bpy.data.images.load(os.path.abspath(str(path)), check_existing=False)
@@ -121,7 +112,6 @@ def grid(tiles, cols, gap=4, back=.12):
     return out
 
 
-# ---------------------------------------------------------------- the camera and the light
 def device():
     """Use the graphics card if there is one. (Not OptiX: compiling it can stall for minutes on first use.)"""
     s = bpy.context.scene
@@ -403,195 +393,3 @@ def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspec
     return out
 
 
-def sheet(path, obs=None, views=ALL, mode="color", size=400, cols=None, **kw):
-    """Every side on one page. mode: "color", "clay", "shape" (black outline), "parts" (a colour for each object), "wires"; or a list."""
-    t = tiles(obs, views, mode, size, **kw)
-    return save(path, grid(t, min(cols or (4 if len(t) > 6 or len(t) == 4 else 3), len(t))))
-
-
-def versus(path, old, new, views=("front-left", "left", "back", "front"), names=("before", "after"), size=520, mode="color"):
-    """Old above new, the same views in the same light, each filling its frame. old and new are lists of objects (or what adopt() returned)."""
-    rows = []
-    for obs, label in ((old, names[0]), (new, names[1])):
-        obs = [o for o in (obs.values() if isinstance(obs, dict) else obs) if o.type == "MESH"]
-        was = {o: o.hide_render for o in obs}
-        for o in obs:
-            o.hide_render = False
-        rows += tiles(obs, list(views), mode=mode, size=size, samples=48, label=label)
-        for o, h in was.items():
-            o.hide_render = h
-    save(path, grid(rows, len(views)))
-    print("picture:", path)
-
-
-def closeup(path, at, r, views=("front", "front-left", "left", "above"), mode="color", size=520, obs=None, **kw):
-    """One spot from several sides, large."""
-    t = tiles(obs, views, mode, size, focus=at, r=r, **kw)
-    return save(path, grid(t, min(len(t), 4)))
-
-
-def photo(path, view=(35, 12), obs=None, light="studio", back="#8d8a86", lens=85, size=(1600, 1200), fill=.9, samples=160, key=1., floor=True, focus=None, r=None, exposure=0., bloom=None):
-    """The portrait. light: "studio" (soft, shows everything), "drama" (dark, strong rim), "day" (sun and sky), "dusk" (low gold sun, blue
-    shadow, so that lamps and windows glow), "night" (moon), "own" (the scene's lights, as you set them).
-    back is the backdrop colour, kept exact, or a list of colours from top to bottom for a sky. fill above 1 goes closer. bloom is the haze round bright things."""
-    s = bpy.context.scene
-    obs = shown(obs)
-    mid, rad, lo, hi = extent(obs)
-    mid, rad = (mid if focus is None else np.asarray(focus, float)), (r or rad)
-    own = light == "own"
-    q = _Quiet(obs if not own else [o for o in s.objects], own)
-    flat = is_flat(obs)
-    added = []
-    try:
-        if view is None:                                # the scene's own camera, such as the one a picture was taken with
-            cam = s.camera
-            d = np.array(cam.matrix_world.translation) - mid
-            turned = math.degrees(math.atan2(d[0], -d[1]))
-        else:
-            turned = VIEWS[view][0] if isinstance(view, str) else view[0]
-            cam = camera(view, mid, rad, lens, size[0] / size[1], fill, fit=cloud(obs) if focus is None and not own else None)
-            bpy.context.view_layer.update()
-        if not own:
-            s.world = bpy.data.worlds.get("look world") or bpy.data.worlds.new("look world")
-            if floor and not flat:
-                from . import parts
-                R = rad * 14
-                f = parts.put([(-R, -R, 0), (R, -R, 0), (R, R, 0), (-R, R, 0)], [(0, 1, 2, 3)], "look floor")
-                tall = hi[2] - lo[2]
-                level = 0. if -.12 * tall < lo[2] < 1.5 * tall else lo[2]       # models stand on z = 0; one dipping toe must not lift the rest
-                if level == 0 and lo[2] < -.004 * tall and not own:
-                    low = min(obs, key=lambda o: cloud([o])[:, 2].min())
-                    print("photo: %s goes %.3g m below the floor (z = 0)" % (low.name, -lo[2]))
-                f.location = (mid[0], mid[1], level)
-                f["stage"], f.is_shadow_catcher = True, True
-                added.append(f)
-            if flat:
-                _world((1, 1, 1))
-            elif light == "day":
-                _world((.35, .55, .95), (.55, .5, .42), .75)
-                sun = bpy.data.objects.new("look sun", bpy.data.lights.new("look sun", "SUN"))
-                s.collection.objects.link(sun)
-                sun.data.energy, sun.data.angle, sun.data.color = 4.2 * key, .02, (1, .93, .8)
-                sun.rotation_euler = (math.radians(48), 0, math.radians(turned - 50))
-            elif light in ("dusk", "night"):
-                w = dict(dusk=((.14, .22, .46), (.62, .36, .26), .85), night=((.02, .04, .10), (.03, .05, .09), .6))[light]
-                _world(*w)
-                for nm, tall, round_, power, col, soft in dict(
-                        dusk=(("look sun", 76, 62, 3.4, (1, .56, .27), .03), ("look sky", 35, -120, .5, (.4, .55, 1), .6)),
-                        night=(("look sun", 52, -60, .9, (.45, .6, 1), .04), ("look sky", 70, 130, .35, (.3, .45, .9), .3)))[light]:
-                    sun = bpy.data.objects.new(nm, bpy.data.lights.new(nm, "SUN"))
-                    s.collection.objects.link(sun)
-                    sun.data.energy, sun.data.angle, sun.data.color = power * key, soft, col
-                    sun.rotation_euler = (math.radians(tall), 0, math.radians(turned + round_))
-            else:
-                k = dict(studio=((.8, .85, .95), (.42, .4, .38), .5, 1.5, .5, 1.6), drama=((.1, .13, .2), (.04, .03, .03), .35, 1.9, .12, 3.2))[light]
-                _world(k[0], k[1], k[2])
-                _lamp("look key", cam, (-1.7, 1.8, 1.5), k[3] * key, 1.3, (1, .95, .88), mid, rad)
-                _lamp("look fill", cam, (2.2, .3, 1.6), k[4] * key, 2.2, (.85, .92, 1), mid, rad)
-                _lamp("look rim", cam, (1.5, 1.6, -2.), k[5] * key, 1.1, (.9, .95, 1), mid, rad)
-                _lamp("look rim2", cam, (-2., .9, -1.8), k[5] * .45 * key, 1., (1, .9, .8), mid, rad)
-            s.render.film_transparent = True
-        if flat:
-            s.view_settings.view_transform = "Standard"
-        else:
-            s.view_settings.view_transform = TONE
-        s.view_settings.exposure = exposure
-        f = os.path.join(tempfile.gettempdir(), "gde_h%d.png" % os.getpid())
-        if own:
-            _snap(f, *size, samples)
-            a = load(f)
-        else:
-            a = _over(f, size, samples, back, flat)
-        if os.path.exists(f):
-            os.remove(f)
-        bloom = (.5 if light in ("dusk", "night") else 0) if bloom is None else bloom
-        return save(path, _bloom(a, bloom) if bloom else a)
-    finally:
-        for o in added:
-            bpy.data.objects.remove(o)
-        s.render.image_settings.color_mode = "RGB"
-        q.back()
-
-
-def _bloom(a, much):
-    """Light spilling from the brightest spots, as an eye or a lens sees it."""
-    a = np.asarray(a, np.float32)[:, :, :3]
-    b = a * np.clip((a.max(2, keepdims=True) - .82) / .18, 0, 1) ** 2
-    h, w = a.shape[:2]
-    out = np.zeros_like(a)
-    for k, g in ((8, .5), (24, .3), (64, .2)):
-        small = resize(b, (w // k + 1, h // k + 1))
-        for ax in (0, 1):
-            for _ in range(2):
-                small = (np.roll(small, 1, ax) + 2 * small + np.roll(small, -1, ax)) / 4
-        big = resize(small, (w * 2, h * 2))
-        y, x = np.clip((np.arange(h) * big.shape[0] / h).astype(int), 0, big.shape[0] - 1), np.clip((np.arange(w) * big.shape[1] / w).astype(int), 0, big.shape[1] - 1)
-        out += big[y][:, x] * g
-    return 1 - (1 - np.clip(a, 0, 1)) * (1 - np.clip(out * much * 1.6, 0, 1))
-
-
-def _over(f, size, samples, back, flat):
-    """Render on nothing, then lay it over a backdrop that fades a little toward the edges."""
-    s = bpy.context.scene
-    s.render.image_settings.color_mode = "RGBA"
-    device()
-    s.cycles.samples, s.cycles.use_denoising = samples, True
-    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = *size, 100
-    s.render.image_settings.file_format, s.render.filepath, s.render.use_file_extension = "PNG", f, False
-    s.render.image_settings.color_mode = "RGBA"
-    steady(lambda: bpy.ops.render.render(write_still=True), seen=_something(f))
-    im = bpy.data.images.load(f, check_existing=False)
-    im.alpha_mode = "STRAIGHT"
-    a = np.empty(size[0] * size[1] * 4, np.float32)
-    im.pixels.foreach_get(a)
-    bpy.data.images.remove(im)
-    a = a.reshape(size[1], size[0], 4)[::-1]
-    hexa = lambda t: np.array([int(t.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)])
-    y, x = np.mgrid[-1:1:size[1] * 1j, -1:1:size[0] * 1j]
-    v = 1.06 - .34 * np.clip((x * x + y * y) / 2, 0, 1) if not flat else np.ones_like(x)
-    if isinstance(back, str):
-        bg = np.clip(hexa(back)[None, None] * v[:, :, None], 0, 1)
-    else:
-        t = np.clip((y + 1) / 2, 0, 1)
-        bg = np.stack([np.interp(t, np.linspace(0, 1, len(back)), [hexa(b)[i] for b in back]) for i in range(3)], 2)
-    return a[:, :, :3] * a[:, :, 3:] + bg * (1 - a[:, :, 3:])
-
-
-def strip(path, frames, views=("front-left",), obs=None, size=300, cols=8, **kw):
-    """The same view through time: how to read a movement."""
-    s, out = bpy.context.scene, []
-    mids = []
-    for f in frames:
-        s.frame_set(int(f))
-        mids.append(extent(obs)[:2])
-    mid, r = np.mean([m[0] for m in mids], 0), max(m[1] for m in mids) * 1.02
-    for v in views:
-        for f in frames:
-            s.frame_set(int(f))
-            out += tiles(obs, [v], size=size, focus=mid, r=r, label="%s %d" % (v, f), samples=12, **kw)
-    return save(path, grid(out, min(cols, len(frames))))
-
-
-def film(path, start, end, view=(35, 10), obs=None, size=(960, 720), samples=24, fps=24, **kw):
-    """A short video, if this Blender was built with ffmpeg."""
-    s = bpy.context.scene
-    obs = shown(obs)
-    mid, r, _, _ = extent(obs)
-    cam = camera(view, mid, r, aspect=size[0] / size[1], fill=.85)
-    s.frame_start, s.frame_end, s.render.fps = start, end, fps
-    _world((.62, .68, .78), (.3, .28, .27), .7)
-    bpy.context.view_layer.update()
-    ls = [_lamp("look key", cam, (-1.6, 1.9, 1.7), 1.5, 1.1, (1, .96, .9), mid, r), _lamp("look rim", cam, (1.9, 1.2, -1.8), 1.3, 1.2, (.85, .93, 1), mid, r)]
-    device()
-    s.cycles.samples, s.cycles.use_denoising = samples, True
-    s.render.resolution_x, s.render.resolution_y = size
-    s.render.image_settings.media_type = "VIDEO"
-    s.render.image_settings.file_format = "FFMPEG"
-    s.render.ffmpeg.format, s.render.ffmpeg.codec = "MPEG4", "H264"
-    s.render.use_file_extension = False
-    s.render.filepath = os.path.abspath(path)
-    steady(lambda: bpy.ops.render.render(animation=True))
-    for l in ls:
-        bpy.data.objects.remove(l)
-    s.render.image_settings.media_type = "IMAGE"
-    return path

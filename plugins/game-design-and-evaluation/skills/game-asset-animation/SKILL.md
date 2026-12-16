@@ -1,6 +1,7 @@
 ---
 name: game-asset-animation
 description: Make a 3D model move for a game, from a lid that opens to a creature that walks, fights and waves. Rig it, add or improve movements, keep feet and moving parts in contact, or fix sliding feet, tearing joints and stiff motion, while keeping the rest of the model as it is.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Animation

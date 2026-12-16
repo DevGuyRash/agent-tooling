@@ -1,6 +1,7 @@
 ---
 name: game-asset-lighting
 description: Light a 3D place or model for a game, by day or night, inside or out. Use when something looks flat, dull, too dark or washed out, when it should feel cosy, spooky, magical or like early morning, and for lamps, windows, neon and anything else that glows.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Lighting
@@ -27,7 +28,7 @@ For a new look, switch them all off. Begin with the light that says where and wh
 - **It's cheap enough.** Many games light any one part with only eight lamps and drop the rest without a word, and a lamp that casts no shadow shines through walls. So one lamp stands in for a whole cluster of candles, every lamp has a reach (`use_custom_distance`), and a long hall is cut into lengths. Only the few that matter most cast moving shadows. Light on what never moves can be saved into the textures, and is wrong as soon as a door opens or a torch goes out.
 - **The rest survived.** Shape, paint, parts and movements are as they were, and so is the file you were given.
 
-The sky, the mist and the brightness of the whole picture belong to the game, and a model's file can't carry them. If their game is here, set them there and judge it there. If it isn't, give the numbers for each, with a picture of how it should look.
+The sky, the mist and the brightness of the whole picture belong to the game, and a model's file can't carry them. Give the numbers for each, with a picture of how it should look. Set them in their game's project only if they asked for it there.
 
 [look.py](../game-assets/scripts/look.py) opens an exported file fresh, and with `--from` it stands inside and looks around. Give back the file, the design beside the same view of it, those numbers, and a plain account of what went wrong and what still doesn't match.
 

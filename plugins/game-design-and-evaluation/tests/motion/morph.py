@@ -1,9 +1,12 @@
 """A shape key is the only animated owner, with no skeleton in the scene."""
+
 import sys
-from gde import bpy, block
+
+import bpy
+from solids import block
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-o = block((1, 1, 1), name="Pump", bevel=0)
+o = block((1, 1, 1), name="Pump")
 o.shape_key_add(name="Base")
 k = o.shape_key_add(name="Pulse")
 for p in k.data:

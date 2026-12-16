@@ -6,7 +6,7 @@ import os
 import bpy
 import numpy as np
 
-from . import look
+from . import door, look
 from .coat import _lab, _linear
 
 
@@ -14,7 +14,10 @@ def _clips(want):
     """Set the movement to show and return its first and last frame, or None where nothing moves."""
     s = bpy.context.scene
     owners = [o for o in (*s.objects, *bpy.data.shape_keys) if o.animation_data]
-    names = sorted({t.name for o in owners for t in o.animation_data.nla_tracks} | {o.animation_data.action.name for o in owners if o.animation_data.action})
+    tracks = [t for o in owners for t in o.animation_data.nla_tracks]
+    names = sorted({t.name for t in tracks} | {o.animation_data.action.name for o in owners if o.animation_data.action})
+    if not want and len({t.name for t in tracks}) > 1 and (door.opened.lower().endswith((".glb", ".gltf")) or all(t.mute for t in tracks)):
+        raise SystemExit("it has several movements: %s. Say which with --clip" % ", ".join(names))
     if want:
         hit = next((n for n in names if n.lower() == want.lower()), None) or next((n for n in names if want.lower() in n.lower()), None)
         if not hit:
@@ -22,13 +25,21 @@ def _clips(want):
         spans = []
         for o in owners:
             d = o.animation_data
-            for t in d.nla_tracks:
-                t.mute, t.is_solo = t.name != hit, False
-                spans += [(x.frame_start, x.frame_end) for x in t.strips if t.name == hit]
-            if d.action and d.action.name != hit:
-                d.action = None
-            elif d.action:
+            mine = [x for t in d.nla_tracks if t.name == hit for x in t.strips if x.action]
+            if len(mine) == 1 and not (d.action and d.action.name == hit):          # played by itself it starts where it was made, wherever its strip was put
+                d.action = mine[0].action
+                if mine[0].action_slot:
+                    d.action_slot = mine[0].action_slot
+                d.use_nla = False
                 spans.append(tuple(d.action.frame_range))
+            elif d.action and d.action.name == hit:
+                d.use_nla = False
+                spans.append(tuple(d.action.frame_range))
+            else:
+                d.action = None
+                for t in d.nla_tracks:
+                    t.mute, t.is_solo = t.name != hit, False
+                spans += [(x.frame_start, x.frame_end) for x in mine]
         return (min(a for a, _ in spans), max(b for _, b in spans)) if spans else None
     moving = [o.animation_data for o in owners]
     if not any(d.action or d.nla_tracks or d.drivers for d in moving) and not any(m.animation_data for m in bpy.data.materials) and not any(
@@ -124,14 +135,21 @@ def film(work, ask):
     s.render.use_file_extension, s.render.film_transparent = False, False
     if ask["pixels"]:
         s.render.filter_size = .01
+    corners = []
+    for f in frames[np.unique(np.linspace(0, len(frames) - 1, 9).astype(int))]:     # room for the whole movement, not only for how it begins
+        s.frame_set(int(f))
+        corners += look.extent(obs)[2:]
     s.frame_set(int(frames[0]))
-    mid, r = look.extent(obs)[:2]
+    low, high = np.min(corners, 0), np.max(corners, 0)
+    mid, r = (low + high) / 2, float(np.linalg.norm(high - low) / 2)
     own = s.camera and not ask["turn"] and ask["view"] in (None, "camera")
+    if ask["view"] not in (None, "camera", *look.VIEWS):
+        raise SystemExit("no view called %s. There are: camera, %s" % (ask["view"], ", ".join(look.VIEWS)))
     if ask["view"] == "camera" and not s.camera:
         raise SystemExit("the scene has no camera of its own. Add one, or use --view front-left")
-    cam = s.camera if own else look.camera(ask["view"] if ask["view"] in look.VIEWS else "front-left", mid, r, aspect=w / h, fill=.95)
+    cam = s.camera if own else look.camera(ask["view"] if ask["view"] not in (None, "camera") else "front-left", mid, r, aspect=w / h, fill=.95)
     _lit(obs, cam, mid, r)
-    part, raw, pictures = os.path.join(work, "one.png"), open(os.path.join(work, "frames"), "wb"), []
+    part, raw = os.path.join(work, "one.png"), open(os.path.join(work, "frames"), "wb")
 
     def shoot(i):
         f = float(frames[i])

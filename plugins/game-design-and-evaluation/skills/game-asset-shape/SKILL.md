@@ -1,6 +1,7 @@
 ---
 name: game-asset-shape
 description: Sculpt the form of a 3D model in plain clay, the first step of making one, or fix lumpy hands, a wrong face, stiff cloth, odd proportions and edges too sharp to be real.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Shape

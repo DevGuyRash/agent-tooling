@@ -1,6 +1,7 @@
 ---
 name: game-asset-review
 description: Judge a 3D game model with fresh eyes and say what to fix first. Use before calling a model finished, or when someone asks what's wrong with it, why it looks off or whether it's ready for their game. Changes nothing.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Review

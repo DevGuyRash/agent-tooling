@@ -1,6 +1,7 @@
 ---
 name: game-asset-effects
 description: Make what happens in a game rather than what stands there, such as fire, smoke, explosions, spells, sparks, hits, rain, water and trails. Also for an effect that looks fake, weak or muddy, hides the action or slows the game down.
+compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
 ---
 
 # Game Asset Effects
@@ -32,7 +33,7 @@ Something that hits is nearly full size at once and takes its time to go. Someth
 - **It holds up from every side.** Walk around it while it plays. No card shows its edge, and nothing is cut off in a straight line where it meets the ground.
 - **It gets out of the way.** A moment later you can see what you hit. If it keeps going, like rain, nothing jumps where it starts again.
 - **It fits a game.** See-through layers that fill the screen cost the most, so a few big ones do the work of many. Ten can go off at once.
-- **It runs where they need it.** If their game is here, build it there, with that engine's own effects. If it isn't, hand over a model file that plays it, with the sheets, and the times, sizes and speeds to rebuild it in theirs. Say what a file can't hold, such as that flames throw no shadow and turn to face the player.
+- **It runs where they need it.** Hand over a model file that plays it, with the sheets, and the times, sizes and speeds to rebuild it with their engine's own effects. Build it in their game's project only if they asked for it there. Say what a file can't hold, such as that flames throw no shadow and turn to face the player.
 
 Play it at full speed, with its source and the camera moving, before you judge it. Then stop it at its hardest moments. Give back the files, a strip of those moments, and a plain account of what went wrong and what still doesn't look right.
 

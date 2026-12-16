@@ -111,7 +111,7 @@ def soles(arm, meshes, size):
 
 def articulate(arm, meshes, tips, size):
     """Rigid islands at ground level can turn as ankles without changing the old clips."""
-    from .clay import islands
+    from .basics import islands
 
     owners = contacts(tips, size)
     todo = {}
@@ -281,7 +281,13 @@ def path_to(bones, name, count):
 def gait(spec, tips, size):
     speed = spec.get("speed", 0.0)
     v = Vector((0.0, -speed, 0.0)) if isinstance(speed, (float, int)) else point([*speed, 0.0])
-    feet = spec.get("feet", contacts(tips, size) if v.length else {})
+    feet = spec.get("feet")
+    if feet is None:
+        feet = contacts(tips, size) if v.length else {}
+        floor = min((tips[k].z for k in feet), default=0)
+        high = [f"{k} ({p.z - floor:.2g} m up)" for k, p in tips.items() if k not in feet and p.z < floor + 0.15 * size]
+        if feet and high:
+            print("takes no steps, because it isn't on the ground: " + ", ".join(high) + ". If it's a foot, name them all with --feet")
     if isinstance(feet, list):
         require(len(feet) == len(set(feet)), "list each foot once")
         feet = {name: i / len(feet) for i, name in enumerate(feet)}

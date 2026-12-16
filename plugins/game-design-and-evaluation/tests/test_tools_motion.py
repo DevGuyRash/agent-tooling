@@ -54,7 +54,7 @@ class Motion(unittest.TestCase):
     def test_three_supports_and_reopen(self):
         self.build(JOINTS, {"Step": STEP, "Wait": {"seconds": 2, "wave": {"Body": [0, 0, 7]}}})
         before = self.source.read_bytes()
-        msg = self.cli("look.py", self.source, "--clip", "Step", "--facts", "--foot", "--travel", ".2", "--meant", "plain")
+        msg = self.cli("look.py", self.source, "--clip", "Step", "--facts", "--foot", "--travel", ".2", "--meant", "plain=only movement is tested")
         for key in JOINTS:
             self.assertIn(key + " is down", msg)
         glb = self.work / "extra.glb"
@@ -113,7 +113,7 @@ class Motion(unittest.TestCase):
     def test_guard_original_and_action(self):
         self.build(JOINTS, {"Walk": STEP})
         before = self.source.read_bytes()
-        self.assertIn("different", self.cli("move.py", self.source, "--walk", ".2", "-o", self.source, ok=False))
+        self.assertIn("stays as it is", self.cli("move.py", self.source, "--walk", ".2", "-o", self.source, ok=False))
         self.assertIn("already exists", self.cli("move.py", self.source, "--walk", ".2", ok=False))
         self.assertEqual(before, self.source.read_bytes())
         self.plan.write_text(json.dumps({"clips": {"Walk": {"base": "Walk", "wave": {"Body": [0, 0, 9]}}}}))
@@ -151,10 +151,29 @@ class Motion(unittest.TestCase):
         self.assertAlmostEqual(poses[12]["Wheel"][0], 0.912, delta=0.0001)
         self.assertAlmostEqual(poses[24]["Wheel"][0], 1, delta=0.0001)
 
+    def test_a_scene_in_centimetres_moves_like_one_in_metres(self):
+        self.plan.write_text(json.dumps(dict(joints=JOINTS, clips={"Step": STEP})))
+        poses = []
+        for scene in PIECES, HERE / "centimetres.py":
+            glb = self.work / (scene.stem + ".glb")
+            self.cli("move.py", scene, self.plan, "-o", glb)
+            poses.append(self.positions(glb, "Step"))
+        for metres, centimetres in zip(*poses):
+            for name in JOINTS:
+                self.assertLess(math.dist(metres[name], centimetres[name]), 0.0001)
+
+    def test_a_walk_names_the_limb_it_leaves_out(self):
+        raised = self.work / "raised.blend"
+        self.plan.write_text(json.dumps(dict(joints=JOINTS, clips={"Wait": {"wave": {"Body": [0, 0, 7]}}})))
+        self.cli("move.py", HERE / "raised.py", self.plan, "-o", raised)
+        said = self.cli("move.py", raised, "--walk", ".2", "-o", self.work / "two.glb")
+        self.assertRegex(said, r"takes no steps, because it isn't on the ground: Pad2 \([\d.]+ m up\)")
+        self.assertNotIn("takes no steps", self.cli("move.py", raised, "--walk", ".2", "--feet", "Pad0", "Pad1", "Pad2", "-o", self.work / "three.glb"))
+
     def test_morph_only_timeline(self):
         model = self.work / "pulse.blend"
         self.cli("run.py", HERE / "morph.py", model)
-        msg = self.cli("look.py", model, "--facts", "--meant", "plain")
+        msg = self.cli("look.py", model, "--facts", "--meant", "plain=only movement is tested")
         self.assertIn("Timeline 1.00 s", msg)
 
     def test_preserve_object_motion(self):

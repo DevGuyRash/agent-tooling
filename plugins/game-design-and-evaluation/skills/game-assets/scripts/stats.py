@@ -19,13 +19,18 @@ ROLES = dict(main="the main character", held="something in the player's hands", 
 # Good up to the first number, heavy from the second. Good is what studios budget for a model like this. Heavy is the most that anybody ships or lets in.
 # Nobody publishes a limit for everything, so each entry below says where its range comes from, and the page repeats that.
 
-# One person among many in a room, and what the others fall back on.
-# VRChat's ranks, October 2026, from the best to the last: all five numbers, where its material slots are draw calls. Sansar takes 40,000 triangles, Spatial 4 parts on a phone
-# and 100 on a PC. Google asks for 10 materials at most, Unreal for 75 bones in a part on phones.
-# https://creators.vrchat.com/avatars/avatar-performance-ranking-system https://docs.sansar.com/latest/avatar-creation/managingavataritems/importing-avatar-related-items
+# One person among many, and what the others fall back on.
+# PC triangles: Overwatch's 30,000 for a hero with eleven others in view, and the 100,000 above which Second Life refuses. Parts: Spatial's 4 for anywhere and 100 for a PC.
+# Materials: Google's 10 and Sketchfab's 100 at most. Bones: 75 in a part on phones in Unreal, at most 256 in Overwatch, and 254 is all Google's viewer takes.
+# Phone triangles: Decentraland's 5,000 for a whole body, and the 20,000 above which Roblox refuses. One material for a model is Epic's advice.
+# Texture memory: Overwatch's 30 MB for a hero, the weapon and the effects. The rest is worked out: a set of three 1024 px pictures takes 4 MB, 2048 px 17 MB and 4096 px 67 MB,
+# and phones stop at 2048 px with Apple, Epic and Roblox. So a phone gets one small set to two large ones, and a PC up to two of the largest.
+# https://wiki.secondlife.com/wiki/Animesh_User_Guide https://docs.spatial.io/components/custom-avatars https://developers.google.com/ar/develop/scene-viewer
+# https://dev.epicgames.com/documentation/en-us/unreal-engine/skeletal-mesh-rendering-paths-in-unreal-engine
+# https://docs.decentraland.org/creator/wearables-and-emotes/wearables/creating-wearables https://create.roblox.com/docs/art/modeling/specifications
 PERSON = dict(
-    pc=dict(triangles=(32_000, 70_000), draws=(4, 32), materials=(4, 32), memory=(40, 150), bones=(75, 400)),
-    phone=dict(triangles=(7_500, 20_000), draws=(1, 4), materials=(1, 4), memory=(10, 40), bones=(75, 150)),
+    pc=dict(triangles=(30_000, 100_000), draws=(4, 100), materials=(10, 100), memory=(30, 134), bones=(75, 256)),
+    phone=dict(triangles=(5_000, 20_000), draws=(1, 4), materials=(1, 10), memory=(4, 34), bones=(75, 254)),
 )
 # A file to load from the web: what Khronos asks for, and where Google's Scene Viewer refuses.
 # https://github.com/KhronosGroup/3DC-Asset-Creation https://developers.google.com/ar/develop/scene-viewer
@@ -34,15 +39,15 @@ WEB = (5, 15)
 # What each is judged by, and whose word that is. Where a source counts polygons, two triangles make one.
 LIMITS = {
     "pc": {
-        # Overwatch: 30,000 for a hero and 30 MB with the weapon, 256 bones. Killzone Shadow Fall: 40,000. God of War's Kratos: 80,000 polygons.
+        # Overwatch: 30,000 for a hero, with 200 to 225 bones for most and 256 at most. Where bones get heavy is our estimate. Killzone Shadow Fall: 40,000. God of War's Kratos: 80,000 polygons.
         # https://www.gosugamers.net/overwatch/news/35188-interesting-insight-into-overwatch-tech-art
         # https://www.guerrilla-games.com/media/News/Files/GDC2014_Valient_Killzone_Graphics.pdf
         # https://blog.playstation.com/2019/12/16/the-polygonal-evolution-of-5-iconic-playstation-characters/
-        "main": ({**PERSON["pc"], "triangles": (40_000, 160_000), "memory": (30, 150), "bones": (256, 400)},
+        "main": ({**PERSON["pc"], "triangles": (40_000, 160_000), "bones": (225, 500)},
                  "from the budgets of Overwatch and Killzone to God of War's Kratos"),
         # Overwatch: 15,000 for a hero's weapons. Team Fortress 2: 6,500 polygons. Nobody publishes an upper end. https://www.teamfortress.com/workshop/
         "held": ({**PERSON["pc"], "triangles": (15_000, 60_000)}, "Overwatch's budget for weapons. Where triangles get heavy is our estimate"),
-        "character": (PERSON["pc"], "what online worlds allow for one person among many"),
+        "character": (PERSON["pc"], "from Overwatch's budget for a hero to what Second Life lets in"),
         # Dota 2: 2,000 to 3,500 for small units and pets, 60 bones. https://www.dota2.com/workshop/requirements https://support.steampowered.com/kb/8986-WRAZ-1046
         "crowd": (dict(triangles=(3_500, 10_000), draws=(1, 4), materials=(1, 4), memory=(5, 20), bones=(60, 150)),
                   "Valve's budgets for the small units of Dota 2. Where it gets heavy is our estimate"),
@@ -62,7 +67,7 @@ LIMITS = {
         "main": ({**PERSON["phone"], "triangles": (11_000, 22_500)}, "Google's, Roblox's and Spatial's for one figure"),
         # Roblox: 4,000 for something worn or carried.
         "held": ({**PERSON["phone"], "triangles": (4_000, 10_000)}, "Roblox's for something worn or carried. Where triangles get heavy is our estimate"),
-        "character": (PERSON["phone"], "what online worlds allow for one person among many"),
+        "character": (PERSON["phone"], "from Decentraland's for a whole body to what Roblox lets in"),
         # Google's demo of an army: 360 for a soldier, 3,000 for the largest thing around them.
         "crowd": (dict(triangles=(1_000, 3_000), draws=(1, 2), materials=(1, 2), memory=(1, 5), bones=(30, 75)), "Google's demo of an army on a phone. All but the triangles are our estimate"),
         # Epic's table for Fortnite covers phones too. Google: 50,000 at best for one thing shown alone.
@@ -117,7 +122,7 @@ def length(metres, imperial=False):
 def far_away(f):
     if f["lighter"] is None:  # a master never goes into a game
         return ""
-    return "Far away " + ", then ".join(f"{n:,}" for n in f["lighter"]) if f["lighter"] else f["about"] or "No lighter copy for far away"
+    return "Far away " + ", then ".join(f"{n:,}" for n in f["lighter"]) if f["lighter"] else "No lighter copy for far away"
 
 
 def across(f):
@@ -167,7 +172,7 @@ def cells(facts, names, target="pc", role="prop", master=None):
                 load_ = load(value, *limits[name])
                 word = next(word for most, word in WORDS if load_ <= most)
             if master and (was := stat.worth(master)) and was != value:
-                note = ". ".join(filter(None, [f"{value / was:.0%} of the master" if value < was else "More than the master", note]))
+                note = ". ".join(filter(None, [f"{'Down' if value < was else 'Up'} from {stat.say(master)} in the master", note]))
         yield Cell(stat.title, stat.means, stat.say(facts), note, load_, word)
 
 
@@ -175,4 +180,4 @@ def basis(target, role):
     """What the colours mean, for the foot of the page."""
     if role == "master":
         return "Read from the file itself. This is the heavy original, so its numbers aren't judged. A game needs the lighter copy that game.py makes from it."
-    return f"Read from the file itself. Green is light work for {TARGETS[target]}, red is heavy, for {ROLES[role]}. Limits gathered from what studios and platforms publish, here {LIMITS[target][role][1]}."
+    return f"Read from the file itself. Green is light work for {TARGETS[target]}, red is heavy, for {ROLES[role]}. Limits gathered from what studios and platforms publish, here {LIMITS[target][role][1]}. Where nobody publishes one, as for the most texture memory, it's our estimate."
