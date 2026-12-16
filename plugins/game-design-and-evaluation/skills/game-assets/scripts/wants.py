@@ -34,12 +34,15 @@ PLACE = (
     'as much as for what stands in the middle. If they only want that, say --meant alone="why, in their words"'
 )
 UNLIKE = (
-    "LOOKS. The game file doesn't look like the original, {share:.0f}% off on average where 1% is usual. {file} shows both, with the worst spot boxed. "
+    "LOOKS. The game file doesn't look like the original: {share:.0f}% off on average, where 1% is usual, and {worst:.0f}% in the worst spot, where 15% is. {file} shows both, with that spot boxed. "
     "Find what got lost there, give it a material a game can draw, one colour or one picture, and run this again"
 )
 GONE = (
     "MOVEMENT. {names} plays in the original and isn't in the game file. Give each movement an action of its own, "
     "on the thing that moves or on its skeleton, and run this again"
+)
+CHANGING = (
+    "MOVEMENT. {names} gains or loses faces as it moves, and no game file can carry that. Move it with bones, with shape keys or by its size instead, and run this again"
 )
 BEHIND = (
     "MOVEMENT. {names} doesn't end up where the original has it, by as much as {far} cm, {at} s into {clip}. "

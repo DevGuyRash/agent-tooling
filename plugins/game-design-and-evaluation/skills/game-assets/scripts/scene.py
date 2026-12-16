@@ -114,6 +114,31 @@ def load(path):
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
 
 
+def at_own_pace(owners):
+    """A strip can play its action slower or faster. Give it one that runs at that pace by itself, under the same name, so that the pace isn't lost where only the action goes."""
+    made = {}
+    for owner in owners:
+        for strip in [s for t in owner.animation_data.nla_tracks for s in t.strips if s.action and abs(s.scale - 1) > 1e-6]:
+            was, slot, pace = strip.action, strip.action_slot, strip.scale
+            if (was, pace) not in made:
+                now = made[was, pace] = was.copy()
+                name, was.name = was.name, was.name + " as keyed"
+                now.name = name
+                for curve in [c for layer in now.layers for part in layer.strips for bag in part.channelbags for c in bag.fcurves]:
+                    for key in curve.keyframe_points:
+                        for point in (key.co, key.handle_left, key.handle_right):
+                            point.x *= pace
+            now = made[was, pace]
+            first = strip.frame_start
+            strip.action, strip.scale = now, 1
+            strip.action_slot = next((s for s in now.slots if slot and s.identifier == slot.identifier), strip.action_slot)
+            strip.action_frame_start, strip.action_frame_end = now.frame_range
+            strip.frame_start_ui = first
+    for was in {was for was, _ in made}:
+        if was.users == was.use_fake_user:      # or it goes out as one more movement
+            bpy.data.actions.remove(was)
+
+
 class Clips:
     """Play imported glTF tracks in isolation. Preserve an authored Blender timeline as a whole."""
 
@@ -125,11 +150,12 @@ class Clips:
         self.entries = {}
         self.defaults = []
         owners = [obj for obj in (*scene.objects, *bpy.data.shape_keys) if obj.animation_data]
+        at_own_pace(owners)
         # A character or a lid with separate, stashed actions has real named clips before export, at most one of them playing.
         # Preserve authored NLA compositions as one timeline.
         moves = [obj.animation_data for obj in owners]
         tracks = [t for m in moves for t in m.nla_tracks]
-        stashed = all(len(t.strips) == 1 for t in tracks) and any(t.mute for t in tracks) and len({t.name for t in tracks if not t.mute}) < 2
+        stashed = all(len(t.strips) == 1 and t.strips[0].repeat == 1 and not t.strips[0].use_reverse for t in tracks) and any(t.mute for t in tracks) and len({t.name for t in tracks if not t.mute}) < 2
         self.named = gltf or (not timeline and bool(moves)
                               and (len(owners) == 1 and owners[0] in self.rigs and bool(moves[0].action) and not tracks
                                    or stashed and (len(owners) == 1 and owners[0] in self.rigs or all(m.nla_tracks and not m.action for m in moves))))

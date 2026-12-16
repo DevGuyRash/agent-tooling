@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import sys
 
+import bmesh
 import bpy
 
 out = Path(sys.argv[-1])
@@ -100,6 +101,7 @@ box("Crate", (1, 1, 1), (0, 0, 0.5), coat("Painted", (1, 1, 1)))
 painting = bpy.data.images.new("Strokes", 1024, 1024)
 painting.pixels = [v for y in range(1024) for x in range(1024) for v in ((0.5, 0.2, 0.1, 1) if (x // 3 + y // 5) % 2 else (0.6, 0.3, 0.15, 1))]
 painting.pack()
+painting.save(filepath=str(out / "Strokes.png"))
 tree = bpy.data.materials["Painted"].node_tree
 strokes = tree.nodes.new("ShaderNodeTexImage")
 strokes.image = painting
@@ -147,10 +149,28 @@ rig.animation_data.action.name = "Bend"
 bpy.context.scene.frame_end = 25
 bpy.context.scene.frame_set(1)
 save("Worm")
+shares = {v.index: {g.group: g.weight for g in v.groups} for v in worm.data.vertices}
+for v in worm.data.vertices:  # no point shared, and yet it bends between them
+    groups["High"].add([v.index], float(v.co.z > 0), "REPLACE")
+    groups["Low"].add([v.index], float(v.co.z <= 0), "REPLACE")
+moves = rig.animation_data
+bend, slot, moves.action = moves.action, moves.action_slot, None
+twice = moves.nla_tracks.new().strips.new("Bend", 1, bend)
+twice.scale, twice.repeat, bpy.context.scene.frame_end = 2, 2, 97  # half as fast, and then once more
+save("Jointed worm")
+moves.nla_tracks.remove(moves.nla_tracks[0])
+moves.action, moves.action_slot, bpy.context.scene.frame_end = bend, slot, 25
+for index, held in shares.items():
+    for group, share in held.items():
+        worm.vertex_groups[group].add([index], share, "REPLACE")
+bpy.ops.mesh.primitive_plane_add(size=40)
+floor = bpy.context.object
+save("Worm on a floor")
+bpy.data.objects.remove(floor)
 worm.shape_key_add(name="Basis")
 puff = worm.shape_key_add(name="Puff")
 for point in puff.data:
-    if point.co.z > 1.4:
+    if point.co.z > 0.4:
         point.co.x *= 1.8
 for frame, value in (1, 0), (12, 1), (25, 0):
     puff.value = value
@@ -165,17 +185,36 @@ bpy.ops.export_scene.gltf(filepath=str(out / "Stuck.glb"))
 fresh()
 for name, side in ("Left", -1), ("Right", 1):
     wing = box(name, (1, 0.6, 0.1), (side, 0, 0), coat(name, (0.5, 0.5, 0.5 + side / 4)))
-    for track, angle in ("Flap", 1), ("Fold", -1.4):
+    for track, angle in ("Play", 1), ("Fold", -1.4):
         for frame, share in (1, 0), (25, 1):
             wing.rotation_euler.y = side * angle * share
             wing.keyframe_insert("rotation_euler", frame=frame)
+            wing.keyframe_insert("location", frame=frame)
         moves = wing.animation_data
         action, moves.action = moves.action, None  # named by Blender, after the object
         row = moves.nla_tracks.new()
         row.name, row.mute = track, track == "Fold"
-        row.strips.new(track, 1, action)
-bpy.context.scene.frame_end = 25
+        strip = row.strips.new(track, 1, action)
+        strip.scale, strip.extrapolation = 2, "NOTHING"  # half as fast, and nowhere before it starts
+bpy.context.scene.frame_end = 49
 save("Wings")
+
+fresh()
+lid = box("Lid", (1, 0.6, 0.1), (0, 0, 0.5), coat("Wood", (0.4, 0.2, 0.1)))
+steps = box("Steps", (0.3, 0.3, 0.1), (0, -1, 0), coat("Stone", (0.5, 0.5, 0.5)))
+more = steps.modifiers.new("Array", "ARRAY")
+for frame, angle, count in (1, 0, 1), (25, 1.5, 5):
+    lid.rotation_euler.x, more.count = angle, count
+    lid.keyframe_insert("rotation_euler", frame=frame)
+    more.keyframe_insert("count", frame=frame)
+lid.animation_data.action.name, steps.animation_data.action.name = "Open", "Grow"
+drawer = box("Drawer", (0.8, 0.5, 0.2), (0, 0, 0.2), lid.data.materials[0])
+for frame, y in (1, 0), (25, -0.4):
+    drawer.location.y = y
+    drawer.keyframe_insert("location", frame=frame)
+drawer.animation_data.action.name = "Slide"
+bpy.context.scene.frame_end = 25
+save("Growing")
 
 
 def drawn(name, color, shows_only=None):
@@ -207,9 +246,80 @@ for x, shows in (-0.7, "front"), (0.7, "back"):  # its shell turned inside out, 
         if radius > 0.5 and shows == "front":
             ball.data.flip_normals()
 save("Drawn")
+for ball in [o for o in bpy.data.objects if not o.name.startswith("Outline")]:
+    bpy.data.objects.remove(ball)
+save("Outline")
 
 fresh()
 box("Post", (0.2, 0.2, 2), (0, 0, 1), coat("Iron", (0.1, 0.1, 0.1)))
 box("Arm", (0.8, 0.1, 0.1), (0.3, 0, 1.9), coat("Brass", (0.6, 0.4, 0.1)))
 box("Lamp", (0.3, 0.3, 0.3), (0.6, 0, 1.6), drawn("Lit", (1, 0.6, 0.2)))
 save("Lamp")
+
+fresh()
+bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0, 0, 1), segments=48, ring_count=32)
+head = bpy.context.object
+head.name = "Head"
+head.data.materials.append(coat("Skin", (0.8, 0.45, 0.3)))
+cut = min((v.co.z for v in head.data.vertices), key=lambda z: abs(z + 0.35))
+mesh = bmesh.new()
+mesh.from_mesh(head.data)
+bmesh.ops.split_edges(mesh, edges=[e for e in mesh.edges if all(abs(v.co.z - cut) < 1e-4 and v.co.y < 0 and abs(v.co.x) < 0.42 for v in e.verts)])
+mesh.to_mesh(head.data)
+mesh.free()
+chin = {i for face in head.data.polygons if face.center.z < cut for i in face.vertices}
+head.shape_key_add(name="Basis")
+for i, point in enumerate(head.shape_key_add(name="Open").data):
+    if i in chin and point.co.y < 0:
+        point.co.z -= 0.28 * max(0, 1 - (point.co.x / 0.45) ** 2) * max(0, 1 - abs(point.co.z - cut) / 0.5)
+bpy.ops.mesh.primitive_uv_sphere_add(radius=0.3, location=(0, -0.55, 0.62), segments=24, ring_count=16)
+bpy.context.object.name = "Teeth"
+bpy.context.object.data.materials.append(coat("Enamel", (0.95, 0.95, 0.9)))
+keys = head.data.shape_keys
+for frame, value in (1, 0), (12, 1), (25, 0):
+    keys.key_blocks["Open"].value = value
+    keys.key_blocks["Open"].keyframe_insert("value", frame=frame)
+action, keys.animation_data.action = keys.animation_data.action, None
+row = keys.animation_data.nla_tracks.new()
+row.name, row.mute = "Talk", True
+row.strips.new("Talk", 1, action)
+keys.key_blocks["Open"].value = 0
+bpy.context.scene.frame_end = 25
+save("Talker")
+
+fresh()
+weave = coat("Cloth", (0.02, 0.3, 0.3)), coat("Thread", (0.9, 0.8, 0.6)), coat("Dye", (0.8, 0.2, 0.02))
+bpy.ops.mesh.primitive_grid_add(x_subdivisions=60, y_subdivisions=60, size=2, location=(0, 0, 2), rotation=(math.pi / 2, 0, 0))
+blanket = bpy.context.object
+blanket.name = "Blanket"
+for material in weave:
+    blanket.data.materials.append(material)
+for face in blanket.data.polygons:
+    far = abs(face.center.x) + abs(face.center.y)
+    face.material_index = 2 if far < 0.25 else 1 if far < 0.55 else 0
+box("Crate", (1, 1, 1), (-2, 0, 0.5), coat("Pine", (0.6, 0.4, 0.2)))
+for x in -2, 2:  # two of a kind, and only the second can be seen
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.3, location=(x, 0, 0.5), segments=24, ring_count=16)
+    bpy.context.object.name = f"Ball {x}"
+    bpy.context.object.data.materials.append(weave[2])
+sign, letters = box("Sign", (0.6, 0.1, 0.6), (2, 0, 1.6), drawn("Neon", (1, 1, 1))), bpy.data.images.new("Letters", 16, 16)
+letters.pixels = [v for i in range(256) for v in ((1, 0.4, 0.1, 1) if i // 64 % 2 else (0.1, 0.6, 1, 1))]
+letters.pack()
+tree = bpy.data.materials["Neon"].node_tree
+text = tree.nodes.new("ShaderNodeTexImage")
+text.image = letters
+tree.links.new(text.outputs["Color"], next(n for n in tree.nodes if n.type == "EMISSION").inputs["Color"])
+save("Stall")
+
+fresh()
+box("Crate", (1, 1, 1), (0, 0, 0.5), coat("Painted", (1, 1, 1)))
+own = out / "Linked" / "textures" / "Linked_color.png"  # just where the game file would keep its own
+own.parent.mkdir(parents=True)
+picture = bpy.data.images.new("Planks", 64, 64)
+picture.filepath_raw, picture.file_format = str(own), "PNG"
+picture.save()
+tree = bpy.data.materials["Painted"].node_tree
+planks = tree.nodes.new("ShaderNodeTexImage")
+planks.image = bpy.data.images.load(str(own))
+tree.links.new(planks.outputs["Color"], next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
+save("Linked")

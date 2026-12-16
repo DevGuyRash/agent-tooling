@@ -5,4 +5,5 @@ import sys
 
 from gde import proof
 
-print("FOUND", json.dumps(proof.played(*sys.argv[-2:])))
+original, made, *names = sys.argv[-4:]
+print("FOUND", json.dumps(vars(proof.played(original, made, set(names)))))

@@ -19,6 +19,10 @@ def told(path):
     return json.loads(data[20 : 20 + struct.unpack_from("<I", data, 12)[0]])
 
 
+def seconds(file, clip):
+    return max(file["accessors"][sampler["input"]]["max"][0] for sampler in clip["samplers"])
+
+
 def points(path):
     """Every point of a .glb, as it stands in the file."""
     data, file = path.read_bytes(), told(path)
@@ -56,27 +60,52 @@ class Game(unittest.TestCase):
         self.game("Waiting.blend")
         self.assertCountEqual([clip["name"] for clip in told(self.work / "Waiting" / "Waiting.glb")["animations"]], ["Open", "Close"])
 
-    def test_parts_that_share_a_movement_make_one_clip(self):
+    def test_parts_that_share_a_movement_make_one_clip_at_the_pace_it_had(self):
         said = self.game("Wings.blend")
-        self.assertCountEqual([clip["name"] for clip in told(self.work / "Wings" / "Wings.glb")["animations"]], ["Flap", "Fold"])
+        file = told(self.work / "Wings" / "Wings.glb")
+        self.assertCountEqual([clip["name"] for clip in file["animations"]], ["Play", "Fold"])
+        for clip in file["animations"]:
+            self.assertAlmostEqual(seconds(file, clip), 2, places=2)
         self.assertIn("2 movements, and everything stays where it belongs", said)
 
     def test_a_tube_keeps_the_rings_it_bends_at(self):
-        said = self.game("Worm.blend")
-        rings = {round(y, 2) for x, y, z in points(self.work / "Worm" / "Worm.glb") if 0.7 < y < 1.3}
-        self.assertGreaterEqual(len(rings), 2)  # straight, it looks the same without any
-        self.assertIn("1 movement, and everything stays where it belongs", said)
+        for name, long in ("Worm", 1), ("Jointed worm", 2):
+            said = self.game(f"{name}.blend")
+            file = told(self.work / name / f"{name}.glb")
+            self.assertEqual([clip["name"] for clip in file["animations"]], ["Bend"], name)
+            self.assertAlmostEqual(seconds(file, file["animations"][0]), long, places=2)
+            rings = {round(y, 2) for x, y, z in points(self.work / name / f"{name}.glb") if 0.7 < y < 1.3}
+            self.assertGreaterEqual(len(rings), 2, name)  # straight, it looks the same without any
+            self.assertIn("1 movement, and everything stays where it belongs", said)
 
-    def test_a_face_shape_does_not_spoil_the_body_it_is_on(self):
+    def test_it_says_which_movement_it_cannot_carry_or_compare(self):
+        said = self.game("Growing.blend", "--tex", "128")
+        self.assertIn("Steps gains or loses faces as it moves", said)
+        self.assertIn("not compared", said)
+        self.assertNotIn("everything stays where it belongs", said)
+
+    def test_a_mouth_that_opens_comes_along_with_the_teeth_behind_it(self):
+        said = self.game("Talker.blend")
+        self.assertIn("1 movement, and everything stays where it belongs", said)
+        for name in ("Talker.glb", "Talker_lod1.glb", "Talker_lod2.glb"):
+            file = told(self.work / "Talker" / name)
+            self.assertEqual([clip["name"] for clip in file["animations"]], ["Talk"], name)
+            shapes = [mesh.get("extras", {}).get("targetNames", []) for mesh in file["meshes"]]
+            self.assertCountEqual(shapes, [["Open"], []], name)  # the head, and what stands behind its closed lips
+
+    def test_a_body_can_bend_and_change_its_shape(self):
         said = self.game("Puffing.blend")
-        self.assertIn("has face shapes, which this can't carry yet", said)
         self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 10, said)
+        file = told(self.work / "Puffing" / "Puffing.glb")
+        worn = [(part["attributes"].keys() >= {"JOINTS_0", "WEIGHTS_0"}, len(part.get("targets", []))) for mesh in file["meshes"] for part in mesh["primitives"]]
+        self.assertCountEqual(worn, [(True, 1), (True, 0)])
 
     def test_a_part_left_behind_in_motion_is_named(self):
-        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "behind.py", "Worm.blend", "Stuck.glb"], text=True, capture_output=True, cwd=self.work, timeout=600)
-        gone, behind, compared = json.loads(re.search(r"FOUND (.*)", done.stdout).group(1))
-        self.assertEqual((gone, compared), ([], 1))
-        self.assertEqual([part for _, _, part, _ in behind], ["Eye"])
+        for original in "Worm.blend", "Worm on a floor.blend":  # what isn't part of it makes no difference
+            done = subprocess.run([sys.executable, KIT / "run.py", HERE / "behind.py", original, "Stuck.glb", "Worm", "Eye"], text=True, capture_output=True, cwd=self.work, timeout=600)
+            saw = json.loads(re.search(r"FOUND (.*)", done.stdout).group(1))
+            self.assertEqual((saw["gone"], saw["compared"]), ([], 1))
+            self.assertEqual([part for _, _, part, _ in saw["behind"]], ["Eye"], original)
 
     def test_drawn_colours_and_both_kinds_of_outline_look_the_same(self):
         said = self.game("Drawn.blend")
@@ -84,6 +113,26 @@ class Game(unittest.TestCase):
         self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 10, said)
         for material in told(self.work / "Drawn" / "Drawn.glb")["materials"]:
             self.assertIn("KHR_materials_unlit", material["extensions"])
+
+    def test_an_outline_on_its_own_is_a_model_too(self):
+        self.game("Outline.blend")
+
+    def test_drawn_colours_can_be_painted(self):
+        said = self.game("Drawn.blend", "--paint", self.work / "Strokes.png", "--paint", "#59cb3f=0,0,1024,1024", "--name", "Painted ball")
+        self.assertIn("painted #59cb3f", said)
+
+    def test_patterns_twins_and_lit_pictures_survive(self):
+        said = self.game("Stall.blend")
+        self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 15, said)
+        self.assertIn("Ball -2", said)  # sealed in the crate
+        self.assertTrue([x for x, y, z in points(self.work / "Stall" / "Stall.glb") if y < 0.7 and x > 1.6], "its twin is gone as well")
+        self.assertTrue(any("emissiveTexture" in material for material in told(self.work / "Stall" / "Stall.glb")["materials"]))
+
+    def test_a_picture_the_model_uses_is_not_written_over(self):
+        own = self.work / "Linked" / "textures" / "Linked_color.png"
+        before = own.read_bytes()
+        self.assertIn("stays as it is", self.game("Linked.blend", ok=False))
+        self.assertEqual(own.read_bytes(), before)
 
     def test_a_lamp_in_a_lit_scene_keeps_its_glow(self):
         self.game("Lamp.blend")
@@ -100,6 +149,7 @@ class Game(unittest.TestCase):
         self.game("Painted.blend")
         told_of = json.loads((self.work / "Painted" / "Painted.json").read_text())
         self.assertGreaterEqual(told_of["texture"], 1024)
+        self.game("Painted.blend", "--tex", "128")
 
     def test_glass_stays_clear_and_what_is_inside_stays_in(self):
         said = self.game("Case.blend")

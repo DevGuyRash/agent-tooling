@@ -33,14 +33,14 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.model)), "game")
     name = a.name or os.path.splitext(os.path.basename(a.model))[0]
     paint = [x if "=" in x else os.path.abspath(x) for x in a.paint or ()]
-    made = [name + end for end in (".glb", "_lod1.glb", "_lod2.glb", "_collision.glb", ".blend", ".json")] + ["before-after.png", "paint.png"]
-    made += [os.path.join("textures", "%s_%s%s" % (name, what, kind)) for what in ("color", "normal", "orm", "glow") for kind in (".jpg", ".png")]
+    made = [os.path.join(os.path.abspath(out), file) for file in [name + end for end in (".glb", "_lod1.glb", "_lod2.glb", "_collision.glb", ".blend", ".json")] + ["before-after.png", "paint.png"]
+            + [os.path.join("textures", "%s_%s%s" % (name, what, kind)) for what in ("color", "normal", "orm", "glow") for kind in (".jpg", ".png")]]
     try:
-        look.unharmed([a.model, *paint], [os.path.join(out, file) for file in made])
+        look.unharmed([a.model, *paint], made)
     except RuntimeError as error:
         sys.exit("error: %s" % error)
-    sys.exit(run.play("from gde import door, game; door.open_any(%r, %r); game.hand_over(%r, %r, only=%r, tris=%r, tex=%r, paint=%r)" % (
-        os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint)))
+    sys.exit(run.play("from gde import door, game; door.open_any(%r, %r); game.hand_over(%r, %r, only=%r, tris=%r, tex=%r, paint=%r, writes=%r)" % (
+        os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint, made)))
 
 
 if __name__ == "__main__":
