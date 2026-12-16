@@ -1,0 +1,1860 @@
+"""Game: turn a rich master into a light model that looks the same, and prove it.
+
+    ship("final", "bison", tris=15000, tex=2048, arm=arm)
+
+Each part gets a light copy. Its shape, colour, roughness, metal, glow and fine surface are baked from the
+master into one set of textures. Faces nobody can ever see are cut. The result is exported, loaded back
+from the file, and photographed beside the master from the same cameras.
+
+Parts are moved apart while baking, so no part ever prints onto its neighbour, and copies of one mesh are
+baked once and stay copies.
+"""
+import json
+import math
+import os
+import re
+import struct
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+import wants
+from .unfold import _loops
+from . import coat, look, parts, unfold
+
+
+def tris(ob):
+    ob.data.calc_loop_triangles()
+    return len(ob.data.loop_triangles)
+
+
+def _solids(obs):
+    """Plain copies of the finished shapes: modifiers applied, rig and outline left out. All at once, because the whole scene is worked out again for every time of asking."""
+    plain = [all(m.name in ("rig", "ink") for m in o.modifiers) for o in obs]
+    off = [m for o, p in zip(obs, plain) if not p for m in o.modifiers if m.name in ("rig", "ink")]
+    for m in off:
+        m.show_viewport = m.show_render = False
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    made = [o.data.copy() if p else bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for o, p in zip(obs, plain)]
+    for m in off:
+        m.show_viewport = m.show_render = True
+    out = []
+    for ob, me in zip(obs, made):
+        o = bpy.data.objects.new(ob.name + " solid", me)
+        bpy.context.scene.collection.objects.link(o)
+        for g in ob.vertex_groups:
+            if g.name not in o.vertex_groups:
+                o.vertex_groups.new(name=g.name)
+        out.append(o)
+    return out
+
+
+def _remember(me):
+    """Keep where every point sat in its own object, so that patterns stay put when the part is moved or joined to others."""
+    if "rest" not in me.attributes:
+        P = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", P)
+        me.attributes.new("rest", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", P)
+    if me.uv_layers:            # one name for the sheet that counts, or joining scatters them
+        u = next((u for u in me.uv_layers if u.active_render), me.uv_layers[0]).name
+        for x in [x.name for x in me.uv_layers if x.name != u]:
+            me.uv_layers.remove(me.uv_layers[x])
+        me.uv_layers[0].name = "UVMap"
+    for nm in ("Col", "Surf"):  # and one way of storing colour
+        a = me.color_attributes.get(nm)
+        if a and a.domain == "POINT":
+            v, L = np.empty(len(a.data) * 4, np.float32), np.empty(len(me.loops), np.int32)
+            a.data.foreach_get("color", v)
+            me.loops.foreach_get("vertex_index", L)
+            me.color_attributes.remove(a)
+            me.color_attributes.new(nm, "FLOAT_COLOR", "CORNER").data.foreach_set("color", v.reshape(-1, 4)[L].ravel())
+
+
+def _sewn(ob):
+    """Join again what a file took apart: it keeps a point once for every face that shades it differently, and then each side of a crate is a piece of its own.
+    Only where two open borders run along each other, so crates that merely touch stay two."""
+    import bmesh
+    from .clay import islands
+    me = ob.data
+    if not len(me.polygons):
+        return
+    ends, of = np.empty(len(me.edges) * 2, np.int32), np.empty(len(me.loops), np.int32)
+    me.edges.foreach_get("vertices", ends)
+    me.loops.foreach_get("edge_index", of)
+    ends = ends.reshape(-1, 2)[np.bincount(of, minlength=len(me.edges)) == 1]
+    if not len(ends):
+        return
+    P = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", P)
+    place = np.unique(P.reshape(-1, 3) + 0., axis=0, return_inverse=True)[1].ravel()       # + 0 makes -0 the same as 0
+    ends = np.where((place[ends[:, 0]] <= place[ends[:, 1]])[:, None], ends, ends[:, ::-1])
+    key = place[ends[:, 0]].astype(np.int64) * len(P) + place[ends[:, 1]]
+    by = np.argsort(key, kind="stable")
+    _, first, n = np.unique(key[by], return_index=True, return_counts=True)
+    first = first[(n == 2) & (place[ends[by[first], 0]] != place[ends[by[first], 1]])]
+    if not len(first):
+        return
+    one, two = ends[by[first]], ends[by[first + 1]]
+    goes = islands(len(me.vertices), np.c_[np.r_[one[:, 0], one[:, 1]], np.r_[two[:, 0], two[:, 1]]])
+    moved = np.flatnonzero(goes != np.arange(len(goes)))
+    if not len(moved):
+        return
+    N = np.empty(len(me.loops) * 3, np.float32)
+    me.corner_normals.foreach_get("vector", N)
+    me.attributes.new("was shaded", "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", N)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.weld_verts(bm, targetmap={bm.verts[i]: bm.verts[goes[i]] for i in moved.tolist()})
+    bm.to_mesh(me)
+    bm.free()
+    N = np.empty(len(me.loops) * 3, np.float32)
+    me.attributes["was shaded"].data.foreach_get("vector", N)
+    me.attributes.remove(me.attributes["was shaded"])
+    me.normals_split_custom_set(N.reshape(-1, 3))
+
+
+def _by_rest(mats):
+    """Patterns read the remembered place instead of the object's own. Returns the way back."""
+    done = []
+    for m in mats:
+        t = m.node_tree
+        for n in [n for n in t.nodes if n.type == "TEX_COORD" and n.outputs["Object"].links]:
+            a = t.nodes.new("ShaderNodeAttribute")
+            a.attribute_name = "rest"
+            to = [k.to_socket for k in n.outputs["Object"].links]
+            for k in to:
+                t.links.new(a.outputs["Vector"], k)
+            done.append((t, n, a, to))
+
+    def undo():
+        for t, n, a, to in done:
+            for k in to:
+                t.links.new(n.outputs["Object"], k)
+            t.nodes.remove(a)
+    return undo
+
+
+_KIND = {"FLOAT": ("value", 1, np.float32), "INT": ("value", 1, np.int32), "BOOLEAN": ("value", 1, bool), "INT8": ("value", 1, np.int32), "FLOAT_VECTOR": ("vector", 3, np.float32),
+         "FLOAT2": ("vector", 2, np.float32), "FLOAT_COLOR": ("color", 4, np.float32), "BYTE_COLOR": ("color", 4, np.float32), "INT16_2D": ("value", 2, np.int32),
+         "INT32_2D": ("value", 2, np.int32), "QUATERNION": ("value", 4, np.float32)}
+
+
+def _see_through(ob):
+    slot = np.empty(len(ob.data.polygons), np.int32)
+    ob.data.polygons.foreach_get("material_index", slot)
+    ms = [ob.data.materials[i] for i in np.unique(slot) if i < len(ob.data.materials)]
+    return bool(ms) and all(m and (m.get("clear") or 0) > .5 for m in ms)
+
+
+def _pieces(ob, most=1500):
+    """One object for each connected piece of a finished copy. People join things that only lie beside each other, and each deserves its own care."""
+    from .clay import islands
+    me = ob.data
+    lab = islands(len(me.vertices), _tris(ob)) if len(me.polygons) else np.zeros(0, int)
+    used = np.zeros(len(me.vertices), bool)
+    corner = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", corner)
+    used[corner] = True
+    ids, inv = np.unique(lab[used], return_inverse=True) if len(lab) else ([], None)
+    if len(ids) < 2 or len(ids) > most or me.shape_keys or len(ids) > 200 and len(me.polygons) < 24 * len(ids):     # raindrops, shingles and grass are one thing
+        return [ob]
+    part = np.full(len(me.vertices), -1)
+    part[used] = inv.ravel()
+    ends = np.empty(len(me.edges) * 2, np.int32)
+    me.edges.foreach_get("vertices", ends)
+    start, count = np.empty(len(me.polygons), np.int32), np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get("loop_start", start)
+    me.polygons.foreach_get("loop_total", count)
+    of = dict(POINT=part, EDGE=part[ends[::2]], CORNER=part[corner], FACE=part[corner[start]])
+    rows = {k: np.split(np.argsort(v, kind="stable"), np.searchsorted(np.sort(v), np.arange(1, len(ids)))) for k, v in of.items()}
+    for k in rows:                      # whatever belongs to no face is left behind
+        rows[k][0] = rows[k][0][of[k][rows[k][0]] == 0]
+    held = {}
+    for a in me.attributes:
+        if a.data_type in _KIND and a.domain in rows and a.name not in (".edge_verts", ".corner_vert", ".corner_edge"):
+            key, n, t = _KIND[a.data_type]
+            x = np.empty(len(a.data) * n, t)
+            a.data.foreach_get(key, x)
+            held[a.name] = (a.data_type, a.domain, key, x.reshape(-1, n))
+    weights = [[(g.group, g.weight) for g in v.groups] for v in me.vertices] if ob.vertex_groups else None
+    colour, new_at, out = me.color_attributes.render_color_index, np.empty(len(me.vertices), np.int32), []
+    for i in range(len(ids)):
+        p, e, c, f = (rows[k][i] for k in ("POINT", "EDGE", "CORNER", "FACE"))
+        new_at[p] = np.arange(len(p))
+        m = bpy.data.meshes.new("%s piece" % ob.name)
+        m.vertices.add(len(p))
+        m.edges.add(len(e))
+        m.loops.add(len(c))
+        m.polygons.add(len(f))
+        m.edges.foreach_set("vertices", new_at[ends.reshape(-1, 2)[e]].ravel())
+        m.loops.foreach_set("vertex_index", new_at[corner[c]])
+        m.polygons.foreach_set("loop_start", np.r_[0, np.cumsum(count[f])[:-1]].astype(np.int32))
+        for mat in me.materials:
+            m.materials.append(mat)
+        for name, (kind, domain, key, x) in held.items():
+            a = m.attributes.get(name) or m.attributes.new(name, kind, domain)
+            a.data.foreach_set(key, x[rows[domain][i]].ravel())
+        m.update(calc_edges=True, calc_edges_loose=False)
+        if 0 <= colour < len(m.color_attributes):
+            m.color_attributes.render_color_index = m.color_attributes.active_color_index = colour
+        o = bpy.data.objects.new("%s piece %d" % (ob.name, i), m)
+        bpy.context.scene.collection.objects.link(o)
+        o.matrix_world = ob.matrix_world.copy()
+        if weights:
+            gs = [o.vertex_groups.new(name=g.name) for g in ob.vertex_groups]
+            for j, k in enumerate(p):
+                for g, w in weights[k]:
+                    gs[g].add([j], w, "REPLACE")
+        out.append(o)
+    return out
+
+
+def _once(groups, R):
+    """Only collapse confirmed coincident static duplicates."""
+    # An equal bounding box can't tell the two bars of an X apart. Keep moving
+    # copies independent even if they coincide at rest.
+    sets, extra = {}, []
+    for g in groups:
+        o = g["hi"]
+        if any(g["movers"]) or o.vertex_groups or len(g.get("at", ())) > 1:
+            continue
+        pos = parts.points(o)
+        key = (g["n"], *np.round(np.r_[pos.min(0), pos.max(0)] / (R * 2e-4)).astype(int))
+        matches = sets.setdefault(key, [])
+        if any(tuple(o.data.materials) == tuple(peer.data.materials) and np.array_equal(pos, parts.points(peer))
+               and np.array_equal(_tris(o), _tris(peer)) for peer in matches):
+            extra.append(g)
+        else:
+            matches.append(o)
+    for g in extra:
+        groups.remove(g)
+    if extra:
+        bpy.data.batch_remove([g["hi"] for g in extra])
+        print("  %d parts stood twice in the same place, such as %s. One of each stays" % (len(extra), ", ".join(sorted({g["src"].name for g in extra})[:4])))
+
+
+def _outward(groups, R):
+    """Turn whatever faces the wrong way: games draw only the front of a surface, though Blender shows both. Returns whether some sheet is seen from both."""
+    hi = [g["hi"] for g in groups]
+    P, F = _world(hi)
+    each, F = [len(t) for t in F], np.concatenate(F)
+    v = P[F]
+    n, a = _normals(v)
+    k, turned, sheets = 0, [], []
+    for g, m in zip(groups, each):
+        at, me = np.arange(k, k + m), g["hi"].data
+        k += m
+        if len(_edges(me)[0]) * 2 == len(me.loops):             # closed all round
+            x = v[at] - v[at].mean((0, 1))
+            if np.einsum("ij,ij->i", x[:, 0], np.cross(x[:, 1], x[:, 2])).sum() < 0:
+                turned.append(g)
+                F[at] = F[at][:, ::-1]
+        elif a[at].sum() > 0:
+            sheets.append((g, at))
+    eyes, both = _Eyes(P, F, R, 24), False
+    rng = np.random.default_rng(0)
+    for g, at in sheets:
+        pick = rng.choice(at, 24, p=a[at] / a[at].sum())
+        mid = v[pick].mean(1)
+        front, back = (sum(eyes.see(mid[i:i + 1], n[f] * s) for i, f in enumerate(pick)) for s in (1, -1))
+        if back > front:
+            turned.append(g)
+        both |= min(front, back) > 2
+    for g in turned:
+        g["hi"].data.flip_normals()
+    if turned:
+        print("  %d parts faced inward, such as %s. They are turned round, or a game would not draw them" % (len(turned), ", ".join(sorted({g["src"].name for g in turned})[:4])))
+    return both
+
+
+def _drawn(me):
+    """What lies on a mesh besides its materials: the picture coordinates, where a material reads them, and any painted colour."""
+    out = []
+    if me.uv_layers and any(n.type in ("TEX_IMAGE", "UVMAP", "TEX_COORD", "ATTRIBUTE") for m in me.materials if m and m.node_tree for n in m.node_tree.nodes):
+        out.append(_loops(me)[0].ravel())
+    for c in me.color_attributes:
+        x = np.empty(len(c.data) * 4, np.float32)
+        c.data.foreach_get("color", x)
+        out.append(x)
+    return out
+
+
+def _alike(groups):
+    """Pieces that are the same thing made again, whether or not anybody said so, become one that stands in many places.
+    They share one patch of the sheet, so each gets a sharper one."""
+    out, sets, again = [], {}, []
+    for g in groups:
+        me = g["hi"].data
+        L, slot = np.empty(len(me.loops), np.int32), np.empty(len(me.polygons), np.int32)
+        me.loops.foreach_get("vertex_index", L)
+        me.polygons.foreach_get("material_index", slot)
+        g["points"] = parts.points(g["hi"])
+        far = np.linalg.norm(g["points"] - g["points"].mean(0), axis=1)     # how far each point lies from the middle stays the same however a thing is turned
+        g["far"] = far / max(far.max(), 1e-12)
+        key = (len(g["points"]), L.tobytes(), tuple(me.materials[i].name if me.materials[i] else "" for i in np.unique(slot) if i < len(me.materials)))
+        same = sets.setdefault(key, [])
+        near = np.flatnonzero(np.abs(np.array([x["far"] for x in same]) - g["far"]).max(1) < .02) if same and len(L) > 8 else ()
+        for first in [same[i] for i in near]:
+            T = _turned(first["points"], g["points"])
+            if T is not None:
+                one, two = _drawn(first["hi"].data), _drawn(me)         # windows of one shape can hold different people
+                if len(one) != len(two) or any(len(x) != len(y) or abs(x - y).max() > .004 for x, y in zip(one, two)):
+                    continue
+            if T is not None:           # from the first's own place to this one, then on to wherever this one was placed
+                home = g["hi"].matrix_world.inverted()
+                first["at"] += [M @ home @ Matrix(T.tolist()) @ first["hi"].matrix_world for M in g["at"]]
+                first["movers"] += g["movers"]
+                again.append(g["hi"])
+                break
+        else:
+            same.append(g)
+            out.append(g)
+    bpy.data.batch_remove(again)
+    for g in out:
+        del g["points"], g["far"]
+    return out
+
+
+def _turned(A, B):
+    """The move, turn and even scaling that lays points A onto B, or None if they aren't the same shape."""
+    a, b = A.mean(0), B.mean(0)
+    X, Y = A - a, B - b
+    size = np.sqrt((X ** 2).sum()), np.sqrt((Y ** 2).sum())
+    if min(size) <= 0:
+        return None
+    U, _, W = np.linalg.svd(X.T @ Y)
+    R = (U @ W).T
+    if np.linalg.det(R) < 0:
+        R = (U @ np.diag((1, 1, -1)) @ W).T         # flat things may be turned over, others fail the test below
+    k = size[1] / size[0]
+    if np.abs(X @ R.T * k - Y).max() > 2e-3 * np.linalg.norm(np.ptp(Y, 0)):
+        return None
+    T = np.eye(4)
+    T[:3, :3], T[:3, 3] = R * k, b - R @ a * k
+    return T
+
+
+def _closed(ob):
+    L = np.empty(len(ob.data.loops), np.int32)
+    ob.data.loops.foreach_get("edge_index", L)
+    return bool((np.bincount(L, minlength=len(ob.data.edges)) == 2).all())
+
+
+def lighten(ob, budget, quads=False):
+    """Fewer triangles, same outline. quads=True lays new even loops, which bend better."""
+    n = tris(ob)
+    me = ob.data
+    if n <= budget:
+        return ob
+    parts.only(ob)
+    if quads and budget > 300:
+        keep = me.copy()
+        tall = np.ptp(parts.points(ob), 0).max()
+        big = 100. / max(tall, 1e-9)            # the remesher calls any edge under a tenth of a millimetre broken, so work a hundred metres tall
+        M = ob.matrix_world.copy()
+        ob.matrix_world = Matrix()
+        me.transform(Matrix.Scale(big, 4) @ M)
+        for again in (not _closed(ob), True):
+            if again:
+                me.remesh_voxel_size, me.remesh_voxel_adaptivity = 100. / 260, 0
+                me.use_remesh_fix_poles = me.use_remesh_preserve_volume = False
+                bpy.ops.object.voxel_remesh()
+                me = ob.data
+            try:
+                ok = bpy.ops.object.quadriflow_remesh(target_faces=int(budget / 2), use_preserve_sharp=False, seed=1) == {"FINISHED"}
+            except RuntimeError:
+                ok = False
+            if ok or again:
+                break
+        ob.data.transform(M.inverted() @ Matrix.Scale(1 / big, 4))
+        ob.matrix_world = M
+        bpy.context.view_layer.update()
+        if ok and tris(ob) < n and abs(np.ptp(parts.points(ob), 0).max() - tall) < tall * .08:
+            ref = bpy.data.objects.new("ref", keep)
+            bpy.context.scene.collection.objects.link(ref)
+            ref.matrix_world = M
+            bpy.context.view_layer.update()
+            m = ob.modifiers.new("s", "SHRINKWRAP")
+            m.target, m.wrap_method = ref, "NEAREST_SURFACEPOINT"
+            bpy.ops.object.modifier_apply(modifier="s")
+            bpy.data.objects.remove(ref)
+            return ob
+        ob.data = keep
+        me = keep
+    thin([(ob, budget)])
+    return ob
+
+
+def thin(todo):
+    """Simplify many parts in one go, each to its own budget: [(object, triangles)]. Blender works them out side by side, where one after another takes minutes."""
+    def settle(obs):
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        new = [(o, bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)) for o in obs]
+        for o, me in new:
+            old, o.data = o.data, me
+            o.modifiers.clear()
+            me.name = old.name
+            if not old.users:
+                bpy.data.meshes.remove(old)
+    todo = [(o, b) for o, b in todo if tris(o) > b]
+    first = []
+    for o, b in todo:
+        if tris(o) < 200000:
+            m = o.modifiers.new("flat bits", "DECIMATE")       # merge what is already flat, which costs nothing to the eye
+            m.decimate_type, m.angle_limit = "DISSOLVE", math.radians(1.5)
+            m.delimit = {"SHARP", "MATERIAL"} if all(p.use_smooth for p in list(o.data.polygons)[:50]) else {"MATERIAL"}
+            first.append(o)
+    settle(first)
+    last = []
+    for o, b in todo:
+        n = tris(o)
+        if n > b:
+            m = o.modifiers.new("fewer", "DECIMATE")
+            m.ratio, m.use_collapse_triangulate = b / n, True
+            last.append(o)
+    settle(last)
+
+
+STEPS = (.6, .4, .27, .18, .12, .08, .05, .032, .02, .012)
+
+
+def _shape(o):
+    """A shape as points spread over it, its outermost tips among them, and as a surface to measure from."""
+    P, T = parts.points(o), _tris(o)
+    v = P[T]
+    area = np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1)
+    rng = np.random.default_rng(0)
+    pick = rng.choice(len(T), 300, p=area / area.sum()) if area.sum() > 0 else np.zeros(300, int)
+    far = P[np.unique(np.argmax(P @ _WAYS.T, 0))]
+    return np.concatenate([np.einsum("ij,ijk->ik", rng.dirichlet((1, 1, 1), 300), v[pick]), far]), BVHTree.FromPolygons(P.tolist(), T.tolist())
+
+
+def _drift(shape, V, T):
+    """How far a lighter version, points V and triangles T, strays from a shape: what it lost, and any spike that was never there."""
+    P, was = shape
+    now = BVHTree.FromPolygons(V.tolist(), T.tolist())
+    d = [now.find_nearest(Vector(p))[3] or 0 for p in P]
+    q = V[T].mean(1)
+    q = q[np.random.default_rng(0).permutation(len(q))[:300]]
+    return float(max(np.percentile(d, 98), np.percentile([was.find_nearest(Vector(p))[3] or 0 for p in q], 98)))
+
+
+def fewest(obs, uses, budget, pixel, weight):
+    """Lighten many parts so that none strays further than any other from the shape it had, as the eye would see it.
+    Each is tried at ten weights and its drift measured. Then one drift is chosen for all: pixel if the budget allows it, else the
+    smallest that fits. Returns (the drift, how many triangles a pixel would take)."""
+    def settle(todo):
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        return [bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for o in todo]
+
+    spent = []
+
+    def swap(o, me):
+        old, o.data = o.data, me
+        o.modifiers.clear()
+        me.name = old.name
+        if not old.users:
+            spent.append(old)
+    loose = budget >= 100000
+    least = 24                                          # a box has nothing to give
+    shape = [_shape(o) if tris(o) > least else None for o in obs]       # what each was
+    flat = [o for o in obs if tris(o) < 200000 and tris(o) > 12]
+    for o in flat:
+        m = o.modifiers.new("flat bits", "DECIMATE")    # merge what is already flat, which costs nothing to the eye
+        m.decimate_type, m.angle_limit = "DISSOLVE", math.radians(1.5)
+        m.delimit = {"SHARP", "MATERIAL"} if all(p.use_smooth for p in list(o.data.polygons)[:50]) else {"MATERIAL"}
+    for o, me in zip(flat, settle(flat)):
+        swap(o, me)
+    table = [[(tris(o), 0., None)] for o in obs]
+    for k in STEPS:
+        todo = [i for i, o in enumerate(obs) if shape[i] and tris(o) * k >= 4 and not (len(table[i]) > 2 and table[i][-1][1] * weight[i] > pixel * (6 if loose else 40))]
+        for i in todo:
+            m = obs[i].modifiers.new("fewer", "DECIMATE")
+            m.ratio, m.use_collapse_triangulate = k, True
+        for i, me in zip(todo, settle([obs[i] for i in todo])):
+            obs[i].modifiers.clear()
+            V = np.empty(len(me.vertices) * 3, np.float32)
+            me.vertices.foreach_get("co", V)
+            M = np.array(obs[i].matrix_world)
+            V = V.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+            me.calc_loop_triangles()
+            T = np.empty(len(me.loop_triangles) * 3, np.int32)
+            me.loop_triangles.foreach_get("vertices", T)
+            T = T.reshape(-1, 3)
+            if not len(T) or len(T) >= table[i][-1][0]:
+                bpy.data.meshes.remove(me)
+                continue
+            table[i].append((len(T), _drift(shape[i], V, T), me))
+
+    def choose(drift):
+        out = []
+        for i, row in enumerate(table):
+            ok = [r for r in row if r[1] * weight[i] <= drift]
+            out.append(min(ok, key=lambda r: r[0]))
+        return out
+    total = lambda rows: sum(r[0] * u for r, u in zip(rows, uses))
+    rows = choose(pixel)
+    need, drift = total(rows), pixel
+    if need > budget:
+        lo, hi = pixel, pixel * 400
+        for _ in range(40):
+            drift = math.sqrt(lo * hi)
+            lo, hi = (drift, hi) if total(choose(drift)) > budget else (lo, drift)
+        rows, drift = choose(hi), hi
+    for o, row, pick in zip(obs, table, rows):
+        if pick[2]:
+            swap(o, pick[2])
+        spent += [r[2] for r in row if r[2] and r is not pick]
+    bpy.data.batch_remove(spent)
+    return drift, need
+
+
+_WAYS = np.random.default_rng(1).normal(size=(40, 3))
+
+
+def _tris(o):
+    o.data.calc_loop_triangles()
+    T = np.empty(len(o.data.loop_triangles) * 3, np.int32)
+    o.data.loop_triangles.foreach_get("vertices", T)
+    return T.reshape(-1, 3)
+
+
+class _Eyes:
+    """Can anybody ever see this spot? Yes if a straight line from it leaves the model, or crosses open space a person could look from, such as a room.
+    Never if it lies inside something solid, or in a gap too narrow for an eye."""
+
+    def __init__(self, P, F, reach, rays):
+        self.bvh, self.bit = BVHTree.FromPolygons(P.tolist(), F.tolist()), reach * 1e-4
+        self.wide = min(.5, reach * .5)
+        d = np.random.default_rng(0).normal(size=(rays, 3))
+        self.ways = d / np.linalg.norm(d, axis=1)[:, None]
+        self.pairs = [(Vector(x), Vector(-x)) for x in self.ways]
+        self.last = 0
+
+    def see(self, spots, n, many=None):
+        """Whether any of these spots, on a face looking along n, can be seen."""
+        up = self.ways @ n > 0
+        cast, wide = self.bvh.ray_cast, self.wide
+        turn = [self.last] + [i for i in range(many or len(self.pairs)) if i != self.last]     # neighbours are mostly seen from the same side
+        for p in spots + n * self.bit:
+            p = Vector(p)
+            for j in turn:
+                d = self.pairs[j][0 if up[j] else 1]
+                _, side, hit, far = cast(p, d)
+                if hit is None or far > wide and side.dot(d) < 0:
+                    self.last = j
+                    return True
+        return False
+
+
+def _world(obs):
+    P, F, off = [], [], 0
+    for o in obs:
+        p = parts.points(o)
+        P.append(p)
+        F.append(_tris(o) + off)
+        off += len(p)
+    return np.concatenate(P), F
+
+
+def _normals(v):
+    n = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
+    a = np.linalg.norm(n, axis=1)
+    return n / np.maximum(a, 1e-15)[:, None], a
+
+
+def _around(obs, reach, pixel, spots=80):
+    """For each part: how much of it can be seen, from 0 to 1, and how far it may drift before it loses its own shape
+    or pokes through a part lying just over or under it."""
+    P, F = _world(obs)
+    eyes = _Eyes(P, np.concatenate(F), reach, 24)
+    owner = np.repeat(np.arange(len(F)), [len(t) for t in F])
+    rng, seen, room = np.random.default_rng(0), [], []
+    for i, t in enumerate(F):
+        v = P[t]
+        n, a = _normals(v)
+        if a.sum() <= 0:
+            seen.append(0.)
+            room.append(pixel)
+            continue
+        k = rng.choice(len(t), spots, p=a / a.sum())
+        c, n = np.einsum("ij,ijk->ik", rng.dirichlet((1, 1, 1), spots), v[k]), n[k]
+        seen.append(sum(eyes.see(p[None], m) for p, m in zip(c, n)) / spots)
+        gaps = []
+        for p, m in zip(c, n):
+            for way in (m, -m):
+                _, _, hit, far = eyes.bvh.ray_cast(Vector(p + way * eyes.bit), Vector(way), pixel * 4)
+                if hit is not None and owner[hit] != i:
+                    gaps.append(far)
+        thick = 4 * abs(np.einsum("ij,ij->i", v[:, 0] - v[0, 0], np.cross(v[:, 1] - v[0, 0], v[:, 2] - v[0, 0])).sum() / 6) / (a.sum() / 2)
+        own = min(pixel, max(.04 * thick, pixel * .25))         # a bolt must stay a bolt when somebody comes close
+        room.append(min(own, max(float(np.median(gaps)) * .4, pixel * .12)) if len(gaps) > spots * .3 else own)
+    return seen, room
+
+
+def _unseen(lows, reach, pixel):
+    """Which faces of each light part nobody could ever see."""
+    P, F = _world(lows)
+    each, F = [len(t) for t in F], np.concatenate(F)
+    eyes = _Eyes(P, F, reach, 40)
+    v = P[F]
+    n, _ = _normals(v)
+    middle, corners = np.full((1, 3), 1 / 3), np.full((3, 3), .1) + np.eye(3) * .7
+    hid = np.array([not (eyes.see(middle @ v[i], n[i]) or eyes.see(corners @ v[i], n[i], 14)) for i in range(len(F))], bool)
+    # A large one may show through a slit, and one beside a seen one may show a sliver. Those are searched more closely.
+    long = np.linalg.norm(v - np.roll(v, 1, 1), axis=2).max(1)
+    fine = {k: np.array([((a + 1 / 3) / k, (b + 1 / 3) / k, 1 - (a + b + 2 / 3) / k) for a in range(k) for b in range(k - a)]) for k in range(2, 8)}
+    side = np.array((.02, .2, .4, .6, .8, .98))
+    k = 0
+    for m in each:
+        seen = np.zeros(len(P), bool)
+        seen[F[k:k + m][~hid[k:k + m]]] = True
+        for i in k + np.flatnonzero(hid[k:k + m]):
+            spots = []
+            for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+                if seen[F[i, a]] and seen[F[i, b]]:
+                    w = np.full((len(side), 3), .03)
+                    w[:, a], w[:, b] = .97 * (1 - side), .97 * side
+                    spots.append(w)
+                elif seen[F[i, a]]:
+                    w = np.full((1, 3), .015)
+                    w[0, a] = .97
+                    spots.append(w)
+            if long[i] > 12 * pixel:
+                spots.append(fine[int(min(7, max(2, long[i] / (6 * pixel))))])
+            if spots and eyes.see(np.concatenate(spots) @ v[i], n[i], None if seen[F[i]].any() else 12):       # deep inside, a dozen ways out are enough to try
+                hid[i] = False
+        k += m
+    out, k = [], 0
+    for o, m in zip(lows, each):
+        h = hid[k:k + m]
+        k += m
+        poly = np.empty(m, np.int32)
+        o.data.loop_triangles.foreach_get("polygon_index", poly)
+        out.append(np.setdiff1d(np.unique(poly[h]), poly[~h]))
+    return out
+
+
+def _drop(ob, faces):
+    import bmesh
+    if not len(faces):
+        return
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in faces], context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def _edges(me):
+    """For every corner of a mesh of triangles: its edge, and for every edge its two faces' corners where exactly two faces meet."""
+    edge = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("edge_index", edge)
+    order = np.argsort(edge, kind="stable")
+    e = edge[order]
+    first = np.flatnonzero(np.r_[True, e[1:] != e[:-1]]) if len(e) else np.zeros(0, int)
+    two = first[np.diff(np.r_[first, len(e)]) == 2]
+    return e[two], order[two], order[two + 1]
+
+
+def _strayed(lo, hi):
+    """For every point of a light copy, how far the faces around it lie from the original. The middle of a large face can stray though its corners don't."""
+    P, T = parts.points(lo), _tris(lo)
+    bvh = BVHTree.FromPolygons(parts.points(hi).tolist(), _tris(hi).tolist())
+    far = np.zeros(len(P))
+    for w in np.array([(1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4), (0, 1, 1), (1, 0, 1), (1, 1, 0)], float):
+        d = np.array([bvh.find_nearest(Vector(p))[3] for p in np.einsum("j,ijk->ik", w / w.sum(), P[T]).tolist()])
+        for k in range(3):
+            np.maximum.at(far, T[:, k], d)
+    return far
+
+
+def _shade(lo, hi, crease=20):
+    """Give a light copy the smoothness of the one it came from, so that few triangles catch the light like many. Returns how far, in degrees, its
+    shading still is from the original's where it fits badly."""
+    from .clay import islands
+    me, rich = lo.data, hi.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces)       # relief is only well defined on triangles: a face with more sides gets cut differently by every program
+    bm.to_mesh(me)
+    bm.free()
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    P, Q = parts.points(lo), parts.points(hi)
+    T = _tris(hi)
+    L = np.empty(len(T) * 3, np.int32)
+    rich.loop_triangles.foreach_get("loops", L)
+    C = np.empty(len(rich.loops) * 3, np.float32)
+    rich.corner_normals.foreach_get("vector", C)
+    turn = np.array(hi.matrix_world.to_3x3().inverted().transposed())
+    C = (C.reshape(-1, 3) @ turn.T)[L.reshape(-1, 3)]
+    corner = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", corner)
+    v = P[corner].reshape(-1, 3, 3)
+    n, _ = _normals(v)
+    mid = v.mean(1)
+    bvh = BVHTree.FromPolygons(Q.tolist(), T.tolist())
+
+    def read(spots, want):
+        """The original's smooth direction next to each spot, on the side that faces the same way."""
+        hit = [bvh.find_nearest(Vector(p)) for p in spots.tolist()]
+        near, at = np.array([h[2] for h in hit]), Vector
+        a, b, c = (Q[T[near, i]] for i in range(3))
+        p = np.array([h[0] for h in hit])
+        e, f, g = b - a, c - a, p - a
+        ee, ff, ef, ge, gf = (np.einsum("ij,ij->i", x, y) for x, y in ((e, e), (f, f), (e, f), (g, e), (g, f)))
+        d = np.maximum(ee * ff - ef * ef, 1e-30)
+        s, t = np.clip((ff * ge - ef * gf) / d, 0, 1), np.clip((ee * gf - ef * ge) / d, 0, 1)
+        N = C[near, 0] * (1 - s - t)[:, None] + C[near, 1] * s[:, None] + C[near, 2] * t[:, None]
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+        N[np.einsum("ij,ij->i", N, want) < .2] = 0          # it found the far side of something thin
+        return N
+    face = np.repeat(n, 3, 0)
+    N = read((v + (mid[:, None] - v) * .12).reshape(-1, 3), face)       # a little inside its own face, so a crease is read from the right side
+    none = ~N.any(1)
+    N[none] = face[none]
+    e, a, b = _edges(me)
+    nxt = lambda i: i // 3 * 3 + (i + 1) % 3
+    same = corner[a] == corner[b]               # two faces run along their shared edge in opposite directions, unless one is inside out
+    a2, b1, b2 = nxt(a), np.where(same, b, nxt(b)), np.where(same, nxt(b), b)
+    calm = math.cos(math.radians(crease))
+    soft = (np.einsum("ij,ij->i", N[a], N[b1]) > calm) & (np.einsum("ij,ij->i", N[a2], N[b2]) > calm)
+    hard = np.ones(len(me.edges), bool)
+    hard[e[soft]] = False
+    me.edges.foreach_set("use_edge_sharp", hard)
+    pairs = np.r_[np.c_[a, b1][soft], np.c_[a2, b2][soft]]
+    fan = np.unique(islands(len(corner), np.c_[pairs, pairs[:, 1]]) if len(pairs) else np.arange(len(corner)), return_inverse=True)[1].ravel()
+    S = np.stack([np.bincount(fan, N[:, k]) for k in range(3)], 1)[fan]
+    S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-12)
+    back = np.array(lo.matrix_world.to_3x3().transposed())
+    own = S @ back.T
+    me.normals_split_custom_set((own / np.maximum(np.linalg.norm(own, axis=1, keepdims=True), 1e-12)).tolist())
+    pick = np.random.default_rng(0).integers(0, len(v), 300)
+    w = np.random.default_rng(1).dirichlet((1, 1, 1), 300)
+    shown = np.einsum("ij,ijk->ik", w, S.reshape(-1, 3, 3)[pick])
+    true = read(np.einsum("ij,ijk->ik", w, v[pick]), n[pick])
+    ok = true.any(1)
+    if not ok.any():
+        return 90.
+    off = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", shown, true) / np.maximum(np.linalg.norm(shown, axis=1), 1e-12), -1, 1)))[ok]
+    return float(np.percentile(off, 85))
+
+
+def _plain(mat):
+    """(colour, roughness, metal, glow) of a material that is the same all over, or None."""
+    t = mat and mat.node_tree
+    out = t and next((n for n in t.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+    if not out or not out.inputs[0].links or len(out.inputs) > 2 and out.inputs[2].links:
+        return None
+    b = out.inputs[0].links[0].from_node
+
+    def get(s):
+        if s.links:
+            n = s.links[0].from_node
+            if n.type not in ("RGB", "VALUE"):
+                return None
+            s = n.outputs[0]
+        v = s.default_value
+        return tuple(v)[:3] if hasattr(v, "__len__") else (float(v),) * 3
+    if b.type == "EMISSION":
+        c, k = get(b.inputs[0]), get(b.inputs[1])
+        return c and k and (c, 1., 0., (0., 0., 0.))
+    if b.type != "BSDF_PRINCIPLED" or any(b.inputs[k].links for k in ("Normal", "Coat Normal", "Alpha")) or b.inputs["Alpha"].default_value < .999:
+        return None
+    c, r, m, g, k = (get(b.inputs[x]) for x in ("Base Color", "Roughness", "Metallic", "Emission Color", "Emission Strength"))
+    if None in (c, r, m, g, k):
+        return None
+    return c, r[0] * (1 - .62 * min(1, mat.get("coat") or 0)), m[0], tuple(x * k[0] for x in g)
+
+
+def _wire(mat, channel):
+    """Make a master material shine out one of its channels, and return how to undo it. "shine" is dullness in red and metal in green."""
+    t = mat.node_tree
+    out = next((n for n in t.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+    old = out.inputs[0].links[0].from_socket if out.inputs[0].links else None
+    b = next((n for n in t.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    drawn = next((n for n in t.nodes if n.type == "EMISSION"), None)
+    made = [t.nodes.new("ShaderNodeEmission")]
+    e = made[0]
+
+    def feed(source, sink):
+        if source.links:
+            t.links.new(source.links[0].from_socket, sink)
+        else:
+            v, many = source.default_value, hasattr(sink.default_value, "__len__")
+            sink.default_value = v if hasattr(v, "__len__") == many else (v, v, v, 1)
+    if b is None:         # a drawn, unlit look: what you see is the colour
+        if channel == "color" and drawn:
+            feed(drawn.inputs[0], e.inputs[0])
+        else:
+            e.inputs[0].default_value = (1, 0, 0, 1) if channel == "shine" else (0, 0, 0, 1)
+    elif channel == "shine":
+        both, polish = t.nodes.new("ShaderNodeCombineXYZ"), t.nodes.new("ShaderNodeMath")
+        made += [both, polish]
+        polish.operation = "MULTIPLY"       # a wet or varnished layer on one part only cannot travel as itself: let it polish the part instead
+        polish.inputs[1].default_value = 1 - .62 * min(1, mat.get("coat") or 0)
+        feed(b.inputs["Roughness"], polish.inputs[0])
+        t.links.new(polish.outputs[0], both.inputs[0])
+        feed(b.inputs["Metallic"], both.inputs[1])
+        t.links.new(both.outputs[0], e.inputs[0])
+    else:
+        feed(b.inputs["Base Color" if channel == "color" else "Emission Color"], e.inputs[0])
+        if channel == "glow":
+            feed(b.inputs["Emission Strength"], e.inputs[1])
+    t.links.new(e.outputs[0], out.inputs[0])
+
+    def undo():
+        t.links.remove(out.inputs[0].links[0])
+        if old:
+            t.links.new(old, out.inputs[0])
+        for n in made:
+            t.nodes.remove(n)
+    return undo
+
+
+def _store(im, path, quality):
+    """Write a picture small without smearing one channel into the next, which is what Blender's own JPEG does: a shiny rim comes out up to 24 degrees off."""
+    a = _px(im)[::-1, :, :3]
+    try:
+        import OpenImageIO as oiio
+        spec = oiio.ImageSpec(a.shape[1], a.shape[0], 3, "uint8")
+        spec["Compression"], spec["jpeg:subsampling"] = "jpeg:%d" % quality, "4:4:4"
+        out = oiio.ImageOutput.create(path + ".jpg")
+        done = out.open(path + ".jpg", spec) and out.write_image((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8).copy()) and out.close()
+    except (ImportError, AttributeError):       # a Blender without it
+        done = False
+    im.filepath_raw, im.file_format = path + (".jpg" if done else ".png"), "JPEG" if done else "PNG"
+    if not done:
+        im.save()
+    im.source = "FILE"
+    im.reload()
+
+
+def _texels(lows, tex, spill=3):
+    """For every dot of the sheet: where on the model it lies, which way it faces and which of lows it is on, nothing where no part lies. spill: how many dots to go on past the rim of a patch."""
+    uv, val = [], []
+    for o in lows:
+        me = o.data
+        t = _tris(o)
+        loops, N = np.empty(len(me.loop_triangles) * 3, np.int32), np.empty(len(me.loops) * 3, np.float32)
+        me.loop_triangles.foreach_get("loops", loops)
+        me.corner_normals.foreach_get("vector", N)
+        M = np.array(o.matrix_world)[:3, :3]
+        N = N.reshape(-1, 3)[loops] @ np.linalg.inv(M)
+        uv.append(_loops(me)[0][loops].reshape(-1, 3, 2) * tex)
+        val.append(np.concatenate([parts.points(o)[t], N.reshape(-1, 3, 3)], 2))
+    part = np.repeat(np.arange(len(lows)), [len(x) for x in uv]).astype(np.int32)
+    uv, val = np.concatenate(uv).astype(np.float32), np.concatenate(val).astype(np.float32)
+    whole, of = np.zeros((tex * tex, 6), np.float32), np.full(tex * tex, -1, np.int32)
+    a, b, c = uv[:, 0], uv[:, 1], uv[:, 2]
+    area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    lo, hi = np.clip(np.floor(uv.min(1) - spill), 0, tex - 1).astype(np.int64), np.clip(np.ceil(uv.max(1) + spill), 1, tex).astype(np.int64)
+    size = np.maximum(hi - lo, 1)
+    n = np.where(np.abs(area) > 1e-9, size.prod(1), 0)
+    ends = np.cumsum(n)
+    cuts = [0] + [int(i) for i in np.searchsorted(ends, np.arange(2e6, ends[-1], 2e6))] + [len(n)]
+
+    def fill(i, j, rim):
+        k = np.repeat(np.arange(i, j), n[i:j])
+        run = np.arange(len(k)) - np.repeat(np.cumsum(n[i:j]) - n[i:j], n[i:j])
+        x, y = lo[k, 0] + run % size[k, 0], lo[k, 1] + run // size[k, 0]
+        p = np.c_[x, y].astype(np.float32) + .5
+        w = np.stack([((v[k] - u[k])[:, 0] * (p - u[k])[:, 1] - (v[k] - u[k])[:, 1] * (p - u[k])[:, 0]) / area[k] for u, v in ((b, c), (c, a), (a, b))], 1)
+        ok = (w >= -1e-4).all(1)
+        if rim:
+            far = np.stack([np.linalg.norm((v - u)[k], axis=1) / np.abs(area[k]) for u, v in ((b, c), (c, a), (a, b))], 1)
+            ok = ~ok & (w > -spill * far).all(1)
+        return y[ok] * tex + x[ok], np.einsum("ij,ijk->ik", w[ok], val[k[ok]]), part[k[ok]]
+    with ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as pool:
+        for rim in (True, False):           # first what spills over, then what really lies there
+            for at, what, which in pool.map(lambda ends: fill(*ends, rim), [c for c in zip(cuts, cuts[1:]) if n[c[0]:c[1]].any()]):
+                whole[at], of[at] = what, which
+    whole = whole.reshape(tex, tex, 6)
+    return whole[:, :, :3], whole[:, :, 3:], of.reshape(tex, tex)
+
+
+def _image(name, size, fill=(0, 0, 0, 1), data=True, deep=False):
+    im = bpy.data.images.get(name)
+    if im:
+        bpy.data.images.remove(im)
+    im = bpy.data.images.new(name, size, size, alpha=False, float_buffer=deep, is_data=data)
+    im.generated_color = fill
+    return im
+
+
+def _px(im, a=None):
+    if a is None:
+        a = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+        im.pixels.foreach_get(a)
+        return a.reshape(im.size[1], im.size[0], 4)
+    im.pixels.foreach_set(a.astype(np.float32).ravel())
+    im.update()
+
+
+def _gltf_occlusion(nt):
+    g = bpy.data.node_groups.get("glTF Material Output")
+    if not g:
+        g = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+        g.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    n = nt.nodes.new("ShaderNodeGroup")
+    n.node_tree = g
+    return n
+
+
+def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods=(.45, .15), cull=None, solid=True, views=("front-left", "left", "back", "front"), check=True, movers=None, paint=None, stood=None):
+    """Make the game version. tris is the most triangles it may have; without it, as few as keep every part looking round in a 1000-pixel picture. tex is the texture size; without it, about one dot for each pixel of that picture.
+    Leaves <name>.glb, its lighter LODs, a collision shape, the textures, the .blend and before-after.png in folder.
+    quads: new even topology for skin that bends (the default when there is a rig). cull: cut hidden faces (the default without one).
+    movers: {object name: the carrier that moves it}, for parts that swing or turn by themselves without bones.
+    paint: (pictures, {"#rrggbb": (x, y, width, height) or None}), pictures whose surfaces to grow over every plain colour, and where the person says to take them."""
+    opened = os.path.basename(bpy.data.filepath) or name + ".blend"
+    movers, whose, stood = movers or {}, {}, stood or {}
+    stands = lambda o: stood.get(o.name, o.matrix_world).copy()
+    budget, count = tris, globals()["tris"]
+    t0 = [time.time()]
+
+    def stage(what):
+        print("  %s: %.0f s" % (what, time.time() - t0[0]))
+        t0[0] = time.time()
+    folder = os.path.abspath(folder)
+    os.makedirs(os.path.join(folder, "textures"), exist_ok=True)
+    s = bpy.context.scene
+    masters = [o for o in look.shown(obs)]
+    if curves := [o for o in masters if o.type != "MESH"]:
+        parts.only(curves[0])
+        for o in curves:
+            o.select_set(True)
+        bpy.ops.object.convert(target="MESH")
+    masters = [bpy.data.objects[o.name] for o in masters]
+    quads = bool(arm) if quads is None else quads
+    cull = not arm if cull is None else cull
+    old_pose = arm.data.pose_position if arm else None
+    if arm:
+        arm.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    fit = look.cloud(masters)       # both rows of the proof are framed by this
+    master_tiles = look.tiles(masters, list(views), size=520, samples=48, label="master") if check else []
+    stage("photographed the master")
+    inked = [(o, o.modifiers["ink"].thickness) for o in masters if "ink" in o.modifiers]
+    _, R, _, _ = look.extent(masters)
+
+    # ---- one light copy for each different mesh
+    over = coat.photographs(paint[0]) if paint else {}
+    linked, groups, inkset = {}, [], {o.name for o, _ in inked}
+    for o in masters:
+        linked.setdefault(o.data.name if o.data.users > 1 and not o.modifiers and not arm else o.name, []).append(o)
+    spent = []
+    for same, hi in zip(linked.values(), _solids([same[0] for same in linked.values()])):
+        src = same[0]
+        if src.data.shape_keys:
+            print("  %s has face shapes, which this can't carry yet. Export it yourself if they matter" % src.name)
+        if arm and src.parent == arm and src.parent_type == "BONE":     # carried by one bone, so say so on its points. The copy is at rest, and the skin moves it once
+            hi.vertex_groups.clear()
+            hi.vertex_groups.new(name=src.parent_bone).add(list(range(len(hi.data.vertices))), 1., "REPLACE")
+        _remember(hi.data)
+        _sewn(hi)
+        hi.matrix_world = stands(src)
+        split = _pieces(hi)
+        if hi not in split:
+            spent.append(hi)
+        for piece in split:
+            groups.append(dict(src=src, at=[stands(o) for o in same], hi=piece, kind="clear" if _see_through(piece) else "solid", n=count(piece), movers=[movers.get(o.name) for o in same]))
+    bpy.data.batch_remove(spent)
+    found = len(groups)
+    _once(groups, R)
+    both = _outward(groups, R)
+    if not arm and not inked:
+        groups = _alike(groups)
+    master_tris = sum(g["n"] * len(g["at"]) for g in groups)
+    stage("found %d pieces, %d of them different" % (found, len(groups)))
+
+    # ---- what no eye can reach goes, then every part is thinned until it would start to show
+    pixel = R * .002
+    for g, seen, room in zip(groups, *_around([g["hi"] for g in groups], R, pixel)):
+        g["show"], g["room"] = seen if cull and not any(g["movers"]) else 1., room
+    gone = [g for g in groups if g["show"] == 0 and len(groups) > 1]
+    if gone:
+        print("  %d parts are sealed inside the model where nobody can see them, so they stay out of the game file: %s" % (len(gone), ", ".join(sorted({g["src"].name for g in gone})[:8])))
+        bpy.data.batch_remove([g["hi"] for g in gone])
+        groups = [g for g in groups if g["show"] != 0]
+    lows = []
+    for g in groups:
+        lo = g["hi"].copy()
+        lo.data = g["hi"].data.copy()
+        lo.name = g["src"].name + " light"
+        s.collection.objects.link(lo)
+        lows.append(lo)
+    each = [len(g["at"]) * (2 if g["src"].name in inkset else 1) for g in groups]       # an outline shell costs the part again
+    most, round_ = budget or 160000, pixel * .3         # a wheel within a pixel of round still shows its corners. From about a third of one the eye takes it for round
+    drift, need = fewest(lows, each, most, round_, [max(1, round_ / g["room"]) * (.35 + .65 * min(1, g["show"] / .3)) for g in groups])
+    if drift > round_ * 1.05:
+        print("  within %d triangles parts stray by up to %.1f pixels of a 1000-pixel picture. It would take %d for every one to look round" % (most, drift / pixel, need))
+    if quads:
+        for g, lo in zip(groups, lows):
+            if count(lo) > 300 and count(lo) < g["n"] and sum(v.name != "ink" for v in g["src"].vertex_groups) > 1:
+                n, plain = count(lo), lo.data
+                lo.data = g["hi"].data.copy()
+                lighten(lo, int(n * 1.2), True)
+                if _drift(_shape(g["hi"]), parts.points(lo), _tris(lo)) > max(drift, pixel) * 1.5:      # even loops are worth nothing where they eat a hem or a fingertip
+                    lo.data = plain
+    if arm:
+        for g, lo in zip(groups, lows):
+            _weights(lo, g["hi"], arm)
+    for g, lo in zip(groups, lows):         # a few small copies are cheaper melted into the rest, many big ones as one mesh placed many times
+        g["many"] = len(g["at"]) > 3 and count(lo) * len(g["at"]) > 4000 and not arm and not any(g["movers"])
+    stage("made light copies")
+    if cull:
+        op = [lo for lo, g in zip(lows, groups) if g["kind"] == "solid" and len(g["at"]) == 1 and not any(g["movers"])]
+        before = sum(count(o) for o in op)
+        if op and before < 120000:
+            for o, h in zip(op, _unseen(op, R, pixel)):
+                _drop(o, h)
+            after = sum(count(o) for o in op)
+            print("  cut %d triangles nobody could see (%d%%)" % (before - after, 100 * (before - after) / max(before, 1)))
+    for lo, g in zip(lows, groups):
+        g["lo"] = lo
+    stage("cleared the insides")
+    empty = [g for g in groups if not len(g["lo"].data.polygons)]
+    groups = [g for g in groups if g not in empty]
+    bpy.data.batch_remove([g[k] for g in empty for k in ("hi", "lo")])
+    baked = [g for g in groups if g["kind"] == "solid"]
+
+    # ---- few triangles that shade like the original's many. A part that is one colour all over needs no printing at all, only a cell of the sheet
+    cells, soft, flat = {}, [], look.is_flat(masters)
+    for g in groups:
+        me, rich_ = g["lo"].data, g["hi"].data
+        smooth, area, slot = np.empty(len(rich_.polygons), bool), np.empty(len(rich_.polygons), np.float32), np.empty(len(rich_.polygons), np.int32)
+        rich_.polygons.foreach_get("use_smooth", smooth)
+        rich_.polygons.foreach_get("area", area)
+        rich_.polygons.foreach_get("material_index", slot)
+        faceted = area[~smooth].sum() > area.sum() / 2      # planes that meet in hard edges stay so: printed into a picture, such an edge turns to stairs
+        off = _shade(g["lo"], g["hi"], 3 if faceted else 20)
+        if faceted:
+            soft.append(g["lo"])                            # its planes are true as they stand, so no edge needs a cut
+        if g["kind"] == "solid":
+            look_ = {int(i): _plain(rich_.materials[i]) if i < len(rich_.materials) else None for i in np.unique(slot)}
+            large = paint and max(g["hi"].dimensions) > R * (.012 if over else .04)         # paint needs a place of its own
+            if all(look_.values()) and (flat or off < 9) and not large:
+                slot = np.empty(len(me.polygons), np.int32)
+                me.polygons.foreach_get("material_index", slot)
+                g["cells"] = [cells.setdefault(look_.get(i) or next(iter(look_.values())), len(cells)) for i in slot.tolist()]
+            me.materials.clear()
+        else:
+            for u in list(me.uv_layers):
+                me.uv_layers.remove(u)
+            me.uv_layers.new(name="UVMap")
+    stage("shaded like the original")
+
+    # ---- flatten what has a pattern onto one sheet, and keep a strip of cells for what has none
+    printed, side, asked = [g for g in baked if "cells" not in g], 16, tex
+    if not tex or not printed:
+        skin = sum(float(_normals(parts.points(g["lo"])[_tris(g["lo"])])[1].sum()) / 2 for g in printed)
+        tex = int(min(4096, max(512, 2 ** round(math.log2(max(math.sqrt(skin / .55) / pixel, 1)))))) if printed else 2 ** math.ceil(math.log2(side * max(2, math.ceil(math.sqrt(len(cells))))))
+    stands = [[np.array(M @ g["at"][0].inverted()) for M in g["at"]] for g in groups]
+    labs, dense, lows_ = [unfold.patches(g["lo"].data, crisp=g["lo"] not in soft) for g in printed], None, [g["lo"] for g in printed]
+
+    def lay_out(tex, dense):
+        """Share the sheet out: so many dots to a metre for each patch."""
+        strip = math.ceil(len(cells) / (tex // side)) * side
+        return unfold.flatten(lows_, tex, soft=soft, floor=strip / tex, labs=labs, dense=dense) if printed else 1.
+
+    def room_for(dense):
+        """The size of sheet that gives every patch what it asks for."""
+        want = 0
+        for o, lab, fine in zip(lows_, labs, dense):
+            area = np.empty(len(o.data.polygons), np.float32)
+            o.data.polygons.foreach_get("area", area)
+            want += float((area * fine[lab] ** 2).sum())
+        return int(min(4096, max(512, 2 ** round(math.log2(math.sqrt(want / .6))))))
+    if over and printed:                    # a photograph of it was painted over: print each patch as finely as it was painted
+        every = np.concatenate([parts.points(g["lo"])[_tris(g["lo"])] @ T[:3, :3].T + T[:3, 3] for g, ways in zip(groups, stands) for T in ways])
+        over = {p: (photo, [coat.Shot(t, every) for t in taken]) for p, (photo, taken) in over.items()}
+        pieces = []
+        for lo, lab in zip(lows_, labs):
+            t = _tris(lo)
+            of = np.empty(len(t), np.int32)
+            lo.data.loop_triangles.foreach_get("polygon_index", of)
+            pieces.append((parts.points(lo)[t].astype(float), lab[of]))
+        dense = coat.needs({p: shots for p, (_, shots) in over.items()}, pieces, [w for g, w in zip(groups, stands) if "cells" not in g and g["kind"] == "solid"])
+        if dense and not asked:
+            tex = max(tex, room_for(dense))
+        stage("saw how finely it was painted")
+    used = lay_out(tex, dense)
+    print("  %d parts are one colour all over and take %d cells, %d are printed" % (len(baked) - len(printed), len(cells), len(printed)))
+    stage("flattened")
+    # ---- move the pairs apart and print every channel
+    ims, slopes = {}, None
+    if printed:
+        look.device()
+        step = 2.2 * max(max(g["hi"].dimensions) for g in printed) + R * .2
+        w = math.ceil(math.sqrt(len(printed)))
+        temp, gap, corners = [], 0, 0
+        for i, g in enumerate(printed):
+            d = Vector(((i % w) * step, (i // w) * step, 0))
+            reach = _strayed(g["lo"], g["hi"]) * 2 + R * .0003
+            gap = max(gap, float(reach.max()))
+            g["hi"].matrix_world = Matrix.Translation(d) @ g["hi"].matrix_world
+            t = g["lo"].copy()
+            t.data = g["lo"].data.copy()
+            s.collection.objects.link(t)
+            t.matrix_world = Matrix.Translation(d) @ t.matrix_world
+            a = t.data.attributes.new("reach", "FLOAT", "POINT")
+            a.data.foreach_set("value", reach.astype(np.float32))
+            t.data.attributes.new("corner", "INT", "CORNER").data.foreach_set("value", np.arange(corners, corners + len(t.data.loops), dtype=np.int32))
+            corners += len(t.data.loops)
+            temp.append(t)
+        target = parts.join(temp, "bake target")
+        cage = target.copy()                # the same points, each pushed out just past the original there. One distance for all starts inside a thin wall, or beyond a tight bend
+        cage.data = target.data.copy()
+        s.collection.objects.link(cage)
+        P, N, far = (np.empty(len(cage.data.vertices) * k, np.float32) for k in (3, 3, 1))
+        cage.data.vertices.foreach_get("co", P)
+        cage.data.vertices.foreach_get("normal", N)
+        cage.data.attributes["reach"].data.foreach_get("value", far)
+        cage.data.vertices.foreach_set("co", P + N * np.repeat(far, 3))         # joined parts stand in the world's own measure
+        cage.data.update()
+        cage.hide_render = True
+        bm = bpy.data.materials.new("bake")
+        if bm.node_tree is None:
+            bm.use_nodes = True
+        tn = bm.node_tree.nodes.new("ShaderNodeTexImage")
+        bm.node_tree.nodes.active = tn
+        target.data.materials.clear()
+        target.data.materials.append(bm)
+        target.data.polygons.foreach_set("material_index", np.zeros(len(target.data.polygons), np.int32))
+        hidden = [o for o in s.objects if o.type in ("MESH", "LIGHT") and o is not target and o not in [g["hi"] for g in printed] and not o.hide_render]
+        for o in hidden:
+            o.hide_render = True
+        bk = s.render.bake
+        bk.use_selected_to_active, bk.use_clear, bk.margin_type = True, True, "EXTEND"
+        bk.use_cage, bk.cage_object, bk.max_ray_distance = True, cage, gap * 2.5
+        mats = {m for g in printed for m in g["hi"].data.materials if m and m.node_tree}
+        for g in printed:
+            if not any(g["hi"].data.materials):
+                from .matter import make
+                g["hi"].data.materials.clear()
+                g["hi"].data.materials.append(bpy.data.materials.get("bare") or make("bare"))
+                mats.add(g["hi"].data.materials[0])
+        stays = _by_rest(mats)
+        rich = [g["hi"] for g in printed]     # as one mesh: a bake searches every rich object for every texel, so fifty of them take fifty times as long
+        for o in rich:
+            if not o.data.users == 1:
+                o.data = o.data.copy()
+        rich = parts.join(rich, "rich") if len(rich) > 1 else rich[0]
+        s.cycles.use_denoising = False
+        s.render.use_persistent_data = True
+
+        def sheets(tex, fine, channels, looks=4):
+            """Print these channels onto the sheet as it's laid out now. fine: printed that much larger, then evened out: what is finer than a dot must average, not turn to noise."""
+            out, bk.margin = {}, max(4, tex // 128)
+            for ch in channels:
+                im = _image("%s_%s" % (name, ch), tex * fine, (.5, .5, 1, 1) if ch == "normal" else (0, 0, 0, 1), data=ch != "color", deep=True)
+                tn.image = im
+                undo = [] if ch == "normal" else [_wire(m, ch) for m in mats]
+                s.cycles.samples = looks
+                parts.only(target)
+                rich.select_set(True)
+                bpy.context.view_layer.objects.active = target
+                look.steady(lambda: bpy.ops.object.bake(type="NORMAL" if ch == "normal" else "EMIT"),
+                            seen=(lambda: _px(im)[:, :, :3].max() > .004) if ch != "glow" else None)
+                for u in undo:
+                    u()
+                out[ch] = _px(im).reshape(tex, fine, tex, fine, 4).mean((1, 3))
+                bpy.data.images.remove(im)
+            return out
+        # A proof first. A weave needs a fine print, a plain panel hardly any, and nobody can tell which is which before seeing them.
+        # One look for each dot: a weave finer than the proof then shows up as noise, where an average of several would hide it
+        corner = np.empty(len(target.data.loops), np.int32)
+        target.data.attributes["corner"].data.foreach_get("value", corner)
+
+        def spread(tex, dense):
+            """Share the sheet out anew, on what gets printed as well."""
+            used = lay_out(tex, dense)
+            target.data.uv_layers[0].data.foreach_set("uv", np.concatenate([_loops(o.data)[0] for o in lows_])[corner].astype(np.float32).ravel())
+            target.data.update()
+            return used
+        painted = dense
+        for again in (True, False):
+            proof = sheets(tex // (4 if again else 2), 1, ("normal", "color", "shine"), looks=1)
+            asks, noise = unfold.worth(lows_, labs, [np.clip(proof[ch][..., :3], 0, 1) ** (1 / 2.2 if ch == "color" else 1) for ch in proof], 0 if paint and not over else 2)
+            dense = [np.maximum(a, b) for a, b in zip(asks, painted)] if painted else asks
+            top = min(max(float(d.max()) for d in dense), 1.4 / pixel)
+            dense = [np.clip(d, top / 12, top) for d in dense]
+            if not again or noise < .002:
+                break
+            spread(tex, dense)              # the plain parts make room, so what was noise gets a finer look
+        tex = asked or room_for(dense)
+        used = spread(tex, dense)
+        stage("gave each part as much of a sheet of %d pixels as it needs" % tex)
+        for ch, a in sheets(tex, 2 if tex <= 2048 else 1, ["normal", "color", "shine"] + ["glow"] * any(_may(m, "Emission Strength") for m in mats)).items():
+            if ch == "shine":
+                ims["rough"], ims["metal"] = (np.repeat(a[:, :, i:i + 1], 4, 2) for i in (0, 1))
+            else:
+                ims[ch] = a
+        stage("printed " + ", ".join(ims))
+        if paint and not flat:
+            place, facing, part = _texels([g["lo"] for g in printed], tex)
+            worn = np.abs(facing).sum(2) > .1
+            skin = sum(float(_normals(parts.points(g["lo"])[_tris(g["lo"])])[1].sum()) / 2 for g in printed)
+            dot = coat.spacing(place, math.sqrt(skin / max(worn.sum(), 1)))
+            cam = s.camera and s.camera.data.type == "PERSP" and 2 * math.tan(s.camera.data.angle_x / 2) * (s.camera.matrix_world.translation - Vector(fit.mean(0))).length or None
+            which, colours = coat.stuffs(ims, worn)
+            tall, direct, lies, size = float(np.ptp(fit[:, 2])), None, None, None
+            if over:
+                straight, lies, size = coat.over(over, place, facing, worn, part, [w for g, w in zip(groups, stands) if "cells" not in g and g["kind"] == "solid"], which, colours)
+            elif len(colours):
+                every = np.concatenate([parts.points(g["lo"])[_tris(g["lo"])] @ T[:3, :3].T + T[:3, 3] for g, ways in zip(groups, stands) for T in ways])
+                direct, lies = coat.straight(coat.cameras(paint[0], s.camera), every, which, colours, place, facing, tall)
+            spots, lost = coat.plan(colours, *paint, lies=lies, only=bool(over))
+            lost = [] if over else lost
+            for i in lost:
+                print('  %s, %d%% of it, shows nowhere clean in the picture, so it stays plain. Say where with --paint "%s=x,y,width,height"' % (
+                    coat.tag(colours[i]), 100 * (which == i).sum() / worn.sum(), coat.tag(colours[i])))
+            if spots:
+                coat.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
+            if spots or direct or over:
+                plain = ims["color"][..., :3].copy()
+                deep = coat.lay(ims, which, colours, place, facing, spots, tall, dot, cam, direct, size)
+                if over:                    # what the painter did with this very spot goes before anything grown
+                    W, how, T = straight
+                    ims["color"][..., :3] = np.clip(np.maximum(ims["color"][..., :3], 1e-4) ** (1 - W[..., None]) * np.maximum(plain * how, 1e-4) ** W[..., None], 0, 1)
+                    deep = deep * (1 - W) + T * W
+                    which = np.where(W > .05, np.maximum(which, 0), which)
+                slopes = coat.relief(deep, which, dot)
+            stage("grew the paint")
+        s.render.use_persistent_data = False
+        stays()
+        bk.use_cage, bk.cage_object = False, None
+        bpy.data.objects.remove(cage)
+        bpy.data.objects.remove(target)
+        bpy.data.objects.remove(rich)
+        if flat:
+            ims.pop("normal", None)
+        for o in hidden:
+            o.hide_render = False
+    bpy.data.batch_remove([g["hi"] for g in groups if g["kind"] != "solid" or "cells" in g])
+    for g in groups:
+        if "rest" in g["lo"].data.attributes:
+            g["lo"].data.attributes.remove(g["lo"].data.attributes["rest"])
+
+    across = tex // side
+    strip = math.ceil(len(cells) / across) * side
+    for g in [g for g in baked if "cells" in g]:
+        me, at_ = g["lo"].data, np.repeat(np.array(g["cells"]), 3)
+        for u in list(me.uv_layers):
+            me.uv_layers.remove(u)
+        me.uv_layers.new(name="UVMap").data.foreach_set("uv", (np.c_[at_ % across + .5, at_ // across + .5] * side / tex).astype(np.float32).ravel())
+    if cells:                               # what is the same all over is written straight into its cell
+        tone = np.array([(*c, r, m, *e) for c, r, m, e in cells], np.float32)
+        for ch, v in dict(color=tone[:, :3], rough=tone[:, 3:4], metal=tone[:, 4:5], glow=tone[:, 5:8], normal=np.tile(np.float32([.5, .5, 1]), (len(cells), 1))).items():
+            if ch not in ims:
+                if ch in ("normal", "glow") and (ch == "normal" or not v.any()) or ch == "metal" and not v.any():
+                    continue
+                ims[ch] = np.zeros((tex, tex, 4), np.float32)
+            for i in range(len(cells)):
+                y, x = i // across * side, i % across * side
+                ims[ch][y:y + side, x:x + side, :3] = v[i]
+
+    # ---- put the light parts together
+    body = bpy.data.materials.new(name)
+    game, spare = [], []
+    for g in groups:
+        lo, src = g["lo"], g["src"]
+        lo.data.materials.clear()
+        if g["kind"] == "solid":
+            lo.data.materials.append(body)
+        else:
+            m0 = next(m for m in src.data.materials if m)
+            gm = bpy.data.materials.get(m0.name + " game") or _clear(m0)
+            lo.data.materials.append(gm)
+        lo.data.polygons.foreach_set("material_index", np.zeros(len(lo.data.polygons), np.int32))
+        if g["many"] and not arm:
+            lo.data.name = src.name
+            for M in g["at"]:
+                c = lo.copy()
+                s.collection.objects.link(c)
+                c.matrix_world = M
+                game.append(c)
+            spare.append(lo)
+            g["lo"] = None
+        else:
+            extra = []
+            for M in g["at"][1:]:
+                c = lo.copy()
+                c.data = lo.data.copy()
+                s.collection.objects.link(c)
+                c.matrix_world = M
+                extra.append(c)
+            g["copies"] = [lo] + extra
+            whose.update({c.name: m for c, m in zip(g["copies"], g["movers"]) if m})
+    bpy.data.batch_remove(spare)
+    shells = []
+    for g in groups:                        # the drawn outline: the light copy itself, pushed out and turned inside out
+        if g["src"].name in inkset and g["lo"]:
+            w = next(t for o, t in inked if o.name == g["src"].name)
+            for o in g["copies"]:
+                c = o.copy()
+                c.data = o.data.copy()
+                s.collection.objects.link(c)
+                N, P = np.empty(len(c.data.vertices) * 3, np.float32), np.empty(len(c.data.vertices) * 3, np.float32)
+                c.data.vertices.foreach_get("normal", N)
+                c.data.vertices.foreach_get("co", P)
+                from .matter import ink_room
+                room = ink_room(parts.points(c), [x for x in (bpy.data.objects.get(n) for n in g["src"].get("ink_near", ())) if x], w)
+                c.data.vertices.foreach_set("co", P + N * np.repeat(room, 3) * w / max(abs(c.matrix_world.determinant()) ** (1 / 3), 1e-9))
+                c.data.flip_normals()
+                c.data.materials.clear()
+                c.data.materials.append(_ink_game())
+                shells.append(c)
+    if shells and groups:
+        o = parts.join(shells, name + " ink")
+        o.data.name = o.name
+        game.append(o)
+    for kind in ("solid", "clear"):
+        sets = {}
+        for o in [o for g in groups if g["lo"] and g["kind"] == kind for o in g["copies"]]:
+            sets.setdefault(whose.get(o.name), []).append(o)
+        for mover, one in sorted(sets.items(), key=lambda x: x[0].name if x[0] else ""):
+            o = parts.join(one, (mover["part"] if mover else name) + ("" if kind == "solid" else " clear"))
+            o.data.name = o.name
+            _ride(o, mover, stood)
+            game.append(o)
+    main = next((o for o in game if o.name.startswith(name) and not o.name.endswith("ink") and body in list(o.data.materials)), game[0])
+
+    # ---- corner shadow, taken on the light model in place
+    if baked:
+        nt = body.node_tree or (setattr(body, "use_nodes", True) or body.node_tree)
+        orm = np.ones((tex, tex, 4), np.float32)
+        if printed and not flat:
+            half = max(tex // 2, 256)       # soft by nature: half the size is plenty, and four times as quick
+            ao = _image(name + "_ao", half, (1, 1, 1, 1))
+            nt.nodes.clear()
+            tn = nt.nodes.new("ShaderNodeTexImage")
+            tn.image, nt.nodes.active = ao, tn
+            hidden = [o for o in s.objects if o.type == "MESH" and o not in game and not o.hide_render]
+            for o in hidden:
+                o.hide_render = True
+            s.render.bake.use_selected_to_active, s.cycles.samples = False, 32
+            if s.world is None:
+                s.world = bpy.data.worlds.new("World")
+            s.world.light_settings.distance = R * .25
+            bpy.context.view_layer.update()
+            own, twins = {}, []             # one of each kind, poured together where they stand: every bake starts by taking in the whole scene
+            for o in [main] + game:
+                if body in list(o.data.materials) and o.data.name not in own:
+                    own[o.data.name] = o
+                    c = o.copy()
+                    c.data, c.parent = o.data.copy(), None
+                    c.modifiers.clear()
+                    s.collection.objects.link(c)
+                    c.matrix_world = o.matrix_world.copy()
+                    twins.append(c)
+                    o.hide_render = True
+            bpy.context.view_layer.update()
+            whole = parts.join(twins, "in place")
+            parts.only(whole)
+            s.render.bake.use_clear = True
+            look.steady(lambda: bpy.ops.object.bake(type="AO"), seen=lambda: _px(ao)[:, :, 0].max() > .004)
+            bpy.data.objects.remove(whole)
+            for o in hidden + list(own.values()):
+                o.hide_render = False
+            orm[:, :, 0] = np.kron(np.clip(_px(ao)[:, :, 0], 0, 1) ** .8, np.ones((tex // half, tex // half)))
+            orm[:strip, :, 0] = 1
+        if "normal" in ims:
+            way = ims["normal"][:, :, :3] * 2 - 1
+            bump = np.linalg.norm(way, axis=2, keepdims=True)
+            ims["normal"][:, :, :3] = way / np.maximum(bump, 1e-6) / 2 + .5
+            bump = bump[:, :, 0].clip(.3, 1)
+            if slopes is not None:
+                way = ims["normal"][:, :, :3] * 2 - 1
+                way[:, :, :2] += slopes
+                ims["normal"][:, :, :3] = way / np.linalg.norm(way, axis=2, keepdims=True) / 2 + .5
+        else:
+            bump = np.ones((tex, tex), np.float32)
+        orm[:, :, 1] = np.clip(np.clip(ims["rough"][:, :, 0], .04, 1) ** 4 + 2 * (1 - bump) / bump, 0, 1) ** .25       # relief too fine for the sheet scatters light, so it becomes dullness
+        orm[:, :, 2] = np.clip(ims["metal"][:, :, 0], 0, 1) if "metal" in ims else 0
+        out = {}
+        for k, data in (("color", False),) if flat else (("color", False), ("normal", True), ("orm", True), ("glow", False)):
+            if k == "orm":
+                a = orm
+            elif k in ims:
+                a = ims[k].copy()
+            else:
+                continue
+            power = 1.
+            if k == "color" and slopes is not None:         # a painter deepens the creases, and deeper is also richer
+                deep = 1 - orm[:, :, :1]
+                a[:, :, :3] = np.where(which[..., None] >= 0, np.maximum(a[:, :, :3], 1e-4) ** (1 + .45 * deep) * (1 - .12 * deep), a[:, :, :3])
+            if k == "glow":
+                power = float(max(1, a[:, :, :3].max()))
+                a[:, :, :3] /= power
+                if a[:, :, :3].max() < .01:
+                    continue
+                out["power"] = power
+            a[:, :, 3] = 1
+            im = _image("%s_%s_out" % (name, k), tex, data=data)
+            if not data:        # the bake is linear light; a colour picture is stored as the eye sees it
+                c = np.clip(a[:, :, :3], 0, 1)
+                a[:, :, :3] = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+            _px(im, a)
+            _store(im, os.path.join(folder, "textures", "%s_%s" % (name, k)), 95 if k == "normal" else 90)      # relief shows every blemish, the others don't
+            out[k] = im
+        body["both"] = both                 # thin sheets seen from behind too: cloth, leaves, hair
+        _material(body, out, flat, masters)
+        stage("printed corner shadow")
+    for o in game:
+        o["game"] = True
+    if arm:
+        arm.data.pose_position = old_pose or "POSE"
+        for o in game:
+            M = o.matrix_world.copy()
+            o.parent = arm
+            o.matrix_world = M
+            m = o.modifiers.new("rig", "ARMATURE")
+            m.object = arm
+
+    # ---- export, lighter versions, collision
+    path = os.path.join(folder, name + ".glb")
+    rides = []
+    for m in movers.values():               # each carrier with whatever carries it
+        while m and m not in rides:
+            rides.append(m)
+            m = m.parent
+    fittings = _fittings(masters, rides + ([arm] if arm else []))
+    if fittings:
+        print("  goes along: " + ", ".join(o.name.rsplit(".", 1)[0] if o.name[-3:].isdigit() else o.name for o in fittings[:12]))
+    played = _export(path, game + rides + fittings + ([arm] if arm else []))
+    n0 = sum(count(o) for o in game)
+    sizes = [(os.path.basename(path), n0, os.path.getsize(path))]
+    for i, k in enumerate(lods or ()):
+        small, done, thinned = [], {}, []
+        for o in game:
+            c = o.copy()
+            s.collection.objects.link(c)
+            small.append(c)
+            if o.data.name in done:         # copies stay copies
+                c.data = done[o.data.name]
+                continue
+            c.data = done[o.data.name] = o.data.copy()
+            if count(c) > 24:
+                thinned.append((c, o, [m for m in c.modifiers if m.show_viewport]))
+                for m in thinned[-1][2]:
+                    m.show_viewport = False
+                m = c.modifiers.new("lod", "DECIMATE")
+                m.ratio = k
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        new = [bpy.data.meshes.new_from_object(c.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for c, _, _ in thinned]
+        for (c, o, others), me in zip(thinned, new):
+            for x in [x for x in small if x.data == c.data]:
+                x.data = me
+            c.modifiers.remove(c.modifiers["lod"])
+            for m in others:
+                m.show_viewport = True
+            _shade(c, o)
+        p = os.path.join(folder, "%s_lod%d.glb" % (name, i + 1))
+        _export(p, small + rides + fittings + ([arm] if arm else []), shrink=2 ** (i + 1))
+        sizes.append((os.path.basename(p), sum(count(o) for o in small), os.path.getsize(p)))
+        bpy.data.batch_remove(small)
+    if solid:
+        pts = np.concatenate([parts.points(o) for o in game])
+        hull = parts.hull(pts[np.random.default_rng(0).permutation(len(pts))[:4000]].tolist(), "UCX_" + name)
+        lighten(hull, 60)
+        _export(os.path.join(folder, name + "_collision.glb"), [hull])
+        bpy.data.objects.remove(hull)
+
+    stage("exported")
+    # ---- keep both in one file, then judge the export itself
+    for o in [o for o in masters]:
+        _file(o, "master")
+    for o in game:
+        _file(o, "game")
+    report = dict(name=name, master_triangles=int(master_tris), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
+                  materials=len({m for o in game for m in o.data.materials}), objects=len(game), bones=len(arm.data.bones) if arm else 0,
+                  clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
+    if check:
+        report.update(_check(path, folder, masters, game, arm, views, master_tiles, fit))
+    for o in game:
+        o.hide_render = True
+        o.hide_viewport = True
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)
+    with open(os.path.join(folder, name + ".json"), "w") as f:
+        json.dump(report, f, indent=1)
+    print("shipped:", json.dumps(report))
+    area = [float(_normals(parts.points(o)[_tris(o)])[1].sum()) for o in masters]
+    bare = [(a, o.name) for a, o in zip(area, masters) if o.data.materials and all(_plain(m) for m in o.data.materials)]
+    todo = [] if report["clips"] else [wants.STILL]
+    if not paint and not flat and sum(a for a, _ in bare) > .5 * sum(area):
+        todo.append(wants.PLAIN.format(share=sum(a for a, _ in bare) / sum(area), names=", ".join(n for _, n in sorted(bare, reverse=True)[:3]), file=opened))
+    print("\n".join(wants.left(todo)))
+    return report
+
+
+def _ride(o, mover, stood):
+    """Hang a part on what carries it, without moving it."""
+    if mover:
+        o.parent, o.matrix_parent_inverse = mover, stood.get(mover.name, mover.matrix_world).inverted()
+
+
+def _grown(obs, movers):
+    """A spark before it lights has no size, and nothing can be printed on it. Such things are taken from the moment they're largest: {name of the thing or of its carrier: where it stood}."""
+    s, sets, stood = bpy.context.scene, {}, {}
+    least = lambda *o: min(abs(v) for x in o for v in x.matrix_world.to_scale())
+    for o in obs:
+        c = movers.get(o.name)
+        sets.setdefault(c.name if c else o.name, [c] if c else []).append(o)
+    gone = {k: v for k, v in sets.items() if least(*v) < 1e-5}
+    best = dict.fromkeys(gone, 1e-5)
+    first, last = s.frame_start, s.frame_end
+    for f in np.unique(np.linspace(first, last, 25).round().astype(int)) if gone else ():
+        s.frame_set(int(f))
+        for k, v in gone.items():
+            if (size := least(*v)) > best[k]:
+                best[k] = size
+                stood.update({o.name: o.matrix_world.copy() for o in v})
+    if gone:
+        s.frame_set(first)
+    never = {o.name for v in gone.values() for o in v if o.name not in stood}
+    if never:
+        print("  %d parts never have any size, such as %s, so they stay out" % (len(never), ", ".join(sorted(never)[:4])))
+    return stood, [o for o in obs if o.name not in never]
+
+
+def _moves(o):
+    a = o.animation_data
+    return bool(a and (a.action or a.drivers or any(not t.mute for t in a.nla_tracks)))
+
+
+def _fittings(obs, keep):
+    """What a game needs besides surfaces: the lamps that stand in the model, and the named points that things get attached to. Each stays with whatever carries it."""
+    P = np.concatenate([parts.points(o) for o in obs if o.type == "MESH"])
+    lo, hi = P.min(0), P.max(0)
+    out = []
+    for e in list(bpy.context.scene.objects):
+        lamp = e.type == "LIGHT" and e.data.type in ("POINT", "SPOT")
+        if e.get("stage") or e in keep or not (lamp or e.type == "EMPTY" and not e.children and e.instance_type == "NONE" and e.empty_display_type != "IMAGE"):
+            continue
+        at = np.array(e.matrix_world.translation)
+        if (at < lo - (hi - lo) * .02).any() or (at > hi + (hi - lo) * .02).any():       # a photographer's lamp stands outside
+            continue
+        c, M, up = e.copy(), e.matrix_world.copy(), e.parent
+        bpy.context.scene.collection.objects.link(c)
+        while up and up not in keep:
+            up = up.parent
+        if up != e.parent:
+            c.parent = up
+            bpy.context.view_layer.update()
+            c.matrix_world = M
+        out.append(c)
+    return out
+
+
+def _carriers(obs):
+    """What swings or turns by itself, without bones, keeps its own place to turn about. Returns {object name: an empty that moves as it did}."""
+    made, out = {}, {}
+
+    def carrier(o):
+        while o and not (_moves(o) and o.type != "ARMATURE"):
+            o = o.parent if o.parent_type != "BONE" else None
+        if not o:
+            return None
+        if o not in made:
+            e = bpy.data.objects.new(o.name + " turns", None)
+            bpy.context.scene.collection.objects.link(e)
+            e["part"], e["stage"] = o.name, True
+            up = carrier(o.parent) if o.parent else None
+            if up or not o.parent:
+                e.parent, e.matrix_parent_inverse = up, o.matrix_parent_inverse
+                e.rotation_mode = o.rotation_mode
+                for k in ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_scale"):
+                    setattr(e, k, getattr(o, k))
+                e.animation_data_create()
+                src = o.animation_data
+                if src.action:
+                    e.animation_data.action = src.action
+                    if getattr(src, "action_slot", None):
+                        e.animation_data.action_slot = src.action_slot
+                for t in src.nla_tracks:
+                    n = e.animation_data.nla_tracks.new()
+                    n.name, n.mute = t.name, t.mute
+                    for x in t.strips:
+                        if x.action:
+                            y = n.strips.new(x.name, int(x.frame_start), x.action)
+                            if getattr(x, "action_slot", None):
+                                y.action_slot = x.action_slot
+            made[o] = e
+        return made[o]
+    for o in obs:
+        c = carrier(o)
+        if c:
+            out[o.name] = c
+    bpy.context.view_layer.update()
+    return out
+
+
+def hand_over(folder, name, only=None, tris=None, tex=None, paint=None):
+    """ship() for a file somebody else built: finds the model, its skeleton and whatever moves by itself. paint: pictures to take surfaces from, and "#rrggbb=x,y,width,height"
+    where the search for a colour goes wrong, or "#rrggbb=none" to leave it plain."""
+    pictures, said = [p for p in paint or () if "=" not in p], dict(p.rsplit("=", 1) for p in paint or () if "=" in p)
+    if said and not pictures:
+        raise SystemExit("--paint needs the picture too: --paint design.png")
+    import fnmatch
+    obs = look.shown()
+    if only:
+        obs = [o for o in obs if any(fnmatch.fnmatch(o.name, p) for p in only)]
+    if not obs:
+        raise SystemExit("nothing to make a game file from%s. It holds: %s" % (" among " + ", ".join(only) if only else "", ", ".join(o.name for o in bpy.data.objects)[:600]))
+    arms = {}
+    for o in obs:
+        a = next((m.object for m in o.modifiers if m.type == "ARMATURE" and m.object), None) or (o.parent if o.parent and o.parent.type == "ARMATURE" else None)
+        if a:
+            arms.setdefault(a, []).append(o)
+    if len(arms) > 1:
+        raise SystemExit("it has %d skeletons, and a game file holds one. Run this once for each, with --only: %s" % (
+            len(arms), "; ".join("%s carries %s" % (a.name, ", ".join(o.name for o in os_[:4])) for a, os_ in arms.items())))
+    bpy.context.scene.frame_set(bpy.context.scene.frame_start)
+    said = {n: None if box == "none" else tuple(int(float(v)) for v in box.split(",")) for n, box in said.items()}
+    movers = _carriers(obs)
+    stood, obs = _grown(obs, movers)
+    ship(folder, name, tris=tris, tex=tex, obs=obs, arm=next(iter(arms), None), movers=movers, paint=(pictures, said) if pictures else None, stood=stood)
+
+
+def _may(m, key):
+    b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if not b:
+        return False
+    s = b.inputs[key]
+    return bool(s.links) or s.default_value > 0
+
+
+def _file(o, cname):
+    c = bpy.data.collections.get(cname)
+    if not c:
+        c = bpy.data.collections.new(cname)
+        bpy.context.scene.collection.children.link(c)
+    for x in list(o.users_collection):
+        x.objects.unlink(o)
+    c.objects.link(o)
+
+
+def _weights(lo, src, arm):
+    """Give a light part its master's skin weights, at most four bones to a point."""
+    from mathutils.kdtree import KDTree
+    names = {b.name for b in arm.data.bones}
+    vs = src.data.vertices
+    if (len(vs) == len(lo.data.vertices) and [g.name for g in lo.vertex_groups] == [g.name for g in src.vertex_groups]
+            and np.array_equal(parts.points(lo), parts.points(src))):
+        return  # Identity correspondence. Don't dilute a rigid assignment at a touching joint.
+    gi = {g.index: g.name for g in src.vertex_groups if g.name in names}
+    lo.vertex_groups.clear()
+    if not gi:
+        return
+    k = KDTree(len(vs))
+    for i, v in enumerate(vs):
+        k.insert(src.matrix_world @ v.co, i)
+    k.balance()
+    gs = {n: lo.vertex_groups.new(name=n) for n in gi.values()}
+    for i, p in enumerate(parts.points(lo)):
+        w = {}
+        for _, j, d in k.find_n(Vector(p), 4):
+            f = 1 / (d + 1e-5)
+            for g in vs[j].groups:
+                if g.group in gi:
+                    w[gi[g.group]] = w.get(gi[g.group], 0) + g.weight * f
+        top = sorted(w.items(), key=lambda x: -x[1])[:4]
+        t = sum(x for _, x in top) or 1
+        for n, x in top:
+            if x / t > .01:
+                gs[n].add([i], x / t, "REPLACE")
+
+
+def _material(m, ims, flat, masters):
+    nt = m.node_tree
+    nt.nodes.clear()
+    N = nt.nodes.new
+    out = N("ShaderNodeOutputMaterial")
+
+    def tex(im):
+        t = N("ShaderNodeTexImage")
+        t.image = im
+        return t
+    c = tex(ims["color"])
+    if flat:
+        nt.links.new(c.outputs[0], out.inputs[0])       # drawn looks stay unlit
+        m["flat"] = True
+        return
+    b = N("ShaderNodeBsdfPrincipled")
+    nt.links.new(b.outputs[0], out.inputs[0])
+    nt.links.new(c.outputs[0], b.inputs["Base Color"])
+    sp = N("ShaderNodeSeparateColor")
+    nt.links.new(tex(ims["orm"]).outputs[0], sp.inputs[0])
+    nt.links.new(sp.outputs[1], b.inputs["Roughness"])
+    nt.links.new(sp.outputs[2], b.inputs["Metallic"])
+    nt.links.new(sp.outputs[0], _gltf_occlusion(nt).inputs[0])
+    if "normal" in ims:
+        nm = N("ShaderNodeNormalMap")
+        nt.links.new(tex(ims["normal"]).outputs[0], nm.inputs["Color"])
+        nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    if "glow" in ims:
+        nt.links.new(tex(ims["glow"]).outputs[0], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = ims["power"]
+
+
+def _clear(m0):
+    m = bpy.data.materials.new(m0.name + " game")
+    from .matter import Nodes
+    n = Nodes(m)
+    b = n.add("BsdfPrincipled", Base_Color=list(m0.get("flat_color", (1, 1, 1))), Roughness=m0.get("flat_rough", .05), IOR=m0.get("ior", 1.45), Transmission_Weight=1.)
+    n.t.links.new(b.outputs[0], n.add("OutputMaterial").inputs[0])
+    return m
+
+
+def _ink_game():
+    """Plain unlit colour, seen from one side only: what a game engine needs for an outline shell."""
+    m = bpy.data.materials.get("ink game")
+    if not m:
+        src = bpy.data.materials.get("ink")
+        m = bpy.data.materials.new("ink game")
+        if m.node_tree is None:
+            m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.clear()
+        c, o = nt.nodes.new("ShaderNodeRGB"), nt.nodes.new("ShaderNodeOutputMaterial")
+        c.outputs[0].default_value = (*(src.get("flat_color") if src else (0, 0, 0)), 1)
+        nt.links.new(c.outputs[0], o.inputs[0])
+        m["flat"] = True
+        m.use_backface_culling = not m.get("both")
+    return m
+
+
+def _one_sided(m):
+    """Cycles draws both sides of everything; a game engine does not. Make it behave like the engine for the check."""
+    nt = m.node_tree
+    o = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+    if not o or not o.inputs[0].links:
+        return
+    s = o.inputs[0].links[0].from_socket
+    mx, tr, ge = nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeBsdfTransparent"), nt.nodes.new("ShaderNodeNewGeometry")
+    nt.links.new(ge.outputs["Backfacing"], mx.inputs[0])
+    nt.links.new(s, mx.inputs[1])
+    nt.links.new(tr.outputs[0], mx.inputs[2])
+    nt.links.new(mx.outputs[0], o.inputs[0])
+
+
+def _export(path, obs, clips=True, shrink=1, colors="NONE"):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in obs:
+        o.hide_set(False)
+        o.select_set(True)
+    ims = {n.image for o in obs if o.type == "MESH" for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+    old = []
+    if shrink > 1:
+        for im in ims:
+            n = im.size[0] // shrink
+            a = _px(im).reshape(n, shrink, n, shrink, 4).mean((1, 3))
+            c = _image(im.name + "_s%d" % shrink, n, data=im.colorspace_settings.name == "Non-Color")
+            _px(c, a)
+            c.pack()
+            old.append((im, c))
+        for im, c in old:
+            im.user_remap(c)
+    bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False, export_yup=True, export_tangents=False,
+                              export_animations=clips, export_animation_mode="ACTIONS", export_anim_slide_to_zero=True, export_skins=True, export_influence_nb=4, export_vertex_color=colors,
+                              export_image_format="AUTO", export_lights=True, export_import_convert_lighting_mode="COMPAT", export_cameras=False)
+    for im, c in old:
+        c.user_remap(im)
+    return _join_clips(path) if clips else []
+
+
+def _join_clips(path, name="Play"):
+    """Movements nobody named play together in the scene, and Blender made up a name for each part's share of them. In the file they're one clip. Returns what the clips are called."""
+    with open(path, "rb") as f:
+        data = f.read()
+    size = struct.unpack_from("<I", data, 12)[0]
+    told = json.loads(data[20:20 + size])
+    clips = told.get("animations", [])
+    loose = [c for c in clips if re.fullmatch(r".*Action(\.\d{3})?", c.get("name", ""))]
+    moved = [(c["target"].get("node"), c["target"]["path"]) for a in loose for c in a["channels"]]
+    if len(loose) < 2 or len(set(moved)) < len(moved):
+        return [c.get("name", "") for c in clips]
+    whole = dict(name=name, channels=[], samplers=[])
+    for a in loose:
+        n = len(whole["samplers"])
+        whole["channels"] += [dict(c, sampler=c["sampler"] + n) for c in a["channels"]]
+        whole["samplers"] += a["samplers"]
+    told["animations"] = [c for c in clips if c not in loose] + [whole]
+    text = json.dumps(told, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + size:]
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sIIII", b"glTF", 2, 20 + len(text) + len(rest), len(text), 0x4e4f534a) + text + rest)
+    return [c["name"] for c in told["animations"]]
+
+
+def _check(path, folder, masters, game, arm, views, before, fit):
+    """Load the exported file and photograph it beside the master."""
+    was = {o: o.hide_render for o in bpy.context.scene.objects}
+    for o in was:
+        o.hide_render = True
+    had, acts = set(bpy.data.objects), set(bpy.data.actions)
+    ours = bpy.data.node_groups.get("glTF Material Output")     # the importer expects its own fuller group by this name
+    if ours:
+        ours.name = "ours"
+    bpy.ops.import_scene.gltf(filepath=path)
+    theirs = bpy.data.node_groups.get("glTF Material Output")
+    if theirs and ours:
+        theirs.name = "theirs"
+    if ours:
+        ours.name = "glTF Material Output"
+    new = [o for o in bpy.data.objects if o not in had]
+    for o in new:
+        if o.type == "ARMATURE":
+            o.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    meshes = [o for o in new if o.type == "MESH" and not any(o.name in c.objects for c in bpy.data.collections if c.name.startswith("glTF_not"))]
+    drawn = look.is_flat(masters)
+    for m in {x for o in meshes for x in o.data.materials if x and x.node_tree}:
+        if drawn:
+            m["flat"] = True
+        if m.use_backface_culling:
+            _one_sided(m)
+    keep = look.cloud
+    look.cloud = lambda obs: fit
+    try:
+        after = look.tiles(meshes, list(views), size=520, samples=48, label="game file")
+    finally:
+        look.cloud = keep
+    wires = look.tiles(meshes, list(views), mode="wires", size=520, samples=12)
+    diff = float(np.mean([np.abs(a[20:] - b[20:]).mean() for a, b in zip(before, after)]))
+    worst = (0., "", None)             # an average hides a small sharp fault, so find the worst patch and box it
+    for v, a, b in zip(views, before, after):
+        n, k = 13, a.shape[0] // 13 * 13
+        d = np.abs(a[:k, :k] - b[:k, :k]).max(2).reshape(k // n, n, k // n, n).mean((1, 3))
+        d[:2] = 0                       # the label
+        y, x = np.unravel_index(d.argmax(), d.shape)
+        if d[y, x] > worst[0]:
+            worst = (float(d[y, x]), str(v), (b, x * n, y * n, n))
+    if worst[2]:
+        b, x, y, n = worst[2]
+        lo, hi = np.array((x, y)) - n, np.array((x, y)) + 2 * n
+        for p, q in (((lo[0], lo[1]), (hi[0], lo[1])), ((hi[0], lo[1]), (hi[0], hi[1])), ((hi[0], hi[1]), (lo[0], hi[1])), ((lo[0], hi[1]), (lo[0], lo[1]))):
+            look.line(b, np.clip(p, 1, b.shape[0] - 2), np.clip(q, 1, b.shape[0] - 2), (1, .1, .1))
+    look.save(os.path.join(folder, "before-after.png"), look.grid(before + after + wires, len(views)))
+    for o in new:
+        bpy.data.objects.remove(o)
+    for a in set(bpy.data.actions) - acts:
+        bpy.data.actions.remove(a)
+    for o, h in was.items():
+        o.hide_render = h
+    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, boxed in %s" % (
+        diff * 100, len(views), worst[0] * 100, worst[1]))
+    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst[0] * 100, 1))

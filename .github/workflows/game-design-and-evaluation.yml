@@ -35,7 +35,7 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_package.py' -v
 
   look:
-    name: Viewer and painter on Blender ${{ matrix.blender }}
+    name: Commands on Blender ${{ matrix.blender }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -47,7 +47,5 @@ jobs:
       - name: Install Blender from the Blender Foundation's snap
         run: sudo snap install blender --classic --channel=${{ matrix.blender }}/stable
       - run: blender --version
-      - name: Draw and measure small models with planted faults
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_look.py' -v
-      - name: Paint small models and look at what came out
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_paint.py' -v
+      - name: Run the commands on small models
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_tools_*.py' -v

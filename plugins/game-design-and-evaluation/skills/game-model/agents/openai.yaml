@@ -1,4 +1,0 @@
-interface:
-  display_name: "Game Model"
-  short_description: "Make a finished 3D model for a game"
-  default_prompt: "Use $game-model to make this 3D model for my game."

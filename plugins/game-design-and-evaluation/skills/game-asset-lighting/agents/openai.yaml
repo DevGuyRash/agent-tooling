@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Lighting"
+  short_description: "Light a model or a place"
+  default_prompt: "Use $game-asset-lighting to light this scene."

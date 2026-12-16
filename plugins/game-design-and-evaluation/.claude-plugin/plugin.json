@@ -1,7 +1,7 @@
 {
   "name": "game-design-and-evaluation",
   "version": "0.1.0",
-  "description": "Make game-ready 3D models from a short request, then reshape, texture, move and review them, using Blender.",
+  "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
   "author": {
     "name": "Agent Tooling Contributors"
   },

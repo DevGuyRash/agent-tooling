@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Animation"
+  short_description: "Rig a model and make it move"
+  default_prompt: "Use $game-asset-animation to make this model walk."

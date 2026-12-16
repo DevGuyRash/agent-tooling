@@ -1,4 +1,0 @@
-interface:
-  display_name: "Game Texture"
-  short_description: "Give a 3D model believable surfaces"
-  default_prompt: "Use $game-texture to texture this model."

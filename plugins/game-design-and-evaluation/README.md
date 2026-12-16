@@ -8,69 +8,81 @@ Ask for a 3D model the way you'd ask a friend, and get one you can put in your g
 
 That sentence was the whole request. The agent painted the creature on the left, then built the one on the right in Blender with 127 bones, so every tentacle can drift and curl. It took thirteen minutes.
 
-You don't need to know how any of this works. The agent makes the decisions you didn't know were yours, paints what it's going to make, builds it one layer at a time and has somebody who didn't make it look it over. You get one file with the model, its colours, its skeleton and its movements inside, and the source to change it later.
+This release covers 3D: characters, creatures, weapons, props, vehicles, buildings and whole places, with their surfaces, movement, light and effects. Game mechanics, physics and engines come later. It's still being built, so expect things to change.
 
-This release covers 3D models. Game mechanics, levels and engines come later.
+## How it works
+
+Two ideas hold it together.
+
+**The agent decides, the tools measure.** A capable model knows what a good bison looks like. What it can't do is read a length off a picture, notice a hoof sliding four millimetres, or see the back of something it only looked at from the front. So the guides say what finished work looks like and leave the how to the agent, and the tools do what eyes and hands can't. As models get better, the guides can shrink and the tools stay useful.
+
+**The heavy original comes first, the game's copy last.** The agent builds the best version it can without worrying about size. At the end one command makes the light file a game loads, checks it against the original from every side, and says what's still missing.
+
+From your words to a file, it goes like this:
+
+1. **Decide what it is.** Your words may be half an idea. The agent works out who meets this thing, how big it is, what it has to do and what you forgot to mention, and goes ahead with the likeliest answer. It asks only when the answer would change what it builds.
+2. **See it finished first.** If you gave it a picture, that's the design. If not, it paints one, then paints the same thing from the front, side and back.
+3. **Measure the picture.** It points at the same spots in every view, and a tool works out where the camera stood and where those spots are in space.
+4. **Build it in layers.** Shape, surface, movement, light, effects. Each has its own guide, and after each the agent lays the model over the picture to see what's out of place.
+5. **Make the game's copy.** One command joins the parts, spends triangles and texture where somebody can see them, keeps moving parts moving, and adds lighter copies for far away.
+6. **Look at what you'll really get.** It opens the exported file fresh, turns it, plays it, and can't call it finished while a whole layer is missing.
+7. **Let somebody else look.** An agent that didn't make it names the three changes that would help most.
+
+## What's inside
+
+| Guide | What it covers |
+| --- | --- |
+| [Game Assets](skills/game-assets/SKILL.md) | The whole way from a sentence to a finished file. Start here |
+| [Game Asset Shape](skills/game-asset-shape/SKILL.md) | The form, in plain clay, until it matches the picture |
+| [Game Asset Texture](skills/game-asset-texture/SKILL.md) | Surfaces that look like what they're made of |
+| [Game Asset Animation](skills/game-asset-animation/SKILL.md) | Bones, hinges and movement |
+| [Game Asset Lighting](skills/game-asset-lighting/SKILL.md) | Light for a place or a model |
+| [Game Asset Effects](skills/game-asset-effects/SKILL.md) | Fire, smoke, magic, rain and everything else that happens |
+| [Game Asset Mesh](skills/game-asset-mesh/SKILL.md) | A light version of a heavy or messy model |
+| [Game Asset Review](skills/game-asset-review/SKILL.md) | Fresh eyes on a finished model, and what to fix first |
+
+Game Assets calls on the others. Each also works alone on a model you already have, wherever it came from.
+
+They share one set of commands, and you can run any of them yourself on any 3D file Blender can open.
+
+| Command | What it does |
+| --- | --- |
+| [sight.py](skills/game-assets/scripts/sight.py) | Finds where a picture was taken from and reads real positions off it |
+| [look.py](skills/game-assets/scripts/look.py) | Shows a file from every side and through its movements, lays it over a picture, and lists faults a picture hides |
+| [move.py](skills/game-assets/scripts/move.py) | Turns pivots, poses and contacts into finished movement |
+| [game.py](skills/game-assets/scripts/game.py) | Makes the light game file from the heavy original, and takes paint from a picture |
+| [film.py](skills/game-assets/scripts/film.py) | Films a scene or a movement, in pixel art too |
+| [show.py](skills/game-assets/scripts/show.py) | Makes the page you'd show people: portrait, every side and the numbers, for one model or several side by side |
+
+```sh
+python3 skills/game-assets/scripts/show.py goblin.glb -o goblin.png
+```
 
 ## What you need
 
-- [Blender](https://www.blender.org/download/) 4.5 or newer, which is free, and Python 3.9 or newer.
+- [Blender](https://www.blender.org/download/), which is free, and Python 3.9 or newer. It's being built on Blender 5.3 and is meant for 4.5 onwards.
 - An agent that can run commands on your computer, such as Codex or Claude Code.
-- An image tool, if your agent has one. Codex does. It paints the picture the model is built to match, and then it paints the model itself. Without one, the agent works the design out on the model and makes the surfaces with code.
+- An image tool, if your agent has one. It paints the picture the model is built to match. Without one, the agent works the design out on the model itself.
 
 You don't need a model generator, an account, an API key or any other paid tool.
 
 ## What you can ask for
 
 - "i need a treasure chest that opens"
-- "make an old abandoned swimming pool i can walk around in"
+- "make the place where you start the game. it's raining and you're a frog detective"
 - "my goblin looks plain and plastic, can you give it better textures?"
 - "the animations on my dragon are really stiff"
 - "this model is way too heavy for my game"
 - "is this ready for my game?"
 
-Say more when you care about something. If you have a drawing, give it that. If your game already has models, point to them so the new one fits in.
-
-## What's inside
-
-| Skill | What it does |
-| --- | --- |
-| [Game Model](skills/game-model/SKILL.md) | Takes a request from a sentence to a finished model |
-| [Game Shape](skills/game-shape/SKILL.md) | Sculpts the form in plain clay until it matches the picture |
-| [Game Mesh](skills/game-mesh/SKILL.md) | Makes the light version a game can run and puts the fine detail into its textures |
-| [Game Texture](skills/game-texture/SKILL.md) | Makes surfaces look like what they're made of |
-| [Game Animation](skills/game-animation/SKILL.md) | Gives a model a skeleton or hinges and brings it to life |
-| [Game Model Review](skills/game-model-review/SKILL.md) | Looks with fresh eyes and says what to change first |
-
-Game Model calls on the other five. Each also works alone on a model you already have, including one from a generator.
-
-They share two tools, and you can run both yourself. [look.py](skills/game-model/scripts/look.py) opens a finished file and draws it from every side, beside a person, small as on a game screen and through each of its movements. It also measures what a picture can't show, such as skin that tears in one frame or a surface that's inside out. [paint.py](skills/game-model/scripts/paint.py) takes pictures of a model that somebody painted over and puts the paint back onto the model.
-
-```sh
-python3 skills/game-model/scripts/look.py goblin.glb
-```
+Say more when you care about something. If you have a picture, give it that, because nothing helps more. If your game already has models, point to them so the new one fits in.
 
 ## Questions people ask
 
-**How long does it take?** Eight to twenty minutes in our tests, with GPT-6.3 Astra at medium effort. A prop is at the short end and an animated character at the long end.
+**Why do I get two versions?** The master has its wrinkles, folds and chips as real shape and can be very heavy. The game gets a light copy wearing a picture of those details, so it looks almost the same and runs fast. Keep the master, because every later change starts there.
 
-**Do I need a master copy and a game copy?** You'll often get both. The master has its wrinkles, folds and chips as real shape and can be very heavy. The game gets a light copy wearing a picture of those details, so it looks almost the same and runs fast. Keep the master, because every later change starts there. Something plain, like a crate or a toy robot, can be light from the start.
-
-**How many triangles should a model have?** As many as its outline and its bends need, for how close the player gets and how many are on screen at once. A villain you talk to can spend far more than a barrel in the corner.
+**How many triangles should a model have?** As many as its outline and its bends need, for how close the player gets and how many are on screen at once. A villain you talk to can spend far more than a barrel in the corner. `show.py` tells you where yours stands and whose limits it goes by.
 
 **Can't it all be pure code, with no model at all?** Code that draws as it runs is a wonderful way to make fire, water, skies and portals. It stays tiny and never gets blurry. For characters and things you pick up, the work moves to every pixel of every frame, and other tools can't open or animate the result. So the agent writes code to build your model and gives you an ordinary one that any engine can load.
 
-**Will it look as good as the painting?** Close, and closer for simple shapes than for hands, faces, cloth and rough stone. The skills say what finished work looks like and leave the how to the agent, so results should improve as models do.
-
 **What do I do with the file?** Import it. The agent tells you how fast a walk should travel and when an attack lands. Some engines play each clip once unless you switch on looping for walks and idles.
-
-## Checks
-
-From the repository root:
-
-```sh
-just test-game-models
-python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_package.py'
-```
-
-The first needs Blender. It draws, measures and paints small test models with planted faults. The second checks that the package is whole and that both Codex and Claude Code can load it. Neither can tell you how good a model looks. For that, ask for something and look at it.

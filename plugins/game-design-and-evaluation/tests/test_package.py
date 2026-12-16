@@ -31,7 +31,8 @@ class PackageTests(unittest.TestCase):
         self.assertTrue((PLUGIN / codex["skills"]).is_dir())
 
     def test_every_skill_can_be_found_and_chosen(self):
-        self.assertEqual([skill.name for skill in SKILLS], ["game-animation", "game-mesh", "game-model", "game-model-review", "game-shape", "game-texture"])
+        self.assertEqual([skill.name for skill in SKILLS], ["game-asset-animation", "game-asset-effects", "game-asset-lighting", "game-asset-mesh", "game-asset-review", "game-asset-shape",
+                                                             "game-asset-texture", "game-assets"])
         for skill in SKILLS:
             with self.subTest(skill=skill.name):
                 _, metadata, body = (skill / "SKILL.md").read_text(encoding="utf-8").split("---", 2)
@@ -55,7 +56,7 @@ class PackageTests(unittest.TestCase):
     def test_every_paragraph_and_step_has_its_own_line(self):
         """A lost line break turns two steps into one, and an agent then follows only the first."""
         def prose(line):
-            return line.strip() and not re.match(r"\s*([-*+|#>]|\d+\.|!\[)", line)
+            return line.strip() and not re.match(r" {4}|\s*([-*+|#>]|\d+\.|!\[)", line)
 
         for path in PLUGIN.rglob("*.md"):
             text = path.read_text(encoding="utf-8").split("\n---\n", 1)[-1]
