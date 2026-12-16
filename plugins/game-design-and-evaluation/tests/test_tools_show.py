@@ -69,10 +69,14 @@ class Show(unittest.TestCase):
         self.assertIn("draw calls 2 (good);", after)
 
     def test_somebody_elses_notes_beside_a_model_are_left_alone(self):
-        shutil.copy(self.work / "Crate.glb", self.work / "Noted.glb")
+        names = []
         for notes in '{"master": {"triangles": 5}}', '["shopping"]', "not even json":
-            (self.work / "Noted.json").write_text(notes, encoding="utf-8")
-            self.assertNotIn("master", self.show("Noted.glb", "-o", "noted.png", "--short", "--stats", "triangles"))
+            names.append(f"Noted{len(names)}.glb")
+            shutil.copy(self.work / "Crate.glb", self.work / names[-1])
+            (self.work / names[-1]).with_suffix(".json").write_text(notes, encoding="utf-8")
+        told = self.show(*names, "-o", "noted.png", "--short", "--stats", "triangles")
+        self.assertEqual(told.count("triangles 12 (good)"), 3)
+        self.assertNotIn("master", told)
 
     def test_requests_go_to_all_or_to_each(self):
         self.show("Crate.glb", "Turned.glb", "-o", "said.png", "--short", "--words", "a red crate", "a red crate, the other way round")

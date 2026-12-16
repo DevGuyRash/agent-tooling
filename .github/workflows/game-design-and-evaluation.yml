@@ -1,15 +1,8 @@
 name: Game Design & Evaluation plugin
 
-on:
+on:         # everything else runs on the author's computer, with `just test-game-models`
   pull_request:
-    paths:
-      - 'plugins/game-design-and-evaluation/**'
-      - '.agents/plugins/marketplace.json'
-      - '.claude-plugin/marketplace.json'
-      - 'scripts/plugin_port.py'
-      - '.github/workflows/game-design-and-evaluation.yml'
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'plugins/game-design-and-evaluation/**'
       - '.agents/plugins/marketplace.json'
@@ -21,9 +14,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: game-design-and-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   package:
     name: Package and both-host roundtrips
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -34,21 +32,28 @@ jobs:
       - name: Validate package, catalogues, links, and conversion fidelity
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_package.py' -v
 
-  look:
-    name: Commands on Blender ${{ matrix.blender }}, ${{ matrix.part.name }}
+  commands:
+    name: Commands on Blender ${{ matrix.blender }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        blender: [4.5lts, 5.2lts, latest]
-        part:       # without a graphics card, all of it at once takes longer than a job should
-          - { name: game files, files: 'test_tools_game.py' }
-          - { name: the rest, files: 'test_tools_[!g]*.py' }
+        blender: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["4.5lts", "5.2lts", "latest"]' || '["4.5lts", "latest"]') }}
     steps:
       - uses: actions/checkout@v6
       - name: Install Blender from the Blender Foundation's snap
         run: sudo snap install blender --classic --channel=${{ matrix.blender }}/stable
       - run: blender --version
-      - name: Run the commands on small models
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p '${{ matrix.part.files }}' -v
+      - name: Run each command once
+        if: github.event_name == 'pull_request'
+        working-directory: plugins/game-design-and-evaluation/tests
+        run: >-
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_tools_film test_tools_look test_tools_motion test_tools_originals
+          test_tools_show.Show.test_one_file_makes_a_page_with_its_own_numbers
+          test_tools_game.Game.test_a_tube_keeps_the_rings_it_bends_at
+          test_tools_game.Game.test_patterns_twins_and_lit_pictures_survive
+      - name: Run every test, when started by hand
+        if: github.event_name == 'workflow_dispatch'
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_tools_*.py' -v
