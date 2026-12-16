@@ -95,6 +95,20 @@ def line(a, p, q, color, w=1):
     return a
 
 
+def apart(before, after, top=0):
+    """How far two sets of pictures of the same views differ: the average, then the worst patch as its share, which picture, x, y and width. An average hides a small sharp
+    fault. The first rows hold a label."""
+    worst = (0., 0, 0, 0, 1)
+    for i, (a, b) in enumerate(zip(before, after)):
+        n = a.shape[0] // 40
+        k = n * 40
+        d = np.abs(a[:k, :k, :3] - b[:k, :k, :3]).max(2).reshape(40, n, 40, n).mean((1, 3))
+        d[:-(-top // n)] = 0
+        y, x = np.unravel_index(d.argmax(), d.shape)
+        worst = max(worst, (float(d[y, x]), i, int(x) * n, int(y) * n, n), key=lambda w: w[0])
+    return float(np.mean([np.abs(a[top:, :, :3] - b[top:, :, :3]).mean() for a, b in zip(before, after)])), worst
+
+
 def grid(tiles, cols, gap=4, back=.12):
     """Several pictures on one page."""
     H, W = max(t.shape[0] for t in tiles), max(t.shape[1] for t in tiles)

@@ -23,7 +23,7 @@ From your words to a file, it goes like this:
 1. **Decide what it is.** Your words may be half an idea. The agent works out who meets this thing, how big it is, what it has to do and what you forgot to mention, and goes ahead with the likeliest answer. It asks only when the answer would change what it builds.
 2. **See it finished first.** If you gave it a picture, that's the design. If not, it paints one, then paints the same thing from the front, side and back.
 3. **Measure the picture.** It points at the same spots in every view, and a tool works out where the camera stood and where those spots are in space.
-4. **Build it in layers.** Shape, surface, movement, light, effects. Each has its own guide, and after each the agent lays the model over the picture to see what's out of place.
+4. **Build it in layers.** Shape, surface, movement, light, effects. Each has its own guide, and after each the agent lays the model over the picture to see what's out of place. For the surface it photographs its own model and paints over the photograph, so every stroke lands back on the model where it belongs.
 5. **Make the game's copy.** One command joins the parts, spends triangles and texture where somebody can see them, keeps moving parts moving, and adds lighter copies for far away.
 6. **Look at what you'll really get.** It opens the exported file fresh, turns it, plays it, and can't call it finished while a whole layer is missing.
 7. **Let somebody else look.** An agent that didn't make it names the three changes that would help most.
@@ -65,6 +65,24 @@ python3 skills/game-assets/scripts/show.py goblin.glb -o goblin.png
 - An image tool, if your agent has one. It paints the picture the model is built to match. Without one, the agent works the design out on the model itself.
 
 You don't need a model generator, an account, an API key or any other paid tool.
+
+## Install
+
+In Claude Code:
+
+```sh
+claude plugin marketplace add DevGuyRash/agent-tooling
+claude plugin install game-design-and-evaluation@agent-tooling
+```
+
+In Codex:
+
+```sh
+codex plugin marketplace add DevGuyRash/agent-tooling
+codex plugin add game-design-and-evaluation@agent-tooling
+```
+
+Then start a new conversation and ask for something. Say it's for your game, because that's what makes the agent reach for these guides.
 
 ## What you can ask for
 

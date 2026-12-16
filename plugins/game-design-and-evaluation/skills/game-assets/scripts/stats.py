@@ -13,53 +13,80 @@ WORDS = (1 / 3, "good"), (2 / 3, "fair"), (math.inf, "heavy")
 MOST = 6
 
 TARGETS = dict(pc="a PC or console", phone="a phone or standalone headset")
-ROLES = dict(main="the main character", character="a character", crowd="one of a crowd", prop="a prop", place="a whole place")
+ROLES = dict(main="the main character", held="something in the player's hands", character="a character", crowd="one of a crowd", prop="a prop", place="a whole place",
+             master="the heavy original")  # a master isn't judged, since no game loads it
 
-# Good up to the first number, heavy from the second, for one model. Hardly anybody publishes limits for a single model. VRChat does, for one person among many in a
-# room: the best and the last of its ranks (https://creators.vrchat.com/avatars/avatar-performance-ranking-system, October 2026). Its material slots are draw calls.
-VRCHAT = dict(
+# Good up to the first number, heavy from the second. Good is what studios budget for a model like this. Heavy is the most that anybody ships or lets in.
+# Nobody publishes a limit for everything, so each entry below says where its range comes from, and the page repeats that.
+
+# One person among many in a room, and what the others fall back on.
+# VRChat's ranks, October 2026, from the best to the last: all five numbers, where its material slots are draw calls. Sansar takes 40,000 triangles, Spatial 4 parts on a phone
+# and 100 on a PC. Google asks for 10 materials at most, Unreal for 75 bones in a part on phones.
+# https://creators.vrchat.com/avatars/avatar-performance-ranking-system https://docs.sansar.com/latest/avatar-creation/managingavataritems/importing-avatar-related-items
+PERSON = dict(
     pc=dict(triangles=(32_000, 70_000), draws=(4, 32), materials=(4, 32), memory=(40, 150), bones=(75, 400)),
     phone=dict(triangles=(7_500, 20_000), draws=(1, 4), materials=(1, 4), memory=(10, 40), bones=(75, 150)),
 )
-# One object, for the web and phones: Khronos' 3D Commerce guidelines of 2020, and Google Scene Viewer for the largest file.
-KHRONOS = dict(triangles=(50_000, 100_000), file=(5, 15))
+# A file to load from the web: what Khronos asks for, and where Google's Scene Viewer refuses.
+# https://github.com/KhronosGroup/3DC-Asset-Creation https://developers.google.com/ar/develop/scene-viewer
+WEB = (5, 15)
 
-
-def times(limits, k):
-    return {name: (good * k, heavy * k) for name, (good, heavy) in limits.items()}
-
-
-# What each is judged by, and whose word that is.
+# What each is judged by, and whose word that is. Where a source counts polygons, two triangles make one.
 LIMITS = {
     "pc": {
-        "main": (times(VRCHAT["pc"], 3), "our estimate, three times VRChat's ranks for one person among many"),
-        "character": (VRCHAT["pc"], "VRChat's avatar ranks"),
-        "crowd": (times(VRCHAT["pc"], 0.25), "our estimate, a quarter of VRChat's avatar ranks"),
-        "prop": ({**VRCHAT["pc"], **KHRONOS}, "Khronos for triangles and file size, VRChat's ranks for the rest"),
-        "place": (dict(triangles=(2_000_000, 10_000_000), draws=(1_000, 4_000), memory=(1_000, 4_000)), "our estimate, since nobody publishes one"),
+        # Overwatch: 30,000 for a hero and 30 MB with the weapon, 256 bones. Killzone Shadow Fall: 40,000. God of War's Kratos: 80,000 polygons.
+        # https://www.gosugamers.net/overwatch/news/35188-interesting-insight-into-overwatch-tech-art
+        # https://www.guerrilla-games.com/media/News/Files/GDC2014_Valient_Killzone_Graphics.pdf
+        # https://blog.playstation.com/2019/12/16/the-polygonal-evolution-of-5-iconic-playstation-characters/
+        "main": ({**PERSON["pc"], "triangles": (40_000, 160_000), "memory": (30, 150), "bones": (256, 400)},
+                 "from the budgets of Overwatch and Killzone to God of War's Kratos"),
+        # Overwatch: 15,000 for a hero's weapons. Team Fortress 2: 6,500 polygons. Nobody publishes an upper end. https://www.teamfortress.com/workshop/
+        "held": ({**PERSON["pc"], "triangles": (15_000, 60_000)}, "Overwatch's budget for weapons. Where triangles get heavy is our estimate"),
+        "character": (PERSON["pc"], "what online worlds allow for one person among many"),
+        # Dota 2: 2,000 to 3,500 for small units and pets, 60 bones. https://www.dota2.com/workshop/requirements https://support.steampowered.com/kb/8986-WRAZ-1046
+        "crowd": (dict(triangles=(3_500, 10_000), draws=(1, 4), materials=(1, 4), memory=(5, 20), bones=(60, 150)),
+                  "Valve's budgets for the small units of Dota 2. Where it gets heavy is our estimate"),
+        # Epic for Fortnite: 400 to 9,000 polygons by size and detail, with care above 20,000 vertices. Roblox refuses meshes above 20,000. Khronos and Google: 100,000 for one thing alone.
+        # https://dev.epicgames.com/documentation/en-us/fortnite/fortniteready-assets-best-practices-in-fortnite https://create.roblox.com/docs/art/modeling/specifications
+        "prop": ({**PERSON["pc"], "triangles": (20_000, 100_000), "file": WEB},
+                 "from Epic's and Roblox's for a prop to Khronos' and Google's for one thing shown alone"),
+        # Doom Eternal: 3 million in view. Modern Warfare: 16 million at most. Console games: 2,000 to 3,000 draw calls. GTA V: 4,155.
+        # https://advances.realtimerendering.com/s2020/RenderingDoomEternal.pdf https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/
+        # https://blog.activision.com/call-of-duty/2019-06/Initial-Intel-Call-of-Duty-Modern-Warfares-game-engine-is-put-through-its-paces
+        "place": (dict(triangles=(3_000_000, 16_000_000), draws=(2_000, 4_000), memory=(1_000, 4_000)),
+                  "from Doom Eternal's budget for all it shows at once to the most in Modern Warfare. Texture memory is our estimate"),
     },
     "phone": {
-        "main": (times(VRCHAT["phone"], 3), "our estimate, three times VRChat's ranks for one person among many"),
-        "character": (VRCHAT["phone"], "VRChat's avatar ranks"),
-        "crowd": (times(VRCHAT["phone"], 0.25), "our estimate, a quarter of VRChat's avatar ranks"),
-        "prop": ({**VRCHAT["phone"], "file": KHRONOS["file"]}, "Khronos for file size, VRChat's ranks for the rest"),
-        # Meta's ranges for all a Quest 2 or 3 draws at once, and Epic's 700 draw calls for everything in view on a phone.
-        "place": (dict(triangles=(750_000, 1_800_000), draws=(200, 700)), "Meta's and Epic's budgets for everything in view"),
+        # Google's robot: 11,000. Roblox's body: 10,742. Spatial refuses above 22,500.
+        # https://developer.android.com/games/optimize/geometry https://create.roblox.com/docs/art/characters/specifications https://docs.spatial.io/components/custom-avatars
+        "main": ({**PERSON["phone"], "triangles": (11_000, 22_500)}, "Google's, Roblox's and Spatial's for one figure"),
+        # Roblox: 4,000 for something worn or carried.
+        "held": ({**PERSON["phone"], "triangles": (4_000, 10_000)}, "Roblox's for something worn or carried. Where triangles get heavy is our estimate"),
+        "character": (PERSON["phone"], "what online worlds allow for one person among many"),
+        # Google's demo of an army: 360 for a soldier, 3,000 for the largest thing around them.
+        "crowd": (dict(triangles=(1_000, 3_000), draws=(1, 2), materials=(1, 2), memory=(1, 5), bones=(30, 75)), "Google's demo of an army on a phone. All but the triangles are our estimate"),
+        # Epic's table for Fortnite covers phones too. Google: 50,000 at best for one thing shown alone.
+        "prop": ({**PERSON["phone"], "triangles": (9_000, 50_000), "file": WEB}, "from Epic's for a prop to Google's for one thing shown alone"),
+        # Epic and Sketchfab: 500,000. Meta: 1.8 million and 300 draw calls for a Quest 3. Arm: 1,000 draw calls.
+        # https://developers.meta.com/vr/documentation/unity/unity-perf/ https://help.sketchfab.com/en/articles/16152043
+        "place": (dict(triangles=(500_000, 1_800_000), draws=(300, 1_000)), "Epic's, Meta's and Arm's for all that's in view"),
     },
 }
 
 
 class Stat(NamedTuple):
     title: str
+    means: str  # for somebody who has never heard the word
     worth: "Callable | None"  # what its limits apply to, or None where more is neither better nor worse
     say: Callable  # the number, as people read it
-    means: Callable  # the line under it
+    note: Callable  # what else to know about this model's number
 
 
 class Cell(NamedTuple):
     title: str
-    number: str
     means: str
+    number: str
+    note: str = ""
     load: "float | None" = None  # from 0, good, to 1, heavy
     word: str = ""
 
@@ -87,18 +114,27 @@ def length(metres, imperial=False):
     return f"{metres * 100:.1f} cm" if metres >= 0.01 else f"{metres * 1000:.2g} mm"
 
 
+def far_away(f):
+    if f["lighter"] is None:  # a master never goes into a game
+        return ""
+    return "Far away " + ", then ".join(f"{n:,}" for n in f["lighter"]) if f["lighter"] else f["about"] or "No lighter copy for far away"
+
+
+def across(f):
+    wide, deep = (length(v, f["imperial"]) for v in f["extent"][:2])
+    return f"{wide} wide, {deep} deep" + ("" if 0.005 < max(f["extent"]) < 800 else ". Check its scale")
+
+
 STATS = {
-    "triangles": Stat("TRIANGLES", lambda f: f["triangles"], lambda f: f"{f['triangles']:,}",
-                      lambda f: "far away: " + ", then ".join(f"{n:,}" for n in f["lighter"]) if f["lighter"] else f["about"] or "no lighter copy for far away"),
-    "draws": Stat("DRAW CALLS", lambda f: f["draws"], lambda f: f"{f['draws']:,}", lambda f: "with " + quantity(f["materials"], "material")),
-    "memory": Stat("TEXTURE MEMORY", lambda f: f["memory"], lambda f: f"{f['memory']:,.3g} MB" if f["pictures"] else "none",
-                   lambda f: f"{quantity(f['pictures'], 'picture')}, the largest {f['largest']:,} px" if f["pictures"] else "plain colours only"),
-    "bones": Stat("BONES", lambda f: f["bones"], lambda f: f"{f['bones']:,}", lambda f: "to bend it with" if f["bones"] else "moves in whole parts"),
-    "clips": Stat("MOVEMENT", None, lambda f: quantity(len(f["clips"]), "clip") if f["clips"] else "none", lambda f: ", ".join(f["clips"]) or "nothing moves"),
-    "materials": Stat("MATERIALS", lambda f: f["materials"], lambda f: f"{f['materials']:,}", lambda _: "each is a draw call of its own"),
-    "file": Stat("FILE SIZE", lambda f: f["bytes"] / 1e6, lambda f: f"{f['bytes'] / 1e6:,.3g} MB", lambda _: "to download and load"),
-    "size": Stat("REAL SIZE", None, lambda f: length(f["extent"][2], f["imperial"]),
-                 lambda f: ("" if 0.005 < max(f["extent"]) < 800 else "check its scale: ") + "tall, {} wide, {} deep".format(*(length(v, f["imperial"]) for v in f["extent"][:2]))),
+    "triangles": Stat("TRIANGLES", "flat pieces its surface is made of", lambda f: f["triangles"], lambda f: f"{f['triangles']:,}", far_away),
+    "draws": Stat("DRAW CALLS", "separate jobs for the graphics card", lambda f: f["draws"], lambda f: f"{f['draws']:,}", lambda _: ""),
+    "memory": Stat("TEXTURE MEMORY", "room its pictures take on the graphics card", lambda f: f["memory"], lambda f: f"{f['memory']:,.3g} MB" if f["pictures"] else "none",
+                   lambda f: f"{quantity(f['pictures'], 'picture')}, the largest {f['largest']:,} px" if f["pictures"] else "Plain colours only"),
+    "bones": Stat("BONES", "joints that bend it", lambda f: f["bones"], lambda f: f"{f['bones']:,}" if f["bones"] else "none", lambda _: ""),
+    "clips": Stat("MOVEMENTS", "clips a game can play", None, lambda f: f"{len(f['clips'])}" if f["clips"] else "none", lambda f: ", ".join(f["clips"])),
+    "materials": Stat("MATERIALS", "kinds of surface, each drawn by itself", lambda f: f["materials"], lambda f: f"{f['materials']:,}", lambda _: ""),
+    "file": Stat("FILE SIZE", "to download and load", lambda f: f["bytes"] / 1e6, lambda f: f"{f['bytes'] / 1e6:,.3g} MB", lambda _: ""),
+    "size": Stat("REAL SIZE", "how tall it is in the game", None, lambda f: length(f["extent"][2], f["imperial"]), across),
 }
 
 
@@ -120,18 +156,23 @@ def load(value, good, heavy):
     return min(1.0, max(0.0, (1 + math.log(value / good) / math.log(heavy / good)) / 3))
 
 
-def cells(facts, names, target="pc", role="prop"):
-    """A model's numbers, each with how heavy it is. One that nobody can judge, or that isn't there, has no load."""
-    limits = LIMITS[target][role][0]
+def cells(facts, names, target="pc", role="prop", master=None):
+    """A model's numbers, each with how heavy it is and, for the game's copy of a master, what that saved. One that nobody can judge, or that isn't there, has no load."""
+    limits = LIMITS[target][role][0] if role in LIMITS[target] else {}
     for name in names:
         stat = STATS[name]
-        share = word = None
-        if stat.worth and name in limits and (value := stat.worth(facts)):
-            share = load(value, *limits[name])
-            word = next(word for most, word in WORDS if share <= most)
-        yield Cell(stat.title, stat.say(facts), stat.means(facts), share, word or "")
+        load_, word, note = None, "", stat.note(facts)
+        if stat.worth and (value := stat.worth(facts)):
+            if name in limits:
+                load_ = load(value, *limits[name])
+                word = next(word for most, word in WORDS if load_ <= most)
+            if master and (was := stat.worth(master)) and was != value:
+                note = ". ".join(filter(None, [f"{value / was:.0%} of the master" if value < was else "More than the master", note]))
+        yield Cell(stat.title, stat.means, stat.say(facts), note, load_, word)
 
 
 def basis(target, role):
     """What the colours mean, for the foot of the page."""
-    return f"Green to red: light to heavy for {TARGETS[target]}, as {ROLES[role]}. Limits: {LIMITS[target][role][1]}."
+    if role == "master":
+        return "Read from the file itself. This is the heavy original, so its numbers aren't judged. A game needs the lighter copy that game.py makes from it."
+    return f"Read from the file itself. Green is light work for {TARGETS[target]}, red is heavy, for {ROLES[role]}. Limits gathered from what studios and platforms publish, here {LIMITS[target][role][1]}."

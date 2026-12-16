@@ -5,7 +5,7 @@ description: Give a 3D model surfaces that look like what they're made of, in te
 
 # Game Asset Texture
 
-Give every part its own colour, place by hand what must be exact, such as a face, a badge or a pattern, and [game.py](../game-assets/scripts/game.py) paints the rest: `game.py fox.blend --paint design.png` finds each colour's fur, stone, leather or brushwork in the picture and grows it over the whole model, without a seam. Then turn the model round and see what it can't know.
+Photograph the model with `look.py fox.blend --to-paint -o plain.png`, have your image tool paint over that photograph as `painted.png` beside it, and `game.py fox.blend --paint painted.png` puts the paint back on the model, each stroke where it was. Give every part its own colour before you do, and place by hand what must be exact, such as a face, a badge or a pattern.
 
 They want to believe it's real, or beautifully painted, when they walk up to it. They'll say "make it look old" and mean a hundred small decisions about where and why.
 
@@ -17,11 +17,14 @@ Name each surface as something particular, with a maker and an age, such as lime
 
 Detail scattered by code looks like noise, because it doesn't know what fur or old plaster looks like. A picture does, so the paint comes from pictures.
 
-1. **Have the design painted large,** and then as a sheet from the front, side and back at one scale, in plain even light without shine or shadow. If you were given a finished model, draw its sides with `look.py fox.glb --view left --as flat` and have an image tool paint over those, with every outline and feature staying exactly where it is.
-2. **Colour the parts in the design's colours,** so fur, horn and leather are told apart. One colour per stuff is enough, and a soft change from dark to light survives.
-3. **Place by hand whatever must stay whole,** such as an eye, a stripe, a badge, a word or a woven pattern. Cut it out of the sheet, or paint it up close and straight on, and lay it on a surface of its own. A mark that crosses from one view of the sheet to another doubles, because two views never agree to the pixel.
-4. **Let `game.py --paint` grow the rest,** and open the `paint.png` it writes. It shows which spot of the picture became which colour's paint. If a spot is wrong, too small or has something else in it, point at a better one with `--paint "#c08040=x,y,width,height"`. If the picture has no clean spot, have one painted: that stuff alone, flat and filling the picture.
-5. **Turn the model all the way round** beside the sheet, `--as flat` first and then in light. Form that's painted rather than built, such as a fold, a lock of hair or the planes of a face, follows the shape, so cut that from the sheet and lay it on its part. Take the piece from inside the part's outline, so no background comes along.
+1. **Colour the parts in the design's colours,** so fur, horn and leather are told apart. One colour per stuff is enough, and a soft change from dark to light survives.
+2. **Place by hand whatever must stay whole,** such as an eye, a stripe, a badge, a word or a woven pattern. Cut it out of the design, or paint it up close and straight on, and lay it on a surface of its own.
+3. **Photograph it** with `look.py fox.blend --to-paint -o plain.png`, all four sides on one sheet. For a place, add `--view camera` and stand where the player will.
+4. **Have your image tool paint over plain.png,** with the design beside it, and save that as `painted.png` in the same folder. Tell it what the picture is for: "This is a 3D model that's still in plain colours. Paint over it, so that it looks like the one in the design. The paint goes back onto the model, so every object, edge and face stays exactly where it is and the same size. Nothing is added, moved or taken away, and the light stays as even as it is now. What you add is what each thing is made of." If something moved, have it painted once more.
+5. **Put it back on** with `game.py fox.blend --paint painted.png`, and open the `before-after.png` it writes. Where no photograph reached, the paint grows out of the same colour beside it.
+6. **Turn the model all the way round,** `--as flat` first and then in light.
+
+A picture that wasn't painted over a photograph works too, such as the design itself. Then `game.py --paint design.png` finds a clean spot of each colour's fur, stone or leather in it and grows that over the model. `paint.png` shows which spots it took, and `--paint "#c08040=x,y,width,height"` points it at a better one.
 
 A floor, a hillside or a wall too big for one sheet gets a flat piece that repeats without a seam. Then break up the repeat where feet, water or time would have.
 

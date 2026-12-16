@@ -19,10 +19,12 @@ These commands in [scripts](scripts) do what eyes and hands can't. Each opens an
 
     python3 scripts/sight.py points.txt -o measured.json                  where a picture was taken from, and real positions read off it
     python3 scripts/look.py Fox.blend --view camera --beside design.png   your model laid over the picture
-    python3 scripts/move.py Fox.blend moves.json                         pivots, poses and contacts baked into Fox-motion.blend
-    python3 scripts/game.py Fox-motion.blend --name Fox --paint design.png   paint from the picture and a light game copy
+    python3 scripts/look.py Fox.blend --to-paint -o plain.png             your model in even light, for your image tool to paint over
+    python3 scripts/move.py Fox.blend moves.json                          pivots, poses and contacts baked into Fox-motion.blend
+    python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   that paint back on the model, in a light game copy
     python3 scripts/look.py game/Fox.glb                                  every side and movement. Fails while a whole layer is missing
     python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
+    python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
 
 ## Decide what it is
 
@@ -50,7 +52,7 @@ You judge pictures well and measure them badly, so point at things and let the t
 
 1. **Measure.** If you're working from a picture, mark what you recognise in the design and its other sides, and `sight.py` finds where each was seen from and where in space those points really are.
 2. **Shape**, with [Game Asset Shape](../game-asset-shape/SKILL.md). Build onto those points. While it's still rough, do with it what they'll do. Sit on it, swing it, walk behind it. A design that can't work shows it now, when it costs nothing to change.
-3. **Surface**, with [Game Asset Texture](../game-asset-texture/SKILL.md). Give every part its own colour, place by hand what must be exact, such as a face, a badge or a pattern, and `game.py --paint` grows the rest out of the design. Plain colours are only the undercoat, however tidy they look.
+3. **Surface**, with [Game Asset Texture](../game-asset-texture/SKILL.md). Give every part its own colour, and place by hand what must be exact, such as a face, a badge or a pattern. Then photograph the model with `look.py --to-paint`, have your image tool paint over the photograph, and `game.py --paint` puts that paint back on the model where it was. Plain colours are only the undercoat, however tidy they look.
 4. **Movement**, if anything moves, with [Game Asset Animation](../game-asset-animation/SKILL.md). Give `move.py` the pivots, the telling poses and what stays in contact. Run `game.py` on its moving copy.
 5. **Light**, if it's a place or something on it glows, with [Game Asset Lighting](../game-asset-lighting/SKILL.md).
 6. **Effects**, for what happens rather than what stands there, such as fire, smoke, magic and running water, with [Game Asset Effects](../game-asset-effects/SKILL.md).
@@ -65,7 +67,7 @@ When they want many, such as a forest, a crowd or a box of loot, do that with on
 
 ## Hand it over
 
-What you built can be as heavy as it likes. `game.py` makes the file their game loads from it. It grows the paint if you name a picture, joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
+What you built can be as heavy as it likes. `game.py` makes the file their game loads from it. It puts on the paint from the picture you name, joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
 
 Open that file with `look.py`, not the one you built, and go on until it no longer says NOT FINISHED. Then do with it what they'll do. Walk the route through it, open the lid, go from the walk into the attack. It stands at its true size, facing forward, on the ground.
 
@@ -73,4 +75,4 @@ Give the file, the design and the person's own words to another agent that start
 
 For a scene, reopen the `.blend` you're handing over. Move the camera well to one side and play it. What comes into view behind things? What passes in front of what? Move a lamp. Do the shadows and reflections follow? Restore the view and light and film every frame from that file. If anything needs drawing over the film, it's still missing from the scene.
 
-Give them the game file and, for a scene, the whole editable scene with the picture or film you took of it. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.
+Give them the game file, the page `show.py` makes of it and, for a scene, the whole editable scene with the picture or film you took of it. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.

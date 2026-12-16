@@ -253,9 +253,10 @@ class Studio:
         bpy.data.images.remove(image)
         return colors.reshape(height, width, 4)[::-1].copy()
 
-    def stand_person(self, x, y, floor):
+    def stand_person(self, x, y, floor, turns=0):
         if self.person is None:
             self.person = make_person(self)
+        self.person.rotation_euler.z = math.radians(90 * turns)
         self.person.scale = (self.scale,) * 3
         self.person.location = Vector((x, y, floor)) * self.scale
 
@@ -723,17 +724,23 @@ def overview(studio, subject, motions):
     return rows
 
 
-def beside_person(studio, subject, label, side):
-    """How big it is, next to somebody."""
+def beside_person(studio, subject, label, side, turns=0):
+    """How big it is, next to somebody, seen from the front or some quarter turns round."""
     center, floor = (subject.low + subject.high) / 2, float(subject.low[2])
-    studio.stand_person(float(subject.low[0]) - 0.45, float(center[1]), floor)
-    low, high = np.minimum(subject.low, [subject.low[0] - 0.8, center[1] - 0.2, floor]), np.maximum(
-        subject.high, [subject.low[0], center[1] + 0.2, floor + PERSON]
-    )
+    small = subject.size < 0.7
+    if small:  # at a hand, not lost at somebody's feet
+        floor -= 0.75
+    right = np.array([(1, 0), (0, 1), (-1, 0), (0, -1)][turns % 4])
+    spot = center[:2] - right * (np.abs(right) @ (subject.high - subject.low)[:2] / 2 + (0.3 if small else 0.45))
+    reach = np.where(right, 0.35, 0.2)
+    studio.stand_person(float(spot[0]), float(spot[1]), floor, turns)
+    low, high = np.minimum(subject.low, [*spot - reach, floor]), np.maximum(subject.high, [*spot + reach, floor + PERSON])
+    if small:
+        low[2], high[2] = subject.low[2] - 0.2, max(subject.high[2], floor + 1.15)
     radius = float(np.linalg.norm(high - low)) / 2
     studio.set_ground(center, floor, radius)
     studio.ground.hide_render = studio.person.hide_render = False
-    tile = studio.shoot(label, (low + high) / 2, radius, 0, 6, side)
+    tile = studio.shoot(label, (low + high) / 2, radius, 90 * turns, 6, side)
     studio.ground.hide_render = studio.person.hide_render = True
     return tile
 

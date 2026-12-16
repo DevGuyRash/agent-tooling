@@ -22,6 +22,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+import measure
 import wants
 from .unfold import _loops
 from . import coat, look, parts, unfold
@@ -935,6 +936,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             o.select_set(True)
         bpy.ops.object.convert(target="MESH")
     masters = [bpy.data.objects[o.name] for o in masters]
+    slots, images = measure.surfaces([p for p in measure.collect() if p.owner in set(masters)])
+    heavy = dict(draws=len(slots), materials=len(set(slots)), memory=round(measure.megabytes(images), 3), images=[list(i.size) for i in images])
     quads = bool(arm) if quads is None else quads
     cull = not arm if cull is None else cull
     old_pose = arm.data.pose_position if arm else None
@@ -1478,7 +1481,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
         _file(o, "master")
     for o in game:
         _file(o, "game")
-    report = dict(name=name, master_triangles=int(master_tris), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
+    report = dict(name=name, master=dict(triangles=int(master_tris), **heavy), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
                   materials=len({m for o in game for m in o.data.materials}), objects=len(game), bones=len(arm.data.bones) if arm else 0,
                   clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
     if check:
@@ -1834,17 +1837,9 @@ def _check(path, folder, masters, game, arm, views, before, fit):
     finally:
         look.cloud = keep
     wires = look.tiles(meshes, list(views), mode="wires", size=520, samples=12)
-    diff = float(np.mean([np.abs(a[20:] - b[20:]).mean() for a, b in zip(before, after)]))
-    worst = (0., "", None)             # an average hides a small sharp fault, so find the worst patch and box it
-    for v, a, b in zip(views, before, after):
-        n, k = 13, a.shape[0] // 13 * 13
-        d = np.abs(a[:k, :k] - b[:k, :k]).max(2).reshape(k // n, n, k // n, n).mean((1, 3))
-        d[:2] = 0                       # the label
-        y, x = np.unravel_index(d.argmax(), d.shape)
-        if d[y, x] > worst[0]:
-            worst = (float(d[y, x]), str(v), (b, x * n, y * n, n))
-    if worst[2]:
-        b, x, y, n = worst[2]
+    diff, (worst, i, x, y, n) = look.apart(before, after, top=20)
+    if worst:
+        b = after[i]
         lo, hi = np.array((x, y)) - n, np.array((x, y)) + 2 * n
         for p, q in (((lo[0], lo[1]), (hi[0], lo[1])), ((hi[0], lo[1]), (hi[0], hi[1])), ((hi[0], hi[1]), (lo[0], hi[1])), ((lo[0], hi[1]), (lo[0], lo[1]))):
             look.line(b, np.clip(p, 1, b.shape[0] - 2), np.clip(q, 1, b.shape[0] - 2), (1, .1, .1))
@@ -1856,5 +1851,5 @@ def _check(path, folder, masters, game, arm, views, before, fit):
     for o, h in was.items():
         o.hide_render = h
     print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, boxed in %s" % (
-        diff * 100, len(views), worst[0] * 100, worst[1]))
-    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst[0] * 100, 1))
+        diff * 100, len(views), worst * 100, list(views)[i]))
+    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst * 100, 1))

@@ -3,6 +3,7 @@
 
   show.py Fox.glb -o fox.png                                       one model on its own
   show.py old.glb new.glb -o rescue.png --names Before After       two or more side by side, turned to face the same way
+  show.py Fox.blend game/Fox.glb -o fox.png --for master prop      the heavy original and the copy a game loads, with what that saved
   show.py Fox.glb -o fox.png --words "make me a fox" --picture design.png      what was asked for, across the top
   show.py a.glb b.glb -o two.png --picture a.png b.png             or one for each model, above its own
   show.py Fox.glb -o fox.png --for crowd --on phone                judge its numbers as one of many on a phone
@@ -31,18 +32,20 @@ def parse(argv):
     p.add_argument("--names", nargs="+", default=[], metavar="NAME", help="a heading for each, its file's name unless you say")
     p.add_argument("--under", nargs="+", default=[], metavar="TEXT", help="a line under each heading, such as who made it")
     p.add_argument("--stats", metavar="NAMES", help=f"which numbers, up to {stats.MOST}, as triangles,draws,file. There are: {', '.join(stats.STATS)}")
-    p.add_argument("--for", dest="role", choices=stats.ROLES, help="what it's for, judged by its size and bones unless you say")
+    p.add_argument("--for", dest="roles", nargs="+", default=[], choices=stats.ROLES, help="what it's for, one for all or one for each, judged by its size and bones unless you say. A master isn't judged, and the rest are compared with it")
     p.add_argument("--on", dest="target", choices=stats.LIMITS, default="pc", help="the machine it has to run on, a PC or console unless you say")
+    p.add_argument("--short", action="store_true", help="only the large pictures and the numbers")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
     p.add_argument("--facts", nargs="+", default=[], metavar="TEXT", help="numbers of your own for each, as 'Time to make=8 min;Cost=$2'")
     p.add_argument("--notes", nargs="+", default=[], metavar="TEXT", help="for a flat picture: what to say where its other sides would be")
     p.add_argument("--big", nargs="+", default=[], metavar="PICTURE", help="use these as the large pictures. 'camera' looks through the file's own camera in its own light, which suits a place. 'studio' is the usual one")
     p.add_argument("--words", nargs="+", default=[], metavar="TEXT", help="what was asked for. One goes across the top, one for each file goes above its own")
     p.add_argument("--picture", nargs="+", default=[], metavar="PICTURE", help="the reference or the design, one for all or one for each file")
+    p.add_argument("--caption", default="the picture to match", metavar="TEXT", help="what that picture is, when it isn't the one to match, such as 'the design, painted first'")
     args = p.parse_args(argv)
     many = len(args.files)
-    for option in ("words", "picture"):
-        if len(getattr(args, option)) not in (0, 1, many):
+    for option, given in (("words", args.words), ("picture", args.picture), ("for", args.roles)):
+        if len(given) not in (0, 1, many):
             p.error(f"--{option} takes one for all of them or one for each, so 1 or {many}")
     for option in ("names", "under", "facts", "notes", "big"):
         if len(getattr(args, option)) > many:
