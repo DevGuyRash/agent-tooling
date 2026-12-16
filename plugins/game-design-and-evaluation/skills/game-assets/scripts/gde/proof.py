@@ -54,10 +54,11 @@ def played(original, made, names):
     of = np.repeat(np.arange(len(parts)), [len(p.corners) for p in parts])
     edges = np.concatenate([p.points[p.corners] for p in parts])
     area = np.linalg.norm(np.cross(edges[:, 1] - edges[:, 0], edges[:, 2] - edges[:, 0]), axis=1)
-    rng, share = np.random.default_rng(1), np.zeros(len(parts))
-    np.add.at(share, of, area)
-    weight = area / np.maximum(share[of], 1e-30)            # as many spots on an eye as on the body around it
-    pick, where = rng.choice(len(of), SPOTS, p=weight / weight.sum()), rng.dirichlet((1, 1, 1), SPOTS)
+    area[np.bincount(of, area)[of] < 1e-20] = 1             # it has no size yet, and grows
+    weight = area / np.bincount(of, area)[of]               # as many spots on an eye as on the body around it
+    rng, largest = np.random.default_rng(1), np.lexsort((area, of))[np.cumsum(np.bincount(of)) - 1]
+    pick = np.r_[rng.choice(len(of), SPOTS, p=weight / weight.sum()), largest]         # and none without any
+    where = rng.dirichlet((1, 1, 1), len(pick))
     near, called, poses, changing = .02 * np.linalg.norm(np.subtract(*measure.bounds(parts))), [p.name for p in parts], {}, set()
     for name in was.entries:
         start, end = was.span(name)
@@ -79,9 +80,12 @@ def played(original, made, names):
         made.play(theirs)
         for (other, at), pose in poses.items():
             if other == name:
-                made.seek(start + (at * measure.fps() + 1e-3) % max(end - start, 1))        # what the original repeats, a game plays again
+                frame, rows = at * measure.fps(), []
+                for then in [min(frame, end - start)] + [(frame + 1e-3) % max(end - start, 1)] * (frame > end - start - 1e-3):      # past its end a game holds it, or plays it again
+                    made.seek(start + then)
+                    rows.append(_off(pose, measure.collect()))
                 moments.append((name, at))
-                off.append(_off(pose, measure.collect()))
+                off.append(min(rows, key=np.nansum))
     if not moments:
         return out
     off = np.array(off)

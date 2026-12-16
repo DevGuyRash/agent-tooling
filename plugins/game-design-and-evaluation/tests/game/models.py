@@ -1,6 +1,7 @@
 """Small models that each lose something easily: a lid that swings on a still hinge, glass with something inside it, a door far larger than its knob, a tube that bends, and a ball with a drawn outline."""
 
 import math
+import os
 from pathlib import Path
 import sys
 
@@ -271,8 +272,8 @@ chin = {i for face in head.data.polygons if face.center.z < cut for i in face.ve
 head.shape_key_add(name="Basis")
 for i, point in enumerate(head.shape_key_add(name="Open").data):
     if i in chin and point.co.y < 0:
-        point.co.z -= 0.28 * max(0, 1 - (point.co.x / 0.45) ** 2) * max(0, 1 - abs(point.co.z - cut) / 0.5)
-bpy.ops.mesh.primitive_uv_sphere_add(radius=0.3, location=(0, -0.55, 0.62), segments=24, ring_count=16)
+        point.co.z -= 0.28 * max(0, 1 - (point.co.x / 0.45) ** 2) * max(0, 1 - abs(point.co.z - cut) / 0.15)
+bpy.ops.mesh.primitive_uv_sphere_add(radius=0.3, location=(0, -0.3, 0.62), segments=24, ring_count=16)  # well behind whatever moves
 bpy.context.object.name = "Teeth"
 bpy.context.object.data.materials.append(coat("Enamel", (0.95, 0.95, 0.9)))
 keys = head.data.shape_keys
@@ -323,3 +324,119 @@ planks = tree.nodes.new("ShaderNodeTexImage")
 planks.image = bpy.data.images.load(str(own))
 tree.links.new(planks.outputs["Color"], next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
 save("Linked")
+twin = out / "Twin" / "textures" / "Twin_color.png"  # the same file under another name
+fetched = out / "Fetched" / "textures" / "Fetched_color.png"  # Blender packs what it fetches from a .gltf
+for place in twin, fetched:
+    place.parent.mkdir(parents=True)
+(out / "shared.png").write_bytes(own.read_bytes())
+os.link(out / "shared.png", twin)
+planks.image = bpy.data.images.load(str(out / "shared.png"))
+save("Twin")
+(out / "Fetched_color.png").write_bytes(own.read_bytes())  # the exporter names its copy after this
+planks.image = bpy.data.images.load(str(out / "Fetched_color.png"))
+bpy.ops.export_scene.gltf(filepath=str(out / "Fetched" / "Fetched.gltf"), export_format="GLTF_SEPARATE", export_texture_dir="textures")
+
+
+def slides(ob, **keys):
+    """Give it an action that moves it along x, steadily from key to key."""
+    for frame, x in keys.items():
+        ob.location.x = x
+        ob.keyframe_insert("location", frame=int(frame[1:]))
+    moves = ob.animation_data
+    action, moves.action = moves.action, None
+    for curve in action.layers[0].strips[0].channelbags[0].fcurves:
+        for key in curve.keyframe_points:
+            key.interpolation = "LINEAR"
+    return action
+
+
+fresh()
+slider = box("Slider", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
+along = slides(slider, f1=0, f25=2.4)
+ranged = along.copy()
+ranged.use_frame_range, ranged.frame_start, ranged.frame_end = True, 1, 25
+for name, action, how in (
+    ("Half", along, dict(scale=2)),
+    ("Middle", along, dict(action_frame_start=7, action_frame_end=19, scale=2)),
+    ("Back", along, dict(use_reverse=True)),
+    ("Twice", along, dict(repeat=2)),
+    ("Ranged", ranged, dict(scale=2)),
+):
+    track = slider.animation_data.nla_tracks.new()
+    track.name, track.mute = name, True
+    strip = track.strips.new(name, 1, action)
+    for what, value in how.items():
+        setattr(strip, what, value)
+save("Slider")
+
+fresh()
+held = box("Held", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
+held.animation_data_create().action = slides(held, f1=0, f25=2.4)
+bpy.context.scene.frame_end = 97  # and there it stays
+save("Held")
+
+fresh()
+for k in range(3):
+    part = box(f"Part {k}", (0.5, 0.5, 0.5), (0, k, 0.25), coat(f"Coat {k}", (0.8, 0.1 * k, 0.1)))
+    action = slides(part, f1=0, f25=1)
+    if k:
+        part.animation_data.action = action
+    else:  # the name that movements without one get
+        track = part.animation_data.nla_tracks.new()
+        track.name = "Play"
+        track.strips.new("Play", 1, action)
+bpy.context.scene.frame_end = 25
+save("Trio")
+
+fresh()
+pot, bud = box("Pot", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Clay", (0.6, 0.3, 0.2))), box("Bud", (0.2, 0.2, 0.6), (0, 0, 0.8), coat("Green", (0.1, 0.6, 0.1)))
+pot.animation_data_create().action = slides(pot, f1=0, f25=0.1)
+for frame, size in (1, 0), (25, 1):
+    bud.scale = (size,) * 3
+    bud.keyframe_insert("scale", frame=frame)
+bpy.context.scene.frame_end = 25
+bpy.context.scene.frame_set(1)
+save("Sprout")
+bpy.data.objects.remove(bud)
+bpy.ops.export_scene.gltf(filepath=str(out / "Budless.glb"))
+
+fresh()
+bpy.ops.mesh.primitive_grid_add(x_subdivisions=20, y_subdivisions=20, size=2)
+drum = bpy.context.object
+drum.name = "Drum"
+drum.data.materials.append(coat("Hide", (0.8, 0.7, 0.5)))
+drum.shape_key_add(name="Basis")
+for name, way in ("In", -0.4), ("Out", 0.4):  # added up, they cancel
+    shape = drum.shape_key_add(name=name, from_mix=False)
+    for point in shape.data:
+        point.co.z += way * max(0, 1 - point.co.length)
+    for frame, value in (1, 0), (13 if way < 0 else 25, 1):
+        shape.value = value
+        shape.keyframe_insert("value", frame=frame)
+bpy.context.scene.frame_end = 25
+bpy.context.scene.frame_set(1)
+save("Drum")
+
+fresh()
+timed = box("Timed", (1, 1, 1), (0, 0, 0.5), coat("Red", (0.8, 0.1, 0.1)))
+timed.shape_key_add(name="Basis")
+for point in timed.shape_key_add(name="Far").data:
+    point.co.x += 1
+keys = timed.data.shape_keys
+keys.use_relative = False
+keys.eval_time = sum(key.frame for key in keys.key_blocks) / 2
+save("Timed")
+
+fresh()
+bpy.ops.mesh.primitive_plane_add(size=2, rotation=(math.pi / 2, 0, 0))
+bars, slats = coat("Bars", (1, 1, 1)), bpy.data.images.new("Slats", 256, 256, alpha=True)
+bpy.context.object.data.materials.append(bars)
+slats.pixels = [v for y in range(256) for x in range(256) for v in ((1, 0, 0, 1) if y % 2 else (0, 1, 0, 0))]  # red bars, and green nobody can see
+slats.pack()
+tree = bars.node_tree
+look = tree.nodes.new("ShaderNodeTexImage")
+look.image, look.interpolation = slats, "Closest"
+shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+tree.links.new(look.outputs["Color"], shader.inputs["Base Color"])
+tree.links.new(look.outputs["Alpha"], shader.inputs["Alpha"])
+save("Fence")

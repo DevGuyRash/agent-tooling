@@ -23,8 +23,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import measure
-import scene
 import wants
+from look import unharmed
 from .unfold import _loops
 from . import coat, door, look, parts, proof, shapes, unfold
 
@@ -37,13 +37,15 @@ def tris(ob):
 def _solids(obs):
     """Plain copies of the finished models: modifiers applied, the skeleton's left out. All at once, because the whole scene is worked out again for every time of asking."""
     plain = [all(m.type == "ARMATURE" for m in o.modifiers) for o in obs]
+    if timed := [o.name for o in obs if o.data.shape_keys and not o.data.shape_keys.use_relative]:
+        print("  %s: shapes that follow one another by time have no place in a game file, so it keeps the one it starts with" % ", ".join(timed))
     off = [m for o, p in zip(obs, plain) if not p or o.data.shape_keys for m in o.modifiers if m.type == "ARMATURE" and m.show_viewport]
     for m in off:
         m.show_viewport = False
-    shaped = shapes.solid([o for o in obs if o.data.shape_keys])
+    shaped = shapes.solid([o for o in obs if o.data.shape_keys and o.name not in timed])
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
-    made = [shaped.get(o) or (o.data.copy() if p else bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)) for o, p in zip(obs, plain)]
+    made = [shaped.get(o) or (o.data.copy() if p and not o.data.shape_keys else bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)) for o, p in zip(obs, plain)]
     for m in off:
         m.show_viewport = True
     out = []
@@ -550,8 +552,8 @@ def _bend(o, stood):
         return
     P, bent, ways = stood[0][1], [Q for share, Q in stood if share < 1], [Q - stood[0][1] for share, Q in stood[1:] if share == 1]
     now = (bent or [P])[0]
-    if ways:                                # some back and some forth, or a smile would undo a frown
-        sign = np.random.default_rng(0).choice([-1., 1.], len(ways))
+    if ways:                                # each by another share, or a smile would undo a frown
+        sign = np.random.default_rng(0).uniform(.3, 1, len(ways)) * np.resize((1, -1), len(ways))
         many = sum(np.abs(w).max(1) > 1e-6 for w in ways)
         now = now + sum(s * w for s, w in zip(sign, ways)) / np.sqrt(np.maximum(many, 1))[:, None]
     back = np.linalg.inv(np.array(o.matrix_world))
@@ -654,7 +656,7 @@ def fewest(obs, uses, budget, pixel, weight):
     loose = budget >= 100000
     least = 24                                          # a box has nothing to give
     shape = [_shape(world(o, o.data), _tris(o)) if tris(o) > least else None for o in obs]      # what each was
-    flat = [o for o in obs if tris(o) < 200000 and tris(o) > 12]
+    flat = [o for o in obs if tris(o) < 200000 and tris(o) > 12 and not shapes.read(o.data)]      # what's flat now may bulge in one of its shapes
     for o in flat:
         m = o.modifiers.new("flat bits", "DECIMATE")    # merge what is already flat, which costs nothing to the eye
         m.decimate_type, m.angle_limit = "DISSOLVE", math.radians(1.5)
@@ -775,7 +777,7 @@ def _around(groups, reach, pixel, spots=80, most=60):
             whose.append((i, k))
             off += len(ways[k])
     P = np.concatenate(P)
-    walls = [j for j, (i, _) in enumerate(whose) if groups[i]["kind"] == "solid"]      # glass hides nothing
+    walls = [j for j, (i, _) in enumerate(whose) if groups[i]["kind"] == "solid" and not groups[i]["open"]]      # glass hides nothing, nor does a lid that lifts or a mouth that opens
     eyes = _Eyes(P, np.concatenate([F[j] for j in walls] or [np.zeros((0, 3), int)]), reach, 24)
     owner = np.repeat(walls, [len(F[j]) for j in walls])
     rng, seen, rooms = np.random.default_rng(0), [[None] * len(g["at"]) for g in groups], [[] for _ in groups]
@@ -804,18 +806,6 @@ def _around(groups, reach, pixel, spots=80, most=60):
         free = float(np.median(gaps)) * .4 if len(gaps) > len(c) * .3 else own
         rooms[i].append(min(own, free if free > pixel * .04 else pixel * .12))      # what lies closer than that is touching
     return seen, [min(r) for r in rooms]
-
-
-def _behind(groups):
-    """Which parts make shapes of their own or lie where another does, as teeth do behind closed lips and an eye under its lid. Nobody can tell at rest what will show there."""
-    moving = []
-    for g in groups:
-        if g["shaped"]:
-            goes = np.any([far > far.max() * .01 for far in (np.abs(way).max(1) for way in shapes.read(g["hi"].data).values())], 0)
-            for P in _places(g):
-                wide = np.ptp(P[goes], 0).max() * .1
-                moving.append((P[goes].min(0) - wide, P[goes].max(0) + wide))
-    return [g["shaped"] or any((P.max(0) > lo).all() and (P.min(0) < hi).all() for lo, hi in moving for P in _places(g)) for g in groups]
 
 
 def _unseen(lows, reach, pixel, both):
@@ -1142,7 +1132,9 @@ def _image(name, size, fill=(0, 0, 0, 1), data=True, deep=False):
 def _smaller(im, by, path):
     """A copy of a picture with every by x by dots averaged into one."""
     a, (w, h), power = _px(im), im.size, 1 if im.colorspace_settings.is_data else 2        # light adds up, and a colour is stored as about its square root
-    a = (a[:h // by * by, :w // by * by].reshape(h // by, by, w // by, by, 4) ** power).mean((1, 3)) ** (1 / power)
+    a = a[:h // by * by, :w // by * by].reshape(h // by, by, w // by, by, 4)
+    solid = a[..., 3:] + 1e-4                                   # what can't be seen doesn't colour what can
+    a = np.concatenate([((a[..., :3] ** power * solid).mean((1, 3)) / solid.mean((1, 3))) ** (1 / power), a[..., 3:].mean((1, 3))], 2)
     c = bpy.data.images.new(im.name, w // by, h // by, alpha=True, is_data=power == 1)
     _px(c, a)
     _store(c, path, 95)
@@ -1209,7 +1201,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     _, R, _, _ = look.extent(masters)
 
     # ---- one light copy for each different mesh
-    over = coat.photographs(paint[0]) if paint else {}
+    over, laid = coat.photographs(paint[0]) if paint else {}, False
     linked, groups = {}, []
     for o in masters:
         linked.setdefault(o.data.name if o.data.users > 1 and not o.modifiers and not arm else o.name, []).append(o)
@@ -1244,8 +1236,9 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     # ---- what no eye can reach goes, then every part is thinned until it would start to show
     pixel = R * .002
     gone = []
-    for g, seen, room, free in zip(groups, *_around(groups, R, pixel), _behind(groups)):
-        g["open"] = free or any(g["movers"])
+    for g in groups:
+        g["open"] = g["shaped"] or any(g["movers"])
+    for g, seen, room in zip(groups, *_around(groups, R, pixel)):
         g["show"], g["room"] = max(x or 0 for x in seen) if cull and not g["line"] and not g["open"] else 1., room
         if cull and not g["line"] and not g["open"] and len(groups) > 1:
             here = [x != 0 for x in seen]
@@ -1508,7 +1501,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                     coat.tag(colours[i]), 100 * (which == i).sum() / worn.sum(), coat.tag(colours[i])))
             if spots:
                 coat.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
-            if spots or direct or over:
+            laid = bool(spots or direct or over)
+            if laid:
                 plain = ims["color"][..., :3].copy()
                 deep = coat.lay(ims, which, colours, place, facing, spots, tall, dot, cam, direct, size)
                 if over:                    # what the painter did with this very spot goes before anything grown
@@ -1770,9 +1764,9 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     area = [float(_normals(parts.points(o)[_tris(o)])[1].sum()) for o in masters]
     bare = [(a, o.name) for a, o in zip(area, masters) if o.data.materials and all(_plain(m, flat) for m in o.data.materials)]
     todo = [] if report["clips"] else [wants.STILL]
-    if not paint and (report.get("difference_percent", 0) > 2 or report.get("worst_percent", 0) > 25):
+    if not laid and (report.get("difference_percent", 0) > 2 or report.get("worst_percent", 0) > 25):
         todo.insert(0, wants.UNLIKE.format(share=report["difference_percent"], worst=report["worst_percent"], file=wants.typed(os.path.join(folder, "before-after.png"))))
-    if not paint and not flat and sum(a for a, _ in bare) > .5 * sum(area):
+    if not laid and not flat and sum(a for a, _ in bare) > .5 * sum(area):
         todo.append(wants.PLAIN.format(share=sum(a for a, _ in bare) / sum(area), names="one flat colour each, most of all " + ", ".join(n for _, n in sorted(bare, reverse=True)[:3]), file=wants.typed(door.opened)))
     return report, todo, {o.name for o in masters} - {n for g in groups for n in g["names"]}
 
@@ -1872,12 +1866,51 @@ def _carriers(obs):
     return out
 
 
+def _as_played(owners):
+    """A game file takes whole actions. A strip that plays its own slower, later, backwards, again or only in part gets one that holds just what it plays, frame by frame."""
+    curves = lambda action: [c for layer in action.layers for part in layer.strips for bag in part.channelbags for c in bag.fcurves]
+    made = {}
+    for strip, alone in [(s, len(t.strips) == 1) for o in owners for t in o.animation_data.nla_tracks for s in t.strips if s.action]:
+        was, slot, first, last = strip.action, strip.action_slot, strip.action_frame_start, strip.action_frame_end
+        start, long = strip.frame_start if alone else first, last - first
+        how = first, last, start, strip.scale, strip.repeat, strip.use_reverse
+        if long <= 0 or np.allclose(how, (*was.frame_range, first, 1, 1, False), atol=1e-4):
+            continue
+        if (was.name, how) not in made:
+            after = np.r_[np.arange(0, long * strip.scale * strip.repeat - 1e-3), long * strip.scale * strip.repeat]
+            at = after / strip.scale % long
+            at[-1] = (strip.repeat % 1 or 1) * long
+            at = last - at if strip.use_reverse else first + at
+            now = made[was.name, how] = was.copy()
+            now.use_frame_range = False
+            for old, new in zip(curves(was), curves(now)):
+                while new.modifiers:
+                    new.modifiers.remove(new.modifiers[0])
+                new.keyframe_points.clear()
+                new.keyframe_points.add(len(at))
+                new.keyframe_points.foreach_set("co", np.c_[start + after, [old.evaluate(x) for x in at]].astype(np.float32).ravel())
+                new.keyframe_points.foreach_set("interpolation", np.ones(len(at), np.int32))        # straight from one to the next
+                new.update()
+        now = made[was.name, how]
+        strip.action, strip.scale, strip.repeat, strip.use_reverse = now, 1, 1, False
+        strip.action_slot = next((s for s in now.slots if slot and s.identifier == slot.identifier), strip.action_slot)
+        strip.action_frame_start, strip.action_frame_end = now.frame_range
+        if alone:
+            strip.frame_start_ui = start
+    for name in {name for name, _ in made}:
+        was = bpy.data.actions[name]
+        if was.users == was.use_fake_user:      # nothing plays it as it was, and left here it would go out as one more movement
+            bpy.data.actions.remove(was)
+            next(now for (old, _), now in made.items() if old == name).name = name
+
+
 def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=()):
     """ship() for a file somebody else built: finds the model, its skeleton and whatever moves by itself. paint: pictures to take surfaces from, and "#rrggbb=x,y,width,height"
     where the search for a colour goes wrong, or "#rrggbb=none" to leave it plain. writes: every file this may write."""
-    uses = {os.path.realpath(bpy.path.abspath(x.filepath, library=x.library)) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath and not x.packed_file}
-    if taken := sorted(f for f in writes if os.path.realpath(f) in uses):
-        raise SystemExit("error: %s belongs to the model, and it stays as it is. Give the result another name or folder" % ", ".join(taken))
+    try:
+        unharmed([bpy.path.abspath(x.filepath, library=x.library) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath], writes)        # packed or not, it may be the only one they have
+    except RuntimeError as error:
+        raise SystemExit("error: %s" % error)
     pictures, said = [p for p in paint or () if "=" not in p], dict(p.rsplit("=", 1) for p in paint or () if "=" in p)
     if said and not pictures:
         raise SystemExit("--paint needs the picture too: --paint design.png")
@@ -1894,7 +1927,7 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
     if len(arms) > 1:
         raise SystemExit("it has %d skeletons, and a game file holds one. Run this once for each, with --only: %s" % (
             len(arms), "; ".join("%s carries %s" % (a.name, ", ".join(o.name for o in os_[:4])) for a, os_ in arms.items())))
-    scene.at_own_pace([o for o in (*bpy.context.scene.objects, *bpy.data.shape_keys) if o.animation_data])
+    _as_played([o for o in (*bpy.context.scene.objects, *bpy.data.shape_keys) if o.animation_data])
     bpy.context.scene.frame_set(bpy.context.scene.frame_start)      # before that, a movement may not have begun, and whatever it carries is nowhere
     said = {n: None if box == "none" else tuple(int(float(v)) for v in box.split(",")) for n, box in said.items()}
     moving = any(_moves(o) for o in (*obs, *arms)) or bool(bpy.data.actions)
@@ -2105,13 +2138,15 @@ def _join_clips(path, tracks, name="Play"):
         for c in told.get("animations", []):
             said = c.get("name", "")
             sets.setdefault(tracks.get(said) or (None if re.fullmatch(r".*Action(\.\d{3})?", said) else said), []).append(c)
-        out = []
+        out, loose = [], sets.pop(None, [])
+        if loose:
+            sets.setdefault(name if len(loose) > 1 or name in sets else loose[0]["name"], []).extend(loose)
         for said, clips in sets.items():
             moved = [(c["target"].get("node"), c["target"]["path"]) for a in clips for c in a["channels"]]
             if len(set(moved)) < len(moved):        # two ways to move one part can't play at once
                 out += clips
                 continue
-            whole = dict(name=said or (name if len(clips) > 1 else clips[0]["name"]), channels=[], samplers=[])
+            whole = dict(name=said, channels=[], samplers=[])
             for a in clips:
                 n = len(whole["samplers"])
                 whole["channels"] += [dict(c, sampler=c["sampler"] + n) for c in a["channels"]]
