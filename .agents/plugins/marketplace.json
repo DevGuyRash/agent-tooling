@@ -115,6 +115,19 @@
       },
       "category": "Productivity",
       "description": "Build and verify custom PZmap marker setups"
+    },
+    {
+      "name": "game-design-and-evaluation",
+      "source": {
+        "source": "local",
+        "path": "./plugins/game-design-and-evaluation"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity",
+      "description": "Make, animate, texture and review 3D game models"
     }
   ]
 }

@@ -27,6 +27,7 @@ Current local plugins:
 - `plugins/espanso-dynamic-forms/`
 - `plugins/excel-foundry/`
 - [Visualization](plugins/visualization/README.md) helps an agent visualize anything in whatever form serves its audience, exploring genuinely different directions before committing and presenting the information faithfully; it includes a Mermaid format guide.
+- [Game Design & Evaluation](plugins/game-design-and-evaluation/README.md) turns a plain request into a 3D model that is ready for a game, with its colours, skeleton and movements, using Blender alone.
 - [Playwright Testing](plugins/playwright-testing/README.md) provides outcome-oriented test design and execution, Browser Survey, and shared capture, evidence and isolated-session helpers.
 - `plugins/project-harness/`
 - [Agentic Design & Evaluation](plugins/agentic-design-and-evaluation/README.md) provides Prompt and Context Design, Agent Orchestration, Skill Auditor, Split Testing, Self-Healing, and Foundational Knowledge. Its shared references are the maintained masters; Split Testing owns comparative methodology. Entries support the same assignment without automatic workflow chaining. Self-Healing uses the assignment’s existing tools and retained evidence.

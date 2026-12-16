@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Model Review"
+  short_description: "Say what to fix first on a 3D game model"
+  default_prompt: "Use $game-model-review to tell me what to fix on this model."

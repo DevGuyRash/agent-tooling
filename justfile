@@ -43,6 +43,7 @@ test:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/tests -p 'test_*.py'
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/self-healing/tests -p 'test_*.py'
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/espanso-dynamic-forms/skills/espanso-dynamic-forms/tests -p 'test_*.py'
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_package.py'
   just test-split-testing-visuals
 
 # Check the optional comparison workspace and presentation tools
@@ -54,6 +55,11 @@ test-split-testing:
 test-split-testing-visuals:
   node plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs --check
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/tests -p 'test_*.py'
+
+# Draw, measure and paint small models with planted faults (requires Blender)
+test-game-models:
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_look.py'
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_paint.py'
 
 # Maintainer-only visual corpus and Mermaid engine contracts (node and tsc; not part of CI)
 test-visual-corpus:

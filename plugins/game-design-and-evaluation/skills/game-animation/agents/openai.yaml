@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Animation"
+  short_description: "Make a 3D model move well in a game"
+  default_prompt: "Use $game-animation to make this model move."

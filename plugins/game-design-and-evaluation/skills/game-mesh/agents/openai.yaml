@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Mesh"
+  short_description: "Make a heavy 3D model light enough for a game"
+  default_prompt: "Use $game-mesh to make this model light enough for my game."

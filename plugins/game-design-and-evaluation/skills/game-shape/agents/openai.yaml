@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Shape"
+  short_description: "Sculpt a 3D model to match a picture or an idea"
+  default_prompt: "Use $game-shape to fix the shape of this model."

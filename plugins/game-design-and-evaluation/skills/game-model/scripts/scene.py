@@ -1,0 +1,255 @@
+"""Blender worker for look.py. Open a private request and publish observations after completion."""
+
+import json
+import math
+import os
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+import bpy
+import numpy as np
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure
+from measure import Problem
+
+
+def auto_engine(work):
+    """Don't even start a graphics context on Linux hosts without device access."""
+    if sys.platform.startswith("linux") and not any(
+        os.access(node, os.R_OK | os.W_OK)
+        for pattern in ("dri/renderD*", "nvidia[0-9]*")
+        for node in Path("/dev").glob(pattern)
+    ):
+        return "cpu"
+    # EEVEE needs this context anyway. A device node alone can still give software graphics.
+    marker = work / "gpu"
+    marker.touch()
+    try:
+        import gpu
+
+        gpu.init()
+        if gpu.platform.device_type_get() in {"NVIDIA", "AMD", "INTEL", "APPLE", "QUALCOMM"}:
+            return "eevee"
+    except (ImportError, AttributeError, RuntimeError):
+        pass
+    marker.unlink()
+    return "cpu"
+
+
+def render_visibility():
+    """Match the active view layer to render switches on this temporary scene."""
+
+    def unhide(layer):
+        if layer.hide_viewport:
+            layer.hide_viewport = False
+        for child in layer.children:
+            unhide(child)
+
+    unhide(bpy.context.view_layer.layer_collection)
+    for block in (*bpy.data.collections, *bpy.data.objects):
+        if block.hide_viewport != block.hide_render:
+            block.hide_viewport = block.hide_render
+    bpy.context.view_layer.update()
+    for obj in bpy.context.view_layer.objects:
+        if obj.hide_get():
+            obj.hide_set(False)
+    for obj in bpy.data.objects:
+        for mod in obj.modifiers:
+            if mod.show_viewport != mod.show_render:
+                mod.show_viewport = mod.show_render
+            if mod.type in ("SUBSURF", "MULTIRES") and mod.levels != mod.render_levels:
+                mod.levels = mod.render_levels
+    bpy.context.view_layer.update()
+
+
+def load(path):
+    extension = path.suffix.lower()
+    name = str(path)
+    try:
+        if extension == ".blend":
+            result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
+        else:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            if extension in (".gltf", ".glb"):
+                # Ask the importer to retain default transforms and morph weights. Otherwise
+                # unkeyed channels inherit poses from the first clip that happens to play.
+                addon = bpy.context.preferences.addons.get("io_scene_gltf2")
+                if addon and hasattr(addon.preferences, "animation_ui") and not addon.preferences.animation_ui:
+                    addon.preferences.animation_ui = True
+                result = bpy.ops.import_scene.gltf(filepath=name, disable_bone_shape=True)
+            elif extension.startswith(".usd"):
+                result = bpy.ops.wm.usd_import(filepath=name, import_textures_mode="IMPORT_PACK")
+            elif extension == ".fbx" and "fbx_import" not in dir(bpy.ops.wm):
+                result = bpy.ops.import_scene.fbx(filepath=name)
+            else:
+                result = getattr(bpy.ops.wm, extension[1:] + "_import")(filepath=name)
+    except (RuntimeError, TypeError, AttributeError) as exc:
+        raise Problem(f"Blender can't open {path.name}: {str(exc).strip()[:350]}") from exc
+    if "FINISHED" not in result:
+        raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
+
+
+class Clips:
+    """Play imported glTF tracks in isolation. Preserve an authored Blender timeline as a whole."""
+
+    def __init__(self, gltf):
+        self.scene = scene = bpy.context.scene
+        self.frame = scene.frame_current + scene.frame_subframe
+        self.rigs = [obj for obj in scene.objects if obj.type == "ARMATURE"]
+        self.gltf = gltf
+        self.entries = {}
+        self.defaults = []
+        owners = [obj for obj in (*scene.objects, *bpy.data.shape_keys) if obj.animation_data]
+        if not gltf:
+            if any(o.animation_data.action or o.animation_data.nla_tracks for o in owners):
+                self.entries["Timeline"] = []
+                self.frame = scene.frame_start
+            return
+        self.owners = owners
+        for obj in owners:
+            moves = obj.animation_data
+            for track in moves.nla_tracks:
+                for strip in track.strips:
+                    if strip.action:
+                        self.entries.setdefault(track.name, []).append((obj, strip.action, strip.action_slot))
+            if moves.action and not moves.nla_tracks:
+                self.entries.setdefault(moves.action.name, []).append((obj, moves.action, moves.action_slot))
+        for obj in scene.objects:
+            if obj.animation_data:
+                matrix = getattr(obj, "gltf2_animation_rest", None)
+                if matrix is None or matrix[3][3] == 0:
+                    matrix = obj.matrix_basis
+                self.defaults.append((obj, "matrix_basis", matrix.copy()))
+            keys = getattr(obj.data, "shape_keys", None)
+            if keys and keys.animation_data:
+                weights = list(getattr(obj, "gltf2_animation_weight_rest", []))
+                for i, key in enumerate(list(keys.key_blocks)[1:]):
+                    self.defaults.append((key, "value", weights[i].val if i < len(weights) else 0))
+
+    def span(self, name):
+        if not self.gltf:
+            return self.scene.frame_start, self.scene.frame_end
+        ranges = [a.frame_range for _, a, _ in self.entries[name]]
+        return min(t[0] for t in ranges), max(t[1] for t in ranges)
+
+    def reset(self):
+        if not self.gltf:
+            self.seek(self.frame)
+            return
+        for owner in self.owners:
+            owner.animation_data.use_nla = False
+            owner.animation_data.action = None
+        for rig in self.rigs:
+            rig.data.pose_position = "REST"
+            for bone in rig.pose.bones:
+                bone.matrix_basis.identity()
+        for obj, prop, value in self.defaults:
+            setattr(obj, prop, value)
+        bpy.context.view_layer.update()
+
+    def play(self, name):
+        if self.gltf:
+            self.reset()
+            for rig in self.rigs:
+                rig.data.pose_position = "POSE"
+            for owner, action, slot in self.entries[name]:
+                owner.animation_data.action = action
+                if slot is not None:
+                    owner.animation_data.action_slot = slot
+
+    def seek(self, frame):
+        self.scene.frame_set(math.floor(frame), subframe=float(frame % 1))
+
+
+class Subject:
+    def __init__(self, path):
+        self.path = path
+        load(path)
+        if path.suffix.lower() == ".blend":
+            render_visibility()
+        self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"))
+        self.clips.reset()
+        self.read()
+
+    def read(self):
+        self.parts = measure.collect()
+        self.low, self.high = measure.bounds(self.parts)
+        self.size = float(np.linalg.norm(self.high - self.low))
+        if not self.size or not np.isfinite(self.size):
+            raise Problem("the selected surface has no finite extent")
+
+    def inspect(self, args):
+        clips = self.clips
+        names = list(clips.entries)
+        if args.clip is not None:
+            name = measure.match(args.clip, names, "clip")
+            names = [name]
+            if args.time is not None:
+                start, end = clips.span(name)
+                duration = (end - start) / measure.fps()
+                if args.time > duration + 1e-5:
+                    raise Problem(f"{name} has no moment at {args.time:g} s. Use 0 to {duration:.6g} s")
+                clips.play(name)
+                clips.seek(min(end, start + args.time * measure.fps()))
+                self.read()
+                names = []
+        if args.view:
+            # A paint guide is one frame. The normal sheet owns the full motion and mesh checks.
+            if args.clip:
+                args.clip = name
+                return [f"pose: {name} at {args.time:g} s"], []
+            return [], []
+        motions = [measure.Motion(self, name) for name in names]
+        if motions:
+            clips.reset()
+        self.surface = measure.Surface(self.parts, self.size)
+        lines = measure.describe(self, motions, args)
+        if args.foot:
+            name = None if args.foot is True else args.foot
+            lines.extend(measure.footwork(self, motions[0], name, args.travel))
+            clips.reset()
+        return lines, motions
+
+
+def run(args, work):
+    paths = [Path(p) for p in args.files]
+    rows, lines = [], []
+    if not args.facts:
+        import studio
+
+        if len(paths) > 1:
+            radius = max(studio.frame(Subject(path), args.near)[1] for path in paths)
+    for i, path in enumerate(paths, 1):
+        subject = Subject(path)
+        report, motions = subject.inspect(args)
+        lines.extend(report)
+        if not args.facts:
+            if args.engine == "auto":
+                args.engine = auto_engine(work)
+            view = studio.Studio(work, subject.size, args)
+            if args.view:
+                rows.append(studio.single_view(view, subject, args))
+            elif len(paths) > 1:
+                rows.append(studio.compare(view, subject, args.near, radius, f"{i}. {path.name}"))
+            else:
+                rows, notes = studio.draw(view, subject, motions, args)
+                lines.extend(notes)
+    if not args.facts:
+        width = 2 * args.width if args.beside else args.width
+        studio.sheet(rows, work / "sheet.png", width, borders=not args.view)
+        label = "locked camera" if args.camera else "fitted view" if args.view else "sheet"
+        lines.append(f"view: {args.style}, {view.scene.render.engine}, {label}, {width} px wide")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    scratch = Path(sys.argv[-1])
+    request = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
+    try:
+        text = run(request, scratch)
+    except Problem as problem:
+        text = f"error: {problem}\n"
+    (scratch / "report.txt").write_text(text, encoding="utf-8")

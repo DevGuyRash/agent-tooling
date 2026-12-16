@@ -1,0 +1,32 @@
+{
+  "name": "game-design-and-evaluation",
+  "version": "0.1.0",
+  "description": "Make game-ready 3D models from a short request, then reshape, texture, move and review them, using Blender.",
+  "author": {
+    "name": "Agent Tooling Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "3d",
+    "game-art",
+    "blender",
+    "modeling",
+    "animation",
+    "rigging",
+    "textures",
+    "gltf"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Game Design & Evaluation",
+    "shortDescription": "Make, texture, animate and review 3D game models",
+    "longDescription": "Turn a short request into a finished 3D model for a game. It decides what the request left out, paints the goal first, gives the shape, the game mesh, the surface and the movement to a fresh agent each, checks the exported file from every side and in motion, and asks another agent what would bring it closer.",
+    "developerName": "Agent Tooling Contributors",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "Make a 3D model for my game."
+  }
+}
