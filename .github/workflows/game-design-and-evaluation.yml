@@ -35,17 +35,20 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_package.py' -v
 
   look:
-    name: Commands on Blender ${{ matrix.blender }}
+    name: Commands on Blender ${{ matrix.blender }}, ${{ matrix.part.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         blender: [4.5lts, 5.2lts, latest]
+        part:       # without a graphics card, all of it at once takes longer than a job should
+          - { name: game files, files: 'test_tools_game.py' }
+          - { name: the rest, files: 'test_tools_[!g]*.py' }
     steps:
       - uses: actions/checkout@v6
       - name: Install Blender from the Blender Foundation's snap
         run: sudo snap install blender --classic --channel=${{ matrix.blender }}/stable
       - run: blender --version
       - name: Run the commands on small models
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p 'test_tools_*.py' -v
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/game-design-and-evaluation/tests -p '${{ matrix.part.files }}' -v
