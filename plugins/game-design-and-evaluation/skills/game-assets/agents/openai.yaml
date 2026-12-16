@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Assets"
+  short_description: "Make a finished 3D asset for a game"
+  default_prompt: "Use $game-assets to make this 3D model for my game."

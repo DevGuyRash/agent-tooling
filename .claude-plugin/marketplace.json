@@ -58,6 +58,12 @@
       "source": "./plugins/pzmap",
       "description": "Build and verify custom PZmap marker setups",
       "version": "1.0.1"
+    },
+    {
+      "name": "game-design-and-evaluation",
+      "source": "./plugins/game-design-and-evaluation",
+      "description": "Make, animate, texture and review 3D game models",
+      "version": "0.1.0"
     }
   ]
 }

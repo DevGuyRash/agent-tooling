@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Texture"
+  short_description: "Give a model convincing surfaces"
+  default_prompt: "Use $game-asset-texture to give this model better textures."

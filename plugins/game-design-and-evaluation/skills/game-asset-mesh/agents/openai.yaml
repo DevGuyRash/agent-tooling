@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Mesh"
+  short_description: "Make a model light enough for a game"
+  default_prompt: "Use $game-asset-mesh to make this model run well in my game."

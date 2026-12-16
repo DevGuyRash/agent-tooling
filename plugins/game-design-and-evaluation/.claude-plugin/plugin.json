@@ -1,0 +1,20 @@
+{
+  "name": "game-design-and-evaluation",
+  "version": "0.1.0",
+  "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
+  "author": {
+    "name": "Agent Tooling Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "3d",
+    "game-art",
+    "blender",
+    "modeling",
+    "animation",
+    "rigging",
+    "textures",
+    "gltf"
+  ],
+  "displayName": "Game Design & Evaluation"
+}

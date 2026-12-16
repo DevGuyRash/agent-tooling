@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Review"
+  short_description: "Find what to fix first in a model"
+  default_prompt: "Use $game-asset-review to check whether this model is ready for my game."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Effects"
+  short_description: "Make fire, smoke, magic and weather"
+  default_prompt: "Use $game-asset-effects to add smoke to this scene."

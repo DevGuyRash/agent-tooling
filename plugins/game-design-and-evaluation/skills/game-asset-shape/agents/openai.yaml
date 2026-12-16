@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Asset Shape"
+  short_description: "Sculpt or rebuild a model's form"
+  default_prompt: "Use $game-asset-shape to get this model's shape right."

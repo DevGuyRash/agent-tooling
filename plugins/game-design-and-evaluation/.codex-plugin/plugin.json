@@ -1,0 +1,32 @@
+{
+  "name": "game-design-and-evaluation",
+  "version": "0.1.0",
+  "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
+  "author": {
+    "name": "Agent Tooling Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "3d",
+    "game-art",
+    "blender",
+    "modeling",
+    "animation",
+    "rigging",
+    "textures",
+    "gltf"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Game Design & Evaluation",
+    "shortDescription": "Make, texture, move, light and review 3D for games",
+    "longDescription": "Turn a short request into finished 3D for a game. The agent decides what the request left out, works from a picture or paints one first, builds in layers, makes a light copy for the game and checks the exported file from every side and in motion.",
+    "developerName": "Agent Tooling Contributors",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "Make a 3D model for my game."
+  }
+}
