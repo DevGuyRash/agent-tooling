@@ -125,11 +125,14 @@ class Clips:
         self.entries = {}
         self.defaults = []
         owners = [obj for obj in (*scene.objects, *bpy.data.shape_keys) if obj.animation_data]
-        # A plain character with separate, stashed actions has real named clips
-        # before export. Preserve authored NLA compositions as one timeline.
-        self.named = gltf or (not timeline and len(owners) == 1 and owners[0] in self.rigs
-                              and (owners[0].animation_data.action is not None or bool(owners[0].animation_data.nla_tracks))
-                              and all(t.mute and len(t.strips) == 1 for t in owners[0].animation_data.nla_tracks))
+        # A character or a lid with separate, stashed actions has real named clips before export, at most one of them playing.
+        # Preserve authored NLA compositions as one timeline.
+        moves = [obj.animation_data for obj in owners]
+        tracks = [t for m in moves for t in m.nla_tracks]
+        stashed = all(len(t.strips) == 1 for t in tracks) and any(t.mute for t in tracks) and len({t.name for t in tracks if not t.mute}) < 2
+        self.named = gltf or (not timeline and bool(moves)
+                              and (len(owners) == 1 and owners[0] in self.rigs and bool(moves[0].action) and not tracks
+                                   or stashed and (len(owners) == 1 and owners[0] in self.rigs or all(m.nla_tracks and not m.action for m in moves))))
         if not self.named:
             if any(o.animation_data.action or o.animation_data.nla_tracks for o in owners):
                 self.entries["Timeline"] = []

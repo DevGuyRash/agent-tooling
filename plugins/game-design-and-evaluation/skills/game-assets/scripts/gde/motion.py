@@ -45,7 +45,7 @@ def select(patterns, objects):
 def bind(data, meshes, centre, size):
     joints = {"Body": {"at": centre}, **data.get("joints", {})}
     skin = select(data.get("skin", []), meshes)
-    claimed, bones = set(skin), {}
+    claimed, bones, held = set(skin), {}, {}
     for name, spec in joints.items():
         fields(spec, "at end parts parent")
         p = point(spec["at"])
@@ -55,8 +55,7 @@ def bind(data, meshes, centre, size):
         picked = select(spec.get("parts", []), meshes)
         require(not picked & claimed, f"assign a part once only. Check {name}")
         claimed.update(picked)
-        for o in picked:
-            o["bone"] = name
+        held.update(dict.fromkeys(picked, name))
     for name in bones:
         seen = set()
         while name:
@@ -65,14 +64,12 @@ def bind(data, meshes, centre, size):
             name = bones[name][2]
     rigid = [o for o in meshes if o not in skin]
     for o in rigid:
-        if o not in claimed and o.get("bone") not in bones:
-            o["bone"] = "Body"
         require(not any(g.name in bones for g in o.vertex_groups), f"{o.name} already has weights. Use its original rig")
-    arm = rig.skeleton("Movement", extra=bones, obs=meshes, bind_now=False)
-    if rigid:
-        rig.bind(arm, rigid)
+    arm = rig.skeleton("Movement", bones)
+    for o in rigid:
+        rig.tie(arm, o, held.get(o, "Body"))
     if skin:
-        rig.bind(arm, list(skin), auto=True)
+        rig.wrap(arm, skin)
         for o in skin:
             require(
                 all(any(g.weight > 0.001 and o.vertex_groups[g.group].name in bones for g in v.groups) for v in o.data.vertices),

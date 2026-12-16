@@ -350,7 +350,9 @@ def portrait(subject, turns, width, height, work):
     sky = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     sky.inputs[0].default_value, sky.inputs[1].default_value = (0.8, 0.87, 1, 1), 0.16
 
-    s.cycles.samples, s.cycles.use_denoising, s.cycles.sample_clamp_indirect = 128 if look_ != "CPU" else 48, True, 8
+    # More samples than these look the same once the grain is taken out, and a computer without a graphics card would take minutes.
+    s.cycles.samples, s.cycles.use_denoising, s.cycles.sample_clamp_indirect = 64 if look_ != "CPU" else 16, True, 8
+    s.cycles.denoising_use_gpu = look_ != "CPU"
     for layer in s.view_layers:
         layer.use = layer == bpy.context.view_layer
         layer.material_override = None

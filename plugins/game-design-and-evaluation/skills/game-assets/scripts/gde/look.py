@@ -282,7 +282,9 @@ def _lamp(name, cam, offset, power, size, color, target, r):
 def _snap(path, w, h, samples):
     s = bpy.context.scene
     device()
-    s.cycles.samples, s.cycles.use_denoising, s.cycles.use_adaptive_sampling = samples, True, True
+    card = s.cycles.device == "GPU"
+    s.cycles.samples, s.cycles.use_denoising, s.cycles.use_adaptive_sampling = samples if card else max(16, samples // 3), True, True     # the same to the eye, in a third of the time
+    s.cycles.denoising_use_gpu = card
     s.cycles.max_bounces = 10
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
     s.render.image_settings.file_format = "PNG"
@@ -292,10 +294,53 @@ def _snap(path, w, h, samples):
     steady(lambda: bpy.ops.render.render(write_still=True), seen=_something(path))
 
 
+class Nodes:
+    """Short way to write shader nodes: n.add("TexNoise", Scale=4)["Fac"]"""
+
+    def __init__(self, mat):
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        self.t = mat.node_tree
+        self.t.nodes.clear()
+
+    def add(self, kind, _set=None, **inputs):
+        n = self.t.nodes.new("ShaderNode" + kind)
+        for k, v in (_set or {}).items():
+            setattr(n, k, v)
+        for k, v in inputs.items():
+            self.put(n, k.replace("_", " "), v)
+        return n
+
+    def put(self, n, key, v):
+        if v is None:
+            return
+        s = n.inputs[int(key[1:])] if key[:1] == "i" and key[1:].isdigit() else n.inputs[key]
+        if isinstance(v, bpy.types.NodeSocket):
+            self.t.links.new(v, s)
+        elif hasattr(s.default_value, "__len__"):
+            v = list(v) if hasattr(v, "__len__") else [v] * 3
+            s.default_value = (v + [1.0])[:len(s.default_value)]
+        else:
+            s.default_value = float(v)
+
+    def ramp(self, x, lo, hi, a=0., b=1.):
+        return self.add("MapRange", dict(interpolation_type="SMOOTHSTEP"), Value=x, From_Min=lo, From_Max=hi, To_Min=a, To_Max=b).outputs[0]
+
+    def mix(self, t, a, b, how="MIX"):
+        n = self.add("Mix", dict(data_type="RGBA", blend_type=how, clamp_factor=True))
+        for i, v in ((0, t), (6, a), (7, b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                self.t.links.new(v, n.inputs[i])
+            elif i:
+                n.inputs[i].default_value = (*list(v)[:3], 1)
+            else:
+                n.inputs[i].default_value = float(v)
+        return n.outputs[2]
+
+
 def _temp(name, build):
     m = bpy.data.materials.get(name)
     if not m:
-        from .matter import Nodes
         m = bpy.data.materials.new(name)
         n = Nodes(m)
         n.t.links.new(build(n), n.add("OutputMaterial").inputs[0])
@@ -349,9 +394,43 @@ class _Quiet:
         bpy.context.view_layer.material_override = None
 
 
+def shows(m):
+    """What a material puts on the screen: ("lit", its Principled node), or where no light changes it, ("drawn", the socket its colour comes from, how strongly it shines).
+    Both can hide behind a mix with see-through. (None, None) for anything else."""
+    tree = m and m.node_tree
+    out = tree and next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+
+    def follow(socket):
+        for link in socket.links:
+            n = link.from_node
+            if link.from_socket.type != "SHADER":
+                return "drawn", link.from_socket, None
+            if n.type == "EMISSION":
+                return "drawn", n.inputs["Color"], n.inputs["Strength"]
+            if n.type == "BSDF_PRINCIPLED":
+                return "lit", n
+            for behind in n.inputs:
+                if behind.type == "SHADER" and (found := follow(behind)):
+                    return found
+    return out and follow(out.inputs["Surface"]) or (None, None)
+
+
+def outline(m):
+    """How a material draws a cartoon's outline, as (the socket of its colour, whether the back is the side that shows), or None for one that shows from both sides."""
+    side = m and m.node_tree and next((n.outputs["Backfacing"] for n in m.node_tree.nodes if n.type == "NEW_GEOMETRY" and n.outputs["Backfacing"].is_linked), None)
+    if not side and not (m and m.use_backface_culling):
+        return None
+    kind, what = shows(m)[:2]
+    front = next((l.to_node.inputs[1] for l in side.links if l.to_node.type == "MIX_SHADER"), None) if side else None      # what the mix shows of the front
+    back = bool(front and front.links and front.links[0].from_node.type == "BSDF_TRANSPARENT")
+    return what and (what.inputs["Base Color"] if kind == "lit" else what, back)
+
+
 def is_flat(obs):
-    ms = [m for o in obs for m in o.data.materials if m]
-    return bool(ms) and sum(bool(m.get("flat")) for m in ms) > len(ms) / 2
+    """Whether it's drawn rather than lit: a cartoon, whose colours stay the same in any light. What shows from one side only may be an outline, and lit things have those too."""
+    ms = {m for o in obs for m in o.data.materials}
+    lit, drawn = (sum(shows(m)[0] == kind and not (kind == "drawn" and outline(m)) for m in ms) for kind in ("lit", "drawn"))
+    return drawn > lit or not lit and any(shows(m)[0] == "drawn" for m in ms)
 
 
 def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspect=1., samples=24, label=None, own_light=False, lens=70):

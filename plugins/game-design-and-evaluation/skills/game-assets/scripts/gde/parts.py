@@ -1,11 +1,8 @@
-"""Meshes: make one from points, join many into one, and read what they hold."""
-import math
+"""Meshes: join many into one, wrap a solid round points, and read what they hold."""
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix
-from mathutils.bvhtree import BVHTree
-from .basics import rgb, turn
 
 
 def only(ob):
@@ -16,52 +13,6 @@ def only(ob):
     return ob
 
 
-def put(verts, faces, name="part", at=(0, 0, 0), turned=None, mat=None, bevel=0, seg=2, angle=40, bone=None, smooth=True, color=None):
-    """Points and faces to an object. angle: edges sharper than this stay crisp. Everything below takes these too: mat (a material from
-    make), or color alone for plain paint; bone, the bone it moves with; bevel; at and turned."""
-    me = bpy.data.meshes.new(name)
-    me.from_pydata([tuple(map(float, v)) for v in verts], [], [tuple(map(int, f)) for f in faces])
-    me.validate()
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    ob = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(ob)
-    return _finish(ob, at, turned, mat, bevel, seg, angle, bone, smooth, color)
-
-
-def _finish(ob, at=(0, 0, 0), turned=None, mat=None, bevel=0, seg=2, angle=40, bone=None, smooth=True, color=None):
-    if bevel:
-        bm = bmesh.new()            # straight on the mesh: going through the scene costs more with every object in it
-        bm.from_mesh(ob.data)
-        bm.normal_update()
-        sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(30)]
-        bmesh.ops.bevel(bm, geom=sharp, offset=bevel, offset_type="OFFSET", segments=seg, profile=.5, affect="EDGES", clamp_overlap=True)
-        bm.to_mesh(ob.data)
-        bm.free()
-    me = ob.data
-    me.polygons.foreach_set("use_smooth", np.full(len(me.polygons), bool(smooth)))
-    if smooth:
-        me.set_sharp_from_angle(angle=math.radians(angle))
-    M = np.eye(4)
-    M[:3, :3], M[:3, 3] = turn(turned), at
-    me.transform(Matrix(M.tolist()))
-    if color is not None and mat is None:
-        from . import matter
-        mat = bpy.data.materials.get("painted") or matter.painted()
-    if mat:
-        me.materials.clear()
-        me.materials.append(mat)
-        if mat.get("painted"):      # a material that shows painted colour needs some to show
-            paint_points(ob, color if color is not None else "#9a958c")
-    if bone:
-        ob["bone"] = bone
-    me.update()
-    return ob
-
-
 def points(ob):
     v = np.empty(len(ob.data.vertices) * 3, np.float32)
     ob.data.vertices.foreach_get("co", v)
@@ -69,26 +20,19 @@ def points(ob):
     return v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
 
 
-def hull(pts, name="hull", **kw):
-    """The tightest solid round some points: rocks, gems, shards, quick housings."""
+def hull(pts, name):
+    """The tightest solid round some points."""
     bm = bmesh.new()
     for p in pts:
         bm.verts.new(p)
     r = bmesh.ops.convex_hull(bm, input=bm.verts)
     bmesh.ops.delete(bm, geom=list({v for v in r["geom_interior"] + r["geom_unused"] if isinstance(v, bmesh.types.BMVert)}), context="VERTS")
-    bm.verts.index_update()
-    v, f = [tuple(x.co) for x in bm.verts], [[x.index for x in y.verts] for y in bm.faces]
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
     bm.free()
-    return put(v, f, name, **kw)
-
-
-def paint_points(ob, C, rough=.5, metal=0., glow=0.):
-    """Colour each point of a mesh, for use with a painted() material: one colour, or one for each point."""
-    n = len(ob.data.vertices)
-    C = rgb(C) if isinstance(C, str) else C
-    for nm, v in (("Col", np.broadcast_to(C, (n, 3))), ("Surf", np.stack([np.broadcast_to(np.asarray(x, float), n) for x in (rough, metal, glow)], 1))):
-        a = ob.data.color_attributes.get(nm) or ob.data.color_attributes.new(nm, "FLOAT_COLOR", "POINT")
-        a.data.foreach_set("color", np.hstack([v, np.ones((n, 1))]).astype(np.float32).ravel())
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
     return ob
 
 
@@ -182,16 +126,3 @@ def join(obs, name=None):
     if name:
         obs[0].name = name
     return obs[0]
-
-
-def tree(ob):
-    """A fast lookup of an object's finished surface, in world space."""
-    dg = bpy.context.evaluated_depsgraph_get()
-    e = ob.evaluated_get(dg)
-    me = e.to_mesh()
-    M = ob.matrix_world
-    t = BVHTree.FromPolygons([M @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
-    e.to_mesh_clear()
-    return t
-
-

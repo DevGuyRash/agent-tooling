@@ -19,6 +19,17 @@ def told(path):
     return json.loads(data[20 : 20 + struct.unpack_from("<I", data, 12)[0]])
 
 
+def points(path):
+    """Every point of a .glb, as it stands in the file."""
+    data, file = path.read_bytes(), told(path)
+    start = 28 + struct.unpack_from("<I", data, 12)[0]
+    for mesh in file["meshes"]:
+        for part in mesh["primitives"]:
+            box = file["accessors"][part["attributes"]["POSITION"]]
+            view = file["bufferViews"][box["bufferView"]]
+            yield from struct.iter_unpack("<3f", data[start + view.get("byteOffset", 0):][: 12 * box["count"]])
+
+
 class Game(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -44,6 +55,40 @@ class Game(unittest.TestCase):
     def test_clips_waiting_on_muted_tracks_come_along(self):
         self.game("Waiting.blend")
         self.assertCountEqual([clip["name"] for clip in told(self.work / "Waiting" / "Waiting.glb")["animations"]], ["Open", "Close"])
+
+    def test_parts_that_share_a_movement_make_one_clip(self):
+        said = self.game("Wings.blend")
+        self.assertCountEqual([clip["name"] for clip in told(self.work / "Wings" / "Wings.glb")["animations"]], ["Flap", "Fold"])
+        self.assertIn("2 movements, and everything stays where it belongs", said)
+
+    def test_a_tube_keeps_the_rings_it_bends_at(self):
+        said = self.game("Worm.blend")
+        rings = {round(y, 2) for x, y, z in points(self.work / "Worm" / "Worm.glb") if 0.7 < y < 1.3}
+        self.assertGreaterEqual(len(rings), 2)  # straight, it looks the same without any
+        self.assertIn("1 movement, and everything stays where it belongs", said)
+
+    def test_a_face_shape_does_not_spoil_the_body_it_is_on(self):
+        said = self.game("Puffing.blend")
+        self.assertIn("has face shapes, which this can't carry yet", said)
+        self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 10, said)
+
+    def test_a_part_left_behind_in_motion_is_named(self):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "behind.py", "Worm.blend", "Stuck.glb"], text=True, capture_output=True, cwd=self.work, timeout=600)
+        gone, behind, compared = json.loads(re.search(r"FOUND (.*)", done.stdout).group(1))
+        self.assertEqual((gone, compared), ([], 1))
+        self.assertEqual([part for _, _, part, _ in behind], ["Eye"])
+
+    def test_drawn_colours_and_both_kinds_of_outline_look_the_same(self):
+        said = self.game("Drawn.blend")
+        self.assertNotIn("LOOKS", said)
+        self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 10, said)
+        for material in told(self.work / "Drawn" / "Drawn.glb")["materials"]:
+            self.assertIn("KHR_materials_unlit", material["extensions"])
+
+    def test_a_lamp_in_a_lit_scene_keeps_its_glow(self):
+        self.game("Lamp.blend")
+        materials = told(self.work / "Lamp" / "Lamp.glb")["materials"]
+        self.assertTrue(any(any(m.get("emissiveFactor", [0])) or "emissiveTexture" in m for m in materials), materials)
 
     def test_the_proof_compares_both_at_rest(self):
         for model in "Chest.blend", "Ajar.blend", "Playing.blend":  # saved with its lid shut, saved with it open, and with two clips that both hold it

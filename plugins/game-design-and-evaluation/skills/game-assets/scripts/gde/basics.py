@@ -1,20 +1,5 @@
-"""Small things the others share: colours, noise, turning, and which points hang together."""
+"""Small things the others share: noise, and which points hang together."""
 import numpy as np
-
-
-def rgb(c):
-    """'#rrggbb', (r, g, b) as seen on screen, or an array that's linear already, as linear light."""
-    if c is None:
-        return None
-    if isinstance(c, np.ndarray):
-        return c[:3] if c.ndim == 1 else c
-    if isinstance(c, str):
-        c = c.lstrip("#")
-        if len(c) == 3:
-            c = "".join(x * 2 for x in c)
-        c = [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    s = np.array(c[:3], float)
-    return np.where(s <= .04045, s / 12.92, ((s + .055) / 1.055) ** 2.4)
 
 
 def _hash(ix, iy, iz, seed):
@@ -43,18 +28,6 @@ def noise(P, size=1.0, seed=0):
                      * (u[:, 2] if dz else 1 - u[:, 2]))
                 out = out + w * d
     return out * 1.5
-
-
-def turn(deg):
-    """Rotation matrix from degrees about X, then Y, then Z."""
-    if deg is None:
-        return np.eye(3)
-    if np.ndim(deg) == 2:
-        return np.asarray(deg, float)[:3, :3]
-    x, y, z = np.radians(np.asarray(deg, float))
-    cx, sx, cy, sy, cz, sz = np.cos(x), np.sin(x), np.cos(y), np.sin(y), np.cos(z), np.sin(z)
-    return (np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
-            @ np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]]))
 
 
 def islands(n, F):

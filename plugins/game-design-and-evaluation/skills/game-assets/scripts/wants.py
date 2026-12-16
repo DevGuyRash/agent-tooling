@@ -33,6 +33,18 @@ PLACE = (
     "PLACE. Their picture is full to its edges and {share:.0%} of this view is empty. They asked for the place around it "
     'as much as for what stands in the middle. If they only want that, say --meant alone="why, in their words"'
 )
+UNLIKE = (
+    "LOOKS. The game file doesn't look like the original, {share:.0f}% off on average where 1% is usual. {file} shows both, with the worst spot boxed. "
+    "Find what got lost there, give it a material a game can draw, one colour or one picture, and run this again"
+)
+GONE = (
+    "MOVEMENT. {names} plays in the original and isn't in the game file. Give each movement an action of its own, "
+    "on the thing that moves or on its skeleton, and run this again"
+)
+BEHIND = (
+    "MOVEMENT. {names} doesn't end up where the original has it, by as much as {far} cm, {at} s into {clip}. "
+    f"{LOOK} FILE --clip {{name}} --time {{at}} shows that moment. Look at both files there"
+)
 LOST = (
     "PICTURES. {names} can't be found, so a game shows that surface pink, black or white. "
     "Put the file back where the model looks for it, and pack it into what you hand over"
