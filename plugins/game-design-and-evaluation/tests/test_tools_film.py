@@ -100,6 +100,15 @@ class Film(unittest.TestCase):
         self.assertGreater(min(top for _, top, _, _ in boxes), 0)
         self.assertLess(max(bottom for _, _, _, bottom in boxes), high - 1)
 
+    def test_a_video_is_one_any_player_opens(self):
+        self.run_kit("film.py", "Ball.glb", "--clip", "Leap", "--view", "front", "--size", "64x48", "--fps", "12", "-o", "leap.mp4")
+        video = (self.work / "leap.mp4").read_bytes()
+        self.assertEqual(video[4:8], b"ftyp")
+        self.assertIn(b"avc1", video)
+
+    def test_this_blender_knows_the_renderer_it_is_asked_for(self):
+        self.assertIn("EEVEE", self.run_kit("run.py", HERE / "engine.py"))
+
     def test_it_films_where_no_other_process_may_start(self):
         (self.work / "sandbox").mkdir()
         (self.work / "sandbox" / "sitecustomize.py").write_text(

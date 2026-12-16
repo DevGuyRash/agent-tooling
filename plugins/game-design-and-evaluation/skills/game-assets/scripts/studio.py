@@ -1,8 +1,10 @@
 """Temporary studio and a labelled PNG assembled from Blender renders."""
 
 import json
-from pathlib import Path
 import math
+import os
+from pathlib import Path
+import sys
 
 import bpy
 from mathutils import Euler, Vector
@@ -31,6 +33,35 @@ CORNERS = (("FRONT-RIGHT", 320, 20), ("BACK-LEFT", 140, 20))
 # Together these see nearly every surface squarely enough to paint it.
 AROUND = (30, 25), (120, 15), (210, 25), (300, 15)
 SHEETS = (2, 768, 512), (4, 384, 1024), (2, 512, 512)  # how many side by side, and how large each is
+
+
+def auto_engine(work):
+    """Don't even start a graphics context on Linux hosts without device access."""
+    if sys.platform.startswith("linux") and not any(
+        os.access(node, os.R_OK | os.W_OK)
+        for pattern in ("dri/renderD*", "nvidia[0-9]*")
+        for node in Path("/dev").glob(pattern)
+    ):
+        return "cpu"
+    # EEVEE needs this context anyway. A device node alone can still give software graphics.
+    marker = work / "gpu"
+    marker.touch()
+    try:
+        import gpu
+
+        gpu.init()
+        if gpu.platform.device_type_get() in {"NVIDIA", "AMD", "INTEL", "APPLE", "QUALCOMM"}:
+            return "eevee"
+    except (ImportError, AttributeError, RuntimeError):
+        pass
+    marker.unlink()
+    return "cpu"
+
+
+def graphics(scene, samples):
+    """Draw with the graphics card. Its renderer went by another name before Blender 5."""
+    scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0) else "BLENDER_EEVEE_NEXT"
+    scene.eevee.taa_render_samples = samples
 
 
 class Studio:
@@ -70,7 +101,7 @@ class Studio:
         bpy.context.view_layer.material_override = None
         render.use_multiview = render.use_motion_blur = render.use_freestyle = False
         if args.engine == "eevee":
-            render.engine, scene.eevee.taa_render_samples = "BLENDER_EEVEE", 24
+            graphics(scene, 24)
         else:
             # Cycles needs only a processor, so it also works on servers and in sandboxes.
             render.engine, scene.cycles.device = "CYCLES", "CPU"

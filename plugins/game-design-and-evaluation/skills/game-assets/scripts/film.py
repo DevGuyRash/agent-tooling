@@ -140,9 +140,13 @@ def main():
         made = os.path.join(work, "film" + kind)
         ask = dict(out=made, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
                    fps=a.fps or (12 if a.pixels else 20))
-        code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(ask)))
-        if code:
-            sys.exit(code)
+        for slow in False, True:
+            code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(dict(ask, slow=slow))))
+            if not code:
+                break
+            if slow or not os.path.exists(os.path.join(work, "gpu")):     # that's there if it got as far as using the graphics, which can end Blender itself
+                sys.exit(code)
+            print("the graphics here don't work, so it goes on without them")
         if kind == ".gif":
             with open(os.path.join(work, "told.json"), encoding="utf-8") as f:
                 gif(made, work, json.load(f))

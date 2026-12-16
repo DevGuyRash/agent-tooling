@@ -3,7 +3,6 @@
 from functools import cached_property
 import json
 import math
-import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -15,29 +14,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import measure
 from measure import Problem
-
-
-def auto_engine(work):
-    """Don't even start a graphics context on Linux hosts without device access."""
-    if sys.platform.startswith("linux") and not any(
-        os.access(node, os.R_OK | os.W_OK)
-        for pattern in ("dri/renderD*", "nvidia[0-9]*")
-        for node in Path("/dev").glob(pattern)
-    ):
-        return "cpu"
-    # EEVEE needs this context anyway. A device node alone can still give software graphics.
-    marker = work / "gpu"
-    marker.touch()
-    try:
-        import gpu
-
-        gpu.init()
-        if gpu.platform.device_type_get() in {"NVIDIA", "AMD", "INTEL", "APPLE", "QUALCOMM"}:
-            return "eevee"
-    except (ImportError, AttributeError, RuntimeError):
-        pass
-    marker.unlink()
-    return "cpu"
 
 
 def render_visibility():
@@ -269,7 +245,7 @@ def run(args, work):
         lines.extend(report)
         if not args.facts:
             if args.engine == "auto":
-                args.engine = auto_engine(work)
+                args.engine = studio.auto_engine(work)
             view = studio.Studio(work, subject.size, args)
             if args.view:
                 tile, notes = studio.single_view(view, subject, args)

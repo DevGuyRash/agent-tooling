@@ -2,10 +2,12 @@
 import json
 import math
 import os
+from pathlib import Path
 
 import bpy
 import numpy as np
 
+import studio
 from . import door, look
 from .coat import _lab, _linear
 
@@ -127,14 +129,12 @@ def film(work, ask):
         frames = frames[:1]
     k = 4 if ask["pixels"] else 1
     w, h = ask["pixels"] or ask["size"]
-    s.render.engine = "BLENDER_EEVEE"
-    s.eevee.taa_render_samples = 16 if ask["pixels"] else 32
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w * k, h * k, 100
     s.render.pixel_aspect_x = s.render.pixel_aspect_y = 1
     s.render.image_settings.file_format, s.render.image_settings.color_mode = "PNG", "RGB"
     s.render.use_file_extension, s.render.film_transparent = False, False
     if ask["pixels"]:
-        s.render.filter_size = .01
+        s.render.filter_size = s.cycles.filter_width = .01
     corners = []
     for f in frames[np.unique(np.linspace(0, len(frames) - 1, 9).astype(int))]:     # room for the whole movement, not only for how it begins
         s.frame_set(int(f))
@@ -149,6 +149,12 @@ def film(work, ask):
         raise SystemExit("the scene has no camera of its own. Add one, or use --view front-left")
     cam = s.camera if own else look.camera(ask["view"] if ask["view"] not in (None, "camera") else "front-left", mid, r, aspect=w / h, fill=.95)
     _lit(obs, cam, mid, r)
+    samples = 16 if ask["pixels"] else 32
+    if not ask["slow"] and studio.auto_engine(Path(work)) == "eevee":
+        studio.graphics(s, samples)
+    else:                                   # whatever can't show graphics can still work them out
+        print("  no graphics to draw with here, so it's worked out the slow way. --pixels or a smaller --size is quicker")
+        s.render.engine, s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces, s.cycles.use_animated_seed = "CYCLES", samples, not ask["pixels"], 4, False
     part, raw = os.path.join(work, "one.png"), open(os.path.join(work, "frames"), "wb")
 
     def shoot(i):
@@ -197,7 +203,9 @@ def _video(folder, n, ask, w, h):
     s.frame_start, s.frame_end, s.render.fps = 1, n, ask["fps"]
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w // 2 * 2, h // 2 * 2, 100
     s.view_settings.view_transform = "Standard"
-    s.render.image_settings.media_type, s.render.image_settings.file_format = "VIDEO", "FFMPEG"
+    if hasattr(s.render.image_settings, "media_type"):      # new in Blender 5
+        s.render.image_settings.media_type = "VIDEO"
+    s.render.image_settings.file_format = "FFMPEG"
     s.render.ffmpeg.format, s.render.ffmpeg.codec, s.render.ffmpeg.constant_rate_factor = "MPEG4", "H264", "HIGH"
     s.render.use_file_extension, s.render.filepath = False, ask["out"]
     bpy.ops.render.render(animation=True, scene=s.name)
