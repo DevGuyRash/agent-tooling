@@ -395,7 +395,7 @@ def observe(file, args, work):
         return dict(file=file, tiles=[], facts=None, turns=0)
     subject = opened(file)
     if args.engine == "auto":
-        args.engine = scene.auto_engine(work)
+        args.engine = studio.auto_engine(work)
     facts, frame, camera = carried(subject, args), studio.frame(subject, None), bpy.context.scene.camera is not None
     return dict(file=file, tiles=sides(subject, args, work), facts=facts, turns=0, frame=frame, camera=camera)
 
