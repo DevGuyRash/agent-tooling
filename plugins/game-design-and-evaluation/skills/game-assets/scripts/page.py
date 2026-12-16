@@ -253,10 +253,11 @@ def framed(tile, box, w, h, wide_, tall):
     return cut(tile, (box[0], box[1] - name, box[2], box[3]), round(w), round(h + name))
 
 
-def thumb(tile):
-    box = outline(tile)
-    side = max(box[2] - box[0], box[3] - box[1])
-    return look.resize(cut(tile, box, side, side), (48, 48))
+def thumbs(tiles):
+    """The four sides that tell which way it faces, small and at one scale, so a side that's narrow stays narrow."""
+    boxes = [outline(tiles[i]) for i in ROUND]
+    side = max(max(right - left, bottom - top) for left, top, right, bottom in boxes)
+    return [look.resize(cut(tiles[i], box, side, side), (48, 48)) for i, box in zip(ROUND, boxes)]
 
 
 def facing(mine, goal):
@@ -556,7 +557,7 @@ def request(page, words, art, caption, x, y, w, h):
 def run(args, work):
     lines, models = [], [observe(file, args, work) for file in args.files]
     solid = [m for m in models if m["tiles"]]
-    looks = [[thumb(m["tiles"][i]) for i in ROUND] for m in solid]
+    looks = [thumbs(m["tiles"]) for m in solid]
     for m, mine in zip(solid[:-1], looks):
         m["turns"] = facing(mine, looks[-1])
         if m["turns"]:
