@@ -576,6 +576,10 @@ def run(args, work):
             moment = telling(opened(solid[-1]["file"]), moves)
     for m, role in zip(models, asked):
         m["role"] = role or (likely if solid else "")
+    if args.lighten and solid and not solid[0]["facts"]["master"]:
+        heavy = [c for c in stats.cells(solid[0]["facts"], ("triangles", "draws", "materials", "memory"), args.target, solid[0]["role"]) if c.load is not None and c.word != "good"]
+        if heavy:
+            return stats.HEAVY + ", ".join(f"{c.title.lower()} {c.number}" for c in heavy)
     master = next((m for m in solid if m["role"] == "master"), None)
     for m, name in zip(models, args.names):
         m["name"] = name or (m["file"].stem if master is None else "Master, the heavy original" if m is master else "Game copy")

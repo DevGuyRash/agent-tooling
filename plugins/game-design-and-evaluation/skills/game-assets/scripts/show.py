@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the picture to show people: a large portrait, every side and the numbers, on one page.
 
-  show.py Fox.glb -o fox.png                                       one model on its own
+  show.py Fox.glb -o fox.png                                       one model on its own, or the light copy of it if it's heavy for a game
   show.py old.glb new.glb -o rescue.png --names Before After       two or more side by side, turned to face the same way
   show.py a.glb b.glb -o two.png --model Opus Astra --effort high  which AI model made each, and how hard it thought
   show.py Fox.blend game/Fox.glb -o fox.png --for master prop      the heavy original and the copy a game loads, with what that saved
@@ -16,15 +16,15 @@ Opens .blend .glb .fbx .obj and so on, and flat pictures too.
 Needs Blender on PATH, or BLENDER set to its executable.
 """
 import argparse
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
 import look
 import stats
-
-PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def parse(argv):
@@ -41,6 +41,7 @@ def parse(argv):
     size = p.add_mutually_exclusive_group()
     size.add_argument("--short", action="store_true", help="only the large pictures and the numbers")
     size.add_argument("--photo", action="store_true", help="only the large picture of one model, with nothing written on it")
+    p.add_argument("--as-is", action="store_true", help="show the file you give even if it's heavy for a game, without making a light copy of it")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
     p.add_argument("--facts", nargs="+", default=[], metavar="TEXT", help="numbers of your own for each, as 'Time to make=8 min;Cost=$2'")
     p.add_argument("--notes", nargs="+", default=[], metavar="TEXT", help="for a flat picture: what to say where its other sides would be")
@@ -69,7 +70,7 @@ def parse(argv):
     for path in read:
         if not Path(path).is_file():
             p.error(f"{path}: no such file")
-        if Path(path).suffix.lower() not in (*look.FORMATS.split(), *PICTURES):
+        if Path(path).suffix.lower() not in (*look.FORMATS.split(), *look.PICTURES):
             p.error(f"{path}: give a 3D file ({look.FORMATS}) or a picture")
     args.stats = args.stats.split(",") if args.stats else None
     if args.stats and (len(args.stats) > stats.MOST or any(name not in stats.STATS for name in args.stats)):
@@ -82,16 +83,47 @@ def parse(argv):
     return args
 
 
+def made(model):
+    """What game.py wrote down about a copy it made, or nothing for any other file."""
+    try:
+        told = json.loads(model.with_suffix(".json").read_text(encoding="utf-8"))
+        return told if told["files"][0]["file"] == model.name else None
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def light(model, why):
+    """The copy of a heavy model that a game loads, made now unless it's there, and what to say about it. The model itself where that copy doesn't look or move the same."""
+    copy = model.parent / "game" / (model.stem + ".glb")
+    if not made(copy) or copy.stat().st_mtime < model.stat().st_mtime:
+        print(f"{why}. Making the light copy a game loads, in a minute or two", flush=True)
+        done = subprocess.run([sys.executable, Path(__file__).with_name("game.py"), model], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        if done.returncode:
+            return model, "this is the file you gave. No game copy could be made of it: " + (done.stdout.strip().splitlines() or ["?"])[-2:][0]
+    told = made(copy)
+    if told["faults"]:
+        return model, "this is the file you gave, because the game copy isn't the same yet:\n" + "\n".join(f"  {fault}" for fault in told["faults"])
+    heavy, files = told["master"], told["files"]
+    return copy, (f"this is {os.path.relpath(copy)}, the copy for the game: {files[0]['triangles']:,} triangles, down from {heavy['triangles']:,}, drawn in {told['draws']} where yours takes {heavy['draws']:,}. "
+                  f"Beside it are {len(files) - 1} lighter ones for far away and a shape to bump into. Hand those over with your own file. --as-is shows yours")
+
+
 def main(argv):
     try:
-        args = parse(argv)
+        args, note = parse(argv), ""
+        args.lighten = len(args.files) == 1 and not (args.as_is or args.photo or args.roles == ["master"])
         with tempfile.TemporaryDirectory(prefix="show-") as work:
             text = look.run_blender(args, Path(work), "page.py")
+            if text.startswith(stats.HEAVY):
+                chosen, note = light(Path(args.files[0]), text.strip())
+                args.files, args.lighten = [str(chosen)], False
+                look.unharmed(args.files, [args.out])
+                text = look.run_blender(args, Path(work), "page.py")
             look.publish(Path(work, "page.png"), Path(args.out).absolute())
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    print(text + f"picture: {os.path.abspath(args.out)}")
+    print(text + (note and note + "\n") + f"picture: {os.path.abspath(args.out)}")
     return 0
 
 

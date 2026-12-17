@@ -12,10 +12,12 @@ STILL = (
     f"MOVEMENT. Nothing moves. Run {MOVES} on the model to list joints, then give it moves.json or --walk SPEED. "
     'If it only ever stands there, say --meant still="why, in their words"'
 )
+PHOTO = "Photograph it with --to-paint."
+TAKEN = "Its photograph is ready, in even light and from every side: {photo}."
 PLAIN = (
     "PAINT. {share:.0%} of its surface is plain, {names}. "
-    f"{LOOK} {{file}} --to-paint -o plain.png photographs it for your image tool to paint over, and {GAME} {{file}} --paint painted.png "
-    'puts that paint back on it. If their picture is just as flat, say --meant plain="why, in their words"'
+    f"{PHOTO} Have your image tool paint over that picture, as the best artist in games would, and keep every outline where it is. Save it beside it as painted.png. {GAME} {{file}} --paint painted.png "
+    'puts that paint back on the model. If their picture is just as flat, say --meant plain="why, in their words"'
 )
 PIECES = (
     "GAME FILE. It's drawn in {now} pieces and {least} would do, which is what slows down a crowd or a phone. "
@@ -51,6 +53,25 @@ BEHIND = (
 LOST = (
     "PICTURES. {names} can't be found, so a game shows that surface pink, black or white. "
     "Put the file back where the model looks for it, and pack it into what you hand over"
+)
+TURNED = (
+    "What's wrong from every side is wrong in the model. Where only one side looks wrong, see if it's the angle and then if it's the depth, "
+    "because a flat nose looks right from the front"
+)
+BESIDE = (
+    "top row: the design, {art}, with the model {seen} right of it, and turned 20 degrees either way at the two ends. "
+    f"{TURNED}. Put the biggest thing right before you go on"
+)
+EYES = (
+    "NOW YOUR EYES, because no number sees this. The picture's top rows are pairs, what it should look like and then the model, in bare grey to show its shape. "
+    "Is every form there too, down to a face's lids, lips, nostrils and ears? Paint only fakes them, and falls apart from the side and in any other light. Build what's missing before anything else"
+)
+OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"
+CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
+SIDES = (
+    "next, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"
+    '  "A model sheet of this same design in two rows, on a plain background in one flat colour that nothing on it has. Upper row, in full colour: the whole thing three times, from the front, from its left side and from the back, equally tall, from far away so nothing is foreshortened. If it has limbs it stands straight and relaxed, its arms a little away from its body. Every part, marking and proportion exactly as in the reference. Lower row, large, as a sculpture in plain grey clay: its head from the front and from its left side, or on a thing without a head the part people look at first, with nothing hanging in front of it. Eyeballs, lids, nostrils, lips, ears, strands, folds and stitches are really sculpted there. Flat even light, no shadows, no lines and no words."\n'
+    "  Where they disagree, {art} is right. If {art} shows all that already, build from it"
 )
 MEANT = dict(still="movement", plain="paint", pieces="fewer pieces", alone="the place around it")
 

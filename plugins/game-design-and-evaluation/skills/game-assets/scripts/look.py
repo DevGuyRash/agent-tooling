@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Inspect a game model. Open the PNG named on the last line.
+"""Inspect a game model. Open the picture named on the last line.
 
 It fails, like a test, while a whole layer is missing, and says which and what to run.
 
-  look.py fox.glb                                   all sides and clips
+  look.py fox.glb                                   all sides and clips, beside the design
   look.py fox.glb --clip Run --time .3 --near Paw.L
   look.py fox.glb --view left --as clay -o guide.png
   look.py new.glb --view guide.png --beside drawing.png -o over.png
   look.py scene.glb --view camera --beside picture.png
   look.py scene.glb --from 0,-4 --near Altar        what someone standing there sees
   look.py guide.png                                 camera and projection as JSON
+  look.py design.png                                what to have drawn from it before you build
 
 Keep the original guide. A side fits the model. Its PNG locks the camera
 even when the model changes. --view camera looks through the file's own camera.
 That and a spot to stand both show the file in its own light, if it has any.
---beside shows the drawing, the model and one laid over the other.
+The picture starts with its head, large and without its paint, beside what it should look
+like. --near PART shows any other part that way. The design comes next, beside the model
+as the camera in its .blend sees it, or as --around=-25,10 turns it. That's the oldest
+picture in the model's folder, unless you name another with --beside. If one there shows
+its front, left side and back at one scale, their outlines go over the model, and the
+report says where they differ.
+With --view, --beside shows the drawing, the model and one laid over the other.
 Use --as flat for base colours without light and --as night for its own lamps and
 glow in the dark, as strong as a game shows them.
 Add --clip NAME --time SECONDS to hold a pose. Time starts at the first key.
@@ -37,14 +44,17 @@ import sys
 import tempfile
 import zlib
 
+import wants
 from wants import MEANT
 
 FORMATS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz"
 
 
+PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 STYLES = ("color", "clay", "flat", "night", "wire", "checker", "facing")
 WIDTHS = (800, 1200, 1760)
 TAG = b"tEXtlook.camera.v1\0"
+OURS = b"tEXtSoftware\0game-assets"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -55,6 +65,38 @@ def embed(png, camera):
     png.write_bytes(
         data[:33] + struct.pack(">I", len(chunk) - 4) + chunk + struct.pack(">I", zlib.crc32(chunk)) + data[33:]
     )
+
+
+def sign(png):
+    """Say at the end of a picture that these commands drew it, so that nobody takes it for a design."""
+    data = png.read_bytes()
+    png.write_bytes(data[:-12] + struct.pack(">I", len(OURS) - 4) + OURS + struct.pack(">I", zlib.crc32(OURS)) + data[-12:])
+
+
+def signed(picture):
+    """Whether these commands drew it."""
+    with picture.open("rb") as file:
+        file.seek(-min(64, picture.stat().st_size), os.SEEK_END)
+        return OURS in file.read()
+
+
+def drawings(model):
+    """The pictures that lie with a model and weren't made by these commands, oldest first, and none where there are many, as among a game's own textures."""
+    beside = model.absolute().parent
+    folders = [beside, beside / "source"] + [beside.parent] * (beside / "before-after.png").is_file()  # game.py puts its copy in a folder of its own
+    found = [
+        path
+        for folder in folders
+        if folder.is_dir()
+        for path in folder.iterdir()
+        if path.suffix.lower() in PICTURES and path.stem not in ("before-after", "paint", "painted") and path.is_file() and not signed(path)
+    ]
+    return sorted(found, key=lambda path: path.stat().st_mtime) if len(found) <= 12 else []
+
+
+def design(model, found):
+    """The picture a model was made from: the oldest one with it, there before anything was built, whatever it's called."""
+    return str(found[0]) if found and found[0].stat().st_mtime < model.stat().st_mtime else None
 
 
 def read_record(path):
@@ -166,7 +208,9 @@ def parse(argv):
         help="photograph all sides on one sheet to paint over, or what its own camera sees with --view camera",
     )
     p.add_argument("--as", dest="style", choices=STYLES, help="default color or the guide's style")
-    p.add_argument("--beside", metavar="ART", help="compare with a drawing, side by side and laid over each other")
+    p.add_argument("--beside", metavar="ART", help="the design to compare with. The oldest picture in the model's folder unless you say, or none")
+    p.add_argument("--around", metavar="AZ,EL", help="degrees around from the front toward +X and up, for the side the design shows")
+    p.add_argument("--sides", metavar="ART", help="its front, left side and back at one scale, to lay over the model. Any picture beside it that shows them unless you say, or none")
     p.add_argument("--crop", metavar="X,Y,W,H", help="select a panel of ART in pixels from the top left")
     p.add_argument("--near", metavar="PART", help="zoom to a part, material, weighted group or X,Y,Z[,RADIUS]")
     p.add_argument("--clip", metavar="NAME", help="play one clip or the active Blender Timeline")
@@ -214,15 +258,34 @@ def parse(argv):
         if args.view:
             p.error("--from with --near is a view of its own, drop --view")
         args.view = "there"
+    whole = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.near or args.facts or args.to_paint)
+    drawn = drawings(Path(args.files[0])) if whole else []
+    args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
+    args.beside = None if args.beside == "none" else args.beside or args.found
+    args.bare = len(args.files) == 1 and args.style in (None, "color") and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
+    if args.sides and not whole:
+        p.error("--sides needs one file, and goes with no other view")
+    if args.sides not in (None, "none"):
+        if not Path(args.sides).is_file():
+            p.error(f"no picture at {args.sides!r}")
+        drawn = [Path(args.sides).absolute()]
+    args.drawn = [] if args.sides == "none" else [str(path) for path in reversed(drawn)]  # the newest is the one they meant
     if args.out:
-        unharmed([name for name in (args.beside, args.view) if name], [args.out])
+        unharmed([name for name in (args.beside, args.view, *args.drawn) if name], [args.out])
     if args.beside:
         if not Path(args.beside).is_file():
             p.error(f"no picture at {args.beside!r}")
+        if not args.view and (len(args.files) != 1 or args.stand):
+            p.error("--beside needs one file, and goes with --from only where --near says what to look at")
         args.beside = str(Path(args.beside).absolute())
-        args.view = args.view or "front"
     elif args.crop is not None:
         p.error("--crop needs a --beside picture")
+    if args.around is not None:
+        if not args.beside or args.view:
+            p.error("--around turns the model beside a design, without --view")
+        args.around = numbers(p, "--around", args.around, (2,))
+        if abs(args.around[1]) > 90:
+            p.error("--around goes up to 90 degrees up or down")
     args.camera = None
     if args.to_paint:
         if args.style or args.near or args.beside or args.stand or args.clip or args.facts or args.view not in (None, "camera"):
@@ -365,6 +428,7 @@ def unharmed(read, written):
 def publish(png, path):
     """Stage in the destination directory so a failed copy cannot replace a good picture."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    sign(png)
     with tempfile.TemporaryDirectory(prefix=".look-", dir=path.parent) as staging:
         os.replace(shutil.copyfile(png, Path(staging) / "sheet.png"), path)
 
@@ -399,14 +463,33 @@ def inspect(args, scratch):
     return text
 
 
+def photographed(args, text):
+    """Where paint is missing, take the photograph to paint over, so that only the painting is left to do."""
+    model = Path(args.files[0])
+    photo = model.with_name(model.stem + "-plain.png")
+    with tempfile.TemporaryDirectory(prefix="look-") as work:
+        inspect(parse([str(model), "--to-paint", "-o", str(photo)]), Path(work))
+    return text.replace(wants.PHOTO, wants.TAKEN.format(photo=wants.typed(photo)))
+
+
 def main(argv):
     try:
-        if len(argv) == 1 and argv[0].lower().endswith(".png"):
-            print(json.dumps(read_camera(Path(argv[0])), indent=2))
+        if len(argv) == 1 and argv[0].lower().endswith(PICTURES):
+            art = Path(argv[0])
+            with art.open("rb") as file:
+                locked = TAG[4:] in file.read(64)
+            if locked:
+                print(json.dumps(read_camera(art), indent=2))
+            elif signed(art):
+                raise RuntimeError(f"{art} is a picture these commands took of a model. Name the design it was built from")
+            else:
+                print(wants.SIDES.format(art=art.name, folder=wants.typed(art.absolute().parent)))
             return 0
         args = parse(argv)
         with tempfile.TemporaryDirectory(prefix="look-") as work:
             text = inspect(args, Path(work))
+        if wants.PHOTO in text and len(args.files) == 1:
+            text = photographed(args, text)
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

@@ -23,6 +23,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import measure
+import stats
 import wants
 from look import unharmed
 from .unfold import _loops
@@ -1278,8 +1279,11 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                     _weights(lo, g["hi"], arm)
                 if _drift(_shape(_posed(g["hi"], bends), _tris(g["hi"])), _posed(lo, bends), _tris(lo)) > max(drift, pixel) * 1.5:      # even loops are worth nothing where they eat a hem or a fingertip
                     lo.data = plain
-    for g, lo in zip(groups, lows):         # a few small copies are cheaper melted into the rest, many big ones as one mesh placed many times
-        g["many"] = len(g["at"]) > 3 and count(lo) * len(g["at"]) > 4000 and not arm and not any(g["movers"]) and not g["shaped"]
+    # A few small copies are cheaper melted into the rest, many big ones as one mesh placed many times. Each is one more thing to draw, which pays in a place, where most are out of sight
+    role = stats.guess(dict(extent=np.ptp(np.concatenate([parts.points(lo) for lo in lows]), 0), bones=len(arm.data.bones) if arm else 0))
+    most = 4000 if role == "place" else 100000
+    for g, lo in zip(groups, lows):
+        g["many"] = len(g["at"]) > 3 and count(lo) * len(g["at"]) > most and not arm and not any(g["movers"]) and not g["shaped"]
     stage("made light copies")
     if cull:
         op = [lo for lo, g in zip(lows, groups) if g["kind"] == "solid" and len(g["at"]) == 1 and not g["open"]]
@@ -1473,6 +1477,9 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
         # A finished picture keeps its size, unless that was finer than anybody could see.
         kept = max((2 ** int(math.log2(max(size))) for size in heavy["images"] if min(size)), default=0)
         tex = asked or max(room_for(dense), min(kept, room_for([np.full_like(d, 1.4 / pixel) for d in dense])))
+        pictures = 3 + any(_glows(m, flat) for m in mats)
+        while not asked and tex > 1024 and pictures * tex ** 2 * 4 / 3e6 > max(heavy["memory"], stats.LIMITS["pc"][role][0]["memory"][0]):       # a sheet heavier than the original's, or than is light for such a thing, shows nothing more
+            tex //= 2
         used = spread(tex, dense)
         stage("gave each part as much of a sheet of %d pixels as it needs" % tex)
         for ch, a in sheets(tex, 2 if tex <= 2048 else 1, ["normal", "color", "shine"] + ["glow"] * any(_glows(m, flat) for m in mats)).items():
@@ -1750,7 +1757,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     for o in game:
         _file(o, "game")
     report = dict(name=name, master=dict(triangles=int(master_tris), **heavy), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
-                  materials=len({m for o in game for m in o.data.materials}), objects=len(game), bones=len(arm.data.bones) if arm else 0,
+                  materials=len({m for o in game for m in o.data.materials}), draws=sum(len({p.material_index for p in o.data.polygons}) for o in game), bones=len(arm.data.bones) if arm else 0,
                   clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
     if check:
         report.update(_check(path, folder, masters, game, arm, views, master_tiles, fit))
@@ -1758,9 +1765,6 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
         o.hide_render = True
         o.hide_viewport = True
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)
-    with open(os.path.join(folder, name + ".json"), "w") as f:
-        json.dump(report, f, indent=1)
-    print("shipped:", json.dumps(report))
     area = [float(_normals(parts.points(o)[_tris(o)])[1].sum()) for o in masters]
     bare = [(a, o.name) for a, o in zip(area, masters) if o.data.materials and all(_plain(m, flat) for m in o.data.materials)]
     todo = [] if report["clips"] else [wants.STILL]
@@ -1952,6 +1956,10 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
                 print("played it beside the original: %d movement%s, and everything %sstays where it belongs" % (saw.compared, "s" * (saw.compared > 1), "else " * bool(saw.changing)))
             if saw.apart:
                 print("not compared: the original plays everything at once, and the game file has movements that play one at a time, %s. Parts that belong to one movement need tracks of the same name" % ", ".join(saw.apart))
+    report["faults"] = [x for x in todo if not x.startswith((wants.STILL[:30], "PAINT."))]        # what it lost, not what it never had
+    with open(os.path.join(folder, name + ".json"), "w") as f:
+        json.dump(report, f, indent=1)
+    print("shipped:", json.dumps(report))
     print("\n".join(wants.left(todo)))
 
 

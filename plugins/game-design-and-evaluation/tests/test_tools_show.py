@@ -92,6 +92,14 @@ class Show(unittest.TestCase):
         self.assertIn("Crate.glb by Opus, effort 25: ", told)
         self.assertIn("Turned.glb by Astra, high effort, old version: ", told)
 
+    def test_a_heavy_model_is_shown_as_the_light_copy_made_of_it(self):
+        told = self.show("Heavy.blend", "-o", "light.png", "--short")
+        self.assertIn("Heavy.glb: ", told)
+        self.assertIn("draw calls 1 (good), down from 40 in the master", told)
+        self.assertTrue((self.work / "game" / "Heavy_lod2.glb").is_file())
+        self.assertNotIn("Making", self.show("Heavy.blend", "-o", "light.png", "--short"))  # it's there already
+        self.assertIn("draw calls 40", self.show("Heavy.blend", "-o", "own.png", "--short", "--as-is"))
+
     def test_mistakes_are_named(self):
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))
         self.assertIn("up to 6 of triangles", self.show("Crate.glb", "-o", "x.png", "--stats", "beauty", ok=False))

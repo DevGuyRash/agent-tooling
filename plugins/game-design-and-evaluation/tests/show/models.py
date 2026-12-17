@@ -47,3 +47,9 @@ box("Crate", (0.8, 1.2, 1.5))
 box("Turned", (0.8, 1.2, 1.5), 90)
 box("Hopper", (0.8, 1.2, 1.5), Hop=0.5, Jump=0.1)
 box("Jumper", (0.8, 1.2, 1.5), Hop=0.1, Jump=0.5)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for k in range(40):  # a wall of bricks nobody joined
+    bpy.ops.mesh.primitive_cube_add(size=0.19, location=(k % 8 * 0.2, 0, k // 8 * 0.2 + 0.1))
+    bpy.context.object.data.materials.append(paint(f"Brick {k}", (0.4 + k / 100, 0.1, 0.05)))
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Heavy.blend"))

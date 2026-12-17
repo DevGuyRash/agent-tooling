@@ -262,12 +262,12 @@ def rim(rgb):
     return np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
 
 
-def paper(rgb, gaps=False):
-    """The plain background that runs in from the edge of a picture, if it has one.
+def paper(rgb, gaps=False, near=0.07):
+    """The plain background that runs in from the edge of a picture, if it has one, to within `near` of one colour.
 
     In the `gaps`, such as between two legs, it counts even when nothing leads in from the edge.
     """
-    like = np.abs(rgb - np.median(rim(rgb), 0)).max(2) < 0.07
+    like = np.abs(rgb - np.median(rim(rgb), 0)).max(2) < near
     if rim(like).mean() < 0.6:
         return np.zeros_like(like)
     step = max(1, max(like.shape) // 300)
@@ -289,6 +289,80 @@ def box(mask, margin=0.0):
         sides.append((max(0, used[0] - extra), min(size, used[-1] + 1 + extra)) if len(used) else (0, size))
     (left, right), (top, bottom) = sides
     return left, top, right, bottom
+
+
+def apart(rgb, near=0.07):
+    """The figures that stand apart on a plain background, row by row and from left to right: where each is, its part of the picture and what it covers there."""
+    ink = ~paper(rgb, near=near)
+    high, wide = ink.shape
+    if ink.all():
+        return []
+    full = ink.mean(1)
+    for y in np.flatnonzero(full > 0.6):  # a line drawn under them all ties them together
+        over, under = max(y - high // 60, 0), min(y + high // 60, high - 1)
+        if max(full[over], full[under]) < full[y] / 1.5:
+            ink[y] = ink[over] & ink[under]
+    step = max(1, max(high, wide) // 320)
+    left = {tuple(at) for at in np.argwhere(blur(ink[..., None].astype(float), step)[::step, ::step, 0] > 0.6).tolist()}
+    found = []
+    while left:
+        figure, edge = [], [left.pop()]
+        while edge:
+            y, x = edge.pop()
+            figure.append((y, x))
+            near = {(y + a, x + b) for a in (-1, 0, 1) for b in (-1, 0, 1)} & left
+            left -= near
+            edge += near
+        found.append(np.array(figure))
+    tall, large = (max(map(size, found), default=0) for size in (lambda figure: np.ptp(figure[:, 0]), len))
+    found = [figure for figure in found if np.ptp(figure[:, 0]) > tall / 5 or len(figure) > large / 25]  # the rest are crumbs
+    figures = []
+    for figure in sorted(found, key=lambda figure: figure[:, 0].min() + figure[:, 0].max()):
+        own = np.zeros((high // step + 1, wide // step + 1), bool)
+        own[tuple(figure.T)] = True
+        own = spread(own, 2).repeat(step, 0).repeat(step, 1)[:high, :wide] & ink
+        x, y, x1, y1 = box(own)
+        part = np.where((ink & ~own)[y:y1, x:x1, None], np.median(rim(rgb), 0), rgb[y:y1, x:x1])  # somebody else's feet
+        if figures and y + y1 < 2 * figures[-1][0][0][3]:
+            figures[-1].append(((x, y, x1, y1), part, own[y:y1, x:x1]))
+        else:
+            figures.append([((x, y, x1, y1), part, own[y:y1, x:x1])])
+    return [figure for row in figures for figure in sorted(row, key=lambda figure: figure[0][0])]
+
+
+def largest(rgb):
+    """The biggest figure in colour on a sheet that shows three or more apart on a plain background, and any other picture as it is."""
+    figures = apart(rgb)
+    if len(figures) < 3:
+        return rgb
+    colour = [np.ptp(part, 2)[ink].mean() for _, part, ink in figures]
+    x, y, x1, y1 = max((ink.sum() * (shade > max(colour) / 3), place) for (place, _, ink), shade in zip(figures, colour))[1]
+    room = max(x1 - x, y1 - y) // 25 + 1
+    return rgb[max(y - room, 0) : y1 + room, max(x - room, 0) : x1 + room]
+
+
+def sides(rgb):
+    """The figures on a sheet, and which three of them are its front, side and back, or None."""
+    for near in 0.07, 0.035:  # grey clay on a grey ground stands out less
+        figures = apart(rgb, near)
+        if three := _three([figure[0] for figure in figures]):
+            break
+    return figures, three
+
+
+def _three(boxes):
+    """Which of these are the first three equally tall ones in one row, else in one column, or None."""
+    for across in True, False:
+        for x, y, x1, y1 in boxes:
+            def in_line(box):
+                if across:
+                    return max(abs(box[1] - y), abs(box[3] - y1)) < (y1 - y) * 0.08
+                return abs(box[3] - box[1] - y1 + y) < (y1 - y) * 0.12 and abs(box[0] + box[2] - x - x1) < (x1 - x) * 0.4
+
+            line = [i for i, box in enumerate(boxes) if in_line(box)]
+            if len(line) > 2:
+                return line[:3]
+    return None
 
 
 DIGITS = (0x7B6F, 0x2492, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF)  # 3 by 5 pixels each

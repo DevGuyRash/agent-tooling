@@ -16,14 +16,14 @@ What you build goes in a file their game can load. When they say they want to fi
 
 If they want something changed on a model they already have, see the problem for yourself first, then fix it in the layer that causes it, with that layer's skill below. Whatever they didn't mention stays as it was, and you check that it did. Keep the file they gave you, beside yours or under another name, because it may be the only one they have.
 
-These commands in [scripts](scripts) do what eyes and hands can't. All but the first open any 3D file you made or were given, and `--help` says the rest.
+These commands in [scripts](scripts) do what eyes and hands can't. All but the first two open any 3D file you made or were given, and `--help` says the rest.
 
+    python3 scripts/look.py design.png                                    what to have drawn from the design before you build it
     python3 scripts/sight.py points.txt -o measured.json                  where a picture was taken from, and real positions read off it
+    python3 scripts/look.py Fox.blend                                     the design beside it, then every side and movement. Fails while a whole layer is missing
     python3 scripts/look.py Fox.blend --view camera --beside design.png   your model laid over the picture
-    python3 scripts/look.py Fox.blend --to-paint -o plain.png             your model in even light, for your image tool to paint over
     python3 scripts/move.py Fox.blend moves.json                          pivots, poses and contacts baked into Fox-motion.blend
-    python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   that paint back on the model, in a light game copy
-    python3 scripts/look.py game/Fox.glb                                  every side and movement. Fails while a whole layer is missing
+    python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   your image tool's paint on the model, in a light game copy
     python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
     python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
 
@@ -43,7 +43,7 @@ If they didn't, paint a design to build from, large and from a little to one sid
 
 The way it's drawn belongs to the design too. Flat colours inside ink lines, brush strokes, stitches, pixels, or movement that skips from pose to pose have to be in the file itself, because that's all their game will show.
 
-Then paint that same design in a second picture, from the front, side and back at one scale, in flat even light and in the pose it will be built in. You'll measure from this sheet and take the paint from it, so make it large. Image tools quietly drop and add things as they redraw, so count the legs, the eyes and the windows in both. Where the two disagree, a picture they gave you is right, and between two of your own you choose now.
+One picture can't tell you how deep a face is or what the back looks like, whether it's theirs or yours. So before you build, have its other sides drawn from it. `look.py design.png` prints the words for your image tool. It draws the front, the left side and the back at one scale, and below them the head, or whatever people look at first, as a grey sculpture. Save that sheet beside the design, measure from it and build the forms you see in it. Image tools quietly drop and add things as they redraw, so count the legs, the eyes and the windows. Where two pictures disagree, one they gave you is right, and between two of your own you choose now.
 
 Without an image tool, work the design out on the model itself, in rough shapes and colours seen through the player's camera, until you'd want to play the game it's from.
 
@@ -52,13 +52,13 @@ Without an image tool, work the design out on the model itself, in rough shapes 
 You judge pictures well and measure them badly, so point at things and let the tools work out the numbers. Rough in the whole scene first, then finish the layers in order, because none of them puts back what an earlier one lacks. Open each layer's skill when you reach it.
 
 1. **Measure.** If you're working from a picture, mark what you recognise in the design and its other sides, and `sight.py` finds where each was seen from and where in space those points really are.
-2. **Shape**, with [Game Asset Shape](../game-asset-shape/SKILL.md). Build onto those points. While it's still rough, do with it what they'll do. Sit on it, swing it, walk behind it. A design that can't work shows it now, when it costs nothing to change.
-3. **Surface**, with [Game Asset Texture](../game-asset-texture/SKILL.md). Give every part its own colour, and place by hand what must be exact, such as a face, a badge or a pattern. Then photograph the model with `look.py --to-paint`, have your image tool paint over the photograph, save that beside it as `painted.png`, and `game.py --paint painted.png` puts the paint back on the model where it was. Plain colours are only the undercoat, however tidy they look.
+2. **Shape**, with [Game Asset Shape](../game-asset-shape/SKILL.md). Build onto those points. While it's still rough, do with it what they'll do. Sit on it, swing it, walk behind it. A design that can't work shows it now, when it costs nothing to change. Then build the features too, eyeballs in their sockets with lids over them, lips, ears, fingers, folds, seams and buckles. Go on when the grey model is already the design.
+3. **Surface**, with [Game Asset Texture](../game-asset-texture/SKILL.md). First the relief too fine to build, such as pores, weave and grain, then the colour. Paint never stands in for a form. A photograph of a face on a smooth head is a mask, and it falls apart as soon as the light or the camera moves. Give every part its own colour, and place by hand what's really flat and must be exact, such as a badge, a word or a printed pattern. Then `look.py` photographs it in even light. Have your image tool paint over that photograph, save it as `painted.png`, and `game.py --paint painted.png` puts the paint back on the model where it was. Plain colours are only the undercoat, however tidy they look.
 4. **Movement**, if anything moves, with [Game Asset Animation](../game-asset-animation/SKILL.md). Give `move.py` the pivots, the telling poses and what stays in contact. Run `game.py` on its moving copy.
 5. **Light**, if it's a place or something on it glows, with [Game Asset Lighting](../game-asset-lighting/SKILL.md).
 6. **Effects**, for what happens rather than what stands there, such as fire, smoke, magic and running water, with [Game Asset Effects](../game-asset-effects/SKILL.md).
 
-After every layer, look through the design's own camera with `--view camera --beside`. Whatever shows red or cyan is out of place. Then compare them close up, one part at a time, and turn the model to the sides the design doesn't show. Put right the biggest difference before you go on.
+After every layer, run `look.py` on it and open its picture at full size. The top rows set what it should look like beside the model from the same side, painted and in bare grey, whole and with the head up close. Whatever you see in the drawing and not in the grey is still to be built, however good the paint looks. Go over it one part at a time, the head, then the hands, then what it wears. Put right the biggest difference before you go on, and then look at the sides the design doesn't show.
 
 If they asked for several things, take one through every layer first. It's the bar. If you can start other agents, give each of the others to one that starts without this conversation, with the finished one, the design and the person's own words.
 
@@ -68,7 +68,7 @@ When they want many, such as a forest, a crowd or a box of loot, do that with on
 
 ## Hand it over
 
-What you built can be as heavy as it likes. `game.py` makes the file their game loads from it, in one to five minutes. It puts on the paint from the picture you name, joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
+What you built can be as heavy as it likes. `game.py` makes the file their game loads from it, in one to five minutes, and `show.py` has it made if you show something heavy. It joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
 
 Open that file with `look.py`, not the one you built, and go on until it no longer says NOT FINISHED. Then do with it what they'll do. Walk the route through it, open the lid, go from the walk into the attack. It stands at its true size, facing forward, on the ground.
 

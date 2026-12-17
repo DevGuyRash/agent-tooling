@@ -1,0 +1,251 @@
+"""A model without its paint, beside what it should look like from the same side. Paint hides what was never built."""
+
+import math
+from pathlib import Path
+import re
+
+import numpy as np
+
+import measure
+from measure import Problem
+import picture
+import studio
+from studio import shown
+import wants
+
+VIEWS = ("front", 0), ("left side", 90), ("back", 180)
+ENDS = {0: ("its right", "its left"), 90: ("its front", "its back")}  # from the back the outline is the front's, the other way round
+HEAD = re.compile(r"(?<![a-z])(head|face|facial|skull)(?![a-z])")
+EYES = re.compile(r"(?<![a-z])(eye(?!let)|iris|pupil|lash|brow(?!n))")
+FEATURES = re.compile(EYES.pattern + r"|(?<![a-z])(nose|nostril|mouth|lips?(?![a-z])|muzzle|snout|beak)")
+
+
+class Drawn:
+    """What was drawn of a model: its front, left side and back at one scale, and some of it up close."""
+
+    def __init__(self, paths, only):
+        self.sides, self.close, self.path = None, [], None
+        for path in paths:
+            figures, three = picture.sides(picture.artwork(path))
+            if three is None:
+                if only:
+                    raise Problem(f"{Path(path).name} doesn't show three equally tall figures in one row or column, the front, the left side and the back, on a plain background with room between them. --sides none goes on without it")
+            elif not self.sides:
+                figures = [figure[1:] for figure in figures]
+                self.sides, self.path = [figures[i] for i in three], path
+                tall, full = len(self.sides[0][0]), colour(self.sides[0])
+                # Grey ones are close-ups of its shape. Where the whole sheet is grey, the larger ones are.
+                self.close = [f for f in figures if (len(f[0]) > tall * 1.08 if full < 0.07 else len(f[0]) > tall / 2 and colour(f) < full / 3)][:2]
+                if len(self.close) == 2 and evenness(self.close[1][1]) > evenness(self.close[0][1]):
+                    self.close.reverse()  # the front first
+
+
+class Sheet:
+    """The front, the left side and the back of a thing as somebody drew them, laid over the model at one scale."""
+
+    def __init__(self, figures, tall):
+        self.figures = [rgb for rgb, _ in figures]
+        self.inks = [ink.astype(np.float32) for _, ink in figures]
+        # Seen level, a thing is as tall from every side, so their heights give the one scale all three share.
+        self.dots = float(np.median([len(figure) for figure in self.figures])) / tall
+        self.middle, self.mirrored = [0.0] * 3, [False] * 3
+
+    def at(self, i, across, up, drawn):
+        """What's drawn at these places, in metres from the middle of the model and up from the ground, and NaN beside the drawing."""
+        h, w = drawn.shape[:2]
+        x = (across - self.middle[i]) * self.dots * (-1 if self.mirrored[i] else 1) + w / 2 - 0.5
+        y = h - up * self.dots - 0.5
+        inside = (x > -1) & (x < w) & (y > -1) & (y < h)
+        return np.where(inside[..., None], picture.sample(np.atleast_3d(drawn), np.stack([x, y], 2)), np.nan)
+
+    def ink(self, i, across, up):
+        return np.nan_to_num(self.at(i, across, up, self.inks[i])[..., 0]) > 0.5
+
+    def tile(self, i, across, up):
+        found = self.at(i, across, up, self.figures[i])
+        return shown(np.where(np.isnan(found), np.median(picture.rim(self.figures[i]), 0), found))
+
+    def line_up(self, i, solid, across, up):
+        """Slide one figure along the ground to where most of it lies on the model, and say how much of the two is the same."""
+        n, step, best = solid.shape[1], across[0, 1] - across[0, 0], (-1.0, 0.0, False)
+        for mirrored in (False, True)[: 1 + (i == 1)]:  # a side may well have been drawn from the other one
+            self.mirrored[i], self.middle[i] = mirrored, 0.0
+            drawn = self.ink(i, across, up)
+            agree = np.fft.irfft((np.fft.rfft(solid, 2 * n) * np.conj(np.fft.rfft(drawn, 2 * n))).sum(0), 2 * n)
+            shift = int(agree.argmax())
+            same = agree[shift] / max(drawn.sum() + solid.sum() - agree[shift], 1)
+            if same > best[0] + 0.02:
+                best = same, (shift - 2 * n * (shift > n)) * step, mirrored
+        same, self.middle[i], self.mirrored[i] = best
+        return float(same)
+
+
+class Places:
+    """Where the dots of a square view lie, in metres across from the middle of the model and up from the ground."""
+
+    def __init__(self, subject, size):
+        self.middle, self.size = (subject.low + subject.high) / 2, size
+        self.ground = float(subject.low[2])
+
+    def __call__(self, center, radius, turn):
+        right = np.array([math.cos(math.radians(turn)), math.sin(math.radians(turn)), 0])
+        step = radius * 2.08 / self.size
+        x, y = np.meshgrid((np.arange(self.size) + 0.5 - self.size / 2) * step, (self.size / 2 - np.arange(self.size) - 0.5) * step)
+        return x + (center - self.middle) @ right, y + center[2] - self.ground
+
+
+def head(parts, size):
+    """Where its head is, by what somebody called its bones, parts and materials, or None."""
+    names = [g.name for p in parts if p.owner.type == "MESH" for g in p.owner.vertex_groups] + [p.name for p in parts] + [m.name for p in parts for m in p.materials if m]
+    plain = {name: re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower() for name in names}
+    for named, grown in (HEAD, 1), (FEATURES, 1.7):
+        if named is FEATURES and not any(EYES.search(name) for name in plain.values()):  # a mouth alone doesn't say how big a head is
+            break
+        found = []
+        for name in sorted(filter(lambda name: named.search(plain[name]), plain), key=len):
+            try:
+                found.append(measure.positions(parts, measure.select(parts, name)))
+            except Problem:  # it moves nothing by itself
+                continue
+            if named is HEAD:
+                break
+        if found:
+            points = np.concatenate(found)
+            low, high = points.min(0), points.max(0)
+            low[2] = max(low[2], high[2] - 1.3 * max((high - low)[:2]))  # long hair hangs from a head, and isn't what people look at
+            return (low + high) / 2, max(max(high - low) * 0.54 * grown, size * 0.01)
+    return None
+
+
+def look(view, subject, args, drawn):
+    """Rows of pairs, what it should look like and then the model from the same side, mostly bare, and what they say. view can't draw it painted any more afterwards."""
+    size = view.width // 4
+    places = Places(subject, size)
+    middle, radius = places.middle, float(max(subject.high - subject.low)) / 2 * 1.06
+    sheet, first = None, 0
+    if drawn.sides:
+        sheet = Sheet(drawn.sides, float(subject.high[2] - subject.low[2]))
+        first = turned(sheet, {turn: ~picture.paper(view.shoot("", middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
+
+    def whole(turn, up=0):
+        return middle, radius, turn + first, up
+
+    def pair(how, side=size):
+        return [view.shoot("", *how, side), how]
+
+    # A pair is a picture and either another one or how to look at the bare model.
+    if args.near:
+        focus, named = studio.frame(subject, args.near), "it"
+    else:
+        focus, named = head(subject.parts, subject.size), "its head"
+    near = []
+    for i, (turn, side) in enumerate(((0, size * 2), (90, size))):
+        how = (*focus, turn + first, 0) if focus else whole(turn)
+        # One alone is the front if its two halves match. More than one start there.
+        at = i - (len(drawn.close) == 1 and evenness(drawn.close[0][1]) < 0.85)
+        near.append([alone(drawn.close[at][0], side), how] if not args.near and at in range(len(drawn.close)) else pair(how, side))
+    design = Path(args.beside) if args.beside and args.beside != drawn.path and not args.near else None
+    pairs, told = [], []
+    if design:
+        left, art, same, right = studio.study(view, subject, args)
+        pairs.append([art, same])
+        told.append(f"the design, {design.name}{' (the oldest picture here, --beside names another or none)' * bool(args.found)}, and the model {args.seen}")
+        if not sheet:
+            pairs.append([left, right])
+            told.append("the model turned 20 degrees either way")
+    if focus or len(drawn.close) > 1:
+        pairs.append(near[1])
+        told.append(f"{named} from its left")
+    if args.near:
+        pairs.append(pair((*focus, 40 + first, 5)))
+        told.append("between the two")
+    else:  # the rows end with sides that nothing has shown yet
+        more = [("its left side", whole(90)), ("between front and left", whole(40, 5)), ("its back", whole(180)), ("its right side", whole(270))]
+        count = len(pairs) + (3 if sheet else 0)
+        for name, how in more[1:2] * (count % 2) if sheet else more[: 4 - count]:
+            pairs.append(pair(how))
+            told.append(name)
+    bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}))
+    notes = []
+    if sheet and not args.near:
+        same, gaps = [], []
+        for i, (name, turn) in enumerate(VIEWS):
+            across, up = places(middle, radius, turn)
+            tile = bare.shoot("", *whole(turn), size)
+            solid = ~picture.paper(tile[..., :3])
+            share = sheet.line_up(i, solid, across, up)
+            ink = sheet.ink(i, across, up)
+            if turn in ENDS:
+                same.append(f"{name} {share:.0%}")
+                gaps += differences(ink, solid, up[:, 0], float(across[0, 1] - across[0, 0]), name, ENDS[turn])
+            pairs.append([sheet.tile(i, across, up), outlined(tile, ink)])
+        told.append("its front, left side and back as drawn")
+        if sheet.mirrored[1] and len(drawn.close) > 1:  # its head was drawn from that other side too
+            near[1][0] = near[1][0][:, ::-1]
+        notes.append(wants.OUTLINE.format(sheet=Path(drawn.path).name, same=", ".join(same)) + "".join(f"\n- {text}" for _, text in sorted(gaps, reverse=True)[:4]))
+    row = [tile if isinstance(tile, np.ndarray) else bare.shoot("", *tile, len(one[0])) for one in (near[0], *pairs) for tile in one]
+    notes.insert(0, f"top rows: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
+    if not focus:
+        notes.append(wants.CLOSER)
+    if design and args.found and not sheet and measure.stats.guess(dict(extent=subject.high - subject.low, bones=0)) != "place":
+        notes.append(wants.SIDES.format(art=design.name, folder=wants.typed(design.parent)))
+    return [row[:2]] + [row[i : i + 4] for i in range(2, len(row), 4)], notes
+
+
+def colour(figure):
+    """How far a figure is from grey."""
+    rgb, ink = figure
+    return np.ptp(rgb, 2)[ink].mean()
+
+
+def evenness(ink):
+    """How much of a figure's outline its left half shares with its right, up to 1."""
+    return (ink & ink[:, ::-1]).sum() / (ink | ink[:, ::-1]).sum()
+
+
+def alone(figure, size):
+    """One figure off a sheet, in the middle of a square of its own background."""
+    left, top, right, bottom = picture.box(~picture.paper(figure), 0.03)
+    tile = np.ones((size, size, 3), np.float32) * np.median(picture.rim(figure), 0)
+    figure = figure[top:bottom, left:right]
+    scale = size / max(figure.shape[:2])
+    tall, wide = (max(1, round(side * scale)) for side in figure.shape[:2])
+    y, x = (size - tall) // 2, (size - wide) // 2
+    tile[y : y + tall, x : x + wide] = studio.scaled(figure, wide, tall)
+    return shown(tile)
+
+
+def turned(sheet, solids, places, middle, radius):
+    """How far round the model has to be seen for its sides to be the drawn ones, 0 unless another way is plainly better."""
+    scores = {
+        way: sum(sheet.line_up(i, solids[(turn + way) % 360], *places(middle, radius, turn)) for i, (_, turn) in enumerate(VIEWS))
+        for way in (0, 90, 270)
+    }
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 1.25 * scores[0] else 0
+
+
+def outlined(tile, ink):
+    """The drawn outline in red over a picture of the model."""
+    tile = tile.copy()
+    tile[picture.spread(ink, 1) & ~ink] = (1, 0.1, 0.05, 1)
+    return tile
+
+
+def differences(drawn, built, up, step, view, ends):
+    """(how much, where) for every stretch where one outline lies well inside or outside the other."""
+    out, tall = [], float(up[drawn.any(1)].max(initial=step))
+    for from_right, end in enumerate(ends):
+        reach = []
+        for mask in (drawn, built):
+            mask = mask[:, ::-1] if from_right else mask
+            reach.append(np.where(mask.any(1), mask.argmax(1), np.nan) * step)
+        gap = np.nan_to_num(reach[0] - reach[1])  # above nothing where the model reaches further out
+        off = np.where(np.abs(gap) > 0.03 * tall, np.sign(gap), 0)
+        starts = np.flatnonzero(np.diff(off, prepend=0))
+        for start, stop in zip(starts, [*starts[1:], len(off)]):
+            long = (stop - start) * step
+            if off[start] and long > 0.04 * tall:
+                far = float(np.median(np.abs(gap[start:stop])))
+                out.append((far * min(1, long / tall / 0.1), f"from the {view}, {measure.length(far)} too {'wide' if off[start] > 0 else 'narrow'} toward {end}, {max(up[stop - 1], 0) / tall:.0%} to {min(up[start] / tall, 1):.0%} of the way up"))
+    return out
