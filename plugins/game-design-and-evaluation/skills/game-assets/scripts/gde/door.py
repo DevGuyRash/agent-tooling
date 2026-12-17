@@ -11,6 +11,7 @@ from . import look
 KINDS = {".glb": "import_scene.gltf", ".gltf": "import_scene.gltf", ".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
+RATES = 24, 25, 30, 48, 50, 60
 
 opened = ""         # what it was asked to open last
 
@@ -28,9 +29,19 @@ def open_any(path, only=None):
         with open(path, encoding="utf-8") as f:
             exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
     elif kind in KINDS:
-        bpy.ops.wm.read_factory_settings(use_empty=True)
         group, name = KINDS[kind].split(".")
-        getattr(getattr(bpy.ops, group), name)(filepath=path)
+
+        def read(rate=None):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            if rate:
+                bpy.context.scene.render.fps = rate
+            getattr(getattr(bpy.ops, group), name)(filepath=path)
+        read()
+        if kind in (".glb", ".gltf"):
+            if (rate := _pace()) != bpy.context.scene.render.fps:
+                read(rate)
+            for strip in _strips():
+                strip.frame_start_ui = strip.action_frame_start         # the importer files each clip a frame late, which isn't how anybody meant it
         for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere") and not o.users_scene]:
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
     else:
@@ -45,6 +56,21 @@ def open_any(path, only=None):
     if aside:
         print("set aside as the backdrop it was photographed on: %s. If it belongs to the model, name it: --only %s --only ..." % (
             ", ".join(o.name for o in aside[:6]), repr(aside[0].name)))
+
+
+def _strips():
+    return [s for o in (*bpy.data.objects, *bpy.data.shape_keys) if o.animation_data for t in o.animation_data.nla_tracks for s in t.strips]
+
+
+def _pace():
+    """The rate at which every key of a game file falls on a frame. The file only tells seconds, and opened at another rate its clips lose their ends as soon as they're written in whole frames."""
+    at = [0.]
+    for curve in (c for a in bpy.data.actions for layer in a.layers for part in layer.strips for bag in part.channelbags for c in bag.fcurves):
+        keys = np.empty(len(curve.keyframe_points) * 2, np.float32)
+        curve.keyframe_points.foreach_get("co", keys)
+        at.extend(np.unique(keys[::2]))
+    at = np.unique(np.round(at, 3)) / bpy.context.scene.render.fps
+    return min(RATES, key=lambda rate: np.abs(at - np.round(at * rate) / rate).max().round(3))
 
 
 def named(o, names):

@@ -48,6 +48,11 @@ class Game(unittest.TestCase):
         done = subprocess.run([sys.executable, KIT / "game.py", model, "-o", Path(model).stem, *args], text=True, capture_output=True, cwd=self.work, timeout=1800)
         said = done.stdout + done.stderr
         self.assertEqual(done.returncode == 0, ok, said)
+        for line in said.splitlines():
+            if line.startswith("shipped: "):  # whatever the model, it never gets heavier
+                copy = json.loads(line[9:])
+                self.assertLessEqual(copy["game_triangles"], copy["master"]["triangles"], model)
+                self.assertLessEqual(copy["draws"], copy["master"]["draws"], model)
         return said
 
     def blender(self, script, *args):
@@ -86,6 +91,13 @@ class Game(unittest.TestCase):
         self.assertIn("5 movements, and everything stays where it belongs", said)
         seen = subprocess.run([sys.executable, KIT / "look.py", "Slider.blend", "--clip", "Twice", "--facts"], text=True, capture_output=True, cwd=self.work, timeout=600)
         self.assertNotIn("Choices", seen.stdout + seen.stderr)
+
+    def test_the_clips_of_a_game_file_stay_the_clips_they_were(self):
+        self.game("Quick.glb")
+        for name in ("Quick.glb", "Quick/Quick.glb", "Quick/Quick_lod1.glb"):
+            file = told(self.work / name)
+            self.assertEqual({clip["name"]: round(seconds(file, clip), 3) for clip in file["animations"]}, {"Run": 0.7, "Wait": 1}, name)
+            self.assertEqual(len(file["animations"]), 2, name)
 
     def test_what_holds_still_at_the_end_is_no_mistake(self):
         self.assertIn("1 movement, and everything stays where it belongs", self.game("Held.blend"))

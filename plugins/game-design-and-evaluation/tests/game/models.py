@@ -370,6 +370,16 @@ for name, action, how in (
 save("Slider")
 
 fresh()
+bpy.context.scene.render.fps = 30  # as most libraries of movements are
+slider = box("Slider", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
+for name, last in ("Run", "f22"), ("Wait", "f31"):  # 0.7 and 1 second
+    action = slides(slider, f1=0, **{last: 2.4})
+    track = slider.animation_data.nla_tracks.new()
+    track.name = action.name = name
+    track.strips.new(name, 1, action)
+bpy.ops.export_scene.gltf(filepath=str(out / "Quick.glb"), export_anim_slide_to_zero=True)
+
+fresh()
 held = box("Held", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
 held.animation_data_create().action = slides(held, f1=0, f25=2.4)
 bpy.context.scene.frame_end = 97  # and there it stays
