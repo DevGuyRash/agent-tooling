@@ -108,6 +108,7 @@ class Studio:
             render.engine, scene.cycles.device = "CYCLES", "CPU"
             scene.cycles.samples = 32 if self.lit else 5
             scene.cycles.use_denoising = style in ("color", "clay", "night")
+            scene.cycles.denoising_prefilter = scene.cycles.denoising_quality = "FAST"  # looks the same here, in half the time
             scene.cycles.time_limit = 0
             scene.cycles.use_adaptive_sampling = False
             scene.cycles.max_bounces = 4
