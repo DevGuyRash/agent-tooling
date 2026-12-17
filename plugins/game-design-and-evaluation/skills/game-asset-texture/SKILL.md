@@ -6,7 +6,9 @@ compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or 
 
 # Game Asset Texture
 
-Photograph the model with `look.py fox.blend --to-paint -o plain.png`, have your image tool paint over that photograph as `painted.png` beside it, and `game.py fox.blend --paint painted.png` puts the paint back on the model, each stroke where it was. Give every part its own colour before you do, and place by hand what must be exact, such as a face, a badge or a pattern.
+Photograph the model with `look.py fox.blend --to-paint -o plain.png`, have your image tool paint over that photograph as `painted.png` beside it, and `game.py fox.blend --paint painted.png` puts the paint back on the model, each stroke where it was. Give every part its own colour before you do, and place by hand what's really flat and must be exact, such as a badge, a word or a printed pattern.
+
+Paint goes on a finished shape. The top rows of what `look.py fox.blend` draws show it in bare grey too. Eyelids, lips, nostrils, folds and seams have to be there already. If they aren't, build them first with [Game Asset Shape](../game-asset-shape/SKILL.md), because a face that's only painted on is a mask, and it falls apart as soon as the light or the camera moves. A face the design draws flat, as some cartoons do, may stay flat.
 
 They want to believe it's real, or beautifully painted, when they walk up to it. They'll say "make it look old" and mean a hundred small decisions about where and why.
 
@@ -19,7 +21,7 @@ Name each surface as something particular, with a maker and an age, such as lime
 Detail scattered by code looks like noise, because it doesn't know what fur or old plaster looks like. A picture does, so the paint comes from pictures.
 
 1. **Colour the parts in the design's colours,** so fur, horn and leather are told apart. One colour per stuff is enough, and a soft change from dark to light survives.
-2. **Place by hand whatever must stay whole,** such as an eye, a stripe, a badge, a word or a woven pattern. Cut it out of the design, or paint it up close and straight on, and lay it on a surface of its own.
+2. **Place by hand whatever is flat and must stay whole,** such as a stripe, a badge, a word, the ring of an iris or a woven pattern. Cut it out of the design, or paint it up close and straight on, and lay it on a surface of its own. Skin from a photograph goes on last, where each feature lies on the same feature of the model.
 3. **Photograph it** with `look.py fox.blend --to-paint -o plain.png`, all four sides on one sheet. For a place, add `--view camera` and stand where the player will.
 4. **Have your image tool paint over plain.png,** with the design beside it, and save that as `painted.png` in the same folder. Tell it what the picture is for: "This is a 3D model that's still in plain colours. Paint over it, so that it looks like the one in the design. The paint goes back onto the model, so every object, edge and face stays exactly where it is and the same size. Nothing is added, moved or taken away, and the light stays as even as it is now. What you add is what each thing is made of." If something moved, have it painted once more.
 5. **Put it back on** with `game.py fox.blend --paint painted.png`, and open the `before-after.png` it writes. Where no photograph reached, the paint grows out of the same colour beside it.

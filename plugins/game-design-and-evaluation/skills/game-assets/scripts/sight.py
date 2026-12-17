@@ -50,6 +50,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import look
+import wants
 
 VIEW = re.compile(r"view\s+(\S+)\s*=\s*(.+?\.(?:png|jpe?g|webp))(?:\s+(\d+),(\d+),(\d+),(\d+))?", re.IGNORECASE)
 NUMBER = re.compile(r"-?(?:\d+\.?\d*|\.\d+)")
@@ -121,8 +122,13 @@ def main(argv):
     look.unharmed([source, *(view["art"] for view in request.views.values())], [out, out.with_suffix(".png")])
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sight-") as work:
-        print(look.run_blender(request, Path(work), "views.py") + f"measured: {out}\nmarks: {out.with_suffix('.png')}")
+        told = look.run_blender(request, Path(work), "views.py")
+        look.sign(out.with_suffix(".png"))
+        print(told + f"measured: {out}\nmarks: {out.with_suffix('.png')}")
         print("Look at the marks before you build from them.")
+        if len(request.views) == 1:  # with more they have its other sides already
+            art = Path(next(iter(request.views.values()))["art"])
+            print(wants.SIDES.format(art=art.name, folder=wants.typed(art.parent)))
 
 
 if __name__ == "__main__":

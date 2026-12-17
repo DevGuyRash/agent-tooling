@@ -45,7 +45,7 @@ def _off(pose, now):
 
 def played(original, made, names):
     """What the game file loses in motion. names: the objects of the original that should be in it. Returns
-    gone, movements that aren't in it. behind, [(movement, seconds, part, metres off)], the worst first. changing, parts that gain or lose faces as they move.
+    gone, movements that aren't in it. paced, [(movement, seconds it lasted, seconds it lasts now)] where that's another length. behind, [(movement, seconds, part, metres off)], the worst first. changing, parts that gain or lose faces as they move.
     compared, how many movements were. apart, the game file's movements, if the original plays everything at once and these can't be told apart in it."""
     def collect():
         return [p for p in measure.collect() if p.owner.name in names]
@@ -68,15 +68,17 @@ def played(original, made, names):
             corners, odd = _same(parts, collect())
             changing |= odd
             poses[name, (end - start) * s / measure.fps()] = np.einsum("ij,ijk->ik", where, corners[pick])
-    entries = list(was.entries)
+    entries, lasted = list(was.entries), {name: float(np.subtract(*was.span(name)[::-1])) / measure.fps() for name in was.entries}
 
     made = scene.Subject(Path(made)).clips
     pairs = _pairs(entries, list(made.entries))
     whole = "Timeline" in entries and not pairs and bool(made.entries)
-    out = SimpleNamespace(gone=[n for n in entries if n not in dict(pairs) and not whole], changing=sorted(changing), apart=list(made.entries) if whole else [], compared=0, behind=[])
+    out = SimpleNamespace(gone=[n for n in entries if n not in dict(pairs) and not whole], changing=sorted(changing), apart=list(made.entries) if whole else [], compared=0, behind=[], paced=[])
     moments, off = [], []
     for name, theirs in pairs:
         start, end = made.span(theirs)
+        if name != "Timeline" and abs((end - start) / measure.fps() - lasted[name]) > .002 + .002 * lasted[name]:      # a scene goes on for as long as it likes
+            out.paced.append((name, lasted[name], (end - start) / measure.fps()))
         made.play(theirs)
         for (other, at), pose in poses.items():
             if other == name:

@@ -262,12 +262,12 @@ def rim(rgb):
     return np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
 
 
-def paper(rgb, gaps=False):
-    """The plain background that runs in from the edge of a picture, if it has one.
+def paper(rgb, gaps=False, near=0.07):
+    """The plain background that runs in from the edge of a picture, if it has one, to within `near` of one colour.
 
     In the `gaps`, such as between two legs, it counts even when nothing leads in from the edge.
     """
-    like = np.abs(rgb - np.median(rim(rgb), 0)).max(2) < 0.07
+    like = np.abs(rgb - np.median(rim(rgb), 0)).max(2) < near
     if rim(like).mean() < 0.6:
         return np.zeros_like(like)
     step = max(1, max(like.shape) // 300)
@@ -291,7 +291,91 @@ def box(mask, margin=0.0):
     return left, top, right, bottom
 
 
+def apart(rgb, near=0.07):
+    """The figures that stand apart on a plain background, row by row and from left to right: where each is, its part of the picture and what it covers there."""
+    ink = ~paper(rgb, near=near)
+    high, wide = ink.shape
+    if ink.all():
+        return []
+    full = ink.mean(1)
+    for y in np.flatnonzero(full > 0.6):  # a line drawn under them all ties them together
+        over, under = max(y - high // 60, 0), min(y + high // 60, high - 1)
+        if max(full[over], full[under]) < full[y] / 1.5:
+            ink[y] = ink[over] & ink[under]
+    step = max(1, max(high, wide) // 320)
+    left = {tuple(at) for at in np.argwhere(blur(ink[..., None].astype(float), step)[::step, ::step, 0] > 0.6).tolist()}
+    found = []
+    while left:
+        figure, edge = [], [left.pop()]
+        while edge:
+            y, x = edge.pop()
+            figure.append((y, x))
+            near = {(y + a, x + b) for a in (-1, 0, 1) for b in (-1, 0, 1)} & left
+            left -= near
+            edge += near
+        found.append(np.array(figure))
+    tall, large = (max(map(size, found), default=0) for size in (lambda figure: np.ptp(figure[:, 0]), len))
+    found = [figure for figure in found if np.ptp(figure[:, 0]) > tall / 5 or len(figure) > large / 25]  # the rest are crumbs
+    figures = []
+    for figure in sorted(found, key=lambda figure: figure[:, 0].min() + figure[:, 0].max()):
+        own = np.zeros((high // step + 1, wide // step + 1), bool)
+        own[tuple(figure.T)] = True
+        own = spread(own, 2).repeat(step, 0).repeat(step, 1)[:high, :wide] & ink
+        x, y, x1, y1 = box(own)
+        part = np.where((ink & ~own)[y:y1, x:x1, None], np.median(rim(rgb), 0), rgb[y:y1, x:x1])  # somebody else's feet
+        if figures and y + y1 < 2 * figures[-1][0][0][3]:
+            figures[-1].append(((x, y, x1, y1), part, own[y:y1, x:x1]))
+        else:
+            figures.append([((x, y, x1, y1), part, own[y:y1, x:x1])])
+    return [figure for row in figures for figure in sorted(row, key=lambda figure: figure[0][0])]
+
+
+def largest(rgb):
+    """The biggest figure in colour on a sheet that shows three or more apart on a plain background, and any other picture as it is."""
+    figures = apart(rgb)
+    if len(figures) < 3:
+        return rgb
+    colour = [np.ptp(part, 2)[ink].mean() for _, part, ink in figures]
+    x, y, x1, y1 = max((ink.sum() * (shade > max(colour) / 3), place) for (place, _, ink), shade in zip(figures, colour))[1]
+    room = max(x1 - x, y1 - y) // 25 + 1
+    return rgb[max(y - room, 0) : y1 + room, max(x - room, 0) : x1 + room]
+
+
+def sides(rgb):
+    """The figures on a sheet, and which three of them are its front, side and back, or None."""
+    for near in 0.07, 0.035:  # grey clay on a grey ground stands out less
+        figures = apart(rgb, near)
+        if three := _three([figure[0] for figure in figures]):
+            break
+    return figures, three
+
+
+def _three(boxes):
+    """Which of these are the first three equally tall ones in one row, else in one column, or None."""
+    for across in True, False:
+        for x, y, x1, y1 in boxes:
+            def in_line(box):
+                if across:
+                    return max(abs(box[1] - y), abs(box[3] - y1)) < (y1 - y) * 0.08
+                return abs(box[3] - box[1] - y1 + y) < (y1 - y) * 0.12 and abs(box[0] + box[2] - x - x1) < (x1 - x) * 0.4
+
+            line = [i for i, box in enumerate(boxes) if in_line(box)]
+            if len(line) > 2:
+                return line[:3]
+    return None
+
+
 DIGITS = (0x7B6F, 0x2492, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF)  # 3 by 5 pixels each
+
+
+def number(tile, x, y, value, colour=(1, 0.9, 0)):
+    """Write a number with its top left corner there, on black."""
+    for i, digit in enumerate(str(value)):
+        glyph = np.array([int(b) for b in f"{DIGITS[int(digit)]:015b}"]).reshape(5, 3).repeat(3, 0).repeat(3, 1)
+        box = tile[y : y + 19, x + 11 * i : x + 11 * i + 13]
+        box[:] = 0
+        part = box[2:17, 2:11]
+        part[glyph[: part.shape[0], : part.shape[1]] > 0] = colour
 
 
 def chart(pictures, wide=1000):
@@ -307,12 +391,12 @@ def chart(pictures, wide=1000):
         (left, top), (right, low) = (spots.min(0) - room).clip(0), np.minimum(spots.max(0) + room, rgb.shape[1::-1])
         left, top, right, low = int(left), int(top), math.ceil(right), math.ceil(low)
         rgb = rgb[top:low, left:right]
-        marks = [(x - left, y - top, u - left, v - top, number) for x, y, u, v, number in marks]
+        marks = [(x - left, y - top, u - left, v - top, label) for x, y, u, v, label in marks]
         size = wide / rgb.shape[1]
         high = round(rgb.shape[0] * size)
         at = np.stack(np.meshgrid(np.arange(wide), np.arange(high)), 2)
         tile = sample(blur(rgb, int(0.5 / size)) if size < 1 else rgb, (at + 0.5) / size - 0.5)
-        for x, y, true_x, true_y, number in marks:
+        for x, y, true_x, true_y, label in marks:
             x, y, true_x, true_y = ((v + 0.5) * size for v in (x, y, true_x, true_y))
             away = at - [x, y]
             gap = np.hypot(*away.transpose(2, 0, 1))
@@ -321,13 +405,7 @@ def chart(pictures, wide=1000):
             track = np.hypot(*(away - along[..., None] * way).transpose(2, 0, 1)) < 1.2
             for shape, colour in (((gap > 5) & (gap < 11), 0), ((gap > 6.5) & (gap < 9.5), (1, 0.9, 0)), (track, (1, 0, 0.6))):
                 tile[shape] = colour
-            left, top = int(min(x + 12, wide - 10 * len(str(number)))), int(max(y - 18, 2))
-            for i, digit in enumerate(str(number)):
-                glyph = np.array([int(b) for b in f"{DIGITS[int(digit)]:015b}"]).reshape(5, 3).repeat(3, 0).repeat(3, 1)
-                box = tile[top : top + 19, left + 11 * i : left + 11 * i + 13]
-                box[:] = 0
-                part = box[2:17, 2:11]
-                part[glyph[: part.shape[0], : part.shape[1]] > 0] = (1, 0.9, 0)
+            number(tile, int(min(x + 12, wide - 10 * len(str(label)))), int(max(y - 18, 2)), label)
         tiles.append(tile)
     rows = [tiles[i : i + 2] for i in range(0, len(tiles), 2)]
     out = np.zeros((sum(max(len(t) for t in row) + 4 for row in rows), 2 * wide + 4 if len(tiles) > 1 else wide, 3))

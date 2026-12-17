@@ -17,6 +17,7 @@ import wants
 
 PERSON = 1.75
 BACKDROP = (0.16, 0.17, 0.185)  # linear light
+CLAY = (0.6, 0.57, 0.53)
 NIGHT = (0.012, 0.016, 0.03)
 SKY = (0.3, 0.33, 0.38, 1)
 SIDES = (
@@ -107,6 +108,7 @@ class Studio:
             render.engine, scene.cycles.device = "CYCLES", "CPU"
             scene.cycles.samples = 32 if self.lit else 5
             scene.cycles.use_denoising = style in ("color", "clay", "night")
+            scene.cycles.denoising_prefilter = scene.cycles.denoising_quality = "FAST"  # looks the same here, in half the time
             scene.cycles.time_limit = 0
             scene.cycles.use_adaptive_sampling = False
             scene.cycles.max_bounces = 4
@@ -138,23 +140,24 @@ class Studio:
         if style == "flat":
             view.use_curve_mapping = False
             render.dither_intensity = 0
+        kept = style in ("color", "night", "flat", "clay")  # the others put one material on everything
         if style not in ("color", "night"):
             # Override only the subject. Scene-wide overrides also repaint our scale references.
-            override = bpy.data.materials.new("unpainted") if style == "flat" else plain_material(style)
+            override = bpy.data.materials.new("unpainted") if kept else plain_material(style)
             for obj in bpy.data.objects:
                 if obj.type not in measure.SOLID:
                     continue
                 if not obj.material_slots:
                     obj.data.materials.append(override)
                 for slot in obj.material_slots:
-                    if style != "flat" or not slot.material:
+                    if not kept or not slot.material:
                         slot.material = override
-        if style in ("color", "night", "flat"):
+        if kept:
             for material in bpy.data.materials:
                 if not material.users:
                     continue
-                if style == "flat":
-                    flat_colour(material)
+                if style in ("flat", "clay"):
+                    recoat(material, style)
                 if material.node_tree and material.use_backface_culling:
                     hide_backs(material)
         self.ground = self.extra(
@@ -337,8 +340,8 @@ def surface_output(material):
     return material.node_tree.get_output_node(target)
 
 
-def flat_colour(material):
-    """Carry the surface's base colour and alpha into an unlit paint guide."""
+def recoat(material, style):
+    """Swap what a surface is made of, its own colour without any light or grey clay, and keep its cut-outs and, on clay, its relief."""
     had_nodes = material.node_tree is not None
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
@@ -347,39 +350,53 @@ def flat_colour(material):
         return
     target = output.inputs["Surface"]
     shader = target.links[0].from_node if had_nodes and target.is_linked else None
-    if shader and shader.type == "MIX_SHADER" and shader.inputs[2].is_linked:
-        # A glTF material without light arrives as a glow that only the camera sees.
-        glow = shader.inputs[2].links[0].from_node
-        shader = glow if glow.type == "EMISSION" else shader
-    base = nodes.new("ShaderNodeEmission")
-    if shader and shader.type in ("BSDF_PRINCIPLED", "BSDF_DIFFUSE", "EMISSION"):
-        color = shader.inputs["Base Color" if shader.type == "BSDF_PRINCIPLED" else "Color"]
-        glow, strength = (shader.inputs.get("Emission " + name) for name in ("Color", "Strength"))
-        if strength and (strength.is_linked or strength.default_value) and not color.is_linked:
-            if max(color.default_value[:3]) < 0.01:
-                color = glow  # A painted sky or a screen. All its colour is light of its own.
-        if color.is_linked:
-            link(color.links[0].from_socket, base.inputs["Color"])
-        else:
-            base.inputs["Color"].default_value = color.default_value
-    else:
-        base.inputs["Color"].default_value = material.diffuse_color
+    while shader and shader.type == "MIX_SHADER":
+        # Half of it may only be there to let something through, as on a cut-out, an ink shell or a glTF surface without light.
+        halves = [half for half in shader.inputs[1:] if half.is_linked and half.links[0].from_node.type != "BSDF_TRANSPARENT"]
+        if len(halves) != 1:
+            break
+        target, shader = halves[0], halves[0].links[0].from_node
     alpha = shader.inputs.get("Alpha") if shader else None
-    if alpha and (alpha.is_linked or alpha.default_value < 1):
+    if style == "clay":
+        coat = nodes.new("ShaderNodeBsdfDiffuse")
+        coat.inputs["Color"].default_value = (*CLAY, 1)
+        relief = shader.inputs.get("Normal") if shader else None
+        if relief and relief.is_linked:
+            link(relief.links[0].from_socket, coat.inputs["Normal"])
+        seen = alpha and alpha.is_linked  # glass is as solid as the rest, a leaf cut out of a picture isn't
+    else:
+        coat = nodes.new("ShaderNodeEmission")
+        own_colour(material, shader, coat.inputs["Color"])
+        seen = alpha and (alpha.is_linked or alpha.default_value < 1)
+    if seen:
         mix = nodes.new("ShaderNodeMixShader")
         if alpha.is_linked:
             link(alpha.links[0].from_socket, mix.inputs[0])
         else:
             mix.inputs[0].default_value = alpha.default_value
         link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
-        link(base.outputs[0], mix.inputs[2])
-        base = mix
-    link(base.outputs[0], target)
+        link(coat.outputs[0], mix.inputs[2])
+        coat = mix
+    link(coat.outputs[0], target)
+
+
+def own_colour(material, shader, into):
+    """Lead the base colour of a shader somewhere else, or the glow of a thing that has no other."""
+    if not shader or shader.type not in ("BSDF_PRINCIPLED", "BSDF_DIFFUSE", "EMISSION"):
+        into.default_value = material.diffuse_color
+        return
+    color = shader.inputs["Base Color" if shader.type == "BSDF_PRINCIPLED" else "Color"]
+    glow, strength = (shader.inputs.get("Emission " + name) for name in ("Color", "Strength"))
+    if strength and (strength.is_linked or strength.default_value) and not color.is_linked:
+        if max(color.default_value[:3]) < 0.01:
+            color = glow  # A painted sky or a screen. All its colour is light of its own.
+    if color.is_linked:
+        material.node_tree.links.new(color.links[0].from_socket, into)
+    else:
+        into.default_value = color.default_value
 
 
 def plain_material(style):
-    if style == "clay":
-        return matte("look clay", (0.6, 0.57, 0.53))
     material = bpy.data.materials.new("look " + style)
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
@@ -559,6 +576,11 @@ def reference(path, crop):
     if not width or not height or x + width > w or y + height > h:
         raise Problem(f"--crop needs a nonempty rectangle inside the {w} x {h} picture")
     return art[y : y + height, x : x + width]
+
+
+def shown(rgb):
+    """Colours as a solid picture for a sheet."""
+    return np.dstack([rgb, np.ones(rgb.shape[:2])]).astype(np.float32)
 
 
 def scaled(rgb, width, height):
@@ -741,6 +763,20 @@ def single_view(studio, subject, args):
         f"pictures: the drawing, the model, and one laid over the other, cut to {','.join(map(str, cut))} of the view",
         "over each other: grey where they agree, red where the drawing is lighter, cyan where the model is",
     ]
+
+
+def study(studio, subject, args):
+    """The design, with the model from the same side next to it and from 20 degrees to either side at the two ends, all at one scale."""
+    az, el = args.around
+    steep = abs(el) > 65  # from right above, turning around would only spin the same picture
+    views = [(az, el + step) if steep else (az + step, el) for step in (-20, 0, 20)]
+    frames = [fit_view(subject, args, *view) for view in views]
+    radius = max(radius for _, radius in frames)
+    left, middle, right = (studio.shoot("", center, radius, *view, studio.width // 4) for (center, _), view in zip(frames, views))
+    art = np.ones_like(middle)
+    design = reference(args.beside, args.crop)
+    art[..., :3] = put_over(design if args.crop else picture.largest(design), middle[..., :3], False)
+    return [left, art, middle, right]
 
 
 def overview(studio, subject, motions):

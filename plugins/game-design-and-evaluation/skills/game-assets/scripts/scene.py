@@ -13,6 +13,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import measure
+import wants
 from measure import Problem
 
 
@@ -231,12 +232,35 @@ class Subject:
         return lines, motions
 
 
+def shot(model):
+    """Which side its design shows: the direction the camera in the model's .blend looks from, in degrees around and up, and what to call that. A little to one side if there's none."""
+    blend = model.with_suffix(".blend")
+    if blend.is_file():
+        load(blend)
+        if eye := bpy.context.scene.camera:
+            x, y, z = eye.matrix_world.to_3x3().normalized().col[2]
+            return [math.degrees(math.atan2(x, -y)), math.degrees(math.atan2(z, math.hypot(x, y)))], f"as the camera in {blend.name} sees it"
+    return [-25, 10], "a little from one side"
+
+
 def run(args, work):
     paths = [Path(p) for p in args.files]
     rows, lines = [], []
     if not args.facts:
+        import picture
         import studio
 
+        if args.bare:
+            import bare
+
+            drawn = bare.Drawn(args.drawn, bool(args.sides))
+        if args.found:
+            try:
+                picture.artwork(args.found)
+            except Problem:  # it only lies here, nobody named it
+                args.beside = args.found = None
+        if args.beside and not args.view:
+            args.around, args.seen = (args.around, "as you turned it") if args.around else shot(paths[0])
         if len(paths) > 1:
             radius = max(studio.frame(Subject(path), args.near)[1] for path in paths)
     for i, path in enumerate(paths, 1):
@@ -254,7 +278,16 @@ def run(args, work):
             elif len(paths) > 1:
                 rows.append(studio.compare(view, subject, args.near, radius, f"{i}. {path.name}"))
             else:
-                rows, notes = studio.draw(view, subject, motions, args)
+                if args.beside and not args.bare:
+                    rows.append(studio.study(view, subject, args))
+                    lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
+                more, notes = studio.draw(view, subject, motions, args)
+                rows.extend(more)
+                if args.bare:  # paint comes off last, and is looked under first
+                    subject.clips.reset()
+                    pairs, told = bare.look(view, subject, args, drawn)
+                    rows[:0] = pairs
+                    notes = told + notes
                 lines.extend(notes)
     if rows:
         width = rows[0][0].shape[1] if args.view else args.width
@@ -264,6 +297,8 @@ def run(args, work):
             label = "the file's own camera" if args.view == "camera" else "from where you stand"
             label += " in its own light, as strong as a game shows it" if view.lit else ""
         lines.append(f"view: {args.style}, {view.scene.render.engine}, {label}, {width} px wide")
+        if args.bare:  # right above the picture's name, where everybody reads
+            lines.append(wants.EYES)
     return "\n".join(lines) + "\n"
 
 
