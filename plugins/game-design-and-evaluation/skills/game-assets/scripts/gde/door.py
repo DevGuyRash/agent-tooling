@@ -11,8 +11,6 @@ from . import look
 KINDS = {".glb": "import_scene.gltf", ".gltf": "import_scene.gltf", ".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
-RATES = 24, 25, 30, 48, 50, 60
-
 opened = ""         # what it was asked to open last
 
 
@@ -40,8 +38,15 @@ def open_any(path, only=None):
         if kind in (".glb", ".gltf"):
             if (rate := _pace()) != bpy.context.scene.render.fps:
                 read(rate)
+            for curve in _curves():
+                at = _keys(curve)
+                at[::2] = _whole(at[::2])
+                curve.keyframe_points.foreach_set("co", at)
+                curve.update()
             for strip in _strips():
-                strip.frame_start_ui = strip.action_frame_start         # the importer files each clip a frame late, which isn't how anybody meant it
+                start, end = _whole(np.array([strip.action_frame_start, strip.action_frame_end]))
+                strip.action_frame_start, strip.action_frame_end = start, end
+                strip.frame_start_ui = start            # the importer files each clip a frame late, which isn't how anybody meant it
         for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere") and not o.users_scene]:
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
     else:
@@ -62,15 +67,28 @@ def _strips():
     return [s for o in (*bpy.data.objects, *bpy.data.shape_keys) if o.animation_data for t in o.animation_data.nla_tracks for s in t.strips]
 
 
+def _curves():
+    return [c for a in bpy.data.actions for layer in a.layers for part in layer.strips for bag in part.channelbags for c in bag.fcurves]
+
+
+def _keys(curve):
+    """Frame and value of every key, one after the other."""
+    keys = np.empty(len(curve.keyframe_points) * 2, np.float32)
+    curve.keyframe_points.foreach_get("co", keys)
+    return keys
+
+
+def _whole(frames):
+    """Frames that miss a whole one by no more than seconds lose when they're rounded, put right. A clip that ends at 124.99999 would go out as 124."""
+    return np.where(np.abs(frames - np.round(frames)) < .05, np.round(frames), frames)
+
+
 def _pace():
     """The rate at which every key of a game file falls on a frame. The file only tells seconds, and opened at another rate its clips lose their ends as soon as they're written in whole frames."""
-    at = [0.]
-    for curve in (c for a in bpy.data.actions for layer in a.layers for part in layer.strips for bag in part.channelbags for c in bag.fcurves):
-        keys = np.empty(len(curve.keyframe_points) * 2, np.float32)
-        curve.keyframe_points.foreach_get("co", keys)
-        at.extend(np.unique(keys[::2]))
+    at = [0., *(x for curve in _curves() for x in np.unique(_keys(curve)[::2]))]
     at = np.unique(np.round(at, 3)) / bpy.context.scene.render.fps
-    return min(RATES, key=lambda rate: np.abs(at - np.round(at * rate) / rate).max().round(3))
+    off = {rate: np.abs(at - np.round(at * rate) / rate).max() for rate in range(24, 241)}
+    return next((rate for rate in off if off[rate] < max(.0005, .001 * at[-1])), min(off, key=off.get))
 
 
 def named(o, names):

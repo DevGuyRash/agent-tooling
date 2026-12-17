@@ -16,6 +16,7 @@ Opens .blend .glb .fbx .obj and so on, and flat pictures too.
 Needs Blender on PATH, or BLENDER set to its executable.
 """
 import argparse
+import itertools
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 
+import game
 import look
 import stats
 
@@ -78,6 +80,7 @@ def parse(argv):
     if Path(args.out).suffix.lower() != ".png":
         p.error("the page ends in .png")
     look.unharmed(read, [args.out])
+    args.read, args.original = read, None
     # What the viewer's studio asks for.
     args.engine, args.width, args.style, args.view, args.stand, args.to_paint = "auto", 900, "color", None, None, False
     return args
@@ -92,12 +95,30 @@ def made(model):
         return None
 
 
-def light(model, why):
+def room(model, theirs):
+    """Where the light copy of a model goes, and whether it's there and still true. Nobody asked for it, so it only ever takes the place of one made here of the same model, that nobody has touched since and theirs, the files being read, has none of."""
+    for k in itertools.count(1):
+        copy = model.parent / ("game" if k == 1 else f"game-{k}") / (model.stem + ".glb")
+        if not copy.parent.exists() and not copy.parent.is_symlink():
+            return copy, False
+        origin, there = (made(copy) or {}).get("made_from"), [Path(path) for path in game.outputs(copy.parent, model.stem) if os.path.exists(path)]
+        if not origin or copy not in there or (copy.parent / origin["model"]).resolve() != model.resolve():
+            continue
+        if any(path.stat().st_mtime > copy.with_suffix(".json").stat().st_mtime for path in there):
+            continue
+        files = {copy.parent / path: mark for path, mark in origin["files"].items()}
+        if "only" not in origin["asked"] and all(path.is_file() and look.fingerprint(path) == mark for path, mark in files.items()):
+            return copy, True
+        if not origin["asked"] and not any(os.path.samefile(path, one) for path in there for one in theirs):
+            return copy, False
+
+
+def light(model, why, theirs):
     """The copy of a heavy model that a game loads, made now unless it's there, and what to say about it. The model itself where that copy doesn't look or move the same."""
-    copy = model.parent / "game" / (model.stem + ".glb")
-    if not made(copy) or copy.stat().st_mtime < model.stat().st_mtime:
+    copy, ready = room(model, theirs)
+    if not ready:
         print(f"{why}. Making the light copy a game loads, in a minute or two", flush=True)
-        done = subprocess.run([sys.executable, Path(__file__).with_name("game.py"), model], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        done = subprocess.run([sys.executable, Path(__file__).with_name("game.py"), model, "-o", copy.parent], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         if done.returncode:
             return model, "this is the file you gave. No game copy could be made of it: " + (done.stdout.strip().splitlines() or ["?"])[-2:][0]
     told = made(copy)
@@ -115,7 +136,8 @@ def main(argv):
         with tempfile.TemporaryDirectory(prefix="show-") as work:
             text = look.run_blender(args, Path(work), "page.py")
             if text.startswith(stats.HEAVY):
-                chosen, note = light(Path(args.files[0]), text.strip())
+                args.original = args.files[0]
+                chosen, note = light(Path(args.original), text.strip(), args.read)
                 args.files, args.lighten = [str(chosen)], False
                 look.unharmed(args.files, [args.out])
                 text = look.run_blender(args, Path(work), "page.py")

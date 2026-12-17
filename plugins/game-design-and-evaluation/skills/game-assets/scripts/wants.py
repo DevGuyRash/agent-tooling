@@ -46,6 +46,10 @@ GONE = (
 CHANGING = (
     "MOVEMENT. {names} gains or loses faces as it moves, and no game file can carry that. Move it with bones, with shape keys or by its size instead, and run this again"
 )
+TIMING = (
+    "MOVEMENT. {names}. A game file holds whole frames. Set a frame rate in the scene at which every movement ends on one, and run this again"
+)
+HEAVIER = "HEAVIER. The game copy has {what}. A copy is only there to be lighter, so hand over the original"
 BEHIND = (
     "MOVEMENT. {names} doesn't end up where the original has it, by as much as {far} cm, {at} s into {clip}. "
     f"{LOOK} FILE --clip {{name}} --time {{at}} shows that moment. Look at both files there"
@@ -67,6 +71,7 @@ EYES = (
     "Is every form there too, down to a face's lids, lips, nostrils and ears? Paint only fakes them, and falls apart from the side and in any other light. Build what's missing before anything else"
 )
 OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"
+OTHER = "{sheet} shows three sides of something, but only {front:.0%} of the front and {side:.0%} of the side match this model, so it's taken for a drawing of something else. If it is this one, the model is far off: --sides {file} shows where"
 CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
 SIDES = (
     "next, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"

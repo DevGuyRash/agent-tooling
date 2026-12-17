@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -92,6 +93,66 @@ class Finished(unittest.TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assertRegex(found[0], r"from the front, (19|20)(\.\d)? cm too narrow toward its left, 0% to 3[89]% of the way up")
                 self.assertEqual(self.colours(place / "look.png", 3), rows)
+
+    def test_a_drawing_wider_than_the_model_counts_whole(self):
+        told = self.look("Beast.glb", "--sides", "broad.png", "-o", "broad-look.png", code=1, facts=False)
+        self.assertLess(int(re.search(r"left side (\d+)% the same", told)[1]), 60)  # 52% as drawn
+        short = [float(cm) for cm in re.findall(r"from the left side, ([\d.]+) cm too narrow toward its (?:front|back), 0% to 7\d% of the way up", told)]
+        self.assertAlmostEqual(sum(short), 120, delta=6, msg=told)  # drawn 2.4 m long and built 1.2 m
+
+    def test_drawings_that_lie_there_by_chance(self):
+        place = self.work / "shelf"
+        place.mkdir()
+        for name in ("Sides.glb", "Beast.glb"):
+            shutil.copy(self.work / name, place)
+        (place / "broken.png").write_bytes(b"not a picture at all, however it's called")
+        shutil.copy(self.work / "row.png", place / "Beast turnaround.png")
+        for name in ("broken.png", "Beast turnaround.png"):
+            os.utime(place / name, (1e9, 1e9))
+        told = self.look(place / "Sides.glb", "-o", place / "look.png", code=1, facts=False)
+        self.assertNotIn("turnaround", told)  # it's called after another model
+        self.assertIn("the same. Furthest off", self.look(place / "Beast.glb", "-o", place / "look.png", code=1, facts=False))
+        os.rename(place / "Beast turnaround.png", place / "turnaround.png")
+        told = self.look(place / "Sides.glb", "-o", place / "look.png", code=1, facts=False)
+        self.assertIn("so it's taken for a drawing of something else", told)
+        self.assertNotIn("the design", told)
+
+    def test_what_somebody_names_is_used_or_refused(self):
+        told = self.look("Beast.glb", "--near", "Head", "--beside", "row.png", "--crop", "0,0,200,300", "-o", "near.png", code=1, facts=False)
+        self.assertIn("top row: the design, row.png", told)
+        self.assertIn("crop", self.look("Beast.glb", "--near", "Head", "--beside", "row.png", "--crop", "900,0,200,300", "-o", "near.png", code=1, facts=False))
+        self.assertIn("no other view or style", self.look("Beast.glb", "--sides", "row.png", "--as", "clay", code=2, facts=False))
+        self.assertIn("lies flat", self.look("Rug.glb", "--sides", "row.png", "-o", "rug.png", code=1, facts=False))
+
+    def test_the_photograph_takes_the_place_of_nothing_somebody_made(self):
+        place = self.work / "photographed"
+        place.mkdir()
+        shutil.copy(self.work / "Light.glb", place)
+        theirs = Path(shutil.copy(self.work / "Three views.png", place / "Light-plain.png"))
+        before = theirs.read_bytes()
+        self.look(place / "Light.glb", code=1)
+        self.assertEqual(len(list(place.iterdir())), 2)  # the numbers alone write nothing
+        for _ in range(2):  # its own earlier one it does replace
+            self.assertIn("Light-plain-2.png", self.look(place / "Light.glb", "--beside", "none", "-o", "light-look.png", code=1, facts=False))
+        self.assertEqual(theirs.read_bytes(), before)
+        self.assertEqual(sorted(path.name for path in place.iterdir()), ["Light-plain-2.png", "Light-plain.png", "Light.glb"])
+        painted = place / "Light-plain-2.png"
+        data = painted.read_bytes()
+        painted.write_bytes(data[:60] + bytes([data[60] ^ 1]) + data[61:])  # by a program that keeps the notes in a picture
+        kept = painted.read_bytes()
+        self.assertIn("Light-plain-3.png", self.look(place / "Light.glb", "--beside", "none", "-o", "light-look.png", code=1, facts=False))
+        self.assertEqual(painted.read_bytes(), kept)
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0, "nothing is closed to them")
+    def test_a_folder_nobody_may_write_in_still_gets_its_report(self):
+        place = self.work / "closed"
+        place.mkdir()
+        shutil.copy(self.work / "Light.glb", place)
+        place.chmod(0o555)
+        self.addCleanup(place.chmod, 0o755)
+        told = self.look(place / "Light.glb", "-o", "closed.png", code=1, facts=False)
+        self.assertIn("Photograph it with --to-paint", told)
+        self.assertIn("picture: ", told)
 
     def test_clay_keeps_what_a_picture_cuts_out(self):
         for style in ("flat", "clay"):

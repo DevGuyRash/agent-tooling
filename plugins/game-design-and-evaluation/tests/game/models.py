@@ -369,15 +369,41 @@ for name, action, how in (
         setattr(strip, what, value)
 save("Slider")
 
+# As most libraries of movements are, 0.7 and 1 second long. And one put together from two of them, made at 30 and at 24 to the second.
+for file, rate, clips in ("Quick", 30, (("Run", "f22"), ("Wait", "f31"))), ("Mixed", 120, (("Run", "f85"), ("Wait", "f126"))):
+    fresh()
+    bpy.context.scene.render.fps = rate
+    slider = box("Slider", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
+    for name, last in clips:
+        action = slides(slider, f1=0, **{last: 2.4})
+        track = slider.animation_data.nla_tracks.new()
+        track.name = action.name = name
+        track.strips.new(name, 1, action)
+    bpy.ops.export_scene.gltf(filepath=str(out / f"{file}.glb"), export_anim_slide_to_zero=True)
+
 fresh()
-bpy.context.scene.render.fps = 30  # as most libraries of movements are
-slider = box("Slider", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
-for name, last in ("Run", "f22"), ("Wait", "f31"):  # 0.7 and 1 second
-    action = slides(slider, f1=0, **{last: 2.4})
-    track = slider.animation_data.nla_tracks.new()
-    track.name = action.name = name
-    track.strips.new(name, 1, action)
-bpy.ops.export_scene.gltf(filepath=str(out / "Quick.glb"), export_anim_slide_to_zero=True)
+late = box("Late", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))
+run = slides(late, f1=0, f17=2.4)
+run.name = "Run"
+for curve in run.layers[0].strips[0].channelbags[0].fcurves:
+    curve.keyframe_points[-1].co.x = 17.5
+track = late.animation_data.nla_tracks.new()
+track.name, track.mute = "Run", True
+track.strips.new("Run", 1, run).action_frame_end = 17.5
+save("Late")
+
+fresh()
+beads = []  # one thing to draw, however often a part of it comes back
+for k in range(8):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=5, location=(k % 2 * 10, k // 2 % 2 * 10, 5 + k // 4 * 10))
+    beads.append(bpy.context.object)
+beads.append(box("Post", (1, 1, 3), (-15, 0, 1.5)))
+for bead in beads:
+    bead.data.materials.clear()
+    bead.data.materials.append(bpy.data.materials.get("Red") or coat("Red", (0.8, 0.1, 0.1)))
+with bpy.context.temp_override(active_object=beads[0], object=beads[0], selected_editable_objects=beads, selected_objects=beads):
+    bpy.ops.object.join()
+save("Beads")
 
 fresh()
 held = box("Held", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))

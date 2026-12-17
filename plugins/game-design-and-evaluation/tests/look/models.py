@@ -102,7 +102,12 @@ def draw(name, wide, tall, figures):
 grey, yellow = (0.3, 0.3, 0.3), (1, 1, 0)
 draw("row.png", 700, 300, [(40, 20, front, grey), (240, 20, side, grey), (560, 20, back, grey)])
 column = [(120, 600, front, yellow), (40, 310, side, yellow), (120, 20, back, yellow)]
+draw("broad.png", 1100, 300, [(40, 20, front, grey), (240, 20, [(0, 0, 480, 200), (180, 200, 60, 60)], grey), (800, 20, back, grey)])  # from the side twice as long
 draw("column.png", 1000, 880, [*column, (400, 300, profile, grey), (480, 330, [(0, 0, 40, 40)], (0, 0, 1)), (720, 300, face, grey), (800, 330, [(0, 0, 40, 40)], (1, 0, 1))])
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_plane_add(size=1)
+bpy.ops.export_scene.gltf(filepath=str(out / "Rug.glb"))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0.5), rotation=(math.pi / 2, 0, 0))

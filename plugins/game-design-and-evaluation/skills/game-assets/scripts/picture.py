@@ -368,6 +368,16 @@ def _three(boxes):
 DIGITS = (0x7B6F, 0x2492, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF)  # 3 by 5 pixels each
 
 
+def number(tile, x, y, value, colour=(1, 0.9, 0)):
+    """Write a number with its top left corner there, on black."""
+    for i, digit in enumerate(str(value)):
+        glyph = np.array([int(b) for b in f"{DIGITS[int(digit)]:015b}"]).reshape(5, 3).repeat(3, 0).repeat(3, 1)
+        box = tile[y : y + 19, x + 11 * i : x + 11 * i + 13]
+        box[:] = 0
+        part = box[2:17, 2:11]
+        part[glyph[: part.shape[0], : part.shape[1]] > 0] = colour
+
+
 def chart(pictures, wide=1000):
     """Pictures side by side, two to a row, with numbered marks on them.
 
@@ -381,12 +391,12 @@ def chart(pictures, wide=1000):
         (left, top), (right, low) = (spots.min(0) - room).clip(0), np.minimum(spots.max(0) + room, rgb.shape[1::-1])
         left, top, right, low = int(left), int(top), math.ceil(right), math.ceil(low)
         rgb = rgb[top:low, left:right]
-        marks = [(x - left, y - top, u - left, v - top, number) for x, y, u, v, number in marks]
+        marks = [(x - left, y - top, u - left, v - top, label) for x, y, u, v, label in marks]
         size = wide / rgb.shape[1]
         high = round(rgb.shape[0] * size)
         at = np.stack(np.meshgrid(np.arange(wide), np.arange(high)), 2)
         tile = sample(blur(rgb, int(0.5 / size)) if size < 1 else rgb, (at + 0.5) / size - 0.5)
-        for x, y, true_x, true_y, number in marks:
+        for x, y, true_x, true_y, label in marks:
             x, y, true_x, true_y = ((v + 0.5) * size for v in (x, y, true_x, true_y))
             away = at - [x, y]
             gap = np.hypot(*away.transpose(2, 0, 1))
@@ -395,13 +405,7 @@ def chart(pictures, wide=1000):
             track = np.hypot(*(away - along[..., None] * way).transpose(2, 0, 1)) < 1.2
             for shape, colour in (((gap > 5) & (gap < 11), 0), ((gap > 6.5) & (gap < 9.5), (1, 0.9, 0)), (track, (1, 0, 0.6))):
                 tile[shape] = colour
-            left, top = int(min(x + 12, wide - 10 * len(str(number)))), int(max(y - 18, 2))
-            for i, digit in enumerate(str(number)):
-                glyph = np.array([int(b) for b in f"{DIGITS[int(digit)]:015b}"]).reshape(5, 3).repeat(3, 0).repeat(3, 1)
-                box = tile[top : top + 19, left + 11 * i : left + 11 * i + 13]
-                box[:] = 0
-                part = box[2:17, 2:11]
-                part[glyph[: part.shape[0], : part.shape[1]] > 0] = (1, 0.9, 0)
+            number(tile, int(min(x + 12, wide - 10 * len(str(label)))), int(max(y - 18, 2)), label)
         tiles.append(tile)
     rows = [tiles[i : i + 2] for i in range(0, len(tiles), 2)]
     out = np.zeros((sum(max(len(t) for t in row) + 4 for row in rows), 2 * wide + 4 if len(tiles) > 1 else wide, 3))

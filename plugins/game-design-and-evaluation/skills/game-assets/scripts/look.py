@@ -32,10 +32,12 @@ Requires Python 3.9+ and Blender on PATH or set BLENDER to its executable.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import struct
@@ -70,7 +72,8 @@ def embed(png, camera):
 def sign(png):
     """Say at the end of a picture that these commands drew it, so that nobody takes it for a design."""
     data = png.read_bytes()
-    png.write_bytes(data[:-12] + struct.pack(">I", len(OURS) - 4) + OURS + struct.pack(">I", zlib.crc32(OURS)) + data[-12:])
+    said = OURS + b" %08x" % zlib.crc32(data[:-12])
+    png.write_bytes(data[:-12] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + data[-12:])
 
 
 def signed(picture):
@@ -80,9 +83,22 @@ def signed(picture):
         return OURS in file.read()
 
 
+def untouched(picture):
+    """Whether these commands drew it and nobody has painted on it since."""
+    data = picture.read_bytes()
+    at = data.rfind(OURS)
+    return at > 0 and data[at + len(OURS) :][:9] == b" %08x" % zlib.crc32(data[: at - 4])
+
+
+def named(name, after):
+    """Whether something is called after something else, as 'Fox side' and 'Fox-HD' are after 'Fox'."""
+    return re.match(re.escape(after) + r"(?![a-z])", name, re.I) is not None
+
+
 def drawings(model):
-    """The pictures that lie with a model and weren't made by these commands, oldest first, and none where there are many, as among a game's own textures."""
+    """The pictures that lie with a model and weren't made by these commands or called after another model there, oldest first, and none where there are many, as among a game's own textures."""
     beside = model.absolute().parent
+    others = [path.stem for path in beside.iterdir() if path.suffix.lower() in FORMATS.split() and not named(path.stem, model.stem) and not named(model.stem, path.stem)]
     folders = [beside, beside / "source"] + [beside.parent] * (beside / "before-after.png").is_file()  # game.py puts its copy in a folder of its own
     found = [
         path
@@ -90,6 +106,7 @@ def drawings(model):
         if folder.is_dir()
         for path in folder.iterdir()
         if path.suffix.lower() in PICTURES and path.stem not in ("before-after", "paint", "painted") and path.is_file() and not signed(path)
+        and (named(path.stem, model.stem) or not any(named(path.stem, other) for other in others))
     ]
     return sorted(found, key=lambda path: path.stat().st_mtime) if len(found) <= 12 else []
 
@@ -262,9 +279,9 @@ def parse(argv):
     drawn = drawings(Path(args.files[0])) if whole else []
     args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
     args.beside = None if args.beside == "none" else args.beside or args.found
-    args.bare = len(args.files) == 1 and args.style in (None, "color") and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
-    if args.sides and not whole:
-        p.error("--sides needs one file, and goes with no other view")
+    args.bare = len(args.files) == 1 and args.style in (None, "color") and not (args.view or args.stand or args.clip or args.facts or args.to_paint or args.near and args.beside)
+    if args.sides and not (whole and args.bare):
+        p.error("--sides needs one file, and goes with no other view or style")
     if args.sides not in (None, "none"):
         if not Path(args.sides).is_file():
             p.error(f"no picture at {args.sides!r}")
@@ -417,6 +434,15 @@ def run_blender(args, scratch, script):
     return text
 
 
+def fingerprint(path):
+    """Tells one version of a file from the next."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def unharmed(read, written):
     """Stop before anything is written over a file that was read."""
     read = [f for f in read if os.path.exists(f)]
@@ -464,11 +490,17 @@ def inspect(args, scratch):
 
 
 def photographed(args, text):
-    """Where paint is missing, take the photograph to paint over, so that only the painting is left to do."""
+    """Where paint is missing, take the photograph to paint over, so that only the painting is left to do. Nobody asked for it, so it never takes the place of anything somebody made, and without it there's still the report."""
     model = Path(args.files[0])
-    photo = model.with_name(model.stem + "-plain.png")
-    with tempfile.TemporaryDirectory(prefix="look-") as work:
-        inspect(parse([str(model), "--to-paint", "-o", str(photo)]), Path(work))
+    photo, more = model.with_name(model.stem + "-plain.png"), 1
+    try:
+        while photo.is_symlink() or photo.exists() and not untouched(photo):
+            more += 1
+            photo = model.with_name(f"{model.stem}-plain-{more}.png")
+        with tempfile.TemporaryDirectory(prefix="look-") as work:
+            inspect(parse([str(model), "--to-paint", "-o", str(photo)]), Path(work))
+    except (OSError, RuntimeError):
+        return text
     return text.replace(wants.PHOTO, wants.TAKEN.format(photo=wants.typed(photo)))
 
 
@@ -488,7 +520,7 @@ def main(argv):
         args = parse(argv)
         with tempfile.TemporaryDirectory(prefix="look-") as work:
             text = inspect(args, Path(work))
-        if wants.PHOTO in text and len(args.files) == 1:
+        if wants.PHOTO in text and len(args.files) == 1 and not args.facts:
             text = photographed(args, text)
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

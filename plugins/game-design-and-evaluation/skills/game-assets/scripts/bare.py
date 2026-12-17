@@ -26,13 +26,18 @@ class Drawn:
     def __init__(self, paths, only):
         self.sides, self.close, self.path = None, [], None
         for path in paths:
-            figures, three = picture.sides(picture.artwork(path))
+            try:
+                figures, three = picture.sides(picture.artwork(path))
+            except Problem:
+                if only:
+                    raise
+                continue  # it only lies here, nobody named it
             if three is None:
                 if only:
                     raise Problem(f"{Path(path).name} doesn't show three equally tall figures in one row or column, the front, the left side and the back, on a plain background with room between them. --sides none goes on without it")
             elif not self.sides:
-                figures = [figure[1:] for figure in figures]
-                self.sides, self.path = [figures[i] for i in three], path
+                figures = [(rgb, ink, box) for box, rgb, ink in figures]
+                self.sides, self.path = [figures[i][:2] for i in three], path
                 tall, full = len(self.sides[0][0]), colour(self.sides[0])
                 # Grey ones are close-ups of its shape. Where the whole sheet is grey, the larger ones are.
                 self.close = [f for f in figures if (len(f[0]) > tall * 1.08 if full < 0.07 else len(f[0]) > tall / 2 and colour(f) < full / 3)][:2]
@@ -67,7 +72,11 @@ class Sheet:
 
     def line_up(self, i, solid, across, up):
         """Slide one figure along the ground to where most of it lies on the model, and say how much of the two is the same."""
-        n, step, best = solid.shape[1], across[0, 1] - across[0, 0], (-1.0, 0.0, False)
+        step, best = across[0, 1] - across[0, 0], (-1.0, 0.0, False)
+        more = int(self.inks[i].shape[1] / self.dots / step) + 1  # room beside the model for all of the drawing, wherever it comes to lie
+        solid = np.pad(solid, ((0, 0), (more, more)))
+        n = solid.shape[1]
+        across, up = np.broadcast_to(across[0, 0] + step * (np.arange(n) - more), solid.shape), np.broadcast_to(up[:, :1], solid.shape)
         for mirrored in (False, True)[: 1 + (i == 1)]:  # a side may well have been drawn from the other one
             self.mirrored[i], self.middle[i] = mirrored, 0.0
             drawn = self.ink(i, across, up)
@@ -78,6 +87,10 @@ class Sheet:
                 best = same, (shift - 2 * n * (shift > n)) * step, mirrored
         same, self.middle[i], self.mirrored[i] = best
         return float(same)
+
+    def reach(self):
+        """How far the drawn sides come from the middle of the model, once they're lined up."""
+        return max(abs(middle) + ink.shape[1] / self.dots / 2 for middle, ink in zip(self.middle, self.inks))
 
 
 class Places:
@@ -122,10 +135,19 @@ def look(view, subject, args, drawn):
     size = view.width // 4
     places = Places(subject, size)
     middle, radius = places.middle, float(max(subject.high - subject.low)) / 2 * 1.06
-    sheet, first = None, 0
-    if drawn.sides:
-        sheet = Sheet(drawn.sides, float(subject.high[2] - subject.low[2]))
-        first = turned(sheet, {turn: ~picture.paper(view.shoot("", middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
+    sheet, first, notes = None, 0, []
+    tall = float(subject.high[2] - subject.low[2])
+    if drawn.sides and tall > 0.02 * subject.size:
+        sheet = Sheet(drawn.sides, tall)
+        first, same = turned(sheet, {turn: ~picture.paper(view.shoot("", middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
+        radius = max(radius, sheet.reach())
+        if not args.sides and min(same[:2]) < 0.5:
+            notes.append(wants.OTHER.format(sheet=Path(drawn.path).name, front=same[0], side=same[1], file=wants.typed(drawn.path)))
+            sheet, first, drawn.close = None, 0, []
+            if args.found == drawn.path:
+                args.beside = args.found = None
+    elif args.sides and drawn.sides:
+        raise Problem("it lies flat on the ground, so there's no height to lay its drawn sides over. --view above shows it --beside a drawing")
 
     def whole(turn, up=0):
         return middle, radius, turn + first, up
@@ -144,7 +166,7 @@ def look(view, subject, args, drawn):
         # One alone is the front if its two halves match. More than one start there.
         at = i - (len(drawn.close) == 1 and evenness(drawn.close[0][1]) < 0.85)
         near.append([alone(drawn.close[at][0], side), how] if not args.near and at in range(len(drawn.close)) else pair(how, side))
-    design = Path(args.beside) if args.beside and args.beside != drawn.path and not args.near else None
+    design = Path(args.beside) if args.beside and (args.beside != drawn.path or args.crop) else None
     pairs, told = [], []
     if design:
         left, art, same, right = studio.study(view, subject, args)
@@ -166,7 +188,6 @@ def look(view, subject, args, drawn):
             pairs.append(pair(how))
             told.append(name)
     bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}))
-    notes = []
     if sheet and not args.near:
         same, gaps = [], []
         for i, (name, turn) in enumerate(VIEWS):
@@ -194,7 +215,7 @@ def look(view, subject, args, drawn):
 
 def colour(figure):
     """How far a figure is from grey."""
-    rgb, ink = figure
+    rgb, ink = figure[:2]
     return np.ptp(rgb, 2)[ink].mean()
 
 
@@ -216,13 +237,15 @@ def alone(figure, size):
 
 
 def turned(sheet, solids, places, middle, radius):
-    """How far round the model has to be seen for its sides to be the drawn ones, 0 unless another way is plainly better."""
-    scores = {
-        way: sum(sheet.line_up(i, solids[(turn + way) % 360], *places(middle, radius, turn)) for i, (_, turn) in enumerate(VIEWS))
-        for way in (0, 90, 270)
-    }
+    """How far round the model has to be seen for its sides to be the drawn ones, 0 unless another way is plainly better, and how much of each is the same then. Leaves them lined up that way."""
+
+    def lined_up(way):
+        return [sheet.line_up(i, solids[(turn + way) % 360], *places(middle, radius, turn)) for i, (_, turn) in enumerate(VIEWS)]
+
+    scores = {way: sum(lined_up(way)) for way in (0, 90, 270)}
     best = max(scores, key=scores.get)
-    return best if scores[best] > 1.25 * scores[0] else 0
+    way = best if scores[best] > 1.25 * scores[0] else 0
+    return way, lined_up(way)
 
 
 def outlined(tile, ink):

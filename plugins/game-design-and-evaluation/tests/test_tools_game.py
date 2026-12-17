@@ -93,11 +93,20 @@ class Game(unittest.TestCase):
         self.assertNotIn("Choices", seen.stdout + seen.stderr)
 
     def test_the_clips_of_a_game_file_stay_the_clips_they_were(self):
-        self.game("Quick.glb")
-        for name in ("Quick.glb", "Quick/Quick.glb", "Quick/Quick_lod1.glb"):
-            file = told(self.work / name)
-            self.assertEqual({clip["name"]: round(seconds(file, clip), 3) for clip in file["animations"]}, {"Run": 0.7, "Wait": 1}, name)
-            self.assertEqual(len(file["animations"]), 2, name)
+        for model, wait in ("Quick", 1), ("Mixed", 1.042):
+            self.game(f"{model}.glb")
+            for name in (f"{model}.glb", f"{model}/{model}.glb", f"{model}/{model}_lod1.glb"):
+                file = told(self.work / name)
+                self.assertEqual({clip["name"]: round(seconds(file, clip), 3) for clip in file["animations"]}, {"Run": 0.7, "Wait": wait}, name)
+                self.assertEqual(len(file["animations"]), 2, name)
+
+    def test_a_movement_that_ends_between_two_frames_is_named(self):
+        said = self.game("Late.blend")  # 16.5 frames, at 24 to the second
+        self.assertRegex(said, r"Run lasts 0\.(667|708) s and was 0\.688 s")
+        self.assertTrue(json.loads((self.work / "Late" / "Late.json").read_text(encoding="utf-8"))["faults"])
+
+    def test_what_was_one_thing_to_draw_stays_one(self):
+        self.game("Beads.blend")
 
     def test_what_holds_still_at_the_end_is_no_mistake(self):
         self.assertIn("1 movement, and everything stays where it belongs", self.game("Held.blend"))

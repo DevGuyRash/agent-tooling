@@ -247,12 +247,18 @@ def run(args, work):
     paths = [Path(p) for p in args.files]
     rows, lines = [], []
     if not args.facts:
+        import picture
         import studio
 
         if args.bare:
             import bare
 
             drawn = bare.Drawn(args.drawn, bool(args.sides))
+        if args.found:
+            try:
+                picture.artwork(args.found)
+            except Problem:  # it only lies here, nobody named it
+                args.beside = args.found = None
         if args.beside and not args.view:
             args.around, args.seen = (args.around, "as you turned it") if args.around else shot(paths[0])
         if len(paths) > 1:

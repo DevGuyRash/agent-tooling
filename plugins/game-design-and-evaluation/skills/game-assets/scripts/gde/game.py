@@ -25,7 +25,7 @@ from mathutils.bvhtree import BVHTree
 import measure
 import stats
 import wants
-from look import unharmed
+from look import fingerprint, unharmed
 from .unfold import _loops
 from . import coat, door, look, parts, proof, shapes, unfold
 
@@ -1280,10 +1280,13 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 if _drift(_shape(_posed(g["hi"], bends), _tris(g["hi"])), _posed(lo, bends), _tris(lo)) > max(drift, pixel) * 1.5:      # even loops are worth nothing where they eat a hem or a fingertip
                     lo.data = plain
     # A few small copies are cheaper melted into the rest, many big ones as one mesh placed many times. Each is one more thing to draw, which pays in a place, where most are out of sight
-    role = stats.guess(dict(extent=np.ptp(np.concatenate([parts.points(lo) for lo in lows]), 0), bones=len(arm.data.bones) if arm else 0))
+    role = stats.guess(dict(extent=np.ptp(np.concatenate([parts.points(o) for o in masters]), 0), bones=len(arm.data.bones) if arm else 0))
     most = 4000 if role == "place" else 100000
     for g, lo in zip(groups, lows):
         g["many"] = len(g["at"]) > 3 and count(lo) * len(g["at"]) > most and not arm and not any(g["movers"]) and not g["shaped"]
+    apart = sorted((g for g in groups if g["many"]), key=lambda g: len(g["at"]))
+    while apart and sum(len(g["at"]) for g in apart) + sum(g["kind"] != "solid" for g in groups) + 1 > heavy["draws"]:       # never more to draw than it came with
+        apart.pop()["many"] = False
     stage("made light copies")
     if cull:
         op = [lo for lo, g in zip(lows, groups) if g["kind"] == "solid" and len(g["at"]) == 1 and not g["open"]]
@@ -1908,6 +1911,14 @@ def _as_played(owners):
             next(now for (old, _), now in made.items() if old == name).name = name
 
 
+def _made_from(folder, asked):
+    """What a copy in this folder comes from, for telling later whether it's still true: the model, every file that holds some of it, each with its fingerprint, and what was asked for."""
+    def seen(path):     # from the folder, so that both can move together and nobody's own folders are named
+        return os.path.relpath(path, folder) if os.path.splitdrive(os.path.abspath(path))[0] == os.path.splitdrive(os.path.abspath(folder))[0] else path
+    used = [door.opened] + [bpy.path.abspath(x.filepath, library=x.library) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath and not getattr(x, "packed_file", None)]
+    return dict(model=seen(door.opened), files={seen(p): fingerprint(p) for p in used if os.path.isfile(p)}, asked=sorted(k for k, v in asked.items() if v))
+
+
 def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=()):
     """ship() for a file somebody else built: finds the model, its skeleton and whatever moves by itself. paint: pictures to take surfaces from, and "#rrggbb=x,y,width,height"
     where the search for a colour goes wrong, or "#rrggbb=none" to leave it plain. writes: every file this may write."""
@@ -1915,6 +1926,7 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
         unharmed([bpy.path.abspath(x.filepath, library=x.library) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath], writes)        # packed or not, it may be the only one they have
     except RuntimeError as error:
         raise SystemExit("error: %s" % error)
+    origin = _made_from(folder, dict(only=only, tris=tris, tex=tex, paint=paint))
     pictures, said = [p for p in paint or () if "=" not in p], dict(p.rsplit("=", 1) for p in paint or () if "=" in p)
     if said and not pictures:
         raise SystemExit("--paint needs the picture too: --paint design.png")
@@ -1947,6 +1959,8 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
             saw = proof.played(original, os.path.join(folder, name + ".glb"), {o.name for o in obs} - hidden)
             if saw.gone and not only:
                 todo.append(wants.GONE.format(names=", ".join(saw.gone)))
+            if saw.paced:
+                todo.append(wants.TIMING.format(names=", ".join("%s lasts %.3f s and was %.3f s" % (n, now, was) for n, was, now in saw.paced)))
             if saw.changing:
                 todo.append(wants.CHANGING.format(names=", ".join(saw.changing[:5])))
             if saw.behind:
@@ -1956,9 +1970,13 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
                 print("played it beside the original: %d movement%s, and everything %sstays where it belongs" % (saw.compared, "s" * (saw.compared > 1), "else " * bool(saw.changing)))
             if saw.apart:
                 print("not compared: the original plays everything at once, and the game file has movements that play one at a time, %s. Parts that belong to one movement need tracks of the same name" % ", ".join(saw.apart))
+    more = ["%s %s where the original has %s" % (format(now, ","), what, format(was, ",")) for what, now, was in (
+        ("triangles", report["game_triangles"], report["master"]["triangles"]), ("draws", report["draws"], report["master"]["draws"])) if now > was]
+    if more:
+        todo.insert(0, wants.HEAVIER.format(what=" and ".join(more)))
     report["faults"] = [x for x in todo if not x.startswith((wants.STILL[:30], "PAINT."))]        # what it lost, not what it never had
     with open(os.path.join(folder, name + ".json"), "w") as f:
-        json.dump(report, f, indent=1)
+        json.dump(dict(report, made_from=origin), f, indent=1)
     print("shipped:", json.dumps(report))
     print("\n".join(wants.left(todo)))
 

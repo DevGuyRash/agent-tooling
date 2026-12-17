@@ -18,6 +18,12 @@ import look
 import run
 
 
+def outputs(folder, name):
+    """Every file this may write."""
+    return [os.path.join(os.path.abspath(folder), file) for file in [name + end for end in (".glb", "_lod1.glb", "_lod2.glb", "_collision.glb", ".blend", ".json")] + ["before-after.png", "paint.png"]
+            + [os.path.join("textures", "%s_%s%s" % (name, what, kind)) for what in ("color", "normal", "orm", "glow") for kind in (".jpg", ".png")]]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("model")
@@ -33,8 +39,7 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.model)), "game")
     name = a.name or os.path.splitext(os.path.basename(a.model))[0]
     paint = [x if "=" in x else os.path.abspath(x) for x in a.paint or ()]
-    made = [os.path.join(os.path.abspath(out), file) for file in [name + end for end in (".glb", "_lod1.glb", "_lod2.glb", "_collision.glb", ".blend", ".json")] + ["before-after.png", "paint.png"]
-            + [os.path.join("textures", "%s_%s%s" % (name, what, kind)) for what in ("color", "normal", "orm", "glow") for kind in (".jpg", ".png")]]
+    made = outputs(out, name)
     try:
         look.unharmed([a.model, *paint], made)
     except RuntimeError as error:

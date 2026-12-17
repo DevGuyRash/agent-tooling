@@ -1,6 +1,7 @@
 """Runs show.py the way a person would and checks the page against models whose numbers are known."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -93,12 +94,41 @@ class Show(unittest.TestCase):
         self.assertIn("Turned.glb by Astra, high effort, old version: ", told)
 
     def test_a_heavy_model_is_shown_as_the_light_copy_made_of_it(self):
-        told = self.show("Heavy.blend", "-o", "light.png", "--short")
+        told = self.show("Heavy.blend", "-o", "light.png", "--short", "--big", "camera")  # which only the original has
         self.assertIn("Heavy.glb: ", told)
         self.assertIn("draw calls 1 (good), down from 40 in the master", told)
         self.assertTrue((self.work / "game" / "Heavy_lod2.glb").is_file())
         self.assertNotIn("Making", self.show("Heavy.blend", "-o", "light.png", "--short"))  # it's there already
         self.assertIn("draw calls 40", self.show("Heavy.blend", "-o", "own.png", "--short", "--as-is"))
+
+    def test_the_light_copy_takes_the_place_of_nothing_else(self):
+        place = self.work / "mine"
+        (place / "game").mkdir(parents=True)
+        shutil.copy(self.work / "Heavy.blend", place / "Heavy.blend")
+        shutil.copy(self.work / "Crate.glb", place / "game" / "Heavy.glb")
+        self.show("Crate.glb", "-o", place / "game" / "before-after.png", "--photo")
+        # What the first version of game.py wrote: not what a copy was made of, nor whether it turned out the same.
+        (place / "game" / "Heavy.json").write_text(json.dumps({"name": "Heavy", "master": {"triangles": 480, "draws": 40}, "game_triangles": 12, "files": [{"file": "Heavy.glb", "triangles": 12}]}), encoding="utf-8")
+        theirs = {path: path.read_bytes() for path in (place / "game").iterdir()}
+
+        def down_to(file, *more):
+            told = self.show(place / file, "-o", place / "page.png", "--short", "--stats", "draws", *more)
+            self.assertEqual({path: path.read_bytes() for path in theirs}, theirs)
+            return next(line for line in told.splitlines() if "down from" in line and "master" in line), told
+
+        self.assertIn("down from 40", down_to("Heavy.blend", "--picture", place / "game" / "before-after.png")[0])
+        self.assertTrue((place / "game-2" / "Heavy.glb").is_file())
+        shutil.copy(self.work / "Heavier.glb", place / "Heavy.glb")  # another model of the same name
+        self.assertIn("down from 48", down_to("Heavy.glb")[0])
+        self.assertTrue((place / "game-3" / "Heavy.glb").is_file())
+        shutil.copy(self.work / "Heavier.blend", place / "Heavy.blend")  # built on since, so its copy is made again
+        self.assertIn("down from 48", down_to("Heavy.blend")[0])
+        self.assertFalse((place / "game-4").exists())
+        self.assertNotIn("Making", down_to("Heavy.blend")[1])
+        edited = place / "game-2" / "Heavy.blend"
+        os.utime(edited, (edited.stat().st_mtime + 60,) * 2)  # and worked on by somebody
+        self.assertIn("Making", down_to("Heavy.blend")[1])
+        self.assertTrue((place / "game-4" / "Heavy.glb").is_file())
 
     def test_mistakes_are_named(self):
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))

@@ -405,8 +405,12 @@ def portraits(model, big, args, work, width, height, moment):
     file = model["file"]
     if model["tiles"] and not (args.short or args.photo):
         model["closer"] = list(closer(opened(file), args, work, model["turns"], moment))
+    own = Path(args.original or file)  # its light copy has no camera
+    if args.original and not big and model["role"] == "place":
+        opened(own)
+        model["camera"] = bpy.context.scene.camera is not None
     if big == "camera" or not big and model["tiles"] and model["camera"] and model["role"] == "place":
-        return through_camera(file, args, width, work)
+        return through_camera(own, args, width, work)
     if big not in ("", "studio"):
         return on_white(big)
     return portrait(opened(file), model["turns"], width, height, work) if model["tiles"] else on_white(file)

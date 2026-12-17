@@ -87,7 +87,7 @@ class Stat(NamedTuple):
     note: Callable  # what else to know about this model's number
 
 
-HEAVY = "heavy for a game: "  # what page.py answers instead of drawing a page, when it was asked to look first
+HEAVY = "more than is light for a game: "  # what page.py answers instead of drawing a page, when it was asked to look first
 
 
 class Cell(NamedTuple):
