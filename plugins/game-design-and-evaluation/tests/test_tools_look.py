@@ -22,7 +22,9 @@ class Finished(unittest.TestCase):
         subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "models.py", cls.work], check=True, capture_output=True, timeout=600)
 
     def look(self, *args, code, facts=True):
-        done = subprocess.run([sys.executable, KIT / "look.py", *args, *["--facts"] * facts], text=True, capture_output=True, cwd=self.work, timeout=600)
+        """facts: ask for words alone. A picture comes out small, because without graphics hardware its size is what takes the time."""
+        small = [] if str(args[0]).endswith(".png") or {"--to-paint", "--width"}.intersection(map(str, args)) else ["--width", "800"]
+        done = subprocess.run([sys.executable, KIT / "look.py", *args, *(["--facts"] if facts else small)], text=True, capture_output=True, cwd=self.work, timeout=600)
         told = done.stdout + done.stderr
         self.assertEqual(done.returncode, code, told)
         return told
@@ -55,7 +57,7 @@ class Finished(unittest.TestCase):
         os.utime(drawing, (1e9, 1e9))  # there before anything was built
         for name in ("Sides.glb", "Sides.blend"):
             shutil.copy(self.work / name, build)
-        told = self.look("build/Sides.glb", "-o", "build/sheet.png", code=1, facts=False)
+        told = self.look("build/Sides.glb", "-o", "build/sheet.png", "--width", "1200", code=1, facts=False)  # in a smaller one, where red meets blue it's purple
         self.assertIn("the design, some name.png (the oldest picture here", told)
         self.assertIn("as the camera in Sides.blend sees it", told)
         # Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
