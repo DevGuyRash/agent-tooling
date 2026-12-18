@@ -182,5 +182,5 @@ def cells(facts, names, target="pc", role="prop", master=None):
 def basis(target, role):
     """What the colours mean, for the foot of the page."""
     if role == "master":
-        return "Read from the file itself. This is the heavy original, so its numbers aren't judged. A game needs the lighter copy that game.py makes from it."
+        return "Read from the file itself. A master is the heavy original, so its numbers aren't judged. A game needs the lighter copy that game.py makes from it."
     return f"Read from the file itself. Green is light work for {TARGETS[target]}, red is heavy, for {ROLES[role]}. Limits gathered from what studios and platforms publish, here {LIMITS[target][role][1]}. Where nobody publishes one, as for the most texture memory, it's our estimate."

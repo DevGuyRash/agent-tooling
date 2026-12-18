@@ -58,6 +58,10 @@ They share one set of commands, and you can run any of them yourself on any 3D f
 python3 skills/game-assets/scripts/show.py goblin.glb -o goblin.png
 ```
 
+Add `--copies master` to see the original models or `--copies both` to put one original beside its game copy. Show makes the game copy if needed. When you give it a game copy, keep its JSON report beside it. Show checks the original and its recorded files against that report. If they changed, give Show the original to make a fresh comparison.
+
+`--all` adds `goblin-master.png` and `goblin-master-vs-game.png` for the last model. Add `--photo` for just the portraits.
+
 ## What you need
 
 - [Blender](https://www.blender.org/download/), which is free, and Python 3.9 or newer. It's being built on Blender 5.3 and is meant for 4.5 onwards.
