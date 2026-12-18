@@ -67,6 +67,10 @@ class Game(unittest.TestCase):
             self.assertEqual([clip["name"] for clip in file["animations"]], ["Open"], name)
             moved = {file["nodes"][channel["target"]["node"]]["name"] for channel in file["animations"][0]["channels"]}
             self.assertEqual(moved, {"Lid turns"}, name)
+            # The hinge is rotated, but the lid itself starts closed before Open plays.
+            lid = next(node for node in file["nodes"] if node["name"] == "Lid turns")
+            rotation = lid.get("rotation", [0, 0, 0, 1])
+            self.assertAlmostEqual(abs(rotation[3]), 1, places=6, msg=name)
 
     def test_clips_waiting_on_muted_tracks_come_along(self):
         self.game("Waiting.blend")
