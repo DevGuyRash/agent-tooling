@@ -18,6 +18,14 @@ Give the triangles to the outline and to wherever it bends, in rings around each
 
 If what you were given is light enough already, keep its mesh and its texture space, and unwrap only what needs it.
 
+## Find where the detail went
+
+Open the master, the game file and the lighter copies at the same size, from the same camera. Start with playback off. If a part jumps when you switch files, compare its starting pose and pivot. Then play the same moment in the same clip. A different pose can look like a bad reduction.
+
+Check the outline first. A missing tip needs a change to the shape. Where the outlines agree, move a light across both surfaces. Try the lighter copy with its normal map off and on. If the dents get deeper in the wrong places, check the bake against that copy's triangles and UVs.
+
+When two copies share the same texture layout, try the larger colour map on the lighter mesh and the smaller one on the denser mesh. If a patch smears on the lighter mesh with either map, check how the remaining triangles carry that patch of colour before spending more texture space. Check the result from another angle and at the distance where the game will switch copies.
+
 ## What a finished game mesh looks like
 
 - **It works.** If it moves, it keeps its fullness in its deepest poses. Try them with a rough skeleton before you call it done. If it came with movements, hold the ones that matter, because an arm that looks better standing still can make a punch fall short.

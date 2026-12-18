@@ -2129,12 +2129,19 @@ def _export(path, obs, clips=True, shrink=1, colors="NONE"):
         small = [(im, _smaller(im, shrink, os.path.join(work, str(i)))) for i, im in enumerate(ims) if shrink > 1 and min(im.size) >= 64 * shrink]      # a smaller one weighs nothing, and its colours would run together
         for im, c in small:
             im.user_remap(c)
-        bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False, export_yup=True, export_tangents=False,
-                                  export_animations=clips, export_animation_mode="ACTIONS", export_current_frame=True, export_anim_slide_to_zero=True, export_skins=True, export_influence_nb=4, export_vertex_color=colors,
-                                  export_image_format="AUTO", export_lights=True, export_import_convert_lighting_mode=scene.GLTF_LIGHTING, export_cameras=False)
-        for im, c in small:
-            c.user_remap(im)
-            bpy.data.images.remove(c)
+        # Sampling clips can leave Blender at the last key. Each detail level needs the same starting pose.
+        s = bpy.context.scene
+        frame, subframe = s.frame_current, s.frame_subframe
+        try:
+            bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False, export_yup=True, export_tangents=False,
+                                      export_animations=clips, export_animation_mode="ACTIONS", export_current_frame=True, export_anim_slide_to_zero=True, export_skins=True, export_influence_nb=4, export_vertex_color=colors,
+                                      export_image_format="AUTO", export_lights=True, export_import_convert_lighting_mode=scene.GLTF_LIGHTING, export_cameras=False)
+        finally:
+            for im, c in small:
+                c.user_remap(im)
+                bpy.data.images.remove(c)
+            if (s.frame_current, s.frame_subframe) != (frame, subframe):
+                s.frame_set(frame, subframe=subframe)
     tracks = [(strip.action.name, t.name) for o in obs for block in (o, getattr(o.data, "shape_keys", None)) if block and block.animation_data
               for t in block.animation_data.nla_tracks for strip in t.strips if strip.action and len(t.strips) == 1 and not re.match(r"\[Action Stash\]|NlaTrack", t.name)]
     told = {action: name for action, name in tracks if len({n for a, n in tracks if a == action}) == 1}
