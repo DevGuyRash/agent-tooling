@@ -658,7 +658,7 @@ The following sentence illustrates an optional convention for obligation strengt
 
 Such a convention can be part of an authorized instruction system. Its mere presence in a knowledge resource does not make it binding on every reader or establish universal effectiveness.
 
-The modal vocabulary is optional but encouraged. Direct address is not optional: address obligations directly to the executor, because an obligation stated as a description can read as already met or as someone else's task.
+The modal vocabulary is optional but encouraged, and text that uses it carries its definitions, as the example does. Direct address is not optional: address obligations directly to the executor, because an obligation stated as a description can read as already met or as someone else's task.
 
 Accurate force differs from maximum force. Converting SHOULD to SHALL can turn a useful default into an inappropriate absolute. MAY does not require exercising an option, create authority the speaker lacks, or require a new permission statement for routine actions already authorized.
 
