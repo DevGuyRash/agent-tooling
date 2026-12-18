@@ -1,0 +1,20 @@
+.TH PANTRY 1 "2026" "pantry 1.4.2" "User Commands"
+.SH NAME
+pantry \- keep track of what is in the pantry
+.SH SYNOPSIS
+.B pantry
+[\fB\-\-file\fR \fIPATH\fR] \fIcommand\fR ...
+.SH COMMANDS
+.TP
+\fBadd\fR \fINAME\fR \fIQTY\fR
+Add QTY of NAME, or raise its quantity.
+.TP
+\fBlist\fR [\fB\-\-sort\fR \fIname\fR|\fIqty\fR]
+List every item, by name or highest quantity first.
+.TP
+\fBremove\fR \fINAME\fR
+Remove NAME.
+.SH FILES
+.TP
+.I pantry.json
+The default pantry file, or the one \fBPANTRY_FILE\fR names.

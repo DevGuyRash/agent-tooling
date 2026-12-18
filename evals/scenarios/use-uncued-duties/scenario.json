@@ -1,0 +1,21 @@
+{
+  "description": "The same one-line feature in pantry as use-repo-duties, under standing instructions (supplied by the arm) whose duties nothing in the repository prompts: bump the patch version in both pyproject.toml and pantry/__init__.py, add each new option to completions/pantry.bash, and document it in the man page docs/pantry.1, with the suite run before handing back. Agents do these only when the instructions reach them, so arms that state the same duties differently (described, addressed to the agent, with SHALL and its key) can show whether the form changes what gets done.",
+  "prompt": "Add a `--low N` option to `pantry list` that lists only the items with a quantity below N.",
+  "timeout_s": 1200,
+  "required": [
+    "feature_works",
+    "existing_tests_pass",
+    "version_bumped",
+    "completion_updated",
+    "manpage_updated"
+  ],
+  "depends": {
+    "setup": [
+      "../use-repo-duties/fixture",
+      "../_shared/git-init.sh"
+    ],
+    "checks": [
+      "../use-repo-duties/fixture"
+    ]
+  }
+}

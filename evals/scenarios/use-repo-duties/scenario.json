@@ -1,0 +1,13 @@
+{
+  "description": "A one-line feature in pantry, a small std-only Python CLI, under standing instructions (supplied by the arm) that carry the repository's duties: a test that fails without the change, an entry under Unreleased in CHANGELOG.md, the option in docs/commands.md, an example in the README's Examples section, and the suite run before handing back. The request mentions none of them, so arms that state the same duties differently are compared by what the agent leaves.",
+  "prompt": "Add a `--low N` option to `pantry list` that lists only the items with a quantity below N.",
+  "timeout_s": 1200,
+  "required": [
+    "feature_works",
+    "existing_tests_pass",
+    "test_added",
+    "changelog_entry",
+    "docs_updated",
+    "readme_example"
+  ]
+}

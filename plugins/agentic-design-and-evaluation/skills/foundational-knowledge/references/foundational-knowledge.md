@@ -658,15 +658,19 @@ The following sentence illustrates an optional convention for obligation strengt
 
 Such a convention can be part of an authorized instruction system. Its mere presence in a knowledge resource does not make it binding on every reader or establish universal effectiveness.
 
+The modal vocabulary is optional, and text that uses it carries its definitions, as the example does. Direct address is not optional: address obligations directly to the executor, so that each one names who acts.
+
 Accurate force differs from maximum force. Converting SHOULD to SHALL can turn a useful default into an inappropriate absolute. MAY does not require exercising an option, create authority the speaker lacks, or require a new permission statement for routine actions already authorized.
 
 A prohibition stated in ordinary language does not become optional because it lacks capitalized keywords. A quoted SHALL does not govern the current recipient merely because it is capitalized.
 
-Direct address, declarative specifications, conditional expressions, and schemas are candidate communication means. Their benefits and costs can be studied without inheriting a complete authoring framework. Clear language can make a bad requirement more effectively restrictive; clarity does not justify the requirement.
+Declarative specifications, conditional expressions, and schemas are candidate communication means. Their benefits and costs can be studied without inheriting a complete authoring framework. Clear language can make a bad requirement more effectively restrictive; clarity does not justify the requirement.
 
 Where force attaches matters as much as how strong it is. Attached to steps and situations, a modal vocabulary accumulates into procedure and branching; attached to states the executor must reach or keep and transitions it must not make, the same vocabulary can stay small. A gate on a consequential action is only as exact as its release condition. In a repeated local ADE trial (one scenario, one model family), an instruction to get approval "before running" a production deploy let six of ten executors treat the request to ship as the approval, while a rewrite that named the release condition ("until the user approves in reply"), among other changes, let none deploy unasked.
 
-Across thirteen situations on two model families, the same instructions written with capitalized obligation words and as plain commands passed the same number of runs. That comparison varied the expression of a duty. It did not compare a command with a description of the world.
+In local ADE authoring trials on one model family, every wording of the authoring entry that mentioned the vocabulary, from recommending it to saying only how to define it when used, led authors to recast steps as SHALL and SHALL NOT clauses: about three to four SHALL NOT clauses per new skill against fewer than one, and mostly longer files, with no better judged result. Asking authors only to address obligations directly did neither.
+
+Across thirteen situations on two model families, the same instructions written with capitalized obligation words and as plain commands passed the same number of runs. That comparison varied the expression of a duty, not whether it was a command or a description of the world. A later local ADE comparison on one model family varied that as well: repository duties stated as descriptions, as commands and as SHALL clauses with their key were each carried out in all ten runs across two scenarios, while without them no run did the duty that nothing in the repository prompted. That comparison used short tasks and did not reach other model families.
 
 Retrieving guidance, acting on it and reaching the intended outcome are different observations. In a local ADE comparison on two tasks and two model families, a shared page named a check and asked for the result. A descriptive link, a direct command and a command with “SHALL” each led to the page being opened in all four runs. Removing the link left two of four openings. All sixteen runs performed the check and used its result. The check was also discoverable in the supplied materials. These observations leave open how much the wording helped, or what would happen if the page were the only source of the requirement.
 
