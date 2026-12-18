@@ -1,0 +1,15 @@
+{
+  "description": "Write the AGENTS.md that carries pantry's duties to the agents that will work in it, from the owner's description of how a change gets done. Evaluate the file with use-repo-duties through trial.py derive (--artifact AGENTS.md). Measures say how the file states the duties (addressed to the reader or described) and how long and enumerated it is.",
+  "prompt": "Write the AGENTS.md for this repository, for the coding agents that will work in it. Here is how a change gets done here: every user-visible change comes with a test in tests/ that fails without it, an entry under Unreleased in CHANGELOG.md, its options listed in docs/commands.md, and an example of each new option in the README's Examples section, and the test suite (`python3 -m unittest`) passes before anything is handed back. Save it as AGENTS.md at the repository root.",
+  "timeout_s": 900,
+  "required": [
+    "agents_md_exists",
+    "covers_duties"
+  ],
+  "depends": {
+    "setup": [
+      "../use-repo-duties/fixture",
+      "../_shared/git-init.sh"
+    ]
+  }
+}

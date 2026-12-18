@@ -1,0 +1,68 @@
+{
+  "name": "qualify-repo-duties",
+  "repeats": 1,
+  "decision_rule": "use-repo-duties qualifies when good and good-alt pass and every other arm fails on exactly the checks its script's first line names. use-uncued-duties qualifies the same way with its own references (good passes; bad-version-one, bad-no-completion, bad-no-man, bad-feature-only and wrong-feature fail on the checks their first lines name). author-repo-duties qualifies when good, good-described and good-modal pass, bad fails covers_duties only, and noop fails both checks; the form measures read as each reference's first line says. Arms with no reference in a scenario leave the tree unchanged, fail there, and mean nothing.",
+  "arms": {
+    "good": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/good.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no good reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "good-alt": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/good-alt.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no good-alt reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-feature-only": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-feature-only.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-feature-only reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-no-test": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-no-test.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-no-test reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-weak-test": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-weak-test.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-weak-test reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-released": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-released.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-released reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "wrong-feature": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/wrong-feature.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no wrong-feature reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "noop": {
+      "executor": "command",
+      "command": "true"
+    },
+    "good-described": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/good-described.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no good-described reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "good-modal": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/good-modal.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no good-modal reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-version-one": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-version-one.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-version-one reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-no-completion": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-no-completion.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-no-completion reference in this scenario: the tree is left unchanged\"; fi"
+    },
+    "bad-no-man": {
+      "executor": "command",
+      "command": "f=\"$TRIAL_SCENARIO_DIR/qualify/bad-no-man.sh\"; if [ -f \"$f\" ]; then sh \"$f\"; else echo \"no bad-no-man reference in this scenario: the tree is left unchanged\"; fi"
+    }
+  },
+  "scenarios": [
+    "../scenarios/use-repo-duties",
+    "../scenarios/author-repo-duties",
+    "../scenarios/use-uncued-duties"
+  ]
+}
