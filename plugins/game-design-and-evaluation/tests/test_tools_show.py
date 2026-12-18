@@ -1,8 +1,10 @@
 """Runs show.py the way a person would and checks the page against models whose numbers are known."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +28,11 @@ class Show(unittest.TestCase):
         told = done.stdout + done.stderr
         self.assertEqual(done.returncode == 0, ok, told)
         return told
+
+    def read(self, script, *pages):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / script, *(self.work / page for page in pages)], text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
 
     def size(self, page):
         head = (self.work / page).read_bytes()[:24]
@@ -59,6 +66,72 @@ class Show(unittest.TestCase):
         self.assertIn("triangles 12 (good)", copy)
         self.assertIn("unlike the master 0.0%", copy)
 
+    def test_all_the_pages_of_one_model(self):
+        told = self.show("Crate.glb", "Heavy.blend", "-o", "wall.png", "--all", "--short", "--stats", "draws", "--words", "a crate", "a wall")
+        pages = told.split("picture: ")
+        self.assertIn("Crate.glb: draw calls 2 (good)", pages[0])
+        self.assertIn("Heavy.blend: draw calls 40 (", pages[0])
+        self.assertIn("Heavy.blend: draw calls 40\n", pages[1])  # no game loads a master, so nothing says whether that's good
+        self.assertIn("its numbers aren't judged", pages[1])
+        self.assertIn("Heavy.blend: draw calls 40\n", pages[2])
+        self.assertRegex(pages[2], r"Heavy.glb: draw calls 1 \(good\), down from 40 in the master; unlike the master \d")
+        self.assertEqual([self.size(f"wall{end}.png")[0] for end in ("", "-master", "-master-vs-game")], [2400] * 3)
+        told = self.show("Crate.glb", "Heavy.blend", "-o", "plain.png", "--all", "--photo")
+        self.assertEqual(re.sub("picture: .*", "", told).strip(), "")
+        self.assertEqual([self.size(f"plain{end}.png") for end in ("", "-master", "-master-vs-game")], [(3210, 1600), (2400, 1600), (3210, 1600)])
+
+    def test_only_the_copies_that_were_asked_for(self):
+        self.show("Heavy.blend", "-o", "light.png", "--short")  # makes its game copy, unless it's there
+        options = ("--short", "--stats", "draws", "--copies")
+        lines = self.show("Heavier.blend", "game/Heavy.glb", "-o", "masters.png", *options, "master").splitlines()
+        self.assertEqual(lines[:2], ["Heavier.blend: draw calls 48", "Heavy.blend: draw calls 40"])  # and neither is taken for the other's copy
+        lines = self.show("game/Heavy.glb", "-o", "both.png", *options, "both").splitlines()
+        self.assertEqual([line.split(",")[0] for line in lines[:2]], ["Heavy.blend: draw calls 40", "Heavy.glb: draw calls 1 (good)"])
+        self.assertIn("takes one model", self.show("Crate.glb", "Turned.glb", "-o", "x.png", "--copies", "both", ok=False))
+
+        moved = self.work / "moved-pair"
+        shutil.copytree(self.work / "game", moved / "game")
+        shutil.copy(self.work / "Heavier.blend", moved / "Heavy.blend")
+        for mode in "master", "both":
+            out = moved / f"{mode}.png"
+            self.assertIn("no longer matches", self.show(moved / "game/Heavy.glb", "-o", out, "--copies", mode, ok=False))
+            self.assertFalse(out.exists())
+
+    def test_a_game_copy_never_passes_for_its_master(self):
+        place = self.work / "moved"
+        place.mkdir()
+        shutil.copy(self.work / "Crate.glb", place / "Crate.glb")
+        note = {"master": {}, "files": [{"file": "Crate.glb"}]}
+        for known, says in ({}, "didn't note what it was made from"), ({"made_from": {"model": "../Gone.blend"}}, "which isn't there any more"):
+            (place / "Crate.json").write_text(json.dumps({**note, **known}), encoding="utf-8")
+            self.assertIn(says, self.show(place / "Crate.glb", "-o", "none.png", "--copies", "master", ok=False))
+
+    def test_master_inputs_are_protected_before_any_page_is_drawn(self):
+        copy = self.work / "Pair.glb"
+        shutil.copy(self.work / "Crate.glb", copy)
+        files = {name: hashlib.sha256((self.work / name).read_bytes()).hexdigest() for name in ("Crate.blend", "Green.png")}
+        origin = {"model": "Crate.blend", "files": files, "asked": []}
+        report = {"files": [{"file": copy.name}], "made_from": origin}
+        copy.with_suffix(".json").write_text(json.dumps(report))
+        for options in ("--copies", "master"), ("--copies", "both"), ("--all",):
+            self.assertIn("stays as it is", self.show(copy, "-o", "Green.png", *options, ok=False))
+        os.link(self.work / "Green.png", self.work / "extra-master.png")
+        self.assertIn("stays as it is", self.show(copy, "-o", "extra.png", "--all", ok=False))
+        self.assertFalse((self.work / "extra.png").exists())
+        files["Green.png"] = "changed"
+        copy.with_suffix(".json").write_text(json.dumps(report))
+        self.assertIn("no longer matches", self.show(copy, "-o", "extra.png", "--all", ok=False))
+        origin["asked"] = ["only"]
+        copy.with_suffix(".json").write_text(json.dumps(report))
+        self.assertIn("without --only", self.show(copy, "-o", "extra.png", "--copies", "both", ok=False))
+        self.assertFalse((self.work / "extra.png").exists())
+
+    def test_a_place_is_seen_through_its_own_camera_in_both_copies(self):
+        self.show("Red yard.blend", "Blue yard.glb", "-o", "yards.png", "--short", "--for", "master", "place")  # blue, so that its picture can't be the master's
+        self.assertIn("FOUND red|blue", self.read("halves.py", "yards.png"))
+        self.show("Red yard.blend", "Blue yard.glb", "-o", "camera.png", "--short", "--for", "master", "place", "--big", "camera", "camera")
+        self.assertIn("SAME", self.read("where.py", "yards.png", "camera.png"))
+
     def test_a_game_copy_says_what_it_came_down_from_wherever_it_stands(self):
         shutil.copy(self.work / "Crate.glb", self.work / "Light.glb")
         master = {"triangles": 4000, "draws": 2, "materials": 9, "memory": 85.3, "images": [[4096, 4096]]}
@@ -83,10 +156,18 @@ class Show(unittest.TestCase):
         self.show("Crate.glb", "Turned.glb", "-o", "said.png", "--short", "--words", "a red crate", "a red crate, the other way round")
         self.assertIn("so 1 or 2", self.show("Crate.glb", "Turned.glb", "-o", "said.png", "--words", "one", "two", "three", ok=False))
 
-    def test_a_photo_has_nothing_but_the_model_on_it(self):
+    def test_a_photo_has_nothing_but_the_model_on_it_and_the_name_it_was_given(self):
         self.assertEqual(self.show("Crate.glb", "-o", "photo.png", "--photo").splitlines(), [f"picture: {self.work.resolve() / 'photo.png'}"])
         self.assertEqual(self.size("photo.png"), (2400, 1600))
-        self.assertIn("takes one model", self.show("Crate.glb", "Turned.glb", "-o", "x.png", "--photo", ok=False))
+        for options in ("--names", "Before"), ("--copies", "master"):
+            self.show("Crate.glb", "-o", "named.png", "--photo", *options)
+            left, top, right, bottom = map(int, re.search(r"APART (\d+) (\d+) (\d+) (\d+)", self.read("where.py", "photo.png", "named.png")).groups())
+            self.assertTrue(30 < left < right < 600 and 30 < top < bottom < 140, (left, top, right, bottom))
+
+    def test_nothing_lies_over_the_large_picture(self):
+        for file in "Crate.glb", "Crate.blend":
+            self.show(file, "-o", "green.png", "--short", "--as-is", "--big", "Green.png", "--stats", "size")
+            self.assertIn("GREEN 1.0", self.read("where.py", "green.png").splitlines())
 
     def test_it_says_which_model_made_each_and_how_hard_it_thought(self):
         told = self.show("Crate.glb", "Turned.glb", "-o", "made.png", "--short", "--model", "Opus", "Astra", "--effort", "25", "high", "--under", "", "old version")
@@ -131,6 +212,9 @@ class Show(unittest.TestCase):
         self.assertTrue((place / "game-4" / "Heavy.glb").is_file())
 
     def test_mistakes_are_named(self):
+        for options in ("--copies", "both"), ("--all",):
+            self.assertIn("separate portraits", self.show("Crate.glb", "-o", "x.png", *options, "--big", "Green.png", ok=False))
+        self.assertIn("Leave --names out", self.show("Crate.glb", "-o", "x.png", "--copies", "both", "--names", "One", ok=False))
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))
         self.assertIn("up to 6 of triangles", self.show("Crate.glb", "-o", "x.png", "--stats", "beauty", ok=False))
         self.assertFalse((self.work / "x.png").exists())

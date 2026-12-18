@@ -1,5 +1,6 @@
 """Blender worker for show.py: portraits, every side and the numbers of one or more models, laid out on one page."""
 
+import itertools
 import json
 import math
 from pathlib import Path
@@ -27,11 +28,12 @@ import studio
 SIDES = (("FRONT", 0, 0), ("LEFT SIDE", 90, 0), ("BACK", 180, 0), ("BACK CORNER", 220, 20), ("RIGHT SIDE", 270, 0), ("FROM ABOVE", 0, 90))
 ROUND = [i for i, (_, _, up) in enumerate(SIDES) if up == 0]  # the four that tell which way it faces
 EDGE, GAP, SEAM, LINE, TAG = 50, 40, 10, 132, 26
-PHOTO = 2400, 1600  # a picture on its own
+LABEL = 50  # the letters in the corner of a picture that has no page around it
 BACK, PANEL = (24, 25, 29), (44, 46, 56)
 INK, SOFT, GOLD, GREY = (255, 255, 255), (190, 193, 202), (255, 200, 70), (150, 154, 166)
 LIGHT_TO_HEAVY = np.array([(98, 222, 132), (172, 222, 96), (255, 214, 84), (255, 158, 70), (255, 98, 88)])
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
+MASTER, GAME = ("MASTER COPY", "the heavy original", INK), ("GAME COPY", "what a game loads", GOLD)
 
 
 class Page:
@@ -58,12 +60,20 @@ class Page:
         """y is where capitals begin."""
         self.words.append((x, y, words, size, color, bold))
 
-    def tag(self, x, y, words, room=1000):
+    def tag(self, x, y, words, room=1000, size=TAG):
         """A name in the corner of a picture, cut to the room there is."""
-        while wide(words, TAG, True) > room - 2 * TAG:
+        while wide(words, size, True) > room - 2 * size:
             words = words.rstrip("…")[:-1].rstrip() + "…"
-        self.panel(x, y, round(wide(words, TAG, True)) + TAG, round(TAG * 1.7), corner=10)
-        self.text(x + TAG // 2, round(y + TAG * 0.48), words, TAG, bold=True)
+        self.panel(x, y, round(wide(words, size, True)) + size, round(size * 1.7), corner=round(size * 0.4))
+        self.text(x + size // 2, round(y + size * 0.48), words, size, bold=True)
+
+    def badge(self, right, y, words, means, color):
+        """What something is, at the end of a line, so that nothing lies over the picture, and below it what that means for anyone who doesn't know. Gives the width it takes."""
+        across = round(wide(words, 34, True)) + 40
+        self.panel(right - across, y - 8, across, 60, color, 14)
+        self.text(right - across + 20, y + 10, words, 34, BACK, True)
+        self.text(right - round(wide(means, 34)), y + 100, means, 34, SOFT)
+        return across
 
     def save(self, work):
         height, width = self.dots.shape[:2]
@@ -380,9 +390,19 @@ def let_light_by(material):
     link(mix.outputs[0], output.inputs["Surface"])
 
 
-def through_camera(path, args, width, work):
-    """The file through its own camera in its own light."""
+def through_camera(path, args, width, work, copy=None):
+    """The file through its own camera in its own light. copy: its game copy, which brings neither and takes its place there."""
     subject = scene.Subject(path)
+    if copy:
+        world = bpy.context.scene
+        for ob in {part.owner for part in subject.parts} - set(door.stage()):
+            for place in ob.users_collection:
+                place.objects.unlink(ob)
+        before, eye = set(bpy.data.objects), world.camera
+        scene.load(copy, empty=False)
+        for ob in set(bpy.data.objects) - before:
+            ob.hide_render |= ob.type == "LIGHT"
+        world.camera = eye
     asked = SimpleNamespace(**{**vars(args), "view": "camera", "width": width})
     view = studio.Studio(work, subject.size, asked)
     return view.through_camera(False)[..., :3]
@@ -405,20 +425,35 @@ def portraits(model, big, args, work, width, height, moment):
     file = model["file"]
     if model["tiles"] and not (args.short or args.photo):
         model["closer"] = list(closer(opened(file), args, work, model["turns"], moment))
-    own = Path(args.original or file)  # its light copy has no camera
-    if args.original and not big and model["role"] == "place":
-        opened(own)
+    own = Path(args.original) if args.original and model["role"] != "master" and file.suffix.lower() == ".glb" else file
+    if own != file and not big and model["place"]:
+        scene.Subject(own)
         model["camera"] = bpy.context.scene.camera is not None
-    if big == "camera" or not big and model["tiles"] and model["camera"] and model["role"] == "place":
-        return through_camera(own, args, width, work)
+    if big == "camera" or not big and model["tiles"] and model["camera"] and model["place"]:
+        return through_camera(own, args, width, work, file if own != file else None)
     if big not in ("", "studio"):
         return on_white(big)
     return portrait(opened(file), model["turns"], width, height, work) if model["tiles"] else on_white(file)
 
 
-def plan(many):
+def plan(many, page=True):
     """How wide a model's part of the page is, and how tall its portrait. The page reads without zooming at half its width, so nothing on it is small."""
+    if not page:
+        return {1: 2400, 2: 1600}.get(many, 1200), 1600
     return (2300, 1150) if many == 1 else (1130 if many == 2 else 1000, 750)
+
+
+def photos(args, models, work):
+    """The large pictures alone, side by side. In their corners stands what somebody called them and which copy they asked for. One model alone needs neither."""
+    width, height = plan(len(models), page=False)
+    tall = min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models))
+    page = Page(len(models) * (width + SEAM) - SEAM, tall)
+    for x, m, name in zip(itertools.count(0, width + SEAM), models, args.names):
+        page.picture(m["big"], x, 0, width, tall)
+        name = name or (m["file"].stem if len(models) > 1 and args.copies != "both" else "")
+        if label := ", ".join(filter(None, (name, args.copies and m["badge"][0].lower()))):
+            page.tag(x + GAP, GAP, label[0].upper() + label[1:], width - GAP, LABEL)
+    page.save(work)
 
 
 def compose(args, models, judged, work):
@@ -432,7 +467,7 @@ def compose(args, models, judged, work):
     large = round(column * min(0.8, max(m["big"].shape[0] / m["big"].shape[1] for m in models if m["tiles"] or not shown)))  # a tall one would push the rest off the screen
     rows = list({cell.title: cell for m in sorted(models, key=lambda m: -len(m["cells"])) for cell in m["cells"]}.values())
     colors = [GOLD if i == many - 1 else GREY for i in range(many)]
-    columns = [(m["name"], m["role"], color, {c.title: c for c in m["cells"]}) for m, color in zip(models, colors)]
+    columns = [(m["column"], m["role"], color, {c.title: c for c in m["cells"]}) for m, color in zip(models, colors)]
     if models[0]["heavy"]:
         columns = [("Master, the heavy original", "master", GREY, {c.title: c for c in models[0]["heavy"]}), ("Game copy, shown here", *columns[0][1:])]
     tall = head(columns) + len(rows) * LINE + 20
@@ -440,7 +475,7 @@ def compose(args, models, judged, work):
     words, art = ((given[0] if len(given) == 1 else "") for given in (args.words, args.picture))
     each = [tuple(given[i] if len(given) > 1 else "" for given in (args.words, args.picture)) for i in range(many)]
     across, above = request_height(words, art), max(request_height(*own) for own in each)
-    title = 170 if any(args.under) else 110
+    title = 170 if any(args.under) or any(m["badge"] for m in models) else 110
     page = Page(inner + 2 * EDGE, EDGE + across + above + title + large + GAP + below + tall + 140)
     y = EDGE
     if across:
@@ -451,10 +486,11 @@ def compose(args, models, judged, work):
         if any(each[i]):
             request(page, *each[i], args.caption, x, y, column, above - GAP)
         top = y + above
-        size, lines = wrapped(m["name"], column, 80, range(76, 34, -4), True)
+        taken = page.badge(x + column, top, *m["badge"]) + GAP if m["badge"] else 0
+        size, lines = wrapped(m["name"], column - taken, 80, range(76, 34, -4), True)
         page.text(x, top, lines[0], size, colors[i], True)
         if args.under[i]:
-            size, lines = wrapped(args.under[i], column, 60, range(46, 30, -2))
+            size, lines = wrapped(args.under[i], round(column * 0.7) if taken else column, 60, range(46, 30, -2))
             page.text(x, top + 92, lines[0], size)
         page.picture(m["big"], x, top + title, column, large)
         if shown:
@@ -579,31 +615,46 @@ def run(args, work):
         if (moves := set.intersection(*clips)) and not (args.short or args.photo):
             moment = telling(opened(solid[-1]["file"]), moves)
     for m, role in zip(models, asked):
-        m["role"] = role or (likely if solid else "")
+        m["role"] = (role or likely) if m["tiles"] else ""  # a flat picture isn't for anything in a game
+        if m["role"] == "master":
+            m["facts"]["lighter"] = None  # its game copy has those for far away
     if args.lighten and solid and not solid[0]["facts"]["master"]:
         heavy = [c for c in stats.cells(solid[0]["facts"], ("triangles", "draws", "materials", "memory"), args.target, solid[0]["role"]) if c.load is not None and c.word != "good"]
         if heavy:
             return stats.HEAVY + ", ".join(f"{c.title.lower()} {c.number}" for c in heavy)
-    master = next((m for m in solid if m["role"] == "master"), None)
+    masters = [m for m in solid if m["role"] == "master"]
+    master = masters[0] if len(masters) == 1 and len(solid) > 1 else None
+    if master and not args.original:
+        args.original = str(master["file"])
     for m, name in zip(models, args.names):
-        m["name"] = name or (m["file"].stem if master is None else "Master, the heavy original" if m is master else "Game copy")
+        m["place"] = m["role"] == "place" or m["role"] == "master" and (
+            any(other["role"] == "place" for other in solid) if master else stats.guess(m["facts"]) == "place"
+        )
+        m["badge"] = None
+        if m["role"] == "master":
+            m["badge"] = MASTER
+        elif m["tiles"] and (master or m["facts"]["master"]):
+            m["badge"] = GAME
+        m["name"] = name or m["file"].stem
+        m["column"] = name or (m["name"] if master is None else "Master copy" if m is master else "Game copy")
     if solid:
         judged = stats.basis(args.target, next((m["role"] for m in reversed(solid) if m["role"] != "master"), "master"))
-    for m, big, extra, maker in zip(models, args.big, args.facts, args.under):
-        m["big"] = portraits(m, big, args, work, *(PHOTO if args.photo else plan(len(models))), moment)
-        if args.photo:
-            look.save(work / "page.png", m["big"])
-            return ""
-        copy = master if m is not master else None
+    for m, big in zip(models, args.big):
+        m["big"] = portraits(m, big, args, work, *plan(len(models), not args.photo), moment)
+    if args.photo:
+        photos(args, models, work)
+        return ""
+    for m, extra, maker in zip(models, args.facts, args.under):
+        heavy = master if m is not master else None
         m["cells"], m["heavy"] = [], None
         if m["tiles"]:
-            was = copy["facts"] if copy else m["facts"]["master"]
+            was = heavy["facts"] if heavy else m["facts"]["master"]
             m["cells"] = list(stats.cells(m["facts"], names, args.target, m["role"], was))
             if len(models) == 1 and was:  # room for both in the table, since the pictures would look the same
                 m["heavy"] = list(stats.cells(was, [n for n in names if n in ("triangles", "draws", "materials", "memory")], args.target, "master"))
-        if copy and m["tiles"]:
-            tiles = m["tiles"] if m["turns"] or copy["turns"] else sides(opened(m["file"]), args, work, frame=copy["frame"])
-            average, (worst, *_) = look.apart(copy["tiles"], tiles)
+        if heavy and m["tiles"]:
+            tiles = m["tiles"] if m["turns"] or heavy["turns"] else sides(opened(m["file"]), args, work, frame=heavy["frame"])
+            average, (worst, *_) = look.apart(heavy["tiles"], tiles)
             m["cells"].append(stats.Cell("UNLIKE THE MASTER", "how far its pictures are off, over six sides", f"{average:.1%}", f"{worst:.0%} at the worst spot"))
         if not m["tiles"]:
             m["cells"] = [stats.Cell(stats.STATS["triangles"].title, stats.STATS["triangles"].means, "none", "A flat picture, not a 3D model")]

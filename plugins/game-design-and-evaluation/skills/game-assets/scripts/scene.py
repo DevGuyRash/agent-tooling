@@ -73,14 +73,16 @@ def import_gltf(path, **options):
     return bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
 
 
-def load(path):
+def load(path, empty=True):
+    """Open a file. empty: without what was open before."""
     extension = path.suffix.lower()
     name = str(path)
     try:
         if extension == ".blend":
             result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
         else:
-            bpy.ops.wm.read_factory_settings(use_empty=True)
+            if empty:
+                bpy.ops.wm.read_factory_settings(use_empty=True)
             if extension in (".gltf", ".glb"):
                 # Ask the importer to retain default transforms and morph weights. Otherwise
                 # unkeyed channels inherit poses from the first clip that happens to play.

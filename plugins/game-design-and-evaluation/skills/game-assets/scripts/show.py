@@ -4,10 +4,13 @@
   show.py Fox.glb -o fox.png                                       one model on its own, or the light copy of it if it's heavy for a game
   show.py old.glb new.glb -o rescue.png --names Before After       two or more side by side, turned to face the same way
   show.py a.glb b.glb -o two.png --model Opus Astra --effort high  which AI model made each, and how hard it thought
-  show.py Fox.blend game/Fox.glb -o fox.png --for master prop      the heavy original and the copy a game loads, with what that saved
+  show.py old.blend new.blend -o fox.png --copies master           the heavy originals only, for one model or several
+  show.py Fox.blend -o fox.png --copies both                       a master beside its game copy
+  show.py old.glb new.glb -o fox.png --all                         that page, and fox-master-vs-game.png and fox-master.png of the last one
   show.py Fox.glb -o fox.png --words "make me a fox" --picture design.png      what was asked for, across the top
   show.py a.glb b.glb -o two.png --picture a.png b.png             or one for each model, above its own
-  show.py Fox.glb -o fox.png --photo                               just one good photo of it, with nothing written on it
+  show.py Fox.glb -o plain.png --photo                             any of these without the page around it. One model has nothing written on it,
+                                                                   and several or a master have a small label in the corner
   show.py Fox.glb -o fox.png --for crowd --on phone                judge its numbers as one of many on a phone
 
 The numbers come from the files. Each runs from green, light work for the machine, to red, heavy. It shows the six that matter most for
@@ -29,6 +32,14 @@ import look
 import stats
 
 
+ENDS = "master", "master-vs-game"
+
+
+def beside(page, end):
+    """Where a picture that goes with a page is written."""
+    return str(Path(page).with_name(f"{Path(page).stem}-{end}.png"))
+
+
 def parse(argv):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("files", nargs="+", metavar="FILE")
@@ -39,10 +50,12 @@ def parse(argv):
     p.add_argument("--under", nargs="+", default=[], metavar="TEXT", help="more to say under each heading, after the model and its effort")
     p.add_argument("--stats", metavar="NAMES", help=f"which numbers, up to {stats.MOST}, as triangles,draws,file. There are: {', '.join(stats.STATS)}")
     p.add_argument("--for", dest="roles", nargs="+", default=[], choices=stats.ROLES, help="what it's for, one for all or one for each, judged by its size and bones unless you say. A master isn't judged, and the rest are compared with it")
+    p.add_argument("--copies", choices=("master", "both"), help="master shows only the heavy originals. Where you give a game copy, the original it was made from takes its place. both puts one model's master beside its game copy, which gets made if it isn't there")
+    p.add_argument("--all", action="store_true", help="besides the picture you ask for, make two more of the last file: its master beside its game copy, and its master alone")
     p.add_argument("--on", dest="target", choices=stats.LIMITS, default="pc", help="the machine it has to run on, a PC or console unless you say")
     size = p.add_mutually_exclusive_group()
     size.add_argument("--short", action="store_true", help="only the large pictures and the numbers")
-    size.add_argument("--photo", action="store_true", help="only the large picture of one model, with nothing written on it")
+    size.add_argument("--photo", action="store_true", help="only the large picture of each model, side by side, without the page around them. Goes with --names, --copies and --all")
     p.add_argument("--as-is", action="store_true", help="show the file you give even if it's heavy for a game, without making a light copy of it")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
     p.add_argument("--facts", nargs="+", default=[], metavar="TEXT", help="numbers of your own for each, as 'Time to make=8 min;Cost=$2'")
@@ -53,8 +66,14 @@ def parse(argv):
     p.add_argument("--caption", default="the picture to match", metavar="TEXT", help="what that picture is, when it isn't the one to match, such as 'the design, painted first'")
     args = p.parse_args(argv)
     many = len(args.files)
-    if args.photo and many > 1:
-        p.error("--photo takes one model")
+    if args.copies == "both" and many > 1:
+        p.error("--copies both takes one model")
+    if args.copies == "both" and args.names:
+        p.error("--copies both labels the master and game copy. Leave --names out")
+    if args.all and args.copies:
+        p.error("--all already makes those")
+    if args.copies == "master" and args.roles:
+        p.error("--copies master already says what they're for, so leave --for out")
     for option, given in (("words", args.words), ("picture", args.picture), ("for", args.roles), ("model", args.model), ("effort", args.effort)):
         if len(given) not in (0, 1, many):
             p.error(f"--{option} takes one for all of them or one for each, so 1 or {many}")
@@ -62,6 +81,8 @@ def parse(argv):
         if len(getattr(args, option)) > many:
             p.error(f"--{option} has more entries than there are files")
         setattr(args, option, getattr(args, option) + [""] * (many - len(getattr(args, option))))
+    if (args.all or args.copies == "both") and args.big[-1] not in ("", "studio", "camera"):
+        p.error("a master and game copy need separate portraits. Use --big studio or --big camera")
     models, efforts = (given * (many if len(given) == 1 else 1) or [""] * many for given in (args.model, args.effort))
     efforts = [f"effort {effort}" if effort.isdigit() else f"{effort} effort" if effort else "" for effort in efforts]
     args.under = [", ".join(filter(None, line)) for line in zip(models, efforts, args.under)]
@@ -79,7 +100,10 @@ def parse(argv):
         p.error(f"--stats takes up to {stats.MOST} of {', '.join(stats.STATS)}")
     if Path(args.out).suffix.lower() != ".png":
         p.error("the page ends in .png")
-    look.unharmed(read, [args.out])
+    if args.copies or args.all:
+        for file in args.files[-1:] if args.all else args.files:
+            if Path(file).suffix.lower() in look.PICTURES:
+                p.error(f"{file}: a flat picture has no master and no game copy")
     args.read, args.original = read, None
     # What the viewer's studio asks for.
     args.engine, args.width, args.style, args.view, args.stand, args.to_paint = "auto", 900, "color", None, None, False
@@ -95,6 +119,35 @@ def made(model):
         return None
 
 
+def current(folder, origin):
+    """The recorded master and every file it depended on are still the same."""
+    files = origin.get("files")
+    return isinstance(files, dict) and origin["model"] in files and all(
+        (folder / path).is_file() and look.fingerprint(folder / path) == mark for path, mark in files.items()
+    )
+
+
+def original(model, read):
+    """The heavy original a game copy was made from, or the file itself where game.py didn't make it."""
+    told = made(model)
+    if not told:
+        return model
+    origin = told.get("made_from")
+    if not isinstance(origin, dict) or not isinstance(origin.get("model"), str):
+        raise FileNotFoundError(f"{model} is a game copy, and an older game.py didn't note what it was made from. Give that file")
+    if "only" in origin.get("asked", []):
+        raise RuntimeError(f"{model} contains only part of its master. Rebuild the game copy without --only to compare them")
+    source = (model.parent / origin["model"]).resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"{model} was made from {source}, which isn't there any more. Give the file it's called now")
+    if source.suffix.lower() not in look.FORMATS.split():
+        raise RuntimeError(f"{source}: give a 3D master ({look.FORMATS})")
+    if not current(model.parent, origin):
+        raise RuntimeError(f"{model}: the master or one of its files no longer matches. Give the original master or rebuild the game copy")
+    read.extend(str(model.parent / path) for path in origin["files"])
+    return source
+
+
 def room(model, theirs):
     """Where the light copy of a model goes, and whether it's there and still true. Nobody asked for it, so it only ever takes the place of one made here of the same model, that nobody has touched since and theirs, the files being read, has none of."""
     for k in itertools.count(1):
@@ -106,8 +159,7 @@ def room(model, theirs):
             continue
         if any(path.stat().st_mtime > copy.with_suffix(".json").stat().st_mtime for path in there):
             continue
-        files = {copy.parent / path: mark for path, mark in origin["files"].items()}
-        if "only" not in origin["asked"] and all(path.is_file() and look.fingerprint(path) == mark for path, mark in files.items()):
+        if "only" not in origin["asked"] and current(copy.parent, origin):
             return copy, True
         if not origin["asked"] and not any(os.path.samefile(path, one) for path in there for one in theirs):
             return copy, False
@@ -129,23 +181,69 @@ def light(model, why, theirs):
                   f"Beside it are {len(files) - 1} lighter ones for far away and a shape to bump into. Hand those over with your own file. --as-is shows yours")
 
 
+def about(args, files, roles, out):
+    """The same request about the last model alone, or about its master and its game copy."""
+    again, n = argparse.Namespace(**vars(args)), len(files)
+    again.files, again.roles, again.out, again.names = [str(file) for file in files], roles, out, args.names if len(args.files) == n == 1 else [""] * n
+    again.copies = "both" if n > 1 else "master"
+    for option in "under", "facts", "notes", "big":
+        setattr(again, option, getattr(args, option)[-1:] * n)
+    again.words, again.picture, again.original = args.words[-1:], args.picture[-1:], None
+    return again
+
+
+def both(args, heavy, given, out):
+    """A master beside the copy a game loads, made now if it's missing."""
+    role = args.roles[-1] if args.roles else ""
+    copy = given
+    if heavy == given:
+        copy, note = light(heavy, f"{heavy.name} is shown beside its game copy", args.read)
+        if copy == heavy:
+            raise RuntimeError(f"no page with a master beside its game copy, {note}")
+    return about(args, [heavy, copy], ["master", "" if role == "master" else role], out)
+
+
+def requests(args):
+    """What to draw: the page asked for, then the pictures that go with it."""
+    given = Path(args.files[-1])
+    if args.copies == "master":
+        args.files, args.roles = [str(original(Path(file), args.read)) for file in args.files], ["master"]
+    if args.all or args.copies == "both":
+        heavy = original(given, args.read)
+    look.unharmed(args.read, [args.out] + [beside(args.out, end) for end in ENDS if args.all])
+    if args.copies == "both":
+        yield both(args, heavy, given, args.out)
+        return
+    yield args
+    if args.all:
+        alone, pair = (beside(args.out, end) for end in ENDS)
+        yield about(args, [heavy], ["master"], alone)
+        yield both(args, heavy, given, pair)
+
+
+def draw(args):
+    """One page, and what to say about it."""
+    note = ""
+    args.lighten = len(args.files) == 1 and not (args.as_is or args.photo or args.roles == ["master"])
+    with tempfile.TemporaryDirectory(prefix="show-") as work:
+        text = look.run_blender(args, Path(work), "page.py")
+        if text.startswith(stats.HEAVY):
+            args.original = args.files[0]
+            chosen, note = light(Path(args.original), text.strip(), args.read)
+            args.files, args.lighten = [str(chosen)], False
+            look.unharmed(args.files, [args.out])
+            text = look.run_blender(args, Path(work), "page.py")
+        look.publish(Path(work, "page.png"), Path(args.out).absolute())
+    return text + (note and note + "\n") + f"picture: {os.path.abspath(args.out)}"
+
+
 def main(argv):
     try:
-        args, note = parse(argv), ""
-        args.lighten = len(args.files) == 1 and not (args.as_is or args.photo or args.roles == ["master"])
-        with tempfile.TemporaryDirectory(prefix="show-") as work:
-            text = look.run_blender(args, Path(work), "page.py")
-            if text.startswith(stats.HEAVY):
-                args.original = args.files[0]
-                chosen, note = light(Path(args.original), text.strip(), args.read)
-                args.files, args.lighten = [str(chosen)], False
-                look.unharmed(args.files, [args.out])
-                text = look.run_blender(args, Path(work), "page.py")
-            look.publish(Path(work, "page.png"), Path(args.out).absolute())
+        for request in requests(parse(argv)):
+            print(draw(request), flush=True)
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    print(text + (note and note + "\n") + f"picture: {os.path.abspath(args.out)}")
     return 0
 
 

@@ -27,7 +27,7 @@ class Originals(unittest.TestCase):
         self.work = Path(tmp.name)
         for name in ("Fox.blend", "Fox.glb"):
             (self.work / name).write_bytes(b"what somebody made")
-        for name in ("ref.png", "Fox.png", "paint.png"):
+        for name in ("ref.png", "Fox.png", "paint.png", "out-master-vs-game.png"):
             png(self.work / name)
         marks = "".join(f"front p{i} {i} {i}\n" for i in range(6))
         (self.work / "points.txt").write_text("view front = ref.png\n" + "".join(f"point p{i} {i} 0 0\n" for i in range(6)) + marks, encoding="utf-8")
@@ -39,6 +39,7 @@ class Originals(unittest.TestCase):
             ["look.py", "Fox.glb", "--beside", "ref.png", "-o", "ref.png"],
             ["show.py", "ref.png", "-o", "ref.png"],
             ["show.py", "Fox.glb", "--picture", "ref.png", "-o", "ref.png"],
+            ["show.py", "Fox.glb", "--picture", "out-master-vs-game.png", "-o", "out.png", "--all"],
             ["game.py", "Fox.glb", "-o", "."],
             ["game.py", "Fox.blend", "-o", "."],
             ["game.py", "Fox.blend", "-o", ".", "--name", "Other", "--paint", "paint.png"],
