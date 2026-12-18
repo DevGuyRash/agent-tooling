@@ -380,6 +380,8 @@ for file, rate, clips in ("Quick", 30, (("Run", "f22"), ("Wait", "f31"))), ("Mix
         track.name = action.name = name
         track.strips.new(name, 1, action)
     bpy.ops.export_scene.gltf(filepath=str(out / f"{file}.glb"), export_anim_slide_to_zero=True)
+    if file == "Quick":
+        bpy.ops.export_scene.gltf(filepath=str(out / "Beacon.gltf"), export_format="GLTF_SEPARATE", export_anim_slide_to_zero=True)
 
 fresh()
 late = box("Late", (0.5, 0.5, 0.5), (0, 0, 0.25), coat("Red", (0.8, 0.1, 0.1)))

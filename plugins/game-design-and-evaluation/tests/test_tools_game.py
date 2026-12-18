@@ -203,6 +203,29 @@ class Game(unittest.TestCase):
         materials = told(self.work / "Lamp" / "Lamp.glb")["materials"]
         self.assertTrue(any(any(m.get("emissiveFactor", [0])) or "emissiveTexture" in m for m in materials), materials)
 
+    def test_imported_lamps_keep_their_intensity_and_reach(self):
+        # Author the glTF values here so the test does not depend on Blender's light conversions.
+        path = self.work / "Beacon.gltf"
+        file = json.loads(path.read_text())
+        extension = "KHR_lights_punctual"
+        file.setdefault("extensionsUsed", []).append(extension)
+        lights = [{"type": "point", "intensity": 12, "range": 3}, {"type": "spot", "spot": {}}]
+        file.setdefault("extensions", {})[extension] = {"lights": lights}
+        for i in range(len(lights)):
+            file["scenes"][file.get("scene", 0)]["nodes"].append(len(file["nodes"]))
+            file["nodes"].append({"translation": [0, 0.25, 0], "extensions": {extension: {"light": i}}})
+        path.write_text(json.dumps(file))
+        self.game(path.name, "--tex", "128")
+        for name in ("Beacon.glb", "Beacon_lod1.glb", "Beacon_lod2.glb"):
+            result = told(self.work / "Beacon" / name)
+            lamps = result["extensions"][extension]["lights"]
+            attached = [lamps[node["extensions"][extension]["light"]] for node in result["nodes"] if extension in node.get("extensions", {})]
+            self.assertCountEqual([lamp["type"] for lamp in attached], ["point", "spot"])
+            for lamp in attached:
+                point = lamp["type"] == "point"
+                self.assertAlmostEqual(lamp.get("intensity", 1), 12 if point else 1, places=4, msg=name)
+                self.assertEqual(lamp.get("range"), 3 if point else None, name)
+
     def test_the_proof_compares_both_at_rest(self):
         for model in "Chest.blend", "Ajar.blend", "Playing.blend":  # saved with its lid shut, saved with it open, and with two clips that both hold it
             said = self.game(model)

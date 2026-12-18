@@ -46,6 +46,10 @@ def render_visibility():
 class Keep:
     """What Blender's importer leaves out: how far a lamp reaches, and the shape of a camera's picture."""
 
+    def gather_import_light_before_hook(self, node, light, gltf):
+        # KHR_lights_punctual defaults to 1. Otherwise Blender keeps its new lamp's wattage.
+        light.setdefault("intensity", 1.0)
+
     def gather_import_light_after_hook(self, node, _, lamp, gltf):
         index = gltf.data.nodes[node.light_node_idx].extensions["KHR_lights_punctual"]["light"]
         reach = gltf.data.extensions["KHR_lights_punctual"]["lights"][index].get("range")
@@ -57,6 +61,16 @@ class Keep:
         ratio = saved.perspective.aspect_ratio if saved.perspective else saved.orthographic.xmag / saved.orthographic.ymag
         if ratio:
             camera["look shape"] = (1000.0 * ratio, 1000.0)
+
+
+# Use the same light units in the viewer, the game export and its reimport.
+GLTF_LIGHTING = "COMPAT"
+
+
+def import_gltf(path, **options):
+    # The importer looks for hooks in the modules of active add-ons, including its own.
+    sys.modules["io_scene_gltf2"].glTF2ImportUserExtension = Keep
+    return bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
 
 
 def load(path):
@@ -73,12 +87,7 @@ def load(path):
                 addon = bpy.context.preferences.addons.get("io_scene_gltf2")
                 if addon and hasattr(addon.preferences, "animation_ui") and not addon.preferences.animation_ui:
                     addon.preferences.animation_ui = True
-                # The importer looks for hooks in the modules of active add-ons, and its own is always one.
-                sys.modules["io_scene_gltf2"].glTF2ImportUserExtension = Keep
-                # COMPAT reads lamp strengths as engines do. The default undoes the exporter's 683 times.
-                result = bpy.ops.import_scene.gltf(
-                    filepath=name, disable_bone_shape=True, export_import_convert_lighting_mode="COMPAT"
-                )
+                result = import_gltf(name, disable_bone_shape=True)
             elif extension.startswith(".usd"):
                 result = bpy.ops.wm.usd_import(filepath=name, import_textures_mode="IMPORT_PACK")
             elif extension == ".fbx" and "fbx_import" not in dir(bpy.ops.wm):
