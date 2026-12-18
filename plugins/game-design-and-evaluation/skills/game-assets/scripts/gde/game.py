@@ -23,6 +23,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import measure
+import scene
 import stats
 import wants
 from look import fingerprint, unharmed
@@ -2130,7 +2131,7 @@ def _export(path, obs, clips=True, shrink=1, colors="NONE"):
             im.user_remap(c)
         bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False, export_yup=True, export_tangents=False,
                                   export_animations=clips, export_animation_mode="ACTIONS", export_current_frame=True, export_anim_slide_to_zero=True, export_skins=True, export_influence_nb=4, export_vertex_color=colors,
-                                  export_image_format="AUTO", export_lights=True, export_import_convert_lighting_mode="COMPAT", export_cameras=False)
+                                  export_image_format="AUTO", export_lights=True, export_import_convert_lighting_mode=scene.GLTF_LIGHTING, export_cameras=False)
         for im, c in small:
             c.user_remap(im)
             bpy.data.images.remove(c)
@@ -2199,7 +2200,7 @@ def _check(path, folder, masters, game, arm, views, before, fit):
     if ours:
         ours.name = "ours"
     with tempfile.TemporaryDirectory() as work:         # without its clips it stands as the master stood, whatever it can do
-        bpy.ops.import_scene.gltf(filepath=_still(path, os.path.join(work, "still.glb")))
+        scene.import_gltf(_still(path, os.path.join(work, "still.glb")))
     theirs = bpy.data.node_groups.get("glTF Material Output")
     if theirs and ours:
         theirs.name = "theirs"

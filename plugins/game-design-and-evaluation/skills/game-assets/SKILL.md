@@ -14,7 +14,7 @@ Film the first rough draft from that scene, with the light, the movement and eve
 
 What you build goes in a file their game can load. When they say they want to fight it, ride in it or walk around in it, that's what the model must be able to do, with everything they'll see in that file. The game itself stays theirs to build. Make something to try it in only if they ask for one, and have it open that same file.
 
-If they want something changed on a model they already have, see the problem for yourself first, then fix it in the layer that causes it, with that layer's skill below. Whatever they didn't mention stays as it was, and you check that it did. Keep the file they gave you, beside yours or under another name, because it may be the only one they have.
+If they want something changed on a model they already have, see the problem for yourself first, then fix it in the layer that causes it, with that layer's skill below. Whatever they didn't mention stays as it was, and you check that it did. Keep the file they gave you, beside yours or under another name, because it may be the only one they have. When a change of tools could lose part of the model, [test the transfer](references/changing-tools.md) on a copy before editing.
 
 These commands in [scripts](scripts) do what eyes and hands can't. All but the first two open any 3D file you made or were given, and `--help` says the rest.
 

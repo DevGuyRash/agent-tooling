@@ -6,9 +6,11 @@ import sys
 import bpy
 import numpy as np
 from mathutils import Vector
+import scene
 from . import look
 
-KINDS = {".glb": "import_scene.gltf", ".gltf": "import_scene.gltf", ".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
+GLTF = (".glb", ".gltf")
+KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
 opened = ""         # what it was asked to open last
@@ -26,16 +28,19 @@ def open_any(path, only=None):
         sys.path.insert(0, os.path.dirname(path))
         with open(path, encoding="utf-8") as f:
             exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
-    elif kind in KINDS:
-        group, name = KINDS[kind].split(".")
+    elif kind in GLTF or kind in KINDS:
 
         def read(rate=None):
             bpy.ops.wm.read_factory_settings(use_empty=True)
             if rate:
                 bpy.context.scene.render.fps = rate
-            getattr(getattr(bpy.ops, group), name)(filepath=path)
+            if kind in GLTF:
+                scene.import_gltf(path)
+            else:
+                group, name = KINDS[kind].split(".")
+                getattr(getattr(bpy.ops, group), name)(filepath=path)
         read()
-        if kind in (".glb", ".gltf"):
+        if kind in GLTF:
             if (rate := _pace()) != bpy.context.scene.render.fps:
                 read(rate)
             for curve in _curves():
@@ -50,7 +55,7 @@ def open_any(path, only=None):
         for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere") and not o.users_scene]:
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
     else:
-        raise SystemExit("%s: not a 3D file this can open. It takes .blend .py %s" % (path, " ".join(KINDS)))
+        raise SystemExit("%s: not a 3D file this can open. It takes .blend .py %s" % (path, " ".join((*GLTF, *KINDS))))
     if bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
