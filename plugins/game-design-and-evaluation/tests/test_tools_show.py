@@ -167,7 +167,7 @@ class Show(unittest.TestCase):
     def test_nothing_lies_over_the_large_picture(self):
         for file in "Crate.glb", "Crate.blend":
             self.show(file, "-o", "green.png", "--short", "--as-is", "--big", "Green.png", "--stats", "size")
-            self.assertEqual(self.read("where.py", "green.png").split()[-1], "1.0")
+            self.assertIn("GREEN 1.0", self.read("where.py", "green.png").splitlines())
 
     def test_it_says_which_model_made_each_and_how_hard_it_thought(self):
         told = self.show("Crate.glb", "Turned.glb", "-o", "made.png", "--short", "--model", "Opus", "Astra", "--effort", "25", "high", "--under", "", "old version")
