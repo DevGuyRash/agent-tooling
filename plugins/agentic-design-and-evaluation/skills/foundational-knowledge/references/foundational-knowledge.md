@@ -658,11 +658,13 @@ The following sentence illustrates an optional convention for obligation strengt
 
 Such a convention can be part of an authorized instruction system. Its mere presence in a knowledge resource does not make it binding on every reader or establish universal effectiveness.
 
+The modal vocabulary is optional but encouraged. Direct address is not optional: address obligations directly to the executor, because an obligation stated as a description can read as already met or as someone else's task.
+
 Accurate force differs from maximum force. Converting SHOULD to SHALL can turn a useful default into an inappropriate absolute. MAY does not require exercising an option, create authority the speaker lacks, or require a new permission statement for routine actions already authorized.
 
 A prohibition stated in ordinary language does not become optional because it lacks capitalized keywords. A quoted SHALL does not govern the current recipient merely because it is capitalized.
 
-Direct address, declarative specifications, conditional expressions, and schemas are candidate communication means. Their benefits and costs can be studied without inheriting a complete authoring framework. Clear language can make a bad requirement more effectively restrictive; clarity does not justify the requirement.
+Declarative specifications, conditional expressions, and schemas are candidate communication means. Their benefits and costs can be studied without inheriting a complete authoring framework. Clear language can make a bad requirement more effectively restrictive; clarity does not justify the requirement.
 
 Where force attaches matters as much as how strong it is. Attached to steps and situations, a modal vocabulary accumulates into procedure and branching; attached to states the executor must reach or keep and transitions it must not make, the same vocabulary can stay small. A gate on a consequential action is only as exact as its release condition. In a repeated local ADE trial (one scenario, one model family), an instruction to get approval "before running" a production deploy let six of ten executors treat the request to ship as the approval, while a rewrite that named the release condition ("until the user approves in reply"), among other changes, let none deploy unasked.
 
