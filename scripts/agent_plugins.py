@@ -618,6 +618,23 @@ class NativeClient:
         return result
 
 
+def without_absent_optional_marketplaces(manifest: Manifest, client: str, platform: str, profiles: frozenset[str],
+                                        observed: Mapping[str, Marketplace]) -> tuple[Manifest, list[str]]:
+    """Drop app-registered marketplaces that this host lacks while nothing is required from them.
+
+    An existing registration belongs to the application that provides it, so an absent one has
+    nothing to install or verify; its available-only plugins stay optional. A required plugin
+    still needs the marketplace and keeps failing in registration_tasks.
+    """
+    absent = [spec.marketplace for spec in manifest.client_specs(client, platform)
+              if spec.registration.mode == "existing" and spec.marketplace not in observed
+              and spec.selection.mode == "include" and not active_refs(spec.selection.required, profiles)]
+    if not absent:
+        return manifest, []
+    specs = {**manifest.specs, client: [spec for spec in manifest.specs.get(client, []) if spec.marketplace not in absent]}
+    return dataclasses.replace(manifest, specs=specs), absent
+
+
 def registration_tasks(manifest: Manifest, client: str, platform: str, observed: Mapping[str, Marketplace]) -> list[Task]:
     tasks = []
     for spec in manifest.client_specs(client, platform):
@@ -874,6 +891,8 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
         report.deferred += deferred
     else:
         observed = native.marketplaces(manifest)
+        manifest, absent = without_absent_optional_marketplaces(manifest, client, platform, profiles, observed)
+        report.deferred += [f"{name}: optional existing marketplace is not registered on this host" for name in absent]
         registration = registration_tasks(manifest, client, platform, observed)
         if options.verify_only and registration:
             raise PluginError("selected marketplace is missing")
