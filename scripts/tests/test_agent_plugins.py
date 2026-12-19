@@ -187,6 +187,32 @@ class NativeClientTests(unittest.TestCase):
         verify = self.f.run("--client", "codex", "--client", "claude-code", "--verify-only", "--profile", "mobile_dev")
         self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
 
+    def app_manifest(self, selection: dict) -> dict:
+        value = manifest(**{"claude-code": CLAUDE_SPEC})
+        value["marketplaces"].append({
+            "id": "app", "provenance": {"kind": "vendor-official", "evidence_url": "https://example.com/app/agents"},
+            "clients": {"claude-code": {"marketplace": "app", "platforms": ["linux", "windows", "darwin"], "scope": "user",
+                                        "registration": {"mode": "existing"}, "selection": {"mode": "include", **selection}}}})
+        return value
+
+    def test_absent_app_registered_marketplace_with_only_available_plugins_is_deferred(self) -> None:
+        value = self.app_manifest({"available_plugins": ["hooks"]})
+        result = self.f.run("--client", "claude-code", "--format", "json", manifest_value=value)
+        report = self.report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertEqual(report["failures"], [])
+        self.assertIn("app: optional existing marketplace is not registered on this host", report["deferred"])
+        # The rest of the selection still converges.
+        self.assertEqual(sorted(self.f.read_state("claude")["installed"]), ["alpha@tools"])
+        self.assertNotIn("app", self.f.read_state("claude")["marketplaces"])
+
+    def test_absent_app_registered_marketplace_with_a_required_plugin_still_fails(self) -> None:
+        value = self.app_manifest({"plugins": ["hooks"]})
+        result = self.f.run("--client", "claude-code", "--format", "json", manifest_value=value)
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        self.assertTrue(any("app: required existing marketplace is unavailable" in failure for failure in report["failures"]), report)
+
     def test_profile_gated_selection_is_not_required_without_its_profile(self) -> None:
         result = self.f.run("--client", "codex", "--format", "json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
