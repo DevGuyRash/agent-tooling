@@ -145,9 +145,15 @@ class Studio:
             view.use_curve_mapping = False
             render.dither_intensity = 0
         kept = style in ("color", "night", "flat", "clay")  # the others put one material on everything
+        self.far, self.deep = None, None  # the depth look: what turns distance into colour, and how far either side of the middle near and far lie
         if style not in ("color", "night"):
             # Override only the subject. Scene-wide overrides also repaint our scale references.
             override = bpy.data.materials.new("unpainted") if kept else plain_material(style)
+            if style == "depth":
+                self.far = override.node_tree.nodes["how far"]
+                near, far = (looks.in_light(c) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
+                mix = override.node_tree.nodes["near and far"]
+                mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = (*near, 1), (*far, 1)
             for obj in bpy.data.objects:
                 if obj.type not in measure.SOLID:
                     continue
@@ -223,6 +229,9 @@ class Studio:
         lens.type, lens.ortho_scale = "ORTHO", radius * 2.08 * self.scale
         lens.clip_start, lens.clip_end = away * 1e-3, away * 100
         eye.location = Vector(center) * self.scale + eye.rotation_euler.to_matrix() @ Vector((0, 0, away))
+        if self.far:
+            half = (self.deep or radius) * self.scale
+            self.far.inputs["From Min"].default_value, self.far.inputs["From Max"].default_value = away - half, away + half
         return self.expose(label, turn, pixels)
 
     def shoot_again(self, camera):
@@ -421,6 +430,20 @@ def plain_material(style):
         picture = nodes.new("ShaderNodeTexImage")
         picture.image = grid
         link(picture.outputs["Color"], emission.inputs["Color"])
+    if style == "depth":
+        # How far each point is from the camera, as a mix of two colours. The studio says, for every picture, where near and far lie.
+        far, mix = nodes.new("ShaderNodeMapRange"), nodes.new("ShaderNodeMixRGB")
+        far.name, mix.name, far.clamp = "how far", "near and far", True
+        link(nodes.new("ShaderNodeCameraData").outputs["View Z Depth"], far.inputs["Value"])
+        link(far.outputs["Result"], mix.inputs["Fac"])
+        link(mix.outputs[0], emission.inputs["Color"])
+    if style == "pieces":
+        # Each separate piece in a colour of its own, which Blender draws by lot from the piece's name.
+        each, mixed = nodes.new("ShaderNodeObjectInfo"), nodes.new("ShaderNodeCombineColor")
+        mixed.mode = "HSV"
+        mixed.inputs[1].default_value, mixed.inputs[2].default_value = 0.55, 0.85
+        link(each.outputs["Random"], mixed.inputs[0])
+        link(mixed.outputs[0], emission.inputs["Color"])
     if style == "wire":
         lines, mix = nodes.new("ShaderNodeWireframe"), nodes.new("ShaderNodeMixRGB")
         lines.use_pixel_size, lines.inputs["Size"].default_value = True, 1.1
@@ -529,7 +552,7 @@ def make_person(studio):
             (side + "ankle", side + "toe"),
         ]
     names = list(joints)
-    shown = [((c + 0.055) / 1.055) ** 2.4 for c in looks.colour(studio.person_colour)] if studio.person_colour else (0.10, 0.15, 0.21)
+    shown = looks.in_light(studio.person_colour) if studio.person_colour else (0.10, 0.15, 0.21)
     figure = studio.extra("look person", [], [], shown)
     figure.data.from_pydata(
         [joints[name][:3] for name in names], [(names.index(a), names.index(b)) for a, b in bones], []

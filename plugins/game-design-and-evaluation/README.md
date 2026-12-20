@@ -66,6 +66,10 @@ Give it as many models as you like. Past four they go on in rows, each row with 
 
 `--look` dresses the whole page. It is `night` unless you say, and there are `ember`, `abyss`, `aurora`, `dusk`, `moss` and the light `porcelain`. A look sets the ground of the page itself, its panels and letters, and the lit ground its pictures stand on. `--ground` changes only what the pictures stand on. It takes the name of a ground, which are `studio` (the one `night` uses), `ember`, `abyss`, `aurora`, `dusk`, `moss`, `porcelain` and the old flat grey `slate`, or a plain colour such as `"#101418"`. Every number that has a limit shows its grade as a word, a colour and a mark on a small meter from light work to heavy.
 
+`--shots` chooses the small pictures of a page, in the order you give them. There are thirteen places for the camera (`front`, `left side`, `back`, `back corner`, `right side`, `from above`, `front left corner`, `front right corner`, `back left corner`, `from below`, `looking up at it`, `looking down on it`, `underneath`) and ten closer looks (`beside a person`, `moving`, `without colour`, `its triangles`, `its paint alone`, `which way its faces point`, `how its texture is laid out`, `its outline`, `how deep it is`, `its separate pieces`). Unless you say, a page shows the first six sides, the model beside a person, a movement or else its bare form, and its triangles. The page grows to hold however many you ask for, and each look shows the same whatever else is on the page.
+
+`how deep it is` is seen from the front, where a picture hides depth: what is near is drawn strong and what is far fades. A model as deep as it is wide or tall runs through the whole range, and one that is flat like a relief stays a single tone.
+
 ## What you need
 
 - [Blender](https://www.blender.org/download/), which is free, and Python 3.9 or newer. It's being built on Blender 5.3 and is meant for 4.5 onwards.

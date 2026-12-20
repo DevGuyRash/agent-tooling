@@ -347,6 +347,38 @@ class Show(unittest.TestCase):
         least = float(subprocess.run([sys.executable, "-c", check], text=True, capture_output=True, cwd=KIT, check=True).stdout)
         self.assertGreaterEqual(least, 4.5)  # what ordinary text needs to be read
 
+    def test_a_page_shows_the_small_pictures_it_is_asked_for(self):
+        usual = self.show("Crate.glb", "-o", "usual.png", "--stats", "size")
+        self.assertIn("shows every side, then beside a person, without colour, its triangles", usual)
+        few = ("front", "from below", "its paint alone", "its outline")
+        self.assertIn("shows front, from below, then its paint alone, its outline", self.show("Crate.glb", "-o", "few.png", "--stats", "size", "--shots", *few))
+        self.assertEqual(self.size("few.png"), self.size("usual.png"))  # a row of sides and a row of closer looks, as usual
+        self.show("Crate.glb", "-o", "other.png", "--stats", "size", "--shots", "front", "from below", "its paint alone", "which way its faces point")
+        left, top, right, bottom = self.apart("few.png", "other.png")
+        self.assertGreater(left, 700)  # only the second closer look differs: the crate's outline in one, its faces in the other
+        # A look shows the same whatever else is asked for and in whatever order: beside a person the crate wears its own colours,
+        # though its triangles were asked for first.
+        self.show("Crate.glb", "-o", "wire-first.png", "--stats", "size", "--shots", "front", "its triangles", "beside a person")
+        self.show("Crate.glb", "-o", "outline-first.png", "--stats", "size", "--shots", "front", "its outline", "beside a person")
+        left, top, right, bottom = self.apart("wire-first.png", "outline-first.png")
+        self.assertLess(right, 820)  # so only the first closer look differs
+        # And its bare form is the same after its paint alone was taken, which changes what it is made of.
+        self.show("Crate.glb", "-o", "paint-first.png", "--stats", "size", "--shots", "front", "its paint alone", "without colour")
+        self.show("Crate.glb", "-o", "depth-first.png", "--stats", "size", "--shots", "front", "how deep it is", "without colour")
+        left, top, right, bottom = self.apart("paint-first.png", "depth-first.png")
+        self.assertLess(right, 820)
+        every = self.show("Crate.glb", "-o", "every.png", "--stats", "size", "--shots", "front", "left side", "back", "back corner", "right side", "from above",
+                          "front left corner", "front right corner", "back left corner", "from below", "looking up at it", "looking down on it", "underneath",
+                          "beside a person", "without colour", "its triangles", "its paint alone", "which way its faces point", "how its texture is laid out",
+                          "its outline", "how deep it is", "its separate pieces")
+        self.assertIn("then beside a person, without colour, its triangles, its paint alone, which way its faces point, how its texture is laid out, its outline, "
+                      "how deep it is, its separate pieces", every)
+        self.assertGreater(self.size("every.png")[1], self.size("usual.png")[1] + 900)  # two more rows of sides and two more rows of closer looks
+        self.assertIn("moving", self.show("Hopper.glb", "-o", "hop.png", "--stats", "size", "--shots", "front", "moving"))
+        self.assertNotIn("moving", self.show("Crate.glb", "-o", "still.png", "--stats", "size", "--shots", "front", "moving").split("picture:")[0].split("shows")[-1])  # nothing moves it
+        self.assertIn("no such picture", self.show("Crate.glb", "-o", "x.png", "--shots", "sideways", ok=False))
+        self.assertIn("leave out", self.show("Crate.glb", "-o", "x.png", "--short", "--shots", "front", ok=False))
+
     def test_a_cut_out_picture_stands_on_the_ground(self):
         self.picture("Cutout.png", 400, 300, (230, 230, 230, 0))  # nothing in it covers anything
         self.show("Cutout.png", "-o", "cut.png", "--photo", "--ground", "#e60019")

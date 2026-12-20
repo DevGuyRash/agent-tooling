@@ -15,7 +15,18 @@ WORDS = (1 / 3, "good"), (2 / 3, "fair"), (math.inf, "heavy")
 MOST = 6
 
 # What a page shows of a model, in this order: how far round it the camera stands, and how far up, in degrees.
+# These six are what two models are compared over, so they are always taken, whichever a page shows.
 SIDES = {"front": (0, 0), "left side": (90, 0), "back": (180, 0), "back corner": (220, 20), "right side": (270, 0), "from above": (0, 90)}
+# More places for the camera, for when one of them tells more than a side does.
+ANGLES = {**SIDES, "front left corner": (40, 20), "front right corner": (320, 20), "back left corner": (140, 20), "from below": (25, -50),
+          "looking up at it": (40, -18), "looking down on it": (40, 50), "underneath": (0, -90)}
+# A closer look, and what the studio shows in it: the model beside somebody, in the middle of a movement, or coated in something
+# that tells what its colours hide.
+CLOSER = {"beside a person": "person", "moving": "moving", "without colour": "clay", "its triangles": "wire", "its paint alone": "flat",
+          "which way its faces point": "facing", "how its texture is laid out": "checker", "its outline": "outline",
+          "how deep it is": "depth", "its separate pieces": "pieces"}
+# What a page shows unless told: every side, how big it is, how it moves or else its bare form, and how it's built.
+USUAL = (*SIDES, "beside a person", "moving", "without colour", "its triangles")
 
 
 def rows_of(many, columns=None):

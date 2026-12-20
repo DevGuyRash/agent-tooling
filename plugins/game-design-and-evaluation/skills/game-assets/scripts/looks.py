@@ -63,6 +63,18 @@ LOOKS = {
 GLASS = "#000000", "#ffffff", 0.55
 
 
+def in_light(text):
+    """A colour as the amounts of light a renderer mixes, where colour() gives it as a screen shows it."""
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in colour(text))
+
+
+def near_far(look):
+    """The two colours of a picture of depth in a look: its ink for what is near, and for what is far its accent, drawn most of the way into the page's own ground."""
+    wears = LOOKS[look]
+    far = (a + (b - a) * 0.6 for a, b in zip(colour(wears["accent"]), colour(wears["page"]["sweep"][1])))
+    return wears["ink"], "#" + "".join(f"{round(c * 255):02x}" for c in far)
+
+
 def chosen(look, ground=""):
     """A look by name, with another ground under its pictures where one was asked for."""
     return {**LOOKS[look], **({"pictures": ground} if ground else {})}

@@ -28,6 +28,10 @@ These commands in [scripts](scripts) do what eyes and hands can't. All but the f
     python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
     python3 scripts/show.py design.png game/Fox.glb -o match.png --photo --big "" front   their picture beside your model from the same side
     python3 scripts/show.py game/Fox.glb -o Fox.png --look ember           the same page in another of seven looks, which --help lists
+    python3 scripts/show.py game/Fox.glb -o Fox.png --shots front "its paint alone" "its outline"   only the small pictures you name, of twenty-three
+    python3 scripts/run.py build.py                                       a Blender script of your own, run the way these run theirs, with its error last
+
+Whoever you hand part of this to starts without this page. Name this skill in what you send them, with the lines above that their part needs. Otherwise they do by hand what a command does, and nothing tells you until the result is poor.
 
 ## Decide what it is
 
