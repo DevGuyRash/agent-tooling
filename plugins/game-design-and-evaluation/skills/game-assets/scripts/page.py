@@ -25,7 +25,7 @@ import scene
 import stats
 import studio
 
-SIDES = tuple(zip(map(str.upper, stats.SIDES), (0, 90, 180, 220, 270, 0), (0, 0, 0, 20, 0, 90)))  # what each is called, how far round and how far up
+SIDES = tuple((name.upper(), round_, up) for name, (round_, up) in stats.SIDES.items())
 ROUND = [i for i, (_, _, up) in enumerate(SIDES) if up == 0]  # the four that tell which way it faces
 EDGE, GAP, SEAM, LINE, TAG = 50, 40, 10, 132, 26
 LABEL = 50  # the letters in the corner of a picture that has no page around it
@@ -63,8 +63,7 @@ class Page:
 
     def tag(self, x, y, words, room=1000, size=TAG):
         """A name in the corner of a picture, cut to the room there is."""
-        while wide(words, size, True) > room - 2 * size:
-            words = words.rstrip("…")[:-1].rstrip() + "…"
+        words = cut_short(words, room - 2 * size, size, True)
         self.panel(x, y, round(wide(words, size, True)) + size, round(size * 1.7), corner=round(size * 0.4))
         self.text(x + size // 2, round(y + size * 0.48), words, size, bold=True)
 
@@ -112,6 +111,13 @@ def on_white(path):
 def wide(words, size, bold=False):
     blf.size(0, size)
     return blf.dimensions(0, words)[0] + size * 0.036 * bold
+
+
+def cut_short(words, room, size, bold=False):
+    """Words that fit a width, ending in … where they had to be cut. One long word is cut like any others."""
+    while len(words) > 1 and wide(words, size, bold) > room:
+        words = words.rstrip("…")[:-1].rstrip() + "…"
+    return words
 
 
 def wrapped(words, width, height, sizes, bold=False):
@@ -458,7 +464,7 @@ def portraits(model, big, args, work, width, height, moment):
     if big == "camera" or not big and model["tiles"] and model["camera"] and model["place"]:
         return through_camera(own, args, width, work, file if own != file else None)
     if big in stats.SIDES:
-        _, round_, up = SIDES[stats.SIDES.index(big)]
+        round_, up = stats.SIDES[big]
         subject = opened(file)
         tile = studio.Studio(work, subject.size, args).shoot("", *model["frame"], round_ + 90 * model["turns"], up, width)[..., :3]
         left, top, right, bottom = outline(tile)  # as near as shows all of it, like the drawing it's held beside
@@ -480,24 +486,32 @@ def photos(args, models, work):
     A heading over a column or a caption over a row gets a strip of its own, so that nothing lies over a picture."""
     per = max(args.rows)
     width, height = plan(per, page=False)
+    grid = len(args.rows) > 1 or bool(args.across or args.down)  # in a grid the pictures meet, each on its own ground. A single row stays as it always was
+    labels = []
+    for m, name in zip(models, args.names):
+        name = name or (m["file"].stem if len(models) > 1 and args.copies != "both" and not args.across else "")
+        labels.append(", ".join(filter(None, (name, args.copies and m["badge"][0].lower()))))
     starts = list(itertools.accumulate(args.rows, initial=0))
-    talls = [min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models[at:end])) for at, end in zip(starts, starts[1:])]  # a row is as tall as its tallest
+    talls = []
+    for at, end in zip(starts, starts[1:]):  # a row is as tall as its tallest picture, and never too low for the names in its corners
+        named = 2 * GAP + round(LABEL * 1.7) if grid and any(labels[at:end]) else 0
+        talls.append(max(named, min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models[at:end]))))
     down = args.down + [""] * (len(args.rows) - len(args.down))
     over = [HEAD * (bool(words) + bool(i == 0 and args.across)) for i, words in enumerate(down)]  # the headings stand over the first row's caption
     page = Page(per * (width + SEAM) - SEAM, sum(over) + sum(talls) + (len(talls) - 1) * SEAM)
     for i, words in enumerate(args.across):
         size, lines = wrapped(words, width - 2 * GAP, HEAD - 40, range(60, 30, -4), True)
-        page.text(round(i * (width + SEAM) + (width - wide(lines[0], size, True)) / 2), round((HEAD - size * 0.72) / 2), lines[0], size, GOLD, True)
-    y, names = 0, iter(zip(models, args.names))
-    for n, tall, strip, words in zip(args.rows, talls, over, down):
+        words = cut_short(lines[0], width - 2 * GAP, size, True)
+        page.text(round(i * (width + SEAM) + (width - wide(words, size, True)) / 2), round((HEAD - size * 0.72) / 2), words, size, GOLD, True)
+    y = 0
+    for at, end, tall, strip, words in zip(starts, starts[1:], talls, over, down):
         if words:
             size, lines = wrapped(words, page.dots.shape[1] - 2 * GAP, HEAD - 40, range(52, 30, -2))
-            page.text(GAP, round(y + strip - HEAD + (HEAD - size * 0.72) / 2), lines[0], size)
+            page.text(GAP, round(y + strip - HEAD + (HEAD - size * 0.72) / 2), cut_short(lines[0], page.dots.shape[1] - 2 * GAP, size), size)
         y += strip
-        for x, (m, name) in zip(itertools.count(0, width + SEAM), itertools.islice(names, n)):
-            page.picture(spread(m["big"], width, tall), x, y, width, tall)
-            name = name or (m["file"].stem if len(models) > 1 and args.copies != "both" and not args.across else "")
-            if label := ", ".join(filter(None, (name, args.copies and m["badge"][0].lower()))):
+        for x, m, label in zip(itertools.count(0, width + SEAM), models[at:end], labels[at:end]):
+            page.picture(spread(m["big"], width, tall) if grid else m["big"], x, y, width, tall)
+            if label:
                 page.tag(x + GAP, y + GAP, label[0].upper() + label[1:], width - GAP, LABEL)
         y += tall + SEAM
     page.save(work)
@@ -513,7 +527,10 @@ def compose(args, models, judged, work):
     shown = not args.short and any(m["tiles"] for m in models)
     below = math.ceil(len(SIDES) / row) * (low + SEAM) + deep + GAP if shown else 0
     large = round(column * min(0.8, max(m["big"].shape[0] / m["big"].shape[1] for m in models if m["tiles"] or not shown)))  # a tall one would push the rest off the screen
-    rows = list({cell.title: cell for m in sorted(models, key=lambda m: -len(m["cells"])) for cell in m["cells"]}.values())
+    def lines_of(these):
+        """The numbers these models have between them, the fullest list first, so a table has no line that none of its models can fill."""
+        return list({cell.title: cell for m in sorted(these, key=lambda m: -len(m["cells"])) for cell in m["cells"]}.values())
+
     colors = [GOLD if i == many - 1 else GREY for i in range(many)]
     columns = [(m["column"], m["role"], color, {c.title: c for c in m["cells"]}) for m, color in zip(models, colors)]
     if models[0]["heavy"]:
@@ -521,7 +538,8 @@ def compose(args, models, judged, work):
     starts = list(itertools.accumulate(args.rows, initial=0))[:-1]  # the first model of each row
     # Each row of models has its numbers under it. One model with a master has a column for each.
     tables = [columns] if models[0]["heavy"] else [columns[at : at + n] for at, n in zip(starts, args.rows)]
-    tall = [head(mine) + len(rows) * LINE + 20 for mine in tables]
+    numbers = [lines_of(models[at : at + n]) for at, n in zip(starts, args.rows)]
+    tall = [head(mine) + len(rows) * LINE + 20 for mine, rows in zip(tables, numbers)]
     # One request or picture speaks for all of them. As many as there are models means one each.
     words, art = ((given[0] if len(given) == 1 else "") for given in (args.words, args.picture))
     each = [tuple(given[i] if len(given) > 1 else "" for given in (args.words, args.picture)) for i in range(many)]
@@ -533,7 +551,7 @@ def compose(args, models, judged, work):
     if across:
         request(page, words, art, args.caption, EDGE, y, inner, across - GAP)
         y += across
-    for at, n, mine, high in zip(starts, args.rows, tables, tall):
+    for at, n, mine, rows, high in zip(starts, args.rows, tables, numbers, tall):
         for i, m in enumerate(models[at : at + n], at):
             x = EDGE + (i - at) * (column + GAP)
             if any(each[i]):
