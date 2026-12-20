@@ -385,6 +385,7 @@ class Installed:
     root: Path | None
     scope: str | None
     app_provided: bool = False
+    delisted: bool = False  # Claude Code reports its marketplace no longer offers it
 
 
 @dataclasses.dataclass(frozen=True)
@@ -450,8 +451,16 @@ def decode_installed(manifest: Manifest, client: str, payload: object) -> dict[s
         if plugin in result:
             raise PluginError(f"duplicate installed plugin identity: {plugin}")
         result[plugin] = Installed(marketplace, enabled, _text(item.get("version")), root, scope,
-                                   app_provided=client == "claude-code" and install_all.claude_builtin(item))
+                                   app_provided=client == "claude-code" and install_all.claude_builtin(item),
+                                   delisted=client == "claude-code" and _delisted(item, plugin, marketplace))
     return result
+
+
+def _delisted(item: Mapping[str, object], plugin: str, marketplace: str) -> bool:
+    """Claude Code keeps an installed plugin its marketplace dropped and reports this exact error."""
+    errors = item.get("errors")
+    name = plugin.partition("@")[0]
+    return isinstance(errors, list) and f"Plugin {name} not found in marketplace {marketplace}" in errors
 
 
 def decode_marketplaces(manifest: Manifest, client: str, payload: object) -> dict[str, Marketplace]:
@@ -768,6 +777,10 @@ def update_tasks(manifest: Manifest, client: str, installed: Mapping[str, Instal
                 deferred.append(f"{plugin}: outside user scope")
                 continue
             marketplaces.add(entry.marketplace)
+            if entry.delisted:
+                # Updates never uninstall; a stale local catalog recovers after this refresh.
+                deferred.append(f"{plugin}: no longer offered by its marketplace; remove it with: claude plugin uninstall {plugin}")
+                continue
         else:
             source = observed.get(entry.marketplace)
             if source is None or source.source is None:
