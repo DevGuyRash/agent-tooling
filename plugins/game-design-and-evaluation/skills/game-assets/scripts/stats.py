@@ -2,6 +2,8 @@
 
 This is the one place for all of that. measure.py and page.py take the facts from a file, page.py lays the cells out and
 show.py offers the choices. A new number or another limit is one line here. Plain Python, so that all three can use it.
+For the same reason it holds the two things about a page that show.py and page.py must agree on: the sides it shows and
+how many models go in a row.
 
 Facts of a model: triangles, lighter (triangles of the copies for far away), draws, materials, memory (MB of texture),
 pictures, largest (px), bones, clips (names), bytes, extent (metres across, deep and tall).
@@ -11,6 +13,19 @@ from typing import Callable, NamedTuple
 
 WORDS = (1 / 3, "good"), (2 / 3, "fair"), (math.inf, "heavy")
 MOST = 6
+
+# What a page shows of a model, in this order: how far round it the camera stands, and how far up, in degrees.
+SIDES = {"front": (0, 0), "left side": (90, 0), "back": (180, 0), "back corner": (220, 20), "right side": (270, 0), "from above": (0, 90)}
+
+
+def rows_of(many, columns=None):
+    """How many go in each row of a page. Told how many stand side by side, it fills each row and leaves the rest for the last.
+    Left to itself it takes four at most, in rows as even as they come, so thirteen stand four, three, three and three."""
+    if columns:
+        return [min(columns, many - at) for at in range(0, many, columns)]
+    rows = math.ceil(many / 4)
+    return [many // rows + (i < many % rows) for i in range(rows)]
+
 
 TARGETS = dict(pc="a PC or console", phone="a phone or standalone headset")
 ROLES = dict(main="the main character", held="something in the player's hands", character="a character", crowd="one of a crowd", prop="a prop", place="a whole place",

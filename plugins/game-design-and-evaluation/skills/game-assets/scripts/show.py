@@ -12,6 +12,10 @@
   show.py Fox.glb -o plain.png --photo                             any of these without the page around it. One model has nothing written on it,
                                                                    and several or a master have a small label in the corner
   show.py Fox.glb -o fox.png --for crowd --on phone                judge its numbers as one of many on a phone
+  show.py a.glb b.glb c.glb d.glb e.glb f.glb -o six.png           as many as you like. Past four they go on in rows, or past --columns
+  show.py design.png Fox.blend game/Fox.glb -o match.png --photo --big "" front front      the picture to match beside the model from the same side
+  show.py a1.png a2.glb b1.png b2.glb -o grid.png --photo --columns 2 --across Design Model --down "The fox" "The crate"
+                                                                   a grid of pictures, with a heading over each column and a caption over each row
 
 The numbers come from the files. Each runs from green, light work for the machine, to red, heavy. It shows the six that matter most for
 what the file is, so a creature shows its bones and a barrel its materials.
@@ -33,6 +37,7 @@ import stats
 
 
 ENDS = "master", "master-vs-game"
+PORTRAITS = "", "studio", "camera", *stats.SIDES  # what --big takes besides a picture of your own
 
 
 def beside(page, end):
@@ -60,7 +65,11 @@ def parse(argv):
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
     p.add_argument("--facts", nargs="+", default=[], metavar="TEXT", help="numbers of your own for each, as 'Time to make=8 min;Cost=$2'")
     p.add_argument("--notes", nargs="+", default=[], metavar="TEXT", help="for a flat picture: what to say where its other sides would be")
-    p.add_argument("--big", nargs="+", default=[], metavar="PICTURE", help="use these as the large pictures. 'camera' looks through the file's own camera in its own light, which suits a place. 'studio' is the usual one")
+    p.add_argument("--big", nargs="+", default=[], metavar="PICTURE", help="use these as the large pictures. 'camera' looks through the file's own camera in its own light, which suits a place. 'studio' is the usual one. "
+                   f"A side shows the model straight from there, to hold beside a drawing of that side: {', '.join(stats.SIDES)}")
+    p.add_argument("--columns", type=int, metavar="N", help="how many stand side by side before the next row begins. Four at most unless you say")
+    p.add_argument("--across", nargs="+", default=[], metavar="TEXT", help="with --photo: a heading over each column")
+    p.add_argument("--down", nargs="+", default=[], metavar="TEXT", help="with --photo: a caption over each row, such as what the row is there to show")
     p.add_argument("--words", nargs="+", default=[], metavar="TEXT", help="what was asked for. One goes across the top, one for each file goes above its own")
     p.add_argument("--picture", nargs="+", default=[], metavar="PICTURE", help="the reference or the design, one for all or one for each file")
     p.add_argument("--caption", default="the picture to match", metavar="TEXT", help="what that picture is, when it isn't the one to match, such as 'the design, painted first'")
@@ -81,15 +90,29 @@ def parse(argv):
         if len(getattr(args, option)) > many:
             p.error(f"--{option} has more entries than there are files")
         setattr(args, option, getattr(args, option) + [""] * (many - len(getattr(args, option))))
-    if (args.all or args.copies == "both") and args.big[-1] not in ("", "studio", "camera"):
-        p.error("a master and game copy need separate portraits. Use --big studio or --big camera")
+    if args.columns is not None and args.columns < 1:
+        p.error("--columns takes 1 or more")
+    rows = stats.rows_of(2 if args.copies == "both" else many, args.columns)  # a master and its game copy are two pictures of one file
+    if (args.across or args.down) and not args.photo:
+        p.error("--across and --down head the columns and rows of pictures, so they go with --photo")
+    for option, given, most in (("across", args.across, max(rows)), ("down", args.down, len(rows))):
+        if len(given) > most:
+            p.error(f"--{option} has {len(given)} entries for {most} {'columns' if option == 'across' else 'rows'}")
+    if (args.all or args.copies == "both") and args.big[-1] not in PORTRAITS:
+        p.error("a master and game copy need separate portraits. Use --big studio, --big camera or a side of it, such as --big front")
+    for file, big in zip(args.files, args.big):
+        if big in stats.SIDES and Path(file).suffix.lower() in look.PICTURES:
+            p.error(f"{file}: a flat picture has no {big}. Give --big \"\" for it")
     models, efforts = (given * (many if len(given) == 1 else 1) or [""] * many for given in (args.model, args.effort))
     efforts = [f"effort {effort}" if effort.isdigit() else f"{effort} effort" if effort else "" for effort in efforts]
     args.under = [", ".join(filter(None, line)) for line in zip(models, efforts, args.under)]
     args.files = [str(Path(entry).absolute()) for entry in args.files]
-    args.big = [b if b in ("", "studio", "camera") else str(Path(b).absolute()) for b in args.big]
+    for b in args.big:
+        if b not in PORTRAITS and not Path(b).is_file():
+            p.error(f"--big {b}: no such picture, and no side of a model. The sides are: {', '.join(stats.SIDES)}")
+    args.big = [b if b in PORTRAITS else str(Path(b).absolute()) for b in args.big]
     args.picture = [str(Path(path).absolute()) for path in args.picture]
-    read = args.files + [b for b in args.big if b not in ("", "studio", "camera")] + args.picture
+    read = args.files + [b for b in args.big if b not in PORTRAITS] + args.picture
     for path in read:
         if not Path(path).is_file():
             p.error(f"{path}: no such file")
@@ -189,6 +212,7 @@ def about(args, files, roles, out):
     for option in "under", "facts", "notes", "big":
         setattr(again, option, getattr(args, option)[-1:] * n)
     again.words, again.picture, again.original = args.words[-1:], args.picture[-1:], None
+    again.across, again.down, again.columns = [], [], None  # those arrange the picture that was asked for
     return again
 
 
@@ -212,7 +236,9 @@ def requests(args):
         heavy = original(given, args.read)
     look.unharmed(args.read, [args.out] + [beside(args.out, end) for end in ENDS if args.all])
     if args.copies == "both":
-        yield both(args, heavy, given, args.out)
+        pair = both(args, heavy, given, args.out)
+        pair.across, pair.down, pair.columns = args.across, args.down, args.columns  # this pair is the picture that was asked for
+        yield pair
         return
     yield args
     if args.all:
@@ -225,6 +251,7 @@ def draw(args):
     """One page, and what to say about it."""
     note = ""
     args.lighten = len(args.files) == 1 and not (args.as_is or args.photo or args.roles == ["master"])
+    args.rows = stats.rows_of(len(args.files), args.columns)  # how many of these go in each row
     with tempfile.TemporaryDirectory(prefix="show-") as work:
         text = look.run_blender(args, Path(work), "page.py")
         if text.startswith(stats.HEAVY):

@@ -60,15 +60,15 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Evidence, cost and agent behavior**
 
-[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free)
+[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone)
 
 **Design images, correspondence and camera errors**
 
-[One solid, asked questions](#one-solid-asked-questions) · [A flat face can't be fixed by more detail](#a-flat-face-cant-be-fixed-by-more-detail) · [Parts that only meet themselves](#parts-that-only-meet-themselves) · [Agreement that isn't evidence](#agreement-that-isnt-evidence) · [Two pictures can't expose a wrong camera](#two-pictures-cant-expose-a-wrong-camera) · [A surface without cliffs](#a-surface-without-cliffs) · [What an image generator can be trusted with](#what-an-image-generator-can-be-trusted-with) · [Can a tool find a view that exposes a mistake?](#can-a-tool-find-a-view-that-exposes-a-mistake) · [Two useful views can put a part back](#two-useful-views-can-put-a-part-back) · [A camera error can look like a bad model](#a-camera-error-can-look-like-a-bad-model) · [Can a turntable video give the shape?](#can-a-turntable-video-give-the-shape)
+[One solid, asked questions](#one-solid-asked-questions) · [A flat face can't be fixed by more detail](#a-flat-face-cant-be-fixed-by-more-detail) · [Parts that only meet themselves](#parts-that-only-meet-themselves) · [Agreement that isn't evidence](#agreement-that-isnt-evidence) · [Two pictures can't expose a wrong camera](#two-pictures-cant-expose-a-wrong-camera) · [A surface without cliffs](#a-surface-without-cliffs) · [What an image generator can be trusted with](#what-an-image-generator-can-be-trusted-with) · [Can a tool find a view that exposes a mistake?](#can-a-tool-find-a-view-that-exposes-a-mistake) · [Two useful views can put a part back](#two-useful-views-can-put-a-part-back) · [A camera error can look like a bad model](#a-camera-error-can-look-like-a-bad-model) · [Can a turntable video give the shape?](#can-a-turntable-video-give-the-shape) · [Can a relit set stand in for a light stage?](#can-a-relit-set-stand-in-for-a-light-stage) · [Which single edits of one picture hold up?](#which-single-edits-of-one-picture-hold-up) · [Does a plain-grey edit grade a shape better than the picture it came from?](#does-a-plain-grey-edit-grade-a-shape-better-than-the-picture-it-came-from) · [Which half of a tilt does a painted direction map carry?](#which-half-of-a-tilt-does-a-painted-direction-map-carry) · [How much depth survives adding up surface directions?](#how-much-depth-survives-adding-up-surface-directions) · [Can painted distance place the parts?](#can-painted-distance-place-the-parts) · [Where should the light be read from?](#where-should-the-light-be-read-from)
 
 **Sculpture, mesh transfer and triangle budgets**
 
-[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match)
+[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset)
 
 **Paint, material and texture delivery**
 
@@ -76,7 +76,7 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Motion, contact and inherited structure**
 
-[Movement](#movement) · [Watching movement](#watching-movement) · [Can one solver hold everything that has to stay true?](#can-one-solver-hold-everything-that-has-to-stay-true) · [Does giving the maker a contact check improve the result?](#does-giving-the-maker-a-contact-check-improve-the-result) · [Can the contact be found again without vertex labels?](#can-the-contact-be-found-again-without-vertex-labels) · [Can one unfamiliar shape supply its own first template?](#can-one-unfamiliar-shape-supply-its-own-first-template) · [Can a skeleton supply a template for a new family?](#can-a-skeleton-supply-a-template-for-a-new-family) · [Does a rig transfer when the vertex numbers do?](#does-a-rig-transfer-when-the-vertex-numbers-do) · [Can a new subject tell us where it bends?](#can-a-new-subject-tell-us-where-it-bends)
+[Movement](#movement) · [Watching movement](#watching-movement) · [Can one solver hold everything that has to stay true?](#can-one-solver-hold-everything-that-has-to-stay-true) · [Does giving the maker a contact check improve the result?](#does-giving-the-maker-a-contact-check-improve-the-result) · [Can the contact be found again without vertex labels?](#can-the-contact-be-found-again-without-vertex-labels) · [Can one unfamiliar shape supply its own first template?](#can-one-unfamiliar-shape-supply-its-own-first-template) · [Can a skeleton supply a template for a new family?](#can-a-skeleton-supply-a-template-for-a-new-family) · [Does a rig transfer when the vertex numbers do?](#does-a-rig-transfer-when-the-vertex-numbers-do) · [Can a new subject tell us where it bends?](#can-a-new-subject-tell-us-where-it-bends) · [Does a skin survive reduction, or only what it was for?](#does-a-skin-survive-reduction-or-only-what-it-was-for)
 
 **Execution environment and independent inspection**
 
@@ -306,8 +306,8 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 | Asked for | Result | Use it for |
 |---|---|---|
 | The same picture with one part removed, lit differently or opened | 97 to 99 % of the outline shared, 0 to 1 dot of drift | Layers, hidden parts, mouth interiors, states |
-| A depth picture | The nearer of two spots was right 54 % of the time at 2 to 5 cm apart and 83 % beyond 40 cm, on a figure 3.3 m tall | Nothing that needs distance |
-| A picture of surface directions, with a ball of known shape in the corner to read the colours by | The ball read back to 1 to 3°, 2 to 6° at worst | Fine surface shape |
+| A depth picture | The nearer of two spots was right 54 % of the time at 2 to 5 cm apart and 83 % beyond 40 cm, on a figure 3.3 m tall | Nothing that needs distance between nearby spots. [Placing whole parts](#can-painted-distance-place-the-parts) is a later, narrower result |
+| A picture of surface directions, with a ball of known shape in the corner to read the colours by | The ball read back to 1 to 3°, 2 to 6° at worst | Fine surface shape, though [the ball grades only itself](#can-a-relit-set-stand-in-for-a-light-stage) and [half of each tilt is missing](#which-half-of-a-tilt-does-a-painted-direction-map-carry) |
 | The thing from another angle, drawn freely | Two opposite side views agreed on the front outline to 7.6 dots at the median in 920 | Broad depth |
 | Level lines drawn on the surface | Wandered by 3.5 to 4.3 cm on a 3.3 m figure | Too coarse for shape |
 | A printed suit to carry a pose | Drew a second arm | Dropped |
@@ -429,6 +429,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 - **Check the tool's own log before reading a comparison.** A live connection to Blender looked as if it had made no difference. Its log was empty. Neither agent had called it once, so the two builds were the same setup twice and showed how much luck alone can do.
 - **Having the plugin isn't an advantage by itself.** Two fresh judges both preferred the forest character built without it. On a second subject they split. Both plugin builds had opened a dozen guides and used the tools, so this time reading wasn't the problem. One build each, so luck could explain it.
 - **One word can change the baseline.** Adding "3d" to a vague request made the unassisted results far stronger, so compare with the same words on both sides.
+- **A lead that never opened the skill never used its page.** In one long session the lead agent built its own contact sheets for hours and never ran the command that makes the standard page of a model. Once tried, that command worked unchanged on its files in about a minute. The lead was working from a handoff that listed findings and named no tools. A handoff or a worker's brief has to name the tools it expects to be used.
 
 ### A smaller engine made for agents
 
@@ -699,6 +700,181 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Limit.** The reference and estimated weight laws both use distances to line segments. The advantage over a weak control does not prove the rig is good or that unrelated families work. A graph can be useful for proposing a joint while being a poor choice of surface. The body structure, geometry, material addresses, weights and movement each need a check at the place they are used.
 
+### Can a relit set stand in for a light stage?
+
+**Failed.** One picture of a statue whose true shape was held back went to an image generator with a matte ball, a chrome ball and a grey card in the frame, asking for the same picture under each of eight single hard lights. The ball looked like one clean light in seven of the eight answers. Its light differed from the statue's by 17° to 29°. Two halves of the set agreed on the fine surface at 0.29 and 0.11, where real pictures agree at about 0.8, and the solved surface was no better than the starting shape. Each relit picture invents its own fine surface, and a calibration object in the frame grades only itself. One subject, one generator.
+
+### Which single edits of one picture hold up?
+
+**Holds for two rendered subjects.** The generator was asked for one change at a time to a lit picture.
+
+| Edit | A plain statue | A bust with dark skin, curls and painted wrinkles |
+|---|---|---|
+| Paint removed, light kept (plain grey) | 0.95 against the true plain-grey picture | 0.81 |
+| Light removed (flat colour) | 1 % of the shading left | 39 % left |
+| A painted direction map | Follows the true surface at 0.5 to 0.9 by feature size | Cut the error by about a quarter |
+| Relit | 0.57 to 0.70 | Not tried |
+| Two changes in one request | 0.30 | Not tried |
+
+Starting from a blurred copy of the true shape, median surface error fell from 24.9° to 16.8° on the statue with the plain-grey edit and the painted map together. One physically correct light gave the same solver 16.9°, and two gave 13.4°. On the bust it fell from 26.6° to 18.9°, and the painted map did most of that. Solving from the bust's shading alone made it worse, 31.9°, because paint, cast shadows and overlapping curls break what that solver assumes. Asked for plain grey, the generator also sculpted the bust's painted wrinkles, which scores as an error against a master whose face is smooth. Both inputs were renders, with one run per request.
+
+### Does a plain-grey edit grade a shape better than the picture it came from?
+
+**Failed as first reported.** At the shape stage there is no master to compare with, only a design picture. Candidate shapes were rendered in plain grey and scored against the generator's plain-grey edit of the lit picture: the master, three rough remeshes, one stretched by 5 % and, for the bust, five game copies. They fell in nearly the true order: 0.95 overall, 0.99 for fine relief and 1.00 for outline on the bust, and 1.00, 1.00 and 0.90 on the statue. A second agent then scored the same candidates against the lit picture with no edit at all. It ranked them as well: 0.96, 0.99 and 0.88, and 1.00 three times. These candidates differ so much that any picture of the subject sorts them.
+
+- **What the edit added was the outline.** Taken from the edit it shared 0.93 with the true outline on the bust. Taken from the unedited picture it shared 0.34.
+- **It is fragile at fine scale.** Moving the edited picture by one pixel changed which game copy won on fine relief. Moved by two, a game copy beat the master.
+- **It is no absolute reference.** A perfect shape read 0.21 against the edit and 0.016 against the truth.
+
+A test that would count needs candidates that agree from the front and differ when turned, relit or moved, or that differ exactly where paint would mislead.
+
+### Which half of a tilt does a painted direction map carry?
+
+**Holds on one subject. The second was refused.** The generator paints directions as colours, and what came back was graded only where the surface faces right or up. The other half came back as thin hard crescents. Read as it came, the median error against the held-back truth was 22.8° on the statue and 24.7° on the bust.
+
+- **Asking in words for the other half failed.** The answer was hard-edged crescents, and a ball of known shape in the frame read at −0.24 against what it should have shown.
+- **Flipping the picture about its diagonal worked.** The same request, sent with the picture transposed, puts what faced down and left where the generator grades, with the light still coming from the upper left. Both halves together read 19.7° on the statue. The generator's safety filter refused the flipped bust, and the refusal was left to stand.
+- **A legend in the picture worked about as well.** A sphere showing the true colour for every direction was painted into the input, and the answer was read through a straight-line fit to a ball of known shape: 19.3° and 20.5°. The two readings averaged gave 17.9° on the statue.
+- **A correction curve did not transfer.** A curve for how far the painted map leans, fitted on one subject, was wrong on the other and could reverse a comparison. It was dropped.
+
+### How much depth survives adding up surface directions?
+
+**Holds.** Heights added up from the painted directions followed the true heights at 0.95 on the statue and 0.59 on the bust, and reached about half and about a third of the true depth. A second agent added up the true directions themselves and recovered 59 % and 61 %. The loss is at every edge where one thing passes in front of another, since a direction says nothing about how far the nearer thing stands off. The first master built this way was an eighth as deep as it was tall. Better directions cannot repair that. The distance between parts has to come from a separate reading.
+
+### Can painted distance place the parts?
+
+**Holds for whole parts on these subjects, which narrows the earlier result.** [An earlier study](#what-an-image-generator-can-be-trusted-with) found a generated depth picture little better than chance at telling which of two nearby spots is nearer. Asked for a picture in which brightness means nearness, the generator's answer followed the true depth at 0.82 on the statue and 0.87 on the bust, and 0.80 and 0.88 by rank. A second agent measured its scale: depth per unit of brightness was 0.379 and 0.373 of the picture's width, within 2 % of each other.
+
+It was then used for one thing only: where each named part sits and how it leans, from a robust plane through that part's pixels, and only when it orders the parts the way the maker stated them. On three new creatures it ordered them at 0.79 to 0.90 and implied 265 to 290 pixels of depth where the added-up relief held 42 to 69. Two known subjects and one generator stand behind the scale, and it has to be measured again whenever the generator changes.
+
+### Where should the light be read from?
+
+**Holds for these subjects.** Fitted to the painted directions, the light pointed 68° away from where a second agent measured it, and from the wrong side. One creature's own organ pipes, read under that light, followed a true cylinder at only 0.45, where 1.00 is a perfect match. A limb is round in section whatever anyone painted. So the maker states which parts are limbs, a program gives each the shape of a round swelling, the light is fitted to the plain-grey picture over those parts alone, and over limbs the painted directions give way to that shape. This arrived in the same build as four other changes, which together took one creature's brightness agreement with its design from 0.78 to 0.86, so its own share is unmeasured. It depends on the stated limbs being round.
+
+### Can programs build a master from one design picture and a stated list of parts?
+
+**Holds from the design's camera. Fails when turned.** Three body-horror creatures were built from the one line "The thing that grew in the organ loft". No point, proportion or depth was typed. An agent wrote the design prompts, relayed picture requests and stated one short list for each creature: what its parts are called, which is in front of which, whether each is a limb, a solid or a thin sheet, and optionally which part it sits on and how far it runs on behind the parts in front. One creature's list is eight lines. Programs did the rest.
+
+| Step | What it is made from |
+|---|---|
+| Outline | The generator's plain-grey and flat-colour edits of the design |
+| Parts | The generator's flat-colour diagram, painted to the stated list |
+| Light | The limbs alone, taken as round |
+| Surface | Two readings of the painted directions, averaged and added up, with limbs taken as round |
+| Fine relief | What the plain-grey picture's own light and shade still asks for under that light |
+| Depth between parts | Painted distance, at the measured scale |
+| What is hidden | Each part runs on behind those in front, stretched from what shows, with its own colours carried across the edge |
+| Dark cavities | A hole in the front outline that the rear outline covers is a pit with a dark floor |
+| Back | A generated rear view through the same edits, on whatever surface is rearmost |
+| Colour | Hue from the design, lightness from the flat-colour edit, and a fine layer for light and shade the shape leaves out |
+
+| Creature | Master triangles, parts | Outline shared with the design | Brightness follows the design | Fine light and shade | In plain grey | Depth as a share of height |
+|---|---|---|---|---|---|---|
+| An organist of arms and pipes | 3,199,220 in 9 | 0.991 | 0.90 | 0.91 | 0.70 | 0.26 |
+| A bellows with a ring of mouths | 3,544,840 in 7 | 0.995 | 0.88 | 0.92 | 0.83 | 0.31 |
+| A choir of heads | 2,360,456 in 6 | 0.992 | 0.90 | 0.92 | 0.79 | 0.19 |
+
+Each number compares a render of the master from the design's own camera, under two lamps fitted to the design, with the design picture, where 1.00 is identical. Colour is stored on the points, with no UV map and no texture. One creature went from 0.71 to 0.90 over six builds.
+
+**What fails.** Turned 45° or more, each reads as a relief given depth: parts are slabs with stretched sides, and one creature's tall pipes are a single flat slab because they touch in the picture and were swollen as one. In plain grey the fine relief is soft, since hands, keys and faces are carried by colour more than by shape. The colour's fine layer was taken from one light and will not move under another. The back is the rear picture laid on parts that came from the front, and it shows where the two views disagree. Parts are kinds, not individuals: "arms" is one part, where movement needs each arm, finger and key. Nothing was compared with any other image-to-3D tool, and every scale here was read from one version of one generator.
+
+### What may move when two parts share the same pixels?
+
+**A rule that failed, and its repair.** Neighbouring parts share a ring one pixel wide so that no gap opens between them. A step that pushed the farther part back wherever two parts shared pixels therefore cut a groove along every join. The dark floor of every cavity pushed the visible surfaces round it back to its own depth: 14,513 visible samples displaced, and 1,031 edges on one creature's arms with a jump of more than 50 pixel widths, the largest about 374 mm on a figure 2 m tall. None of it showed from the design's camera, where every number was at its best. A second agent found it by replaying the pressure on the finished file.
+
+With the rule "only a hidden stretch gives way, and a part is never moved where it shows", the displaced visible samples fell to zero. 1,013 jumps remained where hidden stretches began, and a side view still saw them, so cavity floors were then laid on whatever part runs on behind them, like a shadow. That last change had not been examined again when this was written.
+
+### What does a reviewer who did not make it find at each stage?
+
+**Holds for this build.** Every stage of the three creatures went to someone who had not made it and was asked only for errors: a second agent on another model family, fresh reviewers on a smaller model at medium effort, a frozen examiner with cameras and lamps nobody had tuned for, and the person who asked for the work. A fresh review took about a minute.
+
+- **Forty-four findings.** Thirty-two were checked, real and acted on. Twelve were still open.
+- **Four changed the method.** Lopsided pipes led to the picture flipped about its diagonal. "Melted fingers" led to reading the light from the limbs. A depth measurement led to placing parts by painted distance. The pressure replay led to the rule about hidden stretches.
+- **The maker's own numbers found none of them.** Every change after the first build came from a reviewer or from a check against a known shape. The maker's numbers were all taken from the design's camera, and they were at their best while the turned views were at their worst.
+- **One error only the maker could catch.** A helper file named like a standard library module silently broke two of three final runs. A failing step has to stop the chain.
+
+### Can thin cut-out shells carry a ragged master under 10,000 triangles?
+
+**Partly.** Each part became a regular net over its front and its back. The outline was carried by cut-out in the colour texture, so torn cloth, small holes and thin strands cost no triangles. Fine relief went into a normal map, and the mapping was a projection, where a point's place in the picture is its place in the texture and nothing is unwrapped.
+
+| Creature | Triangles | Front, against its master | From behind | Turned 25° | Edge-on, master left bare |
+|---|---|---|---|---|---|
+| The organist | 9,892 | 0.96 | 0.99 | 0.81 | 20 % |
+| The bellows | 9,452 | 0.94 | 0.94 | 0.83 | 17 % |
+| The choir | 9,196 | 0.97 | 0.97 | 0.78 | 13 % |
+
+On an earlier build of the organist, a frozen examiner with sixteen cameras and lamps compared it with the plugin's exporter.
+
+| Copy | Triangles | Outline shared | Master left bare | Grey differs | Direction differs |
+|---|---|---|---|---|---|
+| Cut-out shells | 9,484 | 0.936 | 3.2 % | 0.110 | 20.3° |
+| The exporter, asked for 10,000 | 27,739 | 0.966 | 3.0 % | 0.053 | 11.9° |
+| The exporter's second level | 12,473 | 0.946 | 4.9 % | 0.082 | 20.0° |
+| The exporter's third level | 4,149 | 0.895 | 9.5 % | 0.122 | 26.7° |
+
+The exporter made the better copy at nearly three times the triangles it was asked for, on a master of nine parts. Inside the budget the shells beat its 4,149-triangle level on every reading and matched its 12,473-triangle level. They pay for it in texture, two pictures of 4,096 pixels, and edge-on they fail, because a shell has no side. A budget was met here. The lowest count that still holds was not looked for.
+
+### Does a skin survive reduction, or only what it was for?
+
+**Holds once.** A second agent bound a skeleton and three clips to one creature's master and to its game copy, with ten finger-on-key contacts required in each. Carrying the master's skin weights across to the copy kept five of the ten. Solving the same contacts again on the copy's own triangles kept all ten. The requirement survived the reduction and its implementation did not. One creature, and neither file passed that agent's full examination: triangles still crossed, and a jaw moved through a chest in one clip.
+
+### Can a medium-effort worker make a creature with the programs alone?
+
+**Holds once, with the same failure when turned.** A worker on a smaller reasoning budget was given a new one-line brief, "Something that used to keep bees", a one-page runbook and the programs, and nothing else from the three creatures above. It wrote three designs and chose one, a living beehive bound in braided hair with six legs and a pair of human hands. It made all 27 picture requests with no failure and no refusal, stated a list of eight parts, and asked for the rear view again because the first one kept the forward-facing palms. The programs then ran on its work unchanged.
+
+| | The worker's creature | The three made by the lead |
+|---|---|---|
+| Outline shared with the design | 0.991 | 0.991 to 0.995 |
+| Brightness follows the design | 0.84 | 0.88 to 0.90 |
+| Fine light and shade | 0.86 | 0.91 to 0.92 |
+| Depth as a share of height | 0.33 | 0.19 to 0.31 |
+| Game copy against its master, front | 0.97 at 9,300 triangles | 0.94 to 0.97 |
+
+From the front, the back and at 45° it is the creature in the picture. From the side the hive, which should be as deep as it is wide, is a thin slab, and the drop of honey hangs loose beside it. So the programs carried a worker with less reasoning to the place they carried the lead, and the failure is in the method and not in who runs it. One worker, one brief. Two things in the runbook had to be guessed: whether a limit of three or four sentences covered the fixed ending of each design prompt, and where to keep the first answers when a round was asked again.
+
+### How low can the triangle count go without losing the asset?
+
+**No certified minimum yet.** This study was run and written by the second agent, on another model family, against the first agent's master and game copy.
+
+**Decision.** Minimize the triangle count of a delivered level of detail subject to stated quality, behavior and runtime requirements. The reference must already be acceptable for that use. An exact copy of a defect still fails the design. Specify the visible scale, camera, expected lighting and required movements. Preserve each important feature and physical attachment. Compare the complete file after import, including the worst local error and adverse views. Keep draw calls, texture memory, shader time and vertex cost within their own budgets. Missing evidence stays unassessed. A lower triangle count alone cannot earn a quality grade.
+
+#### A static part-by-part search
+
+A two-metre creature combined organ pipes, arms, keyboards, bellows and a torn cloak. Its master contained nine vertex-colored parts and 6,671,304 triangles. Godot 4.8 generated progressively smaller triangle index sets for each part, using a 60-degree normal merge setting. The [Godot ImporterMesh interface](https://docs.godotengine.org/en/stable/classes/class_importermesh.html) exposes these alternatives. The exported candidates used the source positions, normals and vertex colors at the retained indices. No texture or new material was added.
+
+There is an inexpensive exact test for a finite family. First require each part to pass in isolation, even where other parts normally hide it. Find the cheapest passing level of each part. The sum is a lower bound for any assembly subject to those same requirements. If that particular assembly also passes, the lower bound is attained. If the assembly fails, search the alternatives or leave the minimum unresolved. The argument requires independent per-part choices and additive triangle counts. It does not apply directly to fusing objects, replacing geometry with maps or changing the rig. Isolation can disallow useful simplification of permanently hidden geometry.
+
+The test used square images at 320 and 1,254 pixels, an orthographic width of about 2.013 metres, eight turns at 45-degree intervals, two elevated or lowered views and two opposing diffuse lights. Each pixel had four samples. At each view the sum of absolute coverage changes had to stay within 2% of the summed maximum coverage. Each pixel at least half covered needed a corresponding pixel within a three-by-three neighborhood in both directions. For each light and channel, mean absolute display error on the union could not exceed 3 levels of 255. The mean in every 16-pixel square had to stay within 12 levels. These were experimental limits chosen in advance. [Godot's screen-space LOD settings](https://docs.godotengine.org/en/stable/tutorials/3d/mesh_lod.html) illustrate why viewing scale matters. They do not establish these thresholds as universal perceptual limits.
+
+The isolated checks reduced 58,169,180,160 possible combinations to individual level tests and an assembled check. Every cheaper level of each selected part failed at least one fitting view. The assembled candidates also passed twelve withheld orientations, including near-profile and elevated views. Removing a central keyboard strip or tinting it red failed at both scales. Reopening and rebuilding the two files reproduced identical bytes.
+
+| Frame width | Fewest triangles in this family passing the software test | Worst held assembled 16-pixel-square error of 255 | Godot follow-up |
+|---|---:|---:|---|
+| 320 px | 2,852,218 | 7.77 | Worst local difference 18.91 |
+| 1,254 px | 3,368,746 | 7.59 | One view reached a foreground mean of 3.09 |
+
+The follow-up used five actual engine views at each scale, a colored background, the imported material and a separate lighting setup. Foreground was estimated from pixels different from the background. This did not repeat the entire software test. The discrepancies rule out claiming engine acceptance from software success alone. The source also had floating pipes and inadequate depth. These static fidelity results apply to one input family. They cannot establish recommended budgets.
+
+#### A different minimum for the game file
+
+The existing 9,892-triangle game mesh represented the same creature with paired front and back nets and two 4,096-square textures. A cutout texture decides which fragments survive. Some triangles lie entirely outside the painted material. They can be candidates for removal, but a face invisible at full texture resolution may appear in a filtered distance level. The [glTF mask rule](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) retains equality at the cutoff.
+
+For the restricted operation of deleting whole faces, preserve every face with even one potentially visible material point. Freeze positions, UV coordinates, texture data, material and filtering. For each triangle at each level, maximize bilinearly interpolated alpha over its UV domain. Test texel centers inside the triangle. Split each edge where it crosses the texel grid. Alpha on each segment is quadratic, so evaluate the endpoints and any interior maximum. The remaining cell boundaries are linear and the bilinear function has no strict interior maximum. Trilinear interpolation blends adjacent levels, so it cannot exceed the larger of their two maxima at a given point. For example, a bilinear field x times y restricted to the triangle x ≥ 0, y ≥ 0, x + y ≤ 1 has zero at all three corners but reaches 0.25 at the midpoint of the sloping edge. Corner tests alone can discard visible material.
+
+In this study the cutoff was 0.5, and both mip chains had thirteen levels including the base. They were explicitly generated in Godot, once with ordinary filtering and once with its [alpha-coverage preservation option](https://docs.godotengine.org/en/stable/classes/class_image.html#class-image-method-generate-mipmaps). The shader test was measured separately from the mathematical maximum on the stored texels.
+
+| Filter requirement | Faces removable | Faces required |
+|---|---:|---:|
+| Base texture alone | 606 | 9,286 |
+| Ordinary mip chain | 428 | 9,464 |
+| Both tested mip chains | 252 | 9,640 |
+
+The 9,464-face copy passed the sampled appearance checks, yet 176 removed faces could cross the cutoff under coverage preservation. One cloth triangle reached at most 0.488 with the ordinary chain and 0.748 with coverage preservation. The 9,640-face file passed the appearance limits in 48 comparisons across two sizes, two lights, six new views and the two filter policies. The 9,286-face file failed the preserved-coverage test. A control with a hole cut into the keyboard failed both.
+
+The 9,640 result is a minimum only under this face-preservation definition and these two explicit mip chains. Occlusion, different UV layouts, different samplers, GPU precision, image compression or reauthoring geometry can change the answer. One discarded face was within 0.00013 of the cutoff. Reimporting can change derived data such as tangents. Repeated renders of the unchanged original differed at a few pixels. The test establishes bounded differences. Repeated images can differ even for the same file. The file saved only 1,508 bytes and no new frame-time claim was tested.
+
+Finally, even treating every 9,640-face triangle as opaque, 18,139 of 132,006 side rays through ordinary master surfaces missed all game geometry. The original already missed 17,863 such rays. Filtering out invisible faces changes this optimistic bound even if the rendered image holds. Neither file reproduced the master's profile. A lower-cost representation must first supply the missing side surfaces and meaningful physical connections. No release-quality minimum or animated equivalence was established.
+
 ## What the combined evidence supports
 
 ### A decision with the measurements left in
@@ -719,6 +895,10 @@ The strongest result is about separation of concerns. An inferred branch graph p
 | Increase texture size | Compare the same points at two sizes before spending the budget | Local error plateaus, previously hidden UVs collapse or more image detail cannot explain different views |
 | Give a maker another tool | Check that it returns information the maker cannot cheaply obtain and that the maker acts on it | Better tool output leaves equivalent or worse saved assets after matching time and attempt count |
 | Replace the engine | Identify the missing operation, observation or execution guarantee and test that component | A native operation plus a useful measurement solves the same problem with less integration risk |
+
+### A master from pictures, as far as it goes
+
+An image generator's single edits of one picture can be read as measurements once each has been scored on a subject whose truth is held back, and the scales last only as long as that version of the generator. A shape known beforehand beat a painted one: a limb stated to be round gave the light that the painted directions got wrong. Directions give relief and never the distance between parts, which needs a reading of its own. What a maker states in a few lines, the parts, their order and their kind, was enough for programs to do the rest, for a lead and for a worker with less reasoning. And a number taken from the design's camera cannot see the failure that mattered most, a model that is a slab from the side. The examiner needs cameras the maker never used.
 
 ### The most useful negative controls
 
@@ -754,6 +934,12 @@ These are failed uses under particular conditions. A different source of evidenc
 | A single "percent of detail that survived" | It reads as precise and steers work towards the number |
 | Carving the shape from a turntable's outlines | Hollows fill in, and thin parts vanish with a little wobble. Use the clip as a ruler |
 | A small local judge of taste | None beat "the busier picture wins" on our rankings |
+| A set of relit pictures as a light stage | Each relit picture invents its own fine surface. Two halves of the set agreed at 0.29 and 0.11 |
+| Asking in words for the other half of a direction map | Hard crescents came back and a known ball read at −0.24, where flipping the picture about its diagonal got the missing half |
+| Reading the light from painted directions | It pointed 68° off, from the wrong side. Read it from parts stated to be round |
+| A correction curve for a painted map, fitted on one subject | Wrong on the next subject, where it could reverse a comparison |
+| Pushing the farther part back wherever two parts share pixels | Grooves along every join, and visible surfaces pushed back by up to 374 mm. Only a hidden stretch may give way |
+| Judging a master from its design's camera alone | Every number was at its best while the side view was a slab |
 
 ## Open experiments
 
@@ -977,6 +1163,22 @@ An outward error and an inward one can have the same size. Ask which side needs 
 Separate a reusable fork, eyelid loop, socket or contact strip from the surrounding mesh. [QuadLoom](https://arxiv.org/html/2612.09587) reports that nearly equal geometric errors can conceal very different loop structure. [Geometry Central](https://geometry-central.net/surface/intrinsic_triangulations/function_transfer/) describes transferring fields across triangulations of a shared domain. A transfer between unrelated shapes still needs a correspondence. Try saving a verified local region with a boundary, operating range, supported deformations and known exclusions. Keep the remainder of each new shape independent.
 
 **What would sink it.** Joining a patch creates new intersections, visible seams or a pose failure that a fresh reduction avoids, or the cost of identifying and validating the boundary exceeds rebuilding it. A useful experiment should compare an isolated reusable patch with both a whole donor and a fresh local build under the same time and triangle limits.
+
+### A solid as deep as it is wide
+
+A master solved from one front picture is a slab from the side. A limb already gets the shape of a round swelling because the maker states that it is a limb. Give every part stated to be a solid the same swelling as its base, on the front and on the back, and lay the solved relief on top of it. The prediction is a hive as deep as it is wide in a side view nobody used. It fails if agreement with the design from the front drops by more than a held-back side or corner picture gains.
+
+### Each limb its own tube
+
+Limbs that touch in the picture are swollen as one blob, so a rank of pipes is a single slab. Ask the image generator for a diagram in which every separate arm or pipe has a colour of its own, split the part by it, and give each piece its own swelling, its own place by painted distance and its own run behind what hides it. It fails if the pieces are not the same from one diagram to the next, or if a view turned 25° gains nothing.
+
+### A side picture as evidence
+
+A generated side view could not be scored, because both subjects with a held-back truth stand turned to the camera. Build a known subject that faces it squarely, score a generated side view against its true side, and only then let such a picture move a part.
+
+### The lowest count that still holds
+
+Game copies here were cut to a budget. The better question is how few triangles still look the same. [A first trial](#how-low-can-the-triangle-count-go-without-losing-the-asset) found two minima under narrow definitions and no certified one: the copy it started from has no sides, and its quality did not rise steadily with its triangles, so a search that halves a tolerance can throw the best candidate away. The next trial needs a representation that has sides and attachments first. Then minimize triangles with quality as the limit that cannot be broken, over kinds of representation as well as sizes, with tests that are shown to catch planted damage.
 
 ### Where the ideas were borrowed from
 

@@ -6,10 +6,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 HERE = Path(__file__).resolve().parent / "show"
 KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
@@ -33,6 +35,14 @@ class Show(unittest.TestCase):
         done = subprocess.run([sys.executable, KIT / "run.py", HERE / script, *(self.work / page for page in pages)], text=True, capture_output=True, timeout=600)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
+
+    def apart(self, one, other):
+        """The box in which two pages of one size differ, as left, top, right, bottom."""
+        return tuple(map(int, re.search(r"APART (\d+) (\d+) (\d+) (\d+)", self.read("where.py", one, other)).groups()))
+
+    def green(self, page):
+        """The box that green fills on a page."""
+        return tuple(map(int, re.search(r"BOX (\d+) (\d+) (\d+) (\d+)", self.read("where.py", page)).groups()))
 
     def size(self, page):
         head = (self.work / page).read_bytes()[:24]
@@ -211,12 +221,94 @@ class Show(unittest.TestCase):
         self.assertIn("Making", down_to("Heavy.blend")[1])
         self.assertTrue((place / "game-4" / "Heavy.glb").is_file())
 
+    def test_more_models_than_fit_side_by_side_go_on_in_rows(self):
+        names = [f"Row{i}.glb" for i in range(5)]
+        for name in names:
+            shutil.copy(self.work / "Crate.glb", self.work / name)
+        options = ("--short", "--stats", "triangles")
+        self.show(*names[:3], "-o", "three.png", *options)
+        self.assertEqual(self.show(*names, "-o", "five.png", *options).count("triangles 12 (good)"), 5)
+        (wide, tall), three = self.size("five.png"), self.size("three.png")
+        self.assertEqual(wide, three[0])  # three and then two, so as wide as three
+        # Each row has its own numbers under it. A number of the first model changes the page above the second row only,
+        # and one of the last model changes it below the first row's table only.
+        costs = lambda at, cost: ("--facts", *[""] * at, f"Cost=${cost}")
+        for at, page in (0, "first"), (4, "last"):
+            for cost in 1, 2:
+                self.show(*names, "-o", f"{page}{cost}.png", *options, *costs(at, cost))
+        self.assertEqual(self.size("first1.png"), self.size("last1.png"))
+        height = self.size("first1.png")[1]
+        self.assertLess(self.apart("first1.png", "first2.png")[3], height * 0.55)
+        self.assertGreater(self.apart("last1.png", "last2.png")[1], height * 0.55)
+        self.assertGreater(height, tall)  # and a table lists its own models' numbers: the cost stands in one table, not as an empty line in both
+        self.show(*names, "-o", "pairs.png", *options, "--columns", "2")
+        self.assertEqual(self.size("pairs.png")[0], 2400)  # as wide as two
+        self.assertGreater(self.size("pairs.png")[1], tall)
+        self.show("Crate.glb", "Heavy.blend", "-o", "stacked.png", "--all", "--photo", "--columns", "1")
+        self.assertEqual(self.size("stacked.png")[0], 2400)  # one above the other, as asked
+        self.assertEqual(self.size("stacked-master-vs-game.png"), (3210, 1600))  # while the master still stands beside its game copy
+
+    def test_rows_are_as_even_as_they_come(self):
+        rows = "import stats; print([stats.rows_of(n) for n in (4, 5, 13)], stats.rows_of(5, 2))"
+        told = subprocess.run([sys.executable, "-c", rows], text=True, capture_output=True, cwd=KIT, check=True).stdout
+        self.assertEqual(told.strip(), "[[4], [3, 2], [4, 3, 3, 3]] [2, 2, 1]")
+
+    def test_pictures_stand_in_a_grid_under_headings_and_captions(self):
+        grid = ("Crate.glb", "Turned.glb", "Crate.glb", "Green.png", "-o")
+        self.show(*grid, "grid.png", "--photo", "--columns", "2")
+        wide, tall = self.size("grid.png")
+        self.assertEqual(wide, 3210)  # as wide as two
+        self.assertGreater(tall, 1600)  # and a second row of them
+        headed = lambda page, second, last: self.show(*grid, page, "--photo", "--columns", "2", "--across", "Before", second, "--down", "a crate", last)
+        headed("headed.png", "After", "the same, and a plain green")
+        headed("heading.png", "Later", "the same, and a plain green")
+        headed("caption.png", "After", "another, and a plain green")
+        self.assertEqual(self.size("headed.png")[0], wide)
+        strips = self.size("headed.png")[1] - tall  # the words get strips of their own, so that nothing lies over a picture
+        self.assertGreater(strips, 0)
+        left, top, right, bottom = self.apart("headed.png", "heading.png")
+        self.assertTrue(left > wide / 2 and bottom < strips, (left, top, right, bottom))  # the second heading stands over the second column, above every picture
+        left, top, right, bottom = self.apart("headed.png", "caption.png")
+        self.assertTrue(right < wide / 2 and top > 1600 and bottom < 1600 + strips, (left, top, right, bottom))  # and the second caption between the rows, at the left
+        self.show("Heavy.blend", "-o", "copies.png", "--photo", "--copies", "both", "--across", "Master", "Game")
+        self.assertEqual(self.size("copies.png")[0], 3210)  # a master and its game copy are two pictures, so two headings
+
+    def test_a_picture_in_a_grid_carries_its_own_ground_to_the_edges_of_its_place(self):
+        self.show("Green.png", "Crate.glb", "-o", "row.png", "--photo")  # twice as wide as it is tall, beside a picture that is square
+        _, top, _, bottom = self.green("row.png")
+        self.assertTrue(top > 300 and bottom < self.size("row.png")[1] - 300, (top, bottom))  # a single row stays as it always was, with the page above and below
+        self.show("Green.png", "Crate.glb", "-o", "ground.png", "--photo", "--across", "Design", "Model")
+        left, top, _, bottom = self.green("ground.png")
+        height = self.size("ground.png")[1]
+        self.assertEqual((left, bottom), (0, height - 1))  # under headings it fills its place down to the foot
+        self.assertEqual(height - top, self.size("row.png")[1])  # and up to the strip the headings stand in
+
+    def test_a_row_of_low_pictures_keeps_room_for_their_names(self):
+        raw = b"".join(b"\x00" + bytes((0, 230, 25)) * 1600 for _ in range(100))
+        chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        banner = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1600, 100, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+        (self.work / "Banner.png").write_bytes(banner)
+        self.show("Crate.glb", "Turned.glb", "Banner.png", "-o", "low.png", "--photo", "--columns", "2")
+        self.assertGreater(self.size("low.png")[1], 1600 + 100)
+
+    def test_a_side_can_be_the_large_picture_to_hold_beside_a_drawing_of_it(self):
+        self.show("Crate.glb", "Crate.glb", "-o", "sides.png", "--photo", "--big", "front", "back")
+        self.assertIn("FOUND blue|red", self.read("halves.py", "sides.png"))  # the crate's front is blue and the rest of it red
+        self.show("Crate.glb", "Crate.glb", "-o", "usual.png", "--photo")
+        self.assertIn("FOUND neither|neither", self.read("halves.py", "usual.png"))  # the studio shows it from a corner, with both
+        self.assertIn("a flat picture has no front", self.show("Green.png", "-o", "x.png", "--photo", "--big", "front", ok=False))
+        self.assertIn("The sides are: front, left side, back", self.show("Crate.glb", "-o", "x.png", "--photo", "--big", "top", ok=False))
+
     def test_mistakes_are_named(self):
         for options in ("--copies", "both"), ("--all",):
             self.assertIn("separate portraits", self.show("Crate.glb", "-o", "x.png", *options, "--big", "Green.png", ok=False))
         self.assertIn("Leave --names out", self.show("Crate.glb", "-o", "x.png", "--copies", "both", "--names", "One", ok=False))
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))
         self.assertIn("up to 6 of triangles", self.show("Crate.glb", "-o", "x.png", "--stats", "beauty", ok=False))
+        self.assertIn("go with --photo", self.show("Crate.glb", "-o", "x.png", "--across", "One", ok=False))
+        self.assertIn("2 entries for 1 columns", self.show("Crate.glb", "-o", "x.png", "--photo", "--across", "One", "Two", ok=False))
+        self.assertIn("2 entries for 1 rows", self.show("Crate.glb", "Turned.glb", "-o", "x.png", "--photo", "--down", "One", "Two", ok=False))
+        self.assertIn("1 or more", self.show("Crate.glb", "-o", "x.png", "--columns", "0", ok=False))
         self.assertFalse((self.work / "x.png").exists())
 
 
