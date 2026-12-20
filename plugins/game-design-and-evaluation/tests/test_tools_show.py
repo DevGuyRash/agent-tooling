@@ -433,13 +433,20 @@ class Show(unittest.TestCase):
 
     def test_a_close_look_ends_where_its_picture_ends(self):
         told = self.show("Dense.glb", "-o", "dense.png", "--as-is", "--stats", "size", "--shots", "its triangles")
-        self.assertIn("shows its triangles", told)
+        self.assertIn("shows its triangles, close up", told)
         self.show("Dense.glb", "-o", "dense-outline.png", "--as-is", "--stats", "size", "--shots", "its outline")
         left, top, right, bottom = self.apart("dense.png", "dense-outline.png")
         x, y = 50, top - 21  # where the one small picture begins, as in the test of what small pictures show
         # Seen from close the ball fills its picture and is cut at the edge. Above it, beside its name, is the dark ground and not its lines drawn on upward.
         self.assertLess(sum(self.inside("dense.png", x + 480, y + 8, x + 740, y + 40)[:3]), 0.45)
         self.assertGreater(sum(self.inside("dense.png", x + 300, y + 200, x + 460, y + 330)[:3]), 0.9)  # and in its middle are the triangles
+
+    def test_models_side_by_side_are_seen_from_the_same_closeness(self):
+        # The line about what a page shows speaks of its first model. By itself the crate's twelve triangles are shown whole.
+        self.assertIn("shows its triangles\n", self.show("Crate.glb", "-o", "alone.png", "--as-is", "--stats", "size", "--shots", "its triangles"))
+        # Beside a ball of 81,920 triangles it is shown from as near as the ball needs, so that the two can be compared.
+        pair = self.show("Crate.glb", "Dense.glb", "-o", "pair.png", "--as-is", "--stats", "size", "--shots", "its triangles", "--for", "prop", "prop")
+        self.assertIn("shows its triangles, close up\n", pair)
 
     def test_a_cut_out_picture_stands_on_the_ground(self):
         self.picture("Cutout.png", 400, 300, (230, 230, 230, 0))  # nothing in it covers anything

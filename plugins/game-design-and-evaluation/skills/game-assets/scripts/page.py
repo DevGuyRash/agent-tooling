@@ -330,13 +330,11 @@ def closer(subject, view, args, work, turns, moment, wanted):
             bare = studio.Studio(work, subject.size, SimpleNamespace(**{**vars(args), "style": kind}))
             near, aim, round_, up = 1.0, middle, 40 + 90 * turns, 15
             if kind == "wire":
-                # Lines a dot or two apart run together into one blot. So a heavy model is seen from as near as gives each
-                # triangle about nine dots, where a model fills a third of its picture.
-                near = min(1.0, max(0.04, (args.width**2 / 27 / max(sum(len(p.corners) for p in subject.parts), 1)) ** 0.5))
+                near = args.near  # one closeness for every model on the page, so that the denser one shows the smaller triangles
                 if near < 1:  # and aimed at its surface, since the middle of a model in several pieces can be empty air
                     points = np.concatenate([p.points for p in subject.parts])
                     aim = points[np.argmin(np.linalg.norm(points - np.asarray(middle), axis=1))]
-                    more = ", close up"
+                    words += ", close up"  # said on the page and in the report, since it changes what the picture can be read for
             if kind == "depth":
                 # From the front, where depth is what a picture hides. Near and far lie half the model's width either way from its
                 # middle, so a model as deep as it is wide runs through both colours and a flat one stays one. Its height is left
@@ -830,6 +828,9 @@ def run(args, work):
             moment = telling(opened(solid[-1]["file"]), moves)
     # Which small pictures the page shows: those asked for, or the usual ones. A movement can only be shown where every model has it,
     # and the usual page shows the bare form only where it can't show one.
+    # Lines a dot or two apart run together into one blot. So a heavy model's triangles are seen from as near as gives each about nine
+    # dots, where a model fills a third of its picture. On a page of several models the one with the most sets that for them all.
+    args.near = min((min(1.0, max(0.04, (args.width**2 / 27 / max(m["facts"]["triangles"], 1)) ** 0.5)) for m in solid), default=1.0)
     usual, wanted = args.shots is None, args.shots or stats.USUAL
     args.shots = [name for name in wanted if moment or name != "moving"]
     if usual and moment:
