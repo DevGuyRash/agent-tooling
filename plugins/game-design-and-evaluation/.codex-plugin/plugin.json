@@ -1,6 +1,6 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
   "author": {
     "name": "Agent Tooling Contributors"
