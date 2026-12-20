@@ -2,6 +2,8 @@
 
 This is the one place for all of that. measure.py and page.py take the facts from a file, page.py lays the cells out and
 show.py offers the choices. A new number or another limit is one line here. Plain Python, so that all three can use it.
+For the same reason it holds the two things about a page that show.py and page.py must agree on: the sides it shows and
+how many models go in a row.
 
 Facts of a model: triangles, lighter (triangles of the copies for far away), draws, materials, memory (MB of texture),
 pictures, largest (px), bones, clips (names), bytes, extent (metres across, deep and tall).
@@ -11,6 +13,15 @@ from typing import Callable, NamedTuple
 
 WORDS = (1 / 3, "good"), (2 / 3, "fair"), (math.inf, "heavy")
 MOST = 6
+
+SIDES = "front", "left side", "back", "back corner", "right side", "from above"  # what a page shows of a model, in this order
+
+
+def rows_of(many, columns=None):
+    """How many go in each row of a page: as many as asked, or four at most, with the rows as even as they come."""
+    per = columns or math.ceil(many / math.ceil(many / 4))
+    return [min(per, many - at) for at in range(0, many, per)]
+
 
 TARGETS = dict(pc="a PC or console", phone="a phone or standalone headset")
 ROLES = dict(main="the main character", held="something in the player's hands", character="a character", crowd="one of a crowd", prop="a prop", place="a whole place",

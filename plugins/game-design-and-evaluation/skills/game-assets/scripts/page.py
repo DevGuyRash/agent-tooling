@@ -25,10 +25,11 @@ import scene
 import stats
 import studio
 
-SIDES = (("FRONT", 0, 0), ("LEFT SIDE", 90, 0), ("BACK", 180, 0), ("BACK CORNER", 220, 20), ("RIGHT SIDE", 270, 0), ("FROM ABOVE", 0, 90))
+SIDES = tuple(zip(map(str.upper, stats.SIDES), (0, 90, 180, 220, 270, 0), (0, 0, 0, 20, 0, 90)))  # what each is called, how far round and how far up
 ROUND = [i for i, (_, _, up) in enumerate(SIDES) if up == 0]  # the four that tell which way it faces
 EDGE, GAP, SEAM, LINE, TAG = 50, 40, 10, 132, 26
 LABEL = 50  # the letters in the corner of a picture that has no page around it
+HEAD = 110  # the strip a heading or a caption stands in, between pictures that have no page around them
 BACK, PANEL = (24, 25, 29), (44, 46, 56)
 INK, SOFT, GOLD, GREY = (255, 255, 255), (190, 193, 202), (255, 200, 70), (150, 154, 166)
 LIGHT_TO_HEAVY = np.array([(98, 222, 132), (172, 222, 96), (255, 214, 84), (255, 158, 70), (255, 98, 88)])
@@ -255,6 +256,31 @@ def cut(tile, box, w, h):
     return tile[np.ix_(down, across)]
 
 
+def spread(image, w, h):
+    """A picture as large as fits a space, with its own ground carried on to fill the rest, so that pictures side by side meet without gaps.
+    Where the picture itself reaches the edge it has no ground there to carry on, and it stays as it is."""
+    image = look.resize(image, (w, h))[:h, :w]
+    tall, across = image.shape[:2]
+    if (across, tall) == (w, h):
+        return image
+    sides = across < w  # room at the sides, or else above and below
+    grounds = []
+    for edge in (image[:, 0], image[:, -1]) if sides else (image[0], image[-1]):
+        k = max(3, len(edge) // 8) | 1
+        near = np.lib.stride_tricks.sliding_window_view(np.pad(edge, ((k // 2, k // 2), (0, 0)), mode="edge"), k, axis=0)
+        calm = np.median(near, axis=-1)  # the ground without a tip of the model that touches the edge
+        odd = np.abs(edge - calm).max(1) > 16 / 255
+        ground = np.where(odd[:, None], calm, edge)
+        if odd.mean() > 0.1 or np.abs(np.diff(ground, axis=0)).max() > 16 / 255:  # more than a tip, or no plain ground at all
+            return image
+        grounds.append(ground)
+    room = w - across if sides else h - tall
+    first, last = room // 2, room - room // 2
+    if sides:
+        return np.concatenate([np.repeat(grounds[0][:, None], first, 1), image, np.repeat(grounds[1][:, None], last, 1)], 1)
+    return np.concatenate([np.repeat(grounds[0][None], first, 0), image, np.repeat(grounds[1][None], last, 0)], 0)
+
+
 def framed(tile, box, w, h, wide_, tall):
     """A piece of a picture at least this large around a box, in the shape of the space it goes into, with room for its name above what it shows."""
     free = tall - 2 * TAG
@@ -431,6 +457,12 @@ def portraits(model, big, args, work, width, height, moment):
         model["camera"] = bpy.context.scene.camera is not None
     if big == "camera" or not big and model["tiles"] and model["camera"] and model["place"]:
         return through_camera(own, args, width, work, file if own != file else None)
+    if big in stats.SIDES:
+        _, round_, up = SIDES[stats.SIDES.index(big)]
+        subject = opened(file)
+        tile = studio.Studio(work, subject.size, args).shoot("", *model["frame"], round_ + 90 * model["turns"], up, width)[..., :3]
+        left, top, right, bottom = outline(tile)  # as near as shows all of it, like the drawing it's held beside
+        return cut(tile, (left, top, right, bottom), round((right - left) * 1.1), round((bottom - top) * 1.1))
     if big not in ("", "studio"):
         return on_white(big)
     return portrait(opened(file), model["turns"], width, height, work) if model["tiles"] else on_white(file)
@@ -444,24 +476,40 @@ def plan(many, page=True):
 
 
 def photos(args, models, work):
-    """The large pictures alone, side by side. In their corners stands what somebody called them and which copy they asked for. One model alone needs neither."""
-    width, height = plan(len(models), page=False)
-    tall = min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models))
-    page = Page(len(models) * (width + SEAM) - SEAM, tall)
-    for x, m, name in zip(itertools.count(0, width + SEAM), models, args.names):
-        page.picture(m["big"], x, 0, width, tall)
-        name = name or (m["file"].stem if len(models) > 1 and args.copies != "both" else "")
-        if label := ", ".join(filter(None, (name, args.copies and m["badge"][0].lower()))):
-            page.tag(x + GAP, GAP, label[0].upper() + label[1:], width - GAP, LABEL)
+    """The large pictures alone, in rows. In their corners stands what somebody called them and which copy they asked for. One model alone needs neither.
+    A heading over a column or a caption over a row gets a strip of its own, so that nothing lies over a picture."""
+    per = max(args.rows)
+    width, height = plan(per, page=False)
+    starts = list(itertools.accumulate(args.rows, initial=0))
+    talls = [min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models[at:end])) for at, end in zip(starts, starts[1:])]  # a row is as tall as its tallest
+    down = args.down + [""] * (len(args.rows) - len(args.down))
+    over = [HEAD * (bool(words) + bool(i == 0 and args.across)) for i, words in enumerate(down)]  # the headings stand over the first row's caption
+    page = Page(per * (width + SEAM) - SEAM, sum(over) + sum(talls) + (len(talls) - 1) * SEAM)
+    for i, words in enumerate(args.across):
+        size, lines = wrapped(words, width - 2 * GAP, HEAD - 40, range(60, 30, -4), True)
+        page.text(round(i * (width + SEAM) + (width - wide(lines[0], size, True)) / 2), round((HEAD - size * 0.72) / 2), lines[0], size, GOLD, True)
+    y, names = 0, iter(zip(models, args.names))
+    for n, tall, strip, words in zip(args.rows, talls, over, down):
+        if words:
+            size, lines = wrapped(words, page.dots.shape[1] - 2 * GAP, HEAD - 40, range(52, 30, -2))
+            page.text(GAP, round(y + strip - HEAD + (HEAD - size * 0.72) / 2), lines[0], size)
+        y += strip
+        for x, (m, name) in zip(itertools.count(0, width + SEAM), itertools.islice(names, n)):
+            page.picture(spread(m["big"], width, tall), x, y, width, tall)
+            name = name or (m["file"].stem if len(models) > 1 and args.copies != "both" and not args.across else "")
+            if label := ", ".join(filter(None, (name, args.copies and m["badge"][0].lower()))):
+                page.tag(x + GAP, y + GAP, label[0].upper() + label[1:], width - GAP, LABEL)
+        y += tall + SEAM
     page.save(work)
 
 
 def compose(args, models, judged, work):
-    many, (column, _) = len(models), plan(len(models))
-    inner = many * column + (many - 1) * GAP
-    row = len(SIDES) if many == 1 else 3  # one model shows its sides in a single row
+    many, per = len(models), max(args.rows)  # past so many side by side, the next row begins
+    column, _ = plan(per)
+    inner = per * column + (per - 1) * GAP
+    row = len(SIDES) if per == 1 else 3  # one model shows its sides in a single row
     small, third = ((column - (n - 1) * SEAM) // n for n in (row, 3))
-    low, deep = round(small * 0.74), round(third * (0.62 if many == 1 else 0.74))
+    low, deep = round(small * 0.74), round(third * (0.62 if per == 1 else 0.74))
     shown = not args.short and any(m["tiles"] for m in models)
     below = math.ceil(len(SIDES) / row) * (low + SEAM) + deep + GAP if shown else 0
     large = round(column * min(0.8, max(m["big"].shape[0] / m["big"].shape[1] for m in models if m["tiles"] or not shown)))  # a tall one would push the rest off the screen
@@ -470,32 +518,38 @@ def compose(args, models, judged, work):
     columns = [(m["column"], m["role"], color, {c.title: c for c in m["cells"]}) for m, color in zip(models, colors)]
     if models[0]["heavy"]:
         columns = [("Master, the heavy original", "master", GREY, {c.title: c for c in models[0]["heavy"]}), ("Game copy, shown here", *columns[0][1:])]
-    tall = head(columns) + len(rows) * LINE + 20
+    starts = list(itertools.accumulate(args.rows, initial=0))[:-1]  # the first model of each row
+    # Each row of models has its numbers under it. One model with a master has a column for each.
+    tables = [columns] if models[0]["heavy"] else [columns[at : at + n] for at, n in zip(starts, args.rows)]
+    tall = [head(mine) + len(rows) * LINE + 20 for mine in tables]
     # One request or picture speaks for all of them. As many as there are models means one each.
     words, art = ((given[0] if len(given) == 1 else "") for given in (args.words, args.picture))
     each = [tuple(given[i] if len(given) > 1 else "" for given in (args.words, args.picture)) for i in range(many)]
     across, above = request_height(words, art), max(request_height(*own) for own in each)
     title = 170 if any(args.under) or any(m["badge"] for m in models) else 110
-    page = Page(inner + 2 * EDGE, EDGE + across + above + title + large + GAP + below + tall + 140)
+    band = above + title + large + GAP + below + 10  # one row of models, down to where its numbers begin
+    page = Page(inner + 2 * EDGE, EDGE + across + sum(band + high + 2 * GAP for high in tall) + 130 - 2 * GAP)
     y = EDGE
     if across:
         request(page, words, art, args.caption, EDGE, y, inner, across - GAP)
         y += across
-    starts = [EDGE + i * (column + GAP) for i in range(many)]
-    for i, (m, x) in enumerate(zip(models, starts)):
-        if any(each[i]):
-            request(page, *each[i], args.caption, x, y, column, above - GAP)
-        top = y + above
-        taken = page.badge(x + column, top, *m["badge"]) + GAP if m["badge"] else 0
-        size, lines = wrapped(m["name"], column - taken, 80, range(76, 34, -4), True)
-        page.text(x, top, lines[0], size, colors[i], True)
-        if args.under[i]:
-            size, lines = wrapped(args.under[i], round(column * 0.7) if taken else column, 60, range(46, 30, -2))
-            page.text(x, top + 92, lines[0], size)
-        page.picture(m["big"], x, top + title, column, large)
-        if shown:
-            around(page, m, x, top + title + large + SEAM, column, below - GAP, (row, small, low, third, deep), args.notes[i])
-    table(page, columns, rows, EDGE, page.dots.shape[0] - tall - 130, inner, tall)
+    for at, n, mine, high in zip(starts, args.rows, tables, tall):
+        for i, m in enumerate(models[at : at + n], at):
+            x = EDGE + (i - at) * (column + GAP)
+            if any(each[i]):
+                request(page, *each[i], args.caption, x, y, column, above - GAP)
+            top = y + above
+            taken = page.badge(x + column, top, *m["badge"]) + GAP if m["badge"] else 0
+            size, lines = wrapped(m["name"], column - taken, 80, range(76, 34, -4), True)
+            page.text(x, top, lines[0], size, colors[i], True)
+            if args.under[i]:
+                size, lines = wrapped(args.under[i], round(column * 0.7) if taken else column, 60, range(46, 30, -2))
+                page.text(x, top + 92, lines[0], size)
+            page.picture(m["big"], x, top + title, column, large)
+            if shown:
+                around(page, m, x, top + title + large + SEAM, column, below - GAP, (row, small, low, third, deep), args.notes[i])
+        table(page, mine, rows, EDGE, y + band, inner, high)
+        y += band + high + 2 * GAP
     size, lines = wrapped(judged, inner, 96, range(36, 28, -2))
     for i, line in enumerate(lines):
         page.text(EDGE, round(page.dots.shape[0] - 108 + i * size * 1.25), line, size, SOFT)
@@ -640,7 +694,7 @@ def run(args, work):
     if solid:
         judged = stats.basis(args.target, next((m["role"] for m in reversed(solid) if m["role"] != "master"), "master"))
     for m, big in zip(models, args.big):
-        m["big"] = portraits(m, big, args, work, *plan(len(models), not args.photo), moment)
+        m["big"] = portraits(m, big, args, work, *plan(max(args.rows), not args.photo), moment)
     if args.photo:
         photos(args, models, work)
         return ""

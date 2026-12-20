@@ -62,6 +62,8 @@ Add `--copies master` to see the original models or `--copies both` to put one o
 
 `--all` adds `goblin-master.png` and `goblin-master-vs-game.png` for the last model. Add `--photo` for just the portraits.
 
+Give it as many models as you like. Past four they go on in rows, each row with its numbers under it, and `--columns` sets how many stand side by side. With `--photo`, `--across` puts a heading over each column and `--down` a caption over each row, so a grid can set every design beside the model made from it. `--big front` shows a model straight from the front, or from any other side, to hold beside a drawing of that side.
+
 ## What you need
 
 - [Blender](https://www.blender.org/download/), which is free, and Python 3.9 or newer. It's being built on Blender 5.3 and is meant for 4.5 onwards.

@@ -26,6 +26,7 @@ These commands in [scripts](scripts) do what eyes and hands can't. All but the f
     python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   your image tool's paint on the model, in a light game copy
     python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
     python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
+    python3 scripts/show.py design.png game/Fox.glb -o match.png --photo --big "" front   their picture beside your model from the same side
 
 ## Decide what it is
 
@@ -76,4 +77,4 @@ Give the file, the design and the person's own words to another agent that start
 
 For a scene, reopen the `.blend` you're handing over. Move the camera well to one side and play it. What comes into view behind things? What passes in front of what? Move a lamp. Do the shadows and reflections follow? Restore the view and light and film every frame from that file. If anything needs drawing over the film, it's still missing from the scene.
 
-Give them the game file, the editable `.blend` it came from and the page `show.py` makes of it. For a scene, add the picture or film you took. If they had a model already, put theirs beside yours on that page. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.
+Give them the game file, the editable `.blend` it came from and the page `show.py` makes of it. For a scene, add the picture or film you took. If they had a model already, put theirs beside yours on that page. If they sent a picture, also put it beside your model seen from the same side, so they see at once whether it's the thing in their picture. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.

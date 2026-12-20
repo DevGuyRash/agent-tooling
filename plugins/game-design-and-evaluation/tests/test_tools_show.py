@@ -211,12 +211,47 @@ class Show(unittest.TestCase):
         self.assertIn("Making", down_to("Heavy.blend")[1])
         self.assertTrue((place / "game-4" / "Heavy.glb").is_file())
 
+    def test_more_models_than_fit_side_by_side_go_on_in_rows(self):
+        names = [f"Row{i}.glb" for i in range(5)]
+        for name in names:
+            shutil.copy(self.work / "Crate.glb", self.work / name)
+        options = ("--short", "--stats", "triangles")
+        self.show(*names[:3], "-o", "three.png", *options)
+        self.assertEqual(self.show(*names, "-o", "five.png", *options).count("triangles 12 (good)"), 5)
+        three, five = self.size("three.png"), self.size("five.png")
+        self.assertEqual(five[0], three[0])  # three and then two, so as wide as three
+        self.assertGreater(five[1], 1.7 * three[1])  # and the second row has its numbers under it too
+        self.show(*names, "-o", "pairs.png", *options, "--columns", "2")
+        self.assertEqual(self.size("pairs.png")[0], 2400)  # as wide as two
+        self.assertGreater(self.size("pairs.png")[1], five[1])
+
+    def test_pictures_stand_in_a_grid_under_headings_and_captions(self):
+        grid = ("Crate.glb", "Turned.glb", "Crate.glb", "Green.png", "-o")
+        self.show(*grid, "grid.png", "--photo", "--columns", "2")
+        wide, tall = self.size("grid.png")
+        self.assertEqual(wide, 3210)  # as wide as two
+        self.assertGreater(tall, 1600)  # and a second row of them
+        self.show(*grid, "headed.png", "--photo", "--columns", "2", "--across", "Before", "After", "--down", "a crate", "the same, and a plain green")
+        self.assertEqual(self.size("headed.png")[0], wide)
+        self.assertGreater(self.size("headed.png")[1], tall)  # the words get strips of their own, so that nothing lies over a picture
+
+    def test_a_side_can_be_the_large_picture_to_hold_beside_a_drawing_of_it(self):
+        self.show("Crate.glb", "Crate.glb", "-o", "sides.png", "--photo", "--big", "front", "back")
+        self.assertIn("FOUND blue|red", self.read("halves.py", "sides.png"))  # the crate's front is blue and the rest of it red
+        self.show("Crate.glb", "Crate.glb", "-o", "usual.png", "--photo")
+        self.assertIn("FOUND neither|neither", self.read("halves.py", "usual.png"))  # the studio shows it from a corner, with both
+        self.assertIn("a flat picture has no front", self.show("Green.png", "-o", "x.png", "--photo", "--big", "front", ok=False))
+
     def test_mistakes_are_named(self):
         for options in ("--copies", "both"), ("--all",):
             self.assertIn("separate portraits", self.show("Crate.glb", "-o", "x.png", *options, "--big", "Green.png", ok=False))
         self.assertIn("Leave --names out", self.show("Crate.glb", "-o", "x.png", "--copies", "both", "--names", "One", ok=False))
         self.assertIn("no such file", self.show("Missing.glb", "-o", "x.png", ok=False))
         self.assertIn("up to 6 of triangles", self.show("Crate.glb", "-o", "x.png", "--stats", "beauty", ok=False))
+        self.assertIn("go with --photo", self.show("Crate.glb", "-o", "x.png", "--across", "One", ok=False))
+        self.assertIn("2 entries for 1 columns", self.show("Crate.glb", "-o", "x.png", "--photo", "--across", "One", "Two", ok=False))
+        self.assertIn("2 entries for 1 rows", self.show("Crate.glb", "Turned.glb", "-o", "x.png", "--photo", "--down", "One", "Two", ok=False))
+        self.assertIn("1 or more", self.show("Crate.glb", "-o", "x.png", "--columns", "0", ok=False))
         self.assertFalse((self.work / "x.png").exists())
 
 
