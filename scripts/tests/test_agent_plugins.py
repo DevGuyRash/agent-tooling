@@ -40,7 +40,8 @@ def entry(plugin, data):
     if client == "codex":
         return {{"pluginId": plugin, "name": name, "marketplaceName": market, "version": data["version"], "enabled": data["enabled"], "installed": True,
                 **({{"installPath": data["root"]}} if data.get("root") else {{}})}}
-    return {{"id": plugin, "version": data["version"], "scope": data.get("scope", "user"), "enabled": data["enabled"]}}
+    return {{"id": plugin, "version": data["version"], "scope": data.get("scope", "user"), "enabled": data["enabled"],
+            **({{"errors": data["errors"]}} if data.get("errors") else {{}})}}
 def latest(plugin):
     name, market = plugin.split("@")
     return state["catalog"][market][name]
@@ -298,6 +299,22 @@ class NativeClientTests(unittest.TestCase):
         lines = result.stdout.splitlines()
         self.assertIn('UPDATE_ALL_ITEM {"subject":"claude-code / alpha@tools","action":"update-plugin","outcome":"passed","before":null,"after":null}', lines)
         self.assertEqual(lines[-1], 'UPDATE_ALL_RESULT {"outcome":"updated","detail":"3 native plugin update command(s) completed; 0 item(s) deferred; 0 failure(s)"}')
+
+    def test_update_defers_a_plugin_its_marketplace_no_longer_offers(self) -> None:
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"},
+                            installed={"alpha@tools": {"version": "0.9.0", "enabled": True},
+                                       "gone@tools": {"version": "1.0.0", "enabled": True,
+                                                      "errors": ["Plugin gone not found in marketplace tools"]}},
+                            catalog={"tools": {"alpha": "1.0.0"}})
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json")
+        report = self.report(result)
+        self.assertEqual(result.returncode, 0, report)
+        self.assertEqual(report["failures"], [])
+        self.assertIn("gone@tools: no longer offered by its marketplace; remove it with: claude plugin uninstall gone@tools", report["deferred"])
+        installed = self.f.read_state("claude")["installed"]
+        self.assertEqual(installed["alpha@tools"]["version"], "1.0.0")
+        self.assertIn("gone@tools", installed)  # updates never uninstall
+        self.assertNotIn(["claude", "plugin", "update", "gone@tools"], [call[:4] for call in self.f.calls()])
 
     def test_update_leaves_app_provided_plugins_from_unlisted_marketplaces_alone(self) -> None:
         self.f.update_state("claude", marketplaces={"tools": "owner/tools"},
