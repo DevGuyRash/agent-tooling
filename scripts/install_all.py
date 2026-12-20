@@ -94,6 +94,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Exact Git executable exposed to marketplace clients (default: /usr/bin/git or PATH).",
     )
     parser.add_argument("--claude-scope", default=os.environ.get("AGENT_TOOLING_CLAUDE_SCOPE", "user"))
+    parser.add_argument("--agy-only", "--antigravity-only", action="store_true", help="Install only the Antigravity app and CLI shared plugins using agy.")
     parser.add_argument("--codex-only", action="store_true")
     parser.add_argument("--claude-only", action="store_true")
     parser.add_argument("--include", action="append", default=[])
@@ -109,6 +110,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args.ref_requested = args.ref is not None
     if args.ref is None:
         args.ref = "main"
+    if args.agy_only and (args.codex_only or args.claude_only):
+        parser.error("--agy-only cannot be combined with another host-only option")
     if args.codex_only and args.claude_only:
         parser.error("--codex-only and --claude-only are mutually exclusive")
     # Native project/local installs record process cwd as projectPath, even
@@ -118,7 +121,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--claude-scope must be user, project, or local")
     args.codex = not args.no_codex and not args.claude_only
     args.claude = not args.no_claude and not args.codex_only
-    if not args.codex and not args.claude:
+    if not args.agy_only and not args.codex and not args.claude:
         parser.error("nothing to install: both Codex and Claude Code are disabled")
     return args
 
@@ -249,7 +252,7 @@ def select(catalogs: Mapping[str, Mapping[str, Identity]], args: argparse.Namesp
     for label, values in (("--include", includes), ("--exclude", excludes)):
         misses = [pattern for pattern in values if not any(fnmatch.fnmatchcase(name, pattern) for name in all_names)]
         if misses:
-            hosts = " or ".join("Claude Code" if host == "claude" else "Codex" for host in enabled)
+            hosts = " or ".join({"claude": "Claude Code", "agy_only": "Antigravity", "codex": "Codex"}[host] for host in enabled)
             raise InstallError(f"{label} pattern(s) matched no {hosts} plugins: {', '.join(misses)}")
     selected: dict[str, dict[str, Identity]] = {}
     for host, catalog in enabled.items():
@@ -908,6 +911,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             public_git,
             environment,
         ) as root:
+            if args.agy_only:
+                if __package__:
+                    from . import agent_plugins
+                else:
+                    import agent_plugins
+                plugins = select({"agy_only": read_catalog(root, "claude")}, args)["agy_only"]
+                with contextlib.nullcontext() if args.dry_run else lifecycle_lock():
+                    try:
+                        agent_plugins.bootstrap_antigravity(root, plugins, args, public_git, environment)
+                    except agent_plugins.PluginError as exc:
+                        raise InstallError(str(exc)) from exc
+                return 0
             catalogs = {
                 host: read_catalog(root, host)
                 for host in ("codex", "claude")

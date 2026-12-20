@@ -189,6 +189,7 @@ Limit the target host when needed:
 ```bash
 scripts/install-all --codex-only
 scripts/install-all --claude-only
+scripts/install-all --agy-only
 ```
 
 The `just` recipe forwards the same flags:
@@ -199,6 +200,12 @@ just install-all --exclude 'software-development'
 
 Use `scripts/install-all --help` for source, scope, host, filter, force, and dry-run options. A source mismatch fails before mutation unless `--replace-marketplace` is explicit; replacement invalidates the matching receipt identity and rematerializes selected plugins while limiting Claude removal to the selected `--claude-scope`. `--force` explicitly reinstalls every selected plugin and permits a downgrade. The script shares the plugin updater's lifecycle lock at `$XDG_STATE_HOME/agent-tooling/agent-plugins.lock`, does not replace or unset `CODEX_HOME`, and prints a restart warning only after replacing a plugin root.
 
+### Antigravity App and CLI
+
+Use `scripts/install-all --agy-only` (also `--antigravity-only`) on Linux with `agy` on PATH. The default two-host invocation is unchanged. The [App and CLI](https://antigravity.google/docs/customization-discovery/) read one global plugin directory. The installer uses the Claude catalog and lets `agy plugin install` convert each selected folder in a private home. It validates the conversion with `agy plugin validate`, publishes the result under `~/.gemini/config/plugins/` and checks discovery with `agy plugin list --json`. The installer and updater share the local receipts there. They preserve disabled choices, unowned folders and edited copies, even with `--force`. Resolve a reported collision or move the edited copy aside and rerun. This installs local plugins without publishing to Google's curated Marketplace.
+
+For a manifest, use `--client antigravity` and a `source` registration with a Git URL and a `.claude-plugin/marketplace.json` containing repository-relative plugin directories. Setup installs missing selections. Update refreshes receipted copies only. For Google's built-in catalogs use `existing`, an explicit `include` list and marketplace `antigravity-plugins-official` or `antigravity-plugins-partners`. [Google requires sign-in](https://antigravity.google/docs/plugins/) for those installs. Sign in with `agy login` and rerun if necessary. An ambiguous installed origin is deferred. Google controls built-in plugin refresh. Run `python3 -m unittest scripts.tests.test_agent_plugins.AntigravityTests` with agy on PATH to include the real local install and update check.
+
 ### Reconcile plugins from a manifest
 
 `scripts/agent_plugins.py` keeps a workstation's plugins in line with a declarative manifest that lists marketplaces from any publisher. `install-all` above bootstraps this repository's own catalog. A configuration repository owns the manifest and runs this updater, so the plugin lifecycle logic lives here once.
@@ -208,7 +215,7 @@ scripts/agent_plugins.py --manifest ~/.config/agent-plugins.json --dry-run
 scripts/agent_plugins.py --manifest PATH --update --result-protocol
 ```
 
-The manifest (`schema_version` 5) names each marketplace's provenance and, per client (`codex`, `claude-code`, `cursor`), its platforms, its registration (`source` with optional `ref` and `sparse_paths`, or `existing` for an app-provided one) and its selection (`all`, or `include` with required `plugins` and listed-only `available_plugins`, each optionally gated by `--profile`). Policies name externally managed plugins and marketplaces, which are never touched, and turn on projection of Codex plugin agents.
+The manifest (`schema_version` 5) names each marketplace's provenance and, per client (`codex`, `claude-code`, `cursor`, `antigravity`), its platforms, its registration (`source` with optional `ref` and `sparse_paths`, or `existing` for an app-provided one) and its selection (`all`, or `include` with required `plugins` and listed-only `available_plugins`, each optionally gated by `--profile`). Policies name externally managed plugins and marketplaces, which are never touched, and turn on projection of Codex plugin agents.
 
 Setup registers missing marketplaces and installs missing selections through the native `codex` and `claude` commands. It never uninstalls. An `existing` marketplace that the host has not registered is reported as deferred while no plugin is required from it, so its listed-only plugins stay optional; requiring a plugin from it still fails. `--update` refreshes the marketplaces of installed plugins and updates them, manual installations included, without installing new catalog members. Plugins an app provides from a marketplace its native inventory does not list, such as Claude Code's `builtin` set, belong to the app and are left alone. A Claude Code plugin that its marketplace no longer offers is reported as deferred with its uninstall command instead of failing the update. After every run the native inventory is checked again: a removed plugin, a changed enabled choice or an update that installed something new is a failure, and native error text is reported verbatim. A marketplace refresh or plugin update that fails with a network-shaped error, such as a timed-out Git clone, is retried twice after 5 and 20 seconds; those operations converge when repeated, so a slow mirror does not fail the run. Registration and installation are not retried. Cursor has no install command, so selected Cursor plugins are fetched with Git and copied into `~/.cursor/plugins/local/<name>/` with receipts; copies with local edits are reported and never overwritten. `--dry-run` reports the operations, `--verify-only` fails unless the selections are present, and `--result-protocol` emits the `UPDATE_ALL_ITEM`/`UPDATE_ALL_RESULT` records an Update All task reads.
 

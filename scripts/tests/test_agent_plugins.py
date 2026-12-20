@@ -388,6 +388,108 @@ def git(*arguments: str, cwd: Path) -> str:
     return subprocess.run([GIT, *arguments], cwd=cwd, env=environment, capture_output=True, text=True, check=True).stdout.strip()
 
 
+class AntigravityTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.f = Fixture(Path(temp.name))
+        self.target = self.f.home / ".gemini/config/plugins/alpha"
+
+    def test_optional_client_and_builtin_marketplace(self) -> None:
+        spec = {"marketplace": "antigravity-plugins-partners", "platforms": ["linux", "darwin", "windows"],
+                "registration": {"mode": "existing"}, "selection": {"mode": "include", "plugins": ["alpha"]}}
+        def run(*args):
+            result = self.f.run("--client", "antigravity", "--format", "json", *args, manifest_value=manifest(antigravity=spec))
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            return json.loads(result.stdout)
+
+        self.assertEqual(run("--defer-missing-client")["deferred"], ["antigravity: missing client"])
+        script = self.f.bin / "agy"
+        script.write_text(f"""#!{sys.executable}
+from pathlib import Path
+import sys, json
+state = Path.home() / "installed"
+if sys.argv[1:] == ["plugin", "list", "--json"]:
+    print(state.read_text() if state.exists() else "[]")
+elif sys.argv[1:] == ["plugin", "install", "alpha@antigravity-plugins-partners"]:
+    state.write_text(json.dumps([dict(name="alpha", marketplace="antigravity-plugins-partners")]))
+else:
+    sys.exit(64)
+""")
+        script.chmod(0o755)
+        self.assertFalse(run("--dry-run")["changed"])
+        self.assertTrue(run()["changed"])
+        self.assertTrue(run("--verify-only")["verified"])
+        self.assertFalse(run()["actions"])
+        spec["marketplace"] = "antigravity-plugins-official"
+        self.assertTrue(run()["deferred"])
+
+    @unittest.skipUnless(shutil.which("agy") and os.name == "posix", "requires agy on PATH")
+    def test_real_merged_catalog_install_update_and_disabled_plugin(self) -> None:
+        executable = Path(shutil.which("agy")).resolve()
+        (self.f.bin / "agy").symlink_to(executable)
+        root = self.f.root / "market"
+        catalog = root / ".claude-plugin"
+        catalog.mkdir(parents=True)
+        (catalog / "marketplace.json").write_text(json.dumps({"name": "agent-tooling", "plugins": [
+            {"name": "alpha", "source": "./plugins/alpha"}]}))
+        folder = root / "plugins/alpha"
+        (folder / ".claude-plugin").mkdir(parents=True)
+        (folder / ".claude-plugin/plugin.json").write_text(json.dumps({"name": "alpha", "version": "1.0.0", "description": "Example"}))
+        skill = folder / "skills/first/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: first\ndescription: Example\n---\nOne\n")
+        git("init", "--quiet", "--initial-branch", "main", cwd=root)
+        git("add", ".", cwd=root)
+        git("commit", "-qm", "one", cwd=root)
+        spec = {"marketplace": "agent-tooling", "platforms": ["linux", "darwin"], "registration": {"mode": "source", "source": str(root)},
+                "selection": {"mode": "include", "plugins": ["alpha"]}}
+        value = manifest(antigravity=spec)
+        value["marketplaces"][0]["provenance"]["kind"] = "platform-official"
+
+        def run(*args):
+            result = self.f.run("--format", "json", "--client", "antigravity", *args, manifest_value=value)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+
+        env = {"HOME": str(self.f.home), "PATH": os.defpath, "XDG_STATE_HOME": str(self.f.root / "xdg-state")}
+        self.assertFalse(run("--dry-run")["changed"])
+        self.assertFalse(self.target.exists())
+        self.assertTrue(run()["verified"])
+        self.assertTrue(run("--verify-only")["verified"])
+        self.assertFalse(run()["actions"])
+        subprocess.run([executable, "plugin", "disable", "alpha"], cwd=self.f.home, env=env, check=True)
+        skill.write_text(skill.read_text().replace("One", "Two"))
+        git("commit", "-qam", "two", cwd=root)
+        self.assertTrue(run("--update")["changed"])
+        installed = self.target / "skills/first/SKILL.md"
+        self.assertIn("Two", installed.read_text())
+        rows = json.loads(subprocess.check_output([executable, "plugin", "list", "--json"], cwd=self.f.home, env=env))
+        self.assertEqual([(row["name"], row["enabled"], row["skills"]) for row in rows], [("alpha", False, ["first"])])
+        command = [sys.executable, str(ENGINE.with_name("install_all.py")), "--agy-only", "--source", str(root), "--include", "alpha"]
+        bootstrap = subprocess.run(command, env={**env, "PATH": str(self.f.bin) + os.pathsep + os.defpath}, capture_output=True, text=True)
+        self.assertEqual(bootstrap.returncode, 0, bootstrap.stderr)
+        self.assertIn("current", bootstrap.stderr)
+        ledger = self.target.parent / ".agent-plugins-local.json"
+        state = json.loads(ledger.read_text())
+        state["pending"] = {"alpha": state["plugins"].pop("alpha")}
+        ledger.write_text(json.dumps(state))
+        bootstrap_env = {**env, "PATH": str(self.f.bin) + os.pathsep + os.defpath}
+        subprocess.run(command, env=bootstrap_env, check=True)
+        self.assertIn("alpha", json.loads(ledger.read_text())["plugins"])
+        different = root.with_name("Market")
+        if not different.exists():
+            shutil.copytree(root, different)
+            other = [str(different) if arg == str(root) else arg for arg in command]
+            refused = subprocess.run(other, env=bootstrap_env, capture_output=True, text=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("source mismatch", refused.stderr)
+            self.assertNotIn("Traceback", refused.stderr)
+        installed.write_text("local edits")
+        self.assertTrue(run("--update")["deferred"])
+        self.assertEqual(installed.read_text(), "local edits")
+
+
 class CursorTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
@@ -423,7 +525,7 @@ class CursorTests(unittest.TestCase):
         return result, json.loads(result.stdout)
 
     def ledger(self) -> dict:
-        return json.loads((self.f.home / ".cursor/plugins" / agent_plugins.CURSOR_LEDGER).read_text())
+        return json.loads((self.f.home / ".cursor/plugins" / agent_plugins.LOCAL_LEDGER).read_text())
 
     def test_setup_copies_compatible_plugins_with_receipts_and_update_follows_upstream(self) -> None:
         result, report = self.run_cursor()
@@ -450,7 +552,7 @@ class CursorTests(unittest.TestCase):
         self.assertEqual(report["actions"], [])
         self.assertIn("alpha@tools: local edits since installation block the available update; they are preserved", report["deferred"])
         self.assertEqual((self.local / "alpha/run.sh").read_text(), "#!/bin/sh\necho mine\n")
-        self.assertFalse(any(path.name.startswith(agent_plugins.CURSOR_STAGE) for path in (self.f.home / ".cursor/plugins").iterdir()))
+        self.assertFalse(any(path.name.startswith(agent_plugins.LOCAL_STAGE) for path in (self.f.home / ".cursor/plugins").iterdir()))
 
     def test_unmanaged_directory_is_preserved(self) -> None:
         (self.local / "alpha").mkdir(parents=True)
@@ -514,7 +616,7 @@ class CursorVerifyOnlyTests(unittest.TestCase):
         target = self.plugins / "local/alpha"
         (target / ".cursor-plugin").mkdir(parents=True)
         (target / ".cursor-plugin/plugin.json").write_text('{"name":"alpha","version":"1.0.0"}')
-        (self.plugins / agent_plugins.CURSOR_LEDGER).write_text(json.dumps({
+        (self.plugins / agent_plugins.LOCAL_LEDGER).write_text(json.dumps({
             "schema_version": 1, "plugins": {"alpha": {
                 "plugin": "alpha@tools", "marketplace_id": "tools", "source": self.source,
                 "ref": "main", "sparse_paths": [], "commit": "a" * 40, "path": "plugins/alpha",
@@ -666,11 +768,11 @@ class FailureContainmentTests(unittest.TestCase):
     def test_interrupted_fallback_replacement_restores_the_previous_copy(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             home = Path(raw) / ".cursor"
-            stage = home / "plugins" / (agent_plugins.CURSOR_STAGE + "x")
+            stage = home / "plugins" / (agent_plugins.LOCAL_STAGE + "x")
             (stage / ("alpha" + agent_plugins.DISPLACED)).mkdir(parents=True)
             (stage / ("alpha" + agent_plugins.DISPLACED) / "kept.txt").write_text("old\n")
             (home / "plugins/local").mkdir()
-            agent_plugins.CursorClient(home, None, {}, lambda: None).clear_residue()
+            agent_plugins.LocalClient(home, None, {}, lambda: None).clear_residue()
             self.assertEqual((home / "plugins/local/alpha/kept.txt").read_text(), "old\n")
             self.assertFalse(stage.exists())
 
