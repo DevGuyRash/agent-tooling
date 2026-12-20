@@ -68,7 +68,7 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Sculpture, mesh transfer and triangle budgets**
 
-[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles)
+[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset)
 
 **Paint, material and texture delivery**
 
@@ -832,6 +832,49 @@ The exporter made the better copy at nearly three times the triangles it was ask
 
 From the front, the back and at 45° it is the creature in the picture. From the side the hive, which should be as deep as it is wide, is a thin slab, and the drop of honey hangs loose beside it. So the programs carried a worker with less reasoning to the place they carried the lead, and the failure is in the method and not in who runs it. One worker, one brief. Two things in the runbook had to be guessed: whether a limit of three or four sentences covered the fixed ending of each design prompt, and where to keep the first answers when a round was asked again.
 
+### How low can the triangle count go without losing the asset?
+
+**No certified minimum yet.** This study was run and written by the second agent, on another model family, against the first agent's master and game copy.
+
+**Decision.** Minimize the triangle count of a delivered level of detail subject to stated quality, behavior and runtime requirements. The reference must already be acceptable for that use. An exact copy of a defect still fails the design. Specify the visible scale, camera, expected lighting and required movements. Preserve each important feature and physical attachment. Compare the complete file after import, including the worst local error and adverse views. Keep draw calls, texture memory, shader time and vertex cost within their own budgets. Missing evidence stays unassessed. A lower triangle count alone cannot earn a quality grade.
+
+#### A static part-by-part search
+
+A two-metre creature combined organ pipes, arms, keyboards, bellows and a torn cloak. Its master contained nine vertex-colored parts and 6,671,304 triangles. Godot 4.8 generated progressively smaller triangle index sets for each part, using a 60-degree normal merge setting. The [Godot ImporterMesh interface](https://docs.godotengine.org/en/stable/classes/class_importermesh.html) exposes these alternatives. The exported candidates used the source positions, normals and vertex colors at the retained indices. No texture or new material was added.
+
+There is an inexpensive exact test for a finite family. First require each part to pass in isolation, even where other parts normally hide it. Find the cheapest passing level of each part. The sum is a lower bound for any assembly subject to those same requirements. If that particular assembly also passes, the lower bound is attained. If the assembly fails, search the alternatives or leave the minimum unresolved. The argument requires independent per-part choices and additive triangle counts. It does not apply directly to fusing objects, replacing geometry with maps or changing the rig. Isolation can disallow useful simplification of permanently hidden geometry.
+
+The test used square images at 320 and 1,254 pixels, an orthographic width of about 2.013 metres, eight turns at 45-degree intervals, two elevated or lowered views and two opposing diffuse lights. Each pixel had four samples. At each view the sum of absolute coverage changes had to stay within 2% of the summed maximum coverage. Each pixel at least half covered needed a corresponding pixel within a three-by-three neighborhood in both directions. For each light and channel, mean absolute display error on the union could not exceed 3 levels of 255. The mean in every 16-pixel square had to stay within 12 levels. These were experimental limits chosen in advance. [Godot's screen-space LOD settings](https://docs.godotengine.org/en/stable/tutorials/3d/mesh_lod.html) illustrate why viewing scale matters. They do not establish these thresholds as universal perceptual limits.
+
+The isolated checks reduced 58,169,180,160 possible combinations to individual level tests and an assembled check. Every cheaper level of each selected part failed at least one fitting view. The assembled candidates also passed twelve withheld orientations, including near-profile and elevated views. Removing a central keyboard strip or tinting it red failed at both scales. Reopening and rebuilding the two files reproduced identical bytes.
+
+| Frame width | Fewest triangles in this family passing the software test | Worst held assembled 16-pixel-square error of 255 | Godot follow-up |
+|---|---:|---:|---|
+| 320 px | 2,852,218 | 7.77 | Worst local difference 18.91 |
+| 1,254 px | 3,368,746 | 7.59 | One view reached a foreground mean of 3.09 |
+
+The follow-up used five actual engine views at each scale, a colored background, the imported material and a separate lighting setup. Foreground was estimated from pixels different from the background. This did not repeat the entire software test. The discrepancies rule out claiming engine acceptance from software success alone. The source also had floating pipes and inadequate depth. These static fidelity results apply to one input family. They cannot establish recommended budgets.
+
+#### A different minimum for the game file
+
+The existing 9,892-triangle game mesh represented the same creature with paired front and back nets and two 4,096-square textures. A cutout texture decides which fragments survive. Some triangles lie entirely outside the painted material. They can be candidates for removal, but a face invisible at full texture resolution may appear in a filtered distance level. The [glTF mask rule](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) retains equality at the cutoff.
+
+For the restricted operation of deleting whole faces, preserve every face with even one potentially visible material point. Freeze positions, UV coordinates, texture data, material and filtering. For each triangle at each level, maximize bilinearly interpolated alpha over its UV domain. Test texel centers inside the triangle. Split each edge where it crosses the texel grid. Alpha on each segment is quadratic, so evaluate the endpoints and any interior maximum. The remaining cell boundaries are linear and the bilinear function has no strict interior maximum. Trilinear interpolation blends adjacent levels, so it cannot exceed the larger of their two maxima at a given point. For example, a bilinear field x times y restricted to the triangle x ≥ 0, y ≥ 0, x + y ≤ 1 has zero at all three corners but reaches 0.25 at the midpoint of the sloping edge. Corner tests alone can discard visible material.
+
+In this study the cutoff was 0.5. Both mip chains had thirteen levels including the base. They were explicitly generated in Godot, once with ordinary filtering and once with its [alpha-coverage preservation option](https://docs.godotengine.org/en/stable/classes/class_image.html#class-image-method-generate-mipmaps). The shader test was measured separately from the mathematical maximum on the stored texels.
+
+| Filter requirement | Faces removable | Faces required |
+|---|---:|---:|
+| Base texture alone | 606 | 9,286 |
+| Ordinary mip chain | 428 | 9,464 |
+| Both tested mip chains | 252 | 9,640 |
+
+The 9,464-face copy passed the sampled appearance checks, yet 176 removed faces could cross the cutoff under coverage preservation. One cloth triangle reached at most 0.488 with the ordinary chain and 0.748 with coverage preservation. The 9,640-face file passed the appearance limits in 48 comparisons across two sizes, two lights, six new views and the two filter policies. The 9,286-face file failed the preserved-coverage test. A control with a hole cut into the keyboard failed both.
+
+The 9,640 result is a minimum only under this face-preservation definition and these two explicit mip chains. Occlusion, different UV layouts, different samplers, GPU precision, image compression or reauthoring geometry can change the answer. One discarded face was within 0.00013 of the cutoff. Reimporting can change derived data such as tangents. Repeated renders of the unchanged original differed at a few pixels. The test establishes bounded differences. Repeated images can differ even for the same file. The file saved only 1,508 bytes and no new frame-time claim was tested.
+
+Finally, even treating every 9,640-face triangle as opaque, 18,139 of 132,006 side rays through ordinary master surfaces missed all game geometry. The original already missed 17,863 such rays. Filtering out invisible faces changes this optimistic bound even if the rendered image holds. Neither file reproduced the master's profile. A lower-cost representation must first supply the missing side surfaces and meaningful physical connections. No release-quality minimum or animated equivalence was established.
+
 ## What the combined evidence supports
 
 ### A decision with the measurements left in
@@ -1135,7 +1178,7 @@ A generated side view could not be scored, because both subjects with a held-bac
 
 ### The lowest count that still holds
 
-Game copies here were cut to a budget. The better question is how few triangles still look the same. Carry each part at the coarsest net whose depth strays from the master by no more than a stated tolerance, then find the largest tolerance at which an examiner with cameras and lamps nobody tuned for cannot tell the copy from the finest one, and report the whole curve of triangles against what the examiner reads. The first trial should say what "cannot tell" means before any copy is made.
+Game copies here were cut to a budget. The better question is how few triangles still look the same. [A first trial](#how-low-can-the-triangle-count-go-without-losing-the-asset) found two minima under narrow definitions and no certified one: the copy it started from has no sides, and its quality did not rise steadily with its triangles, so a search that halves a tolerance can throw the best candidate away. The next trial needs a representation that has sides and attachments first. Then minimize triangles with quality as the limit that cannot be broken, over kinds of representation as well as sizes, with tests that are shown to catch planted damage.
 
 ### Where the ideas were borrowed from
 
