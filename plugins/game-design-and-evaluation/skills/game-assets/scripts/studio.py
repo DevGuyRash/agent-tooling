@@ -1,5 +1,6 @@
 """Temporary studio and a labelled PNG assembled from Blender renders."""
 
+import colorsys
 import json
 import math
 import os
@@ -64,6 +65,10 @@ def graphics(scene, samples):
     """Draw with the graphics card. Its renderer went by another name before Blender 5."""
     scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0) else "BLENDER_EEVEE_NEXT"
     scene.eevee.taa_render_samples = samples
+
+
+RECOATED = ("flat", "clay", "depth", "pieces")  # looks that swap what each surface is made of and keep its cut-outs. The rest put one material on everything
+FAR, NEAR_FAR = "how far", "near and far"  # the two nodes of a depth coat that the studio sets
 
 
 class Studio:
@@ -144,16 +149,11 @@ class Studio:
         if style == "flat":
             view.use_curve_mapping = False
             render.dither_intensity = 0
-        kept = style in ("color", "night", "flat", "clay")  # the others put one material on everything
-        self.far, self.deep = None, None  # the depth look: what turns distance into colour, and how far either side of the middle near and far lie
+        kept = style in ("color", "night", *RECOATED)  # the others put one material on everything
+        self.far, self.deep = [], None  # the depth look: what turns distance into colour, and how far either side of the middle near and far lie
         if style not in ("color", "night"):
             # Override only the subject. Scene-wide overrides also repaint our scale references.
             override = bpy.data.materials.new("unpainted") if kept else plain_material(style)
-            if style == "depth":
-                self.far = override.node_tree.nodes["how far"]
-                near, far = (looks.in_light(c) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
-                mix = override.node_tree.nodes["near and far"]
-                mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = (*near, 1), (*far, 1)
             for obj in bpy.data.objects:
                 if obj.type not in measure.SOLID:
                     continue
@@ -166,10 +166,21 @@ class Studio:
             for material in bpy.data.materials:
                 if not material.users:
                     continue
-                if style in ("flat", "clay"):
+                if style in RECOATED:
                     recoat(material, style)
                 if material.node_tree and material.use_backface_culling:
                     hide_backs(material)
+        if style == "depth":
+            near, far = ((*looks.in_light(c), 1) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
+            for material in bpy.data.materials:
+                if material.node_tree and FAR in material.node_tree.nodes:
+                    self.far.append(material.node_tree.nodes[FAR])
+                    mix = material.node_tree.nodes[NEAR_FAR]
+                    mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = near, far
+        if style == "pieces":  # colours as far apart round the wheel as any number of pieces allows, in the order of their names
+            pieces = sorted((ob for ob in bpy.data.objects if ob.type in measure.SOLID), key=lambda ob: ob.name)
+            for i, ob in enumerate(pieces):
+                ob.color = (*colorsys.hsv_to_rgb(i * 0.618034 % 1, 0.6, 0.9), 1)
         self.ground = self.extra(
             "look ground", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 1, 2, 3)], (0.07, 0.075, 0.085)
         )
@@ -229,9 +240,9 @@ class Studio:
         lens.type, lens.ortho_scale = "ORTHO", radius * 2.08 * self.scale
         lens.clip_start, lens.clip_end = away * 1e-3, away * 100
         eye.location = Vector(center) * self.scale + eye.rotation_euler.to_matrix() @ Vector((0, 0, away))
-        if self.far:
-            half = (self.deep or radius) * self.scale
-            self.far.inputs["From Min"].default_value, self.far.inputs["From Max"].default_value = away - half, away + half
+        half = (self.deep or radius) * self.scale
+        for far in self.far:
+            far.inputs["From Min"].default_value, far.inputs["From Max"].default_value = away - half, away + half
         return self.expose(label, turn, pixels)
 
     def shoot_again(self, camera):
@@ -354,7 +365,8 @@ def surface_output(material):
 
 
 def recoat(material, style):
-    """Swap what a surface is made of, its own colour without any light or grey clay, and keep its cut-outs and, on clay, its relief."""
+    """Swap what a surface is made of, for its own colour without any light, grey clay, or a coat that tells its depth or its piece,
+    and keep its cut-outs and, on clay, its relief."""
     had_nodes = material.node_tree is not None
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
@@ -378,8 +390,11 @@ def recoat(material, style):
             link(relief.links[0].from_socket, coat.inputs["Normal"])
         seen = alpha and alpha.is_linked  # glass is as solid as the rest, a leaf cut out of a picture isn't
     else:
-        coat = nodes.new("ShaderNodeEmission")
-        own_colour(material, shader, coat.inputs["Color"])
+        if style == "flat":
+            coat = nodes.new("ShaderNodeEmission")
+            own_colour(material, shader, coat.inputs["Color"])
+        else:
+            coat = telling(nodes, link, style)
         seen = alpha and (alpha.is_linked or alpha.default_value < 1)
     if seen:
         mix = nodes.new("ShaderNodeMixShader")
@@ -409,14 +424,9 @@ def own_colour(material, shader, into):
         into.default_value = color.default_value
 
 
-def plain_material(style):
-    material = bpy.data.materials.new("look " + style)
-    wire_up(material)
-    nodes, link = material.node_tree.nodes, material.node_tree.links.new
-    # Draw diagnostic colours without shading or noisy reflections.
+def telling(nodes, link, style):
+    """An unlit coat that tells one thing about a surface in colour, without shading or noisy reflections."""
     emission = nodes.new("ShaderNodeEmission")
-    output = next(n for n in nodes if n.type == "OUTPUT_MATERIAL")
-    link(emission.outputs[0], output.inputs["Surface"])
     if style == "facing":
         side = nodes.new("ShaderNodeNewGeometry")
         mix = nodes.new("ShaderNodeMixRGB")
@@ -433,17 +443,12 @@ def plain_material(style):
     if style == "depth":
         # How far each point is from the camera, as a mix of two colours. The studio says, for every picture, where near and far lie.
         far, mix = nodes.new("ShaderNodeMapRange"), nodes.new("ShaderNodeMixRGB")
-        far.name, mix.name, far.clamp = "how far", "near and far", True
+        far.name, mix.name, far.clamp = FAR, NEAR_FAR, True
         link(nodes.new("ShaderNodeCameraData").outputs["View Z Depth"], far.inputs["Value"])
         link(far.outputs["Result"], mix.inputs["Fac"])
         link(mix.outputs[0], emission.inputs["Color"])
-    if style == "pieces":
-        # Each separate piece in a colour of its own, which Blender draws by lot from the piece's name.
-        each, mixed = nodes.new("ShaderNodeObjectInfo"), nodes.new("ShaderNodeCombineColor")
-        mixed.mode = "HSV"
-        mixed.inputs[1].default_value, mixed.inputs[2].default_value = 0.55, 0.85
-        link(each.outputs["Random"], mixed.inputs[0])
-        link(mixed.outputs[0], emission.inputs["Color"])
+    if style == "pieces":  # each separate piece in the colour the studio gave it
+        link(nodes.new("ShaderNodeObjectInfo").outputs["Color"], emission.inputs["Color"])
     if style == "wire":
         lines, mix = nodes.new("ShaderNodeWireframe"), nodes.new("ShaderNodeMixRGB")
         lines.use_pixel_size, lines.inputs["Size"].default_value = True, 1.1
@@ -455,6 +460,15 @@ def plain_material(style):
         )
         link(lines.outputs[0], mix.inputs["Fac"])
         link(mix.outputs[0], emission.inputs["Color"])
+    return emission
+
+
+def plain_material(style):
+    """One material for everything, which shows a surface itself, also where its own material would cut it away."""
+    material = bpy.data.materials.new("look " + style)
+    wire_up(material)
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    link(telling(nodes, link, style).outputs[0], next(n for n in nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
     return material
 
 

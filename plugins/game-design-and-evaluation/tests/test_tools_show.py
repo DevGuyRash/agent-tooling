@@ -40,6 +40,14 @@ class Show(unittest.TestCase):
         """The box in which two pages of one size differ, as left, top, right, bottom."""
         return tuple(map(int, re.search(r"APART (\d+) (\d+) (\d+) (\d+)", self.read("where.py", one, other)).groups()))
 
+    def inside(self, page, *box):
+        """A box of a page: its mean red, green and blue, and what share of it is red and what share blue."""
+        return tuple(map(float, re.search(r"IN ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", self.read("where.py", page, ",".join(map(str, box)))).groups()))
+
+    def magenta(self, page):
+        """How many of a page's dots are magenta."""
+        return int(re.search(r"MAGENTA (\d+)", self.read("where.py", page)).group(1))
+
     def green(self, page):
         """The box that green fills on a page."""
         return tuple(map(int, re.search(r"BOX (\d+) (\d+) (\d+) (\d+)", self.read("where.py", page)).groups()))
@@ -352,7 +360,8 @@ class Show(unittest.TestCase):
         self.assertIn("shows every side, then beside a person, without colour, its triangles", usual)
         few = ("front", "from below", "its paint alone", "its outline")
         self.assertIn("shows front, from below, then its paint alone, its outline", self.show("Crate.glb", "-o", "few.png", "--stats", "size", "--shots", *few))
-        self.assertEqual(self.size("few.png"), self.size("usual.png"))  # a row of sides and a row of closer looks, as usual
+        self.assertEqual(self.size("few.png")[0], self.size("usual.png")[0])
+        self.assertEqual(self.size("few.png")[1] - self.size("usual.png")[1], 471 - 278)  # two places alone stand as large as closer looks, where six stand small
         self.show("Crate.glb", "-o", "other.png", "--stats", "size", "--shots", "front", "from below", "its paint alone", "which way its faces point")
         left, top, right, bottom = self.apart("few.png", "other.png")
         self.assertGreater(left, 700)  # only the second closer look differs: the crate's outline in one, its faces in the other
@@ -374,10 +383,63 @@ class Show(unittest.TestCase):
         self.assertIn("then beside a person, without colour, its triangles, its paint alone, which way its faces point, how its texture is laid out, its outline, "
                       "how deep it is, its separate pieces", every)
         self.assertGreater(self.size("every.png")[1], self.size("usual.png")[1] + 900)  # two more rows of sides and two more rows of closer looks
-        self.assertIn("moving", self.show("Hopper.glb", "-o", "hop.png", "--stats", "size", "--shots", "front", "moving"))
-        self.assertNotIn("moving", self.show("Crate.glb", "-o", "still.png", "--stats", "size", "--shots", "front", "moving").split("picture:")[0].split("shows")[-1])  # nothing moves it
+        self.assertIn("shows front, then moving", self.show("Hopper.glb", "-o", "hop.png", "--stats", "size", "--shots", "front", "moving"))
+        still = self.show("Crate.glb", "-o", "still.png", "--stats", "size", "--shots", "front", "moving")  # nothing moves it
+        self.assertIn("moving is left out", still)
+        self.assertIn("shows front\n", still)
+        # With nothing left to show there is no row of small pictures at all, also beside a flat picture, and the page is still made.
+        none = self.show("Green.png", "Crate.glb", "-o", "none.png", "--stats", "size", "--shots", "moving")
+        self.assertIn("moving is left out", none)
+        self.assertNotIn("shows", none)
+        self.assertLess(self.size("none.png")[1], self.size("still.png")[1])
         self.assertIn("no such picture", self.show("Crate.glb", "-o", "x.png", "--shots", "sideways", ok=False))
         self.assertIn("leave out", self.show("Crate.glb", "-o", "x.png", "--short", "--shots", "front", ok=False))
+
+    def test_small_pictures_come_in_the_order_asked_and_show_what_they_are_named_for(self):
+        # In the order asked, whichever kind comes first.
+        first = self.show("Signs.glb", "-o", "look-first.png", "--stats", "size", "--shots", "its outline", "front", "back")
+        self.assertIn("shows its outline, then front, back", first)
+        self.assertIn("shows front, back, then its outline", self.show("Signs.glb", "-o", "look-last.png", "--stats", "size", "--shots", "front", "back", "its outline"))
+        self.assertEqual(self.size("look-first.png"), self.size("look-last.png"))
+        left, top, right, bottom = self.apart("look-first.png", "look-last.png")
+        self.assertLess(right, 1600)  # one closer look and two sides, each a third of the page wide, so the last third is the same in both
+        self.assertGreater(bottom - top, 600)  # the two rows have changed places, so the pages differ down both of them
+        # The block's underside is magenta and nothing else of it is, so only a camera below it shows any.
+        for place, below in ("underneath", True), ("from below", True), ("looking up at it", True), ("from above", False), ("looking down on it", False), ("front", False):
+            self.show("Signs.glb", "-o", "place.png", "--stats", "size", "--shots", place)
+            self.assertEqual(self.magenta("place.png") > 500, below, place)
+        # One closer look alone fills the first of three places under the portrait. Where it lies is read off two pages that differ only in it.
+        self.show("Signs.glb", "-o", "deep.png", "--stats", "size", "--shots", "how deep it is")
+        self.show("Signs.glb", "-o", "pieces.png", "--stats", "size", "--shots", "its separate pieces")
+        left, top, right, bottom = self.apart("deep.png", "pieces.png")
+        self.assertLess(left, 120)  # the two pages first differ in the letters of the look's name, in the corner of the first place
+        x, y = 50, top - 21  # where that place begins: at the page's edge, and above its name by the name's own margin
+        # From the front the small block stands nearer than the big one, low in the middle: it is drawn stronger, which in this look is lighter.
+        near, far = self.inside("deep.png", x + 350, y + 380, x + 410, y + 430), self.inside("deep.png", x + 350, y + 70, x + 410, y + 120)
+        self.assertGreater(sum(near[:3]) - sum(far[:3]), 0.45)
+        # Two pieces, two colours: the big block the first of them and the small one the second, by their names.
+        *_, red, blue = self.inside("pieces.png", x, y, x + 760, y + 471)
+        self.assertGreater(red, 0.05)
+        self.assertGreater(blue, 0.01)
+        *_, red, blue = self.inside("deep.png", x, y, x + 760, y + 471)
+        self.assertEqual((red, blue), (0.0, 0.0))  # and neither colour belongs to the picture of depth
+        # An outline is drawn in whatever stands out on the ground under it: light on this look's dark ground, dark on a light one.
+        self.show("Signs.glb", "-o", "outline.png", "--stats", "size", "--shots", "its outline")
+        self.show("Signs.glb", "-o", "outline-light.png", "--stats", "size", "--shots", "its outline", "--ground", "porcelain")
+        middle = x + 330, y + 200, x + 430, y + 300
+        self.assertGreater(sum(self.inside("outline.png", *middle)[:3]), 2.4)
+        self.assertLess(sum(self.inside("outline-light.png", *middle)[:3]), 0.6)
+        self.assertIn("asked for twice", self.show("Signs.glb", "-o", "x.png", "--shots", "front", "front", ok=False))
+
+    def test_a_close_look_ends_where_its_picture_ends(self):
+        told = self.show("Dense.glb", "-o", "dense.png", "--as-is", "--stats", "size", "--shots", "its triangles")
+        self.assertIn("shows its triangles", told)
+        self.show("Dense.glb", "-o", "dense-outline.png", "--as-is", "--stats", "size", "--shots", "its outline")
+        left, top, right, bottom = self.apart("dense.png", "dense-outline.png")
+        x, y = 50, top - 21  # where the one small picture begins, as in the test of what small pictures show
+        # Seen from close the ball fills its picture and is cut at the edge. Above it, beside its name, is the dark ground and not its lines drawn on upward.
+        self.assertLess(sum(self.inside("dense.png", x + 480, y + 8, x + 740, y + 40)[:3]), 0.45)
+        self.assertGreater(sum(self.inside("dense.png", x + 300, y + 200, x + 460, y + 330)[:3]), 0.9)  # and in its middle are the triangles
 
     def test_a_cut_out_picture_stands_on_the_ground(self):
         self.picture("Cutout.png", 400, 300, (230, 230, 230, 0))  # nothing in it covers anything

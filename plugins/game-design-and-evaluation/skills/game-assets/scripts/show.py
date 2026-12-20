@@ -103,6 +103,8 @@ def parse(argv):
     for name in args.shots or ():
         if name not in stats.ANGLES and name not in stats.CLOSER:
             p.error(f"--shots {name}: no such picture. Sides: {', '.join(stats.ANGLES)}. Closer looks: {', '.join(stats.CLOSER)}")
+    if args.shots and len(set(args.shots)) < len(args.shots):
+        p.error("--shots: " + next(name for name in args.shots if args.shots.count(name) > 1) + " is asked for twice")
     if args.shots and (args.short or args.photo):
         p.error("--shots chooses the small pictures of a page, which --short and --photo leave out")
     plain = args.ground.startswith("#") and len(args.ground) == 7 and all(c in "0123456789abcdefABCDEF" for c in args.ground[1:])

@@ -53,6 +53,29 @@ box("Turned", (0.8, 1.2, 1.5), 90)
 box("Hopper", (0.8, 1.2, 1.5), Hop=0.5, Jump=0.1)
 box("Jumper", (0.8, 1.2, 1.5), Hop=0.1, Jump=0.5)
 
+# Two pieces that tell one place for the camera from another: a grey block one metre each way with a yellow top and a magenta
+# underside, and a smaller cyan block standing in front of it.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+block = bpy.context.object
+block.name = "Signs"
+for color in (paint("Grey", (0.5, 0.5, 0.5)), paint("Yellow", (0.9, 0.85, 0.02)), paint("Magenta", (0.9, 0.02, 0.9))):
+    block.data.materials.append(color)
+for face in block.data.polygons:
+    face.material_index = 1 if face.normal.z > 0.5 else 2 if face.normal.z < -0.5 else 0
+bpy.ops.mesh.primitive_cube_add(size=0.5, location=(0, -1.2, 0.25))
+bpy.context.object.name = "Signs front"
+bpy.context.object.data.materials.append(paint("Cyan", (0.02, 0.8, 0.9)))
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Signs.blend"))
+bpy.ops.export_scene.gltf(filepath=str(out / "Signs.glb"), export_format="GLB")
+
+# A ball of 81,920 triangles: so many that a picture of them has to come close to tell them apart.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7, radius=0.5, location=(0, 0, 0.5))
+bpy.context.object.name = "Dense"
+bpy.context.object.data.materials.append(paint("Grey", (0.5, 0.5, 0.5)))
+bpy.ops.export_scene.gltf(filepath=str(out / "Dense.glb"), export_format="GLB")
+
 for name, hue in ("Red yard", (0.8, 0.02, 0.02)), ("Blue yard", (0.02, 0.05, 0.9)):  # a place 30 m across, and what a copy of it in another colour would be
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for k in range(9):
