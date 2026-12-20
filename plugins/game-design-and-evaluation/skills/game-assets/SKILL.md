@@ -27,6 +27,7 @@ These commands in [scripts](scripts) do what eyes and hands can't. All but the f
     python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
     python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
     python3 scripts/show.py design.png game/Fox.glb -o match.png --photo --big "" front   their picture beside your model from the same side
+    python3 scripts/show.py game/Fox.glb -o Fox.png --look ember           the same page in another of seven looks, which --help lists
 
 ## Decide what it is
 

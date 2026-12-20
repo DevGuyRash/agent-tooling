@@ -10,6 +10,7 @@ import bpy
 from mathutils import Euler, Vector
 import numpy as np
 
+import looks
 import measure
 from measure import Problem
 import picture
@@ -71,6 +72,8 @@ class Studio:
     def __init__(self, scratch, reach, args):
         self.width = args.width
         self.scale = 1 / measure.unit()
+        # clear: pictures come without a backdrop, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
+        self.clear, self.person_colour = getattr(args, "clear", False), getattr(args, "person", None)
         style = args.style
         night = self.night = style == "night"
         self.scratch, self.reach = scratch, reach * 2  # Always outside the model, however close the view.
@@ -117,7 +120,8 @@ class Studio:
             if self.lit:
                 for material in bpy.data.materials:
                     keep_glow_in(material)
-        render.use_compositing = render.use_sequencer = render.use_border = render.film_transparent = False
+        render.use_compositing = render.use_sequencer = render.use_border = False
+        render.film_transparent = self.clear
         render.resolution_percentage, render.pixel_aspect_x, render.pixel_aspect_y = 100, 1, 1
         picture = render.image_settings
         if hasattr(picture, "media_type"):
@@ -525,7 +529,8 @@ def make_person(studio):
             (side + "ankle", side + "toe"),
         ]
     names = list(joints)
-    figure = studio.extra("look person", [], [], (0.10, 0.15, 0.21))
+    shown = [((c + 0.055) / 1.055) ** 2.4 for c in looks.colour(studio.person_colour)] if studio.person_colour else (0.10, 0.15, 0.21)
+    figure = studio.extra("look person", [], [], shown)
     figure.data.from_pydata(
         [joints[name][:3] for name in names], [(names.index(a), names.index(b)) for a, b in bones], []
     )
@@ -806,7 +811,8 @@ def beside_person(studio, subject, label, side, turns=0):
         low[2], high[2] = subject.low[2] - 0.2, max(subject.high[2], floor + 1.15)
     radius = float(np.linalg.norm(high - low)) / 2
     studio.set_ground(center, floor, radius)
-    studio.ground.hide_render = studio.person.hide_render = False
+    studio.person.hide_render = False
+    studio.ground.hide_render = studio.clear  # a page that brings its own ground brings the floor too
     tile = studio.shoot(label, (low + high) / 2, radius, 90 * turns, 6, side)
     studio.ground.hide_render = studio.person.hide_render = True
     return tile

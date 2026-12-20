@@ -177,7 +177,8 @@ class Show(unittest.TestCase):
     def test_nothing_lies_over_the_large_picture(self):
         for file in "Crate.glb", "Crate.blend":
             self.show(file, "-o", "green.png", "--short", "--as-is", "--big", "Green.png", "--stats", "size")
-            self.assertIn("GREEN 1.0", self.read("where.py", "green.png").splitlines())
+            seen = float(re.search(r"GREEN ([\d.]+)", self.read("where.py", "green.png")).group(1))
+            self.assertGreater(seen, 0.999)  # all of it but its rounded corners
 
     def test_it_says_which_model_made_each_and_how_hard_it_thought(self):
         told = self.show("Crate.glb", "Turned.glb", "-o", "made.png", "--short", "--model", "Opus", "Astra", "--effort", "25", "high", "--under", "", "old version")
@@ -282,6 +283,18 @@ class Show(unittest.TestCase):
         height = self.size("ground.png")[1]
         self.assertEqual((left, bottom), (0, height - 1))  # under headings it fills its place down to the foot
         self.assertEqual(height - top, self.size("row.png")[1])  # and up to the strip the headings stand in
+
+    def test_a_look_dresses_the_whole_page_and_a_ground_goes_under_its_pictures(self):
+        corner = lambda page: float(re.search(r"CORNER ([\d.]+)", self.read("where.py", page)).group(1))
+        self.show("Crate.glb", "-o", "night.png", "--short", "--stats", "size")
+        self.show("Crate.glb", "-o", "porcelain.png", "--short", "--stats", "size", "--look", "porcelain")
+        self.assertLess(corner("night.png"), 0.2)  # the page itself is dark unless you say
+        self.assertGreater(corner("porcelain.png"), 0.8)
+        self.show("Crate.glb", "-o", "lawn.png", "--photo", "--ground", "#00e619")
+        self.assertEqual(self.green("lawn.png"), (0, 0, 2399, 1599))  # the ground fills the picture from corner to corner
+        seen = float(re.search(r"GREEN ([\d.]+)", self.read("where.py", "lawn.png")).group(1))
+        self.assertTrue(0.5 < seen < 0.99, seen)  # with the crate standing on it
+        self.assertIn("no such ground", self.show("Crate.glb", "-o", "x.png", "--ground", "meadow", ok=False))
 
     def test_a_row_of_low_pictures_keeps_room_for_their_names(self):
         raw = b"".join(b"\x00" + bytes((0, 230, 25)) * 1600 for _ in range(100))
