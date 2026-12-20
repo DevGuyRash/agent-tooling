@@ -31,9 +31,11 @@ ROUND = [i for i, (_, _, up) in enumerate(SIDES) if up == 0]  # the four that te
 EDGE, GAP, SEAM, LINE, TAG = 50, 40, 10, 150, 26
 LABEL = 50  # the letters in the corner of a picture that has no page around it
 HEAD = 110  # the strip a heading or a caption stands in, between pictures that have no page around them
-FLAT = looks.colour(looks.GROUNDS["slate"])  # what a picture is measured on: one plain grey, the same for every model
+FLAT = 0.437, 0.449, 0.467  # what a picture is measured on: one plain grey, the same for every model and no look's to change. It is the studio's old backdrop as it showed
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 MASTER, GAME = ("Master copy", "the heavy original", "ink"), ("Game copy", "what a game loads", "accent")  # what it is, what that means, and its colour in the look
+UNLIKE = "UNLIKE THE MASTER"
+OURS = {stat.title for stat in stats.STATS.values()} | {UNLIKE}  # the numbers this page names itself, written in capitals where they are made and shown in ordinary letters
 
 
 def toned(wears, name):
@@ -78,12 +80,15 @@ class Page:
     def picture(self, image, x, y, w, h, corner=0, floor=True):
         """As large as fits, in the middle. One with see-through parts stands on the look's ground, which fills the space.
         floor: it stands on a floor there and throws a soft shade on it. A picture straight from one side hangs before the ground instead."""
-        image = look.resize(image, (w, h))[:h, :w]
         if image.shape[2] == 4:
+            # Shrinking averages neighbours, and a see-through dot's colour must count for no more than it covers, or edges come out dark.
+            image = look.resize(np.dstack([image[..., :3] * image[..., 3:], image[..., 3:]]), (w, h))[:h, :w]
             room = np.zeros((h, w, 4), np.float32)
             top, left = (h - image.shape[0]) // 2, (w - image.shape[1]) // 2
             room[top : top + image.shape[0], left : left + image.shape[1]] = image
             image = looks.stood(room, self.wears["pictures"], floor)
+        else:
+            image = look.resize(image, (w, h))[:h, :w]
         x, y = x + (w - image.shape[1]) // 2, y + (h - image.shape[0]) // 2
         cover = rounded(image.shape[1], image.shape[0], corner)[..., None] if corner else 1
         here = self.dots[y : y + image.shape[0], x : x + image.shape[1]]
@@ -96,8 +101,9 @@ class Page:
     def tag(self, x, y, words, room=1000, size=TAG):
         """A name in the corner of a picture, on dark glass so that it reads over anything, cut to the room there is."""
         words = cut_short(words, room - 2 * size, size, True)
-        self.panel(x, y, round(wide(words, size, True)) + round(size * 1.3), round(size * 1.8), (0, 0, 0), round(size * 0.9), 0.55)
-        self.text(x + round(size * 0.65), round(y + size * 0.54), words, size, (255, 255, 255), True)
+        glass, letters, cover = looks.GLASS
+        self.panel(x, y, round(wide(words, size, True)) + round(size * 1.3), round(size * 1.7), tuple(round(c * 255) for c in looks.colour(glass)), round(size * 0.85), cover)
+        self.text(x + round(size * 0.65), round(y + size * 0.48), words, size, tuple(round(c * 255) for c in looks.colour(letters)), True)
 
     def badge(self, right, y, words, means, tone):
         """What something is, at the end of a line, so that nothing lies over the picture, and below it what that means for anyone who doesn't know. Gives the width it takes."""
@@ -115,11 +121,11 @@ class Page:
         return across
 
     def meter(self, x, y, w, load, color):
-        """Where a number lies between light work and heavy: three stretches, light, fair and heavy, and a mark on them."""
-        third = w // 3
-        for k in range(3):
-            stretch = tuple(round(c * 255) for c in looks.graded(self.wears["grades"], (k + 0.5) / 3))
-            self.panel(x + k * third + 3, y, third - 6, 10, stretch, 5, 0.34)
+        """Where a number lies between light work and heavy: a stretch for each word a grade can have, and a mark on them."""
+        ends = [0.0, *(min(most, 1.0) for most, _ in stats.WORDS)]
+        for low, high in zip(ends, ends[1:]):
+            stretch = tuple(round(c * 255) for c in looks.graded(self.wears["grades"], (low + high) / 2))
+            self.panel(x + round(low * w) + 3, y, round((high - low) * w) - 6, 10, stretch, 5, 0.34)
         at = x + round(min(max(load, 0.02), 0.98) * w)
         self.panel(at - 15, y - 10, 30, 30, corner=15)
         self.panel(at - 11, y - 6, 22, 22, color, 11)
@@ -152,9 +158,10 @@ def whole(path):
     return dots
 
 
-def on_white(path):
+def given(path):
+    """A picture somebody gave, as it is. A cut-out keeps its see-through parts, so that it stands on the look's ground as a model does."""
     dots = whole(path)
-    return dots[..., :3] * dots[..., 3:] + 1 - dots[..., 3:]
+    return dots if dots[..., 3].min() < 0.999 else dots[..., :3]
 
 
 def wide(words, size, bold=False):
@@ -260,7 +267,7 @@ def closer(subject, args, work, turns, moment):
     it to look. Without one, all of them show their bare form, because the same place on the page shows the same thing for all."""
     view = studio.Studio(work, subject.size, args)
     middle, radius = studio.frame(subject, None)
-    yield "Beside a person", studio.beside_person(view, subject, "", args.width, turns)
+    yield "Beside a person", studio.beside_person(view, subject, "", args.width, turns), ""
     if moment:
         clips, (wanted, share) = subject.clips, moment
         name = next(name for name in clips.entries if called(name) == called(wanted))
@@ -269,16 +276,19 @@ def closer(subject, args, work, turns, moment):
         clips.seek(start + (end - start) * share)
         low, high = measure.bounds(measure.collect())
         words = "Moving" if called(name) == "play" else "Moving: " + name
-        yield words, view.shoot("", (low + high) / 2, float(np.linalg.norm(high - low)) / 2, 40 + 90 * turns, 15, args.width)
+        yield words, view.shoot("", (low + high) / 2, float(np.linalg.norm(high - low)) / 2, 40 + 90 * turns, 15, args.width), ""
         clips.reset()
     for words, style in ([] if moment else [("Without colour", "clay")]) + [("Its triangles", "wire")]:
         bare = studio.Studio(work, subject.size, SimpleNamespace(**{**vars(args), "style": style}))
-        near = 1.0
+        near, aim = 1.0, middle
         if style == "wire":
             # Lines a dot or two apart run together into one blot. So a heavy model is seen from as near as gives each
             # triangle about nine dots, where a model fills a third of its picture.
             near = min(1.0, max(0.04, (args.width**2 / 27 / max(sum(len(p.corners) for p in subject.parts), 1)) ** 0.5))
-        yield words + ", close up" * (near < 1), bare.shoot("", middle, radius * near, 40 + 90 * turns, 15, args.width)
+            if near < 1:  # and aimed at its surface, since the middle of a model in several pieces can be empty air
+                points = np.concatenate([p.points for p in subject.parts])
+                aim = points[np.argmin(np.linalg.norm(points - np.asarray(middle), axis=1))]
+        yield words, bare.shoot("", aim, radius * near, 40 + 90 * turns, 15, args.width), ", close up" * (near < 1)
 
 
 def telling(subject, moves):
@@ -509,8 +519,8 @@ def portraits(model, big, args, work, width, height, moment):
         left, top, right, bottom = outline(plain(tile))  # as near as shows all of it, like the drawing it's held beside
         return cut(tile, (left, top, right, bottom), round((right - left) * 1.1), round((bottom - top) * 1.1))
     if big not in ("", "studio"):
-        return on_white(big)
-    return portrait(opened(file), model["turns"], width, height, work) if model["tiles"] else on_white(file)
+        return given(big)
+    return portrait(opened(file), model["turns"], width, height, work) if model["tiles"] else given(file)
 
 
 def plan(many, page=True):
@@ -533,7 +543,7 @@ def photos(args, models, work):
     starts = list(itertools.accumulate(args.rows, initial=0))
     talls = []
     for at, end in zip(starts, starts[1:]):  # a row is as tall as its tallest picture, and never too low for the names in its corners
-        named = 2 * GAP + round(LABEL * 1.8) if grid and any(labels[at:end]) else 0
+        named = 2 * GAP + round(LABEL * 1.7) if grid and any(labels[at:end]) else 0
         talls.append(max(named, min(height, max(round(m["big"].shape[0] * width / m["big"].shape[1]) for m in models[at:end]))))
     down = args.down + [""] * (len(args.rows) - len(args.down))
     over = [HEAD * (bool(words) + bool(i == 0 and args.across)) for i, words in enumerate(down)]  # the headings stand over the first row's caption
@@ -550,7 +560,7 @@ def photos(args, models, work):
         y += strip
         for x, m, label in zip(itertools.count(0, width + SEAM), models[at:end], labels[at:end]):
             clear = m["big"].shape[2] == 4  # it stands on the look's ground, which fills its place. Any other picture carries its own
-            page.picture(m["big"] if clear or not grid else spread(m["big"], width, tall), x, y, width, tall, 18 if grid else 0)
+            page.picture(m["big"] if clear or not grid else spread(m["big"], width, tall), x, y, width, tall, 18 if grid else 0, m["floor"])
             if label:
                 page.tag(x + GAP, y + GAP, label[0].upper() + label[1:], width - GAP, LABEL)
         y += tall + SEAM
@@ -605,7 +615,7 @@ def compose(args, models, judged, work):
             if args.under[i]:
                 size, lines = wrapped(args.under[i], round(column * 0.7) if taken else column, 60, range(46, 30, -2))
                 page.text(x, top + 92, lines[0], size, page.tone("soft"))
-            page.picture(m["big"], x, top + title, column, large, 28)
+            page.picture(m["big"], x, top + title, column, large, 28, m["floor"])
             if shown:
                 around(page, m, x, top + title + large + SEAM, column, below - GAP, (row, small, low, third, deep), args.notes[i])
         table(page, mine, rows, EDGE, y + band, inner, high)
@@ -633,10 +643,10 @@ def around(page, model, x, y, w, h, sizes, note):
         page.picture(framed(tile, box, across * near, down * near, small, low), x + j % row * (small + SEAM), y + j // row * (low + SEAM), small, low, 16, floor=False)
         page.tag(x + j % row * (small + SEAM) + 12, y + j // row * (low + SEAM) + 12, SIDES[j][0], small)
     under = y + h - deep
-    for j, (words, tile) in enumerate(model["closer"]):
+    for j, (words, tile, more) in enumerate(model["closer"]):  # more: what to add to its name on the page alone
         box = outline(plain(tile))
         page.picture(framed(tile, box, (box[2] - box[0]) * 1.06, (box[3] - box[1]) * 1.06, third, deep), x + j * (third + SEAM), under, third, deep, 16)
-        page.tag(x + j * (third + SEAM) + 12, under + 12, words, third)
+        page.tag(x + j * (third + SEAM) + 12, under + 12, words + more, third)
 
 
 def head(columns):
@@ -657,7 +667,7 @@ def table(page, models, rows, x, y, w, h):
             size, lines = wrapped(name, room - 30, 50, range(38, 26, -2), True)
             page.text(at, y + 38, lines[0], size, color, True)
             if role == "master":
-                page.text(at, y + 88, "Not judged, since no game loads it", 30, soft)
+                page.text(at, y + 88, "Not judged, since no game loads it", 32, soft)
         y += head(models)
     scale = min(300, round(room * 0.36))  # how long a meter is
     said = False
@@ -665,8 +675,8 @@ def table(page, models, rows, x, y, w, h):
         top = y + i * LINE
         if i or len(models) > 1:
             page.panel(x + 44, top, w - 88, 2, page.tone("faint"), 1)
-        page.text(x + 52, top + 32, cell.title.capitalize(), 40, ink, True)
-        size, lines = wrapped(cell.means, first - 80, 44, range(30, 24, -2))
+        page.text(x + 52, top + 32, cell.title.capitalize() if cell.title in OURS else cell.title, 40, ink, True)
+        size, lines = wrapped(cell.means, first - 80, 44, range(34, 26, -2))
         page.text(x + 52, top + 90, lines[0], size, soft)
         for at, (_, _, _, cells) in zip(starts, models):
             mine = cells.get(cell.title)
@@ -683,13 +693,13 @@ def table(page, models, rows, x, y, w, h):
             note = mine.note
             while ". " in note and wide(note, 28) > room - 40:  # what comes first matters most
                 note = note.rpartition(". ")[0]
-            size, lines = wrapped(note, room - 40, 44, range(30, 24, -2))
+            size, lines = wrapped(note, room - 40, 44, range(34, 26, -2))
             page.text(at, top + 94, lines[0], size, soft)
             if judged:
                 right = at + room - 40
                 if not said:  # what the two ends of a meter mean, once
-                    page.text(right - scale, top + 14, "light work", 22, soft)
-                    page.text(right - round(wide("heavy", 22)), top + 14, "heavy", 22, soft)
+                    page.text(right - scale, top + 10, "light work", 26, soft)
+                    page.text(right - round(wide("heavy", 26)), top + 10, "heavy", 26, soft)
                     said = True
                 page.meter(right - scale, top + 56, scale, mine.load, color)
 
@@ -703,7 +713,7 @@ def request(page, words, art, caption, x, y, w, h):
     page.panel(x, y, w, h, corner=32, lifted=True)
     left, right = x + 56, x + w - 40
     if art:
-        art = on_white(art)
+        art = given(art)
         strip = 54  # what the picture is, under it
         k = min((h - 80 - strip) / art.shape[0], (w * 0.5 if words else w - 80) / art.shape[1])
         across, down = round(art.shape[1] * k), round(art.shape[0] * k)
@@ -767,6 +777,7 @@ def run(args, work):
         judged = stats.basis(args.target, next((m["role"] for m in reversed(solid) if m["role"] != "master"), "master"))
     for m, big in zip(models, args.big):
         m["big"] = portraits(m, big, args, work, *plan(max(args.rows), not args.photo), moment)
+        m["floor"] = big not in stats.SIDES  # a picture straight from one side stands on nothing
     if args.photo:
         photos(args, models, work)
         return ""
@@ -781,16 +792,16 @@ def run(args, work):
         if heavy and m["tiles"]:
             tiles = m["tiles"] if m["turns"] or heavy["turns"] else [plain(t) for t in sides(opened(m["file"]), args, work, frame=heavy["frame"])]
             average, (worst, *_) = look.apart(heavy["tiles"], tiles)
-            m["cells"].append(stats.Cell("UNLIKE THE MASTER", "how far its pictures are off, over six sides", f"{average:.1%}", f"{worst:.0%} at the worst spot"))
+            m["cells"].append(stats.Cell(UNLIKE, "how far its pictures are off, over six sides", f"{average:.1%}", f"{worst:.0%} at the worst spot"))
         if not m["tiles"]:
             m["cells"] = [stats.Cell(stats.STATS["triangles"].title, stats.STATS["triangles"].means, "none", "A flat picture, not a 3D model")]
         for fact in filter(None, extra.split(";")):
             what, _, number = fact.partition("=")
-            m["cells"].append(stats.Cell(what.strip().upper(), "", number.strip()))
+            m["cells"].append(stats.Cell(what.strip(), "", number.strip()))  # under the name they gave it
         lines.append(m["file"].name + f" by {maker}" * bool(maker) + ": " + "; ".join(f"{c.title.lower()} {c.number}" + f" ({c.word})" * bool(c.word) + f", {c.note[:1].lower()}{c.note[1:]}" * bool(c.note) for c in m["cells"]))
     compose(args, models, judged, work)
     seen = next((m["closer"] for m in solid if not args.short), ())
-    return "\n".join([*lines, judged, *["shows every side, then " + ", ".join(words.lower() for words, _ in seen)] * bool(seen)]).strip() + "\n"
+    return "\n".join([*lines, judged, *["shows every side, then " + ", ".join(words.lower() for words, *_ in seen)] * bool(seen)]).strip() + "\n"
 
 
 def main(work):

@@ -64,7 +64,7 @@ Add `--copies master` to see the original models or `--copies both` to put one o
 
 Give it as many models as you like. Past four they go on in rows, each row with its numbers under it, and `--columns` sets how many stand side by side. With `--photo`, `--across` puts a heading over each column and `--down` a caption over each row, so a grid can set every design beside the model made from it. `--big front` shows a model straight from the front, or from any other side, to hold beside a drawing of that side.
 
-`--look` dresses the whole page. It is `night` unless you say, and there are `ember`, `abyss`, `aurora`, `dusk`, `moss` and the light `porcelain`. A look sets the ground of the page itself, its panels and letters, and the lit ground its pictures stand on. `--ground` changes only what the pictures stand on, by one of those names, `studio`, `slate`, or a plain colour such as `"#101418"`. Every number that has a limit shows its grade as a word, a colour and a mark on a small meter from light work to heavy.
+`--look` dresses the whole page. It is `night` unless you say, and there are `ember`, `abyss`, `aurora`, `dusk`, `moss` and the light `porcelain`. A look sets the ground of the page itself, its panels and letters, and the lit ground its pictures stand on. `--ground` changes only what the pictures stand on. It takes the name of a ground, which are `studio` (the one `night` uses), `ember`, `abyss`, `aurora`, `dusk`, `moss`, `porcelain` and the old flat grey `slate`, or a plain colour such as `"#101418"`. Every number that has a limit shows its grade as a word, a colour and a mark on a small meter from light work to heavy.
 
 ## What you need
 

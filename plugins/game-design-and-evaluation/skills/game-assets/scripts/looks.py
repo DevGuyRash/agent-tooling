@@ -26,13 +26,14 @@ GROUNDS = {
     "dusk": dict(sweep=("#1a1326", "#0b070c"), pools=[(0.5, 0.78, 0.50, "#ff7a3c", 0.34), (0.5, 0.30, 0.60, "#7c5cff", 0.16)], floor=0.05, dim=0.5),
     "moss": dict(sweep=("#141c16", "#060907"), pools=[(0.5, 0.40, 0.62, "#a9d18a", 0.28)], floor=0.04, dim=0.6),
     "porcelain": dict(sweep=("#f4f2ee", "#d9d5ce"), pools=[(0.5, 0.36, 0.70, "#ffffff", 0.55)], floor=-0.035, dim=0.22),
-    "slate": "#5d6068",  # the flat grey every picture used to stand on
+    "slate": "#707478",  # close to the flat grey every picture used to stand on
 }
 
 # A look dresses the whole page. page: the ground of the page itself. pictures: the ground its pictures stand on, a name
 # from GROUNDS. panel and edge: what words and numbers lie on, and the fine line along its top. ink, soft and faint: letters
 # from loud to quiet, and the rules between lines. accent: the one colour that names things. grades: from light work for a
-# machine to heavy, each checked to read on its panel. person: the figure that stands beside a model for scale.
+# machine to heavy, each at least 4.5 times as light or as dark as its panel, which a test holds them to. person: the figure
+# that stands beside a model for scale.
 LOOKS = {
     "night": dict(page=dict(sweep=("#141821", "#07080b"), pools=[(0.5, 0.0, 0.55, "#33406a", 0.38)], dim=0.35), pictures="studio",
                   panel="#171b24", edge="#2b3140", ink="#f3f4f7", soft="#9ea6b8", faint="#303646", accent="#e8c170",
@@ -54,8 +55,12 @@ LOOKS = {
                  grades=("#6fe3a1", "#bfe070", "#f5d061", "#f59e57", "#f2706b"), person="#a9c0ab"),
     "porcelain": dict(page=dict(sweep=("#f3f2ef", "#e2dfd9"), pools=[(0.5, 0.0, 0.6, "#ffffff", 0.6)], dim=0.10), pictures="porcelain",
                       panel="#fbfaf8", edge="#ffffff", ink="#16181d", soft="#5d6370", faint="#dcd8d0", accent="#8a5a12",
-                      grades=("#1f8a4c", "#5c8a14", "#a07800", "#c4580c", "#be2828"), person="#6f7a8c"),
+                      grades=("#17743f", "#4a7410", "#806000", "#a84a08", "#b02222"), person="#6f7a8c"),
 }
+
+
+# What a name on a picture lies on, its letters, and how much the glass hides. The same in every look, since a picture can be any colour.
+GLASS = "#000000", "#ffffff", 0.55
 
 
 def chosen(look, ground=""):
@@ -80,32 +85,37 @@ def ground(look, width, height, horizon=None, middle=0.5):
     recipe = GROUNDS.get(look, look) if isinstance(look, str) else look
     if isinstance(recipe, str):
         return np.broadcast_to(np.array(colour(recipe), np.float32), (height, width, 3)).copy()
-    down, across = np.mgrid[0.5:height, 0.5:width]
-    down, across = down / height, (across - width / 2) / height  # in picture heights, so a pool is round whatever the shape
+    dots = np.empty((height, width, 3), np.float32)
     top, foot = (np.array(colour(c), np.float32) for c in recipe["sweep"])
-    share = (down**1.4)[..., None]
-    dots = top * (1 - share) + foot * share
-    if recipe.get("floor") and horizon is not None:
-        below = np.clip((down - horizon) / max(1 - horizon, 1e-3), 0, 1)
-        edge = np.clip((down - horizon) / 0.012 + 0.5, 0, 1)  # a floor curves up into the wall behind it, so its edge is soft
-        lit = np.exp(-((across - (middle - 0.5) * width / height) / 0.85) ** 2)  # and only where the light falls, so no line runs from edge to edge
-        dots = dots + (recipe["floor"] * np.exp(-below * 3.2) * edge * edge * (3 - 2 * edge) * lit)[..., None]  # it catches light just beyond that edge and loses it toward the viewer
-    for x, y, reach, tint, strength in recipe.get("pools", ()):
-        far = np.hypot(across - (x - 0.5) * width / height, down - y) / reach
-        glow = (strength * np.exp(-far * far * 2.2))[..., None]
-        dots = dots + (np.array(colour(tint), np.float32) - dots) * glow  # light mixes toward its own colour, so a pool never burns out
-    if recipe.get("dim"):
-        corner = np.hypot(across / (0.5 * width / height), (down - 0.5) / 0.5) / 2**0.5
-        dots = dots * (1 - recipe["dim"] * np.clip(corner, 0, 1)[..., None] ** 2.2)
-    # One step of 255 shows as a band on a smooth dark ground. So each dot is nudged by less than a step, the same way every time.
-    y, x = np.mgrid[0:height, 0:width]
-    grain = ((x * 12.9898 + y * 78.233) % 1.0 * 43758.5453) % 1.0 - 0.5
-    return np.clip(dots + grain[..., None].astype(np.float32) / 255, 0, 1).astype(np.float32)
+    column = np.arange(width, dtype=np.float32)[None, :]
+    across = (column + 0.5 - width / 2) / height  # in picture heights, so a pool is round whatever the shape
+    # A strip at a time. A page of many pictures is tens of millions of dots, and working copies of all of it at once would take gigabytes.
+    for start in range(0, height, 256):
+        row = np.arange(start, min(start + 256, height), dtype=np.float32)[:, None]
+        down = (row + 0.5) / height
+        share = (down**1.4)[..., None]
+        strip = np.broadcast_to(top * (1 - share) + foot * share, (len(row), width, 3)).copy()
+        if recipe.get("floor") and horizon is not None:
+            below = np.clip((down - horizon) / max(1 - horizon, 1e-3), 0, 1)
+            edge = np.clip((down - horizon) / 0.012 + 0.5, 0, 1)  # a floor curves up into the wall behind it, so its edge is soft
+            lit = np.exp(-((across - (middle - 0.5) * width / height) / 0.85) ** 2)  # and only where the light falls, so no line runs from edge to edge
+            strip += (recipe["floor"] * np.exp(-below * 3.2) * edge * edge * (3 - 2 * edge) * lit)[..., None]  # it catches light just beyond that edge and loses it toward the viewer
+        for x, y, reach, tint, strength in recipe.get("pools", ()):
+            far = np.hypot(across - (x - 0.5) * width / height, down - y) / reach
+            strip += (np.array(colour(tint), np.float32) - strip) * (strength * np.exp(-far * far * 2.2))[..., None]  # light mixes toward its own colour, so a pool never burns out
+        if recipe.get("dim"):
+            corner = np.hypot(across / (0.5 * width / height), (down - 0.5) / 0.5) / 2**0.5
+            strip *= 1 - recipe["dim"] * np.clip(corner, 0, 1)[..., None] ** 2.2
+        # One step of 255 shows as a band on a smooth dark ground. So each dot is nudged by less than a step, the same way every time.
+        grain = ((column * 12.9898 + row * 78.233) % 1.0 * 43758.5453) % 1.0 - 0.5
+        dots[start : start + len(row)] = np.clip(strip + grain[..., None] / 255, 0, 1)
+    return dots
 
 
 def stood(picture, look, floor=True, shade=0.5):
-    """A picture with see-through parts, stood on a ground. floor: it stands on a floor that begins a little behind its feet,
-    with the soft shade it would throw there. Without one it hangs before the ground, as a picture of one side does."""
+    """A picture with see-through parts, stood on a ground. Its colours come already weighted by how much of each dot they cover,
+    which is how such a picture has to be shrunk if its edges are to stay clean. floor: it stands on a floor that begins a little
+    behind its feet, with the soft shade it would throw there. Without one it hangs before the ground, as a picture of one side does."""
     import numpy as np
 
     height, width = picture.shape[:2]
@@ -117,9 +127,10 @@ def stood(picture, look, floor=True, shade=0.5):
         foot = rows[-1]
         low = alpha[max(foot - max(2, (foot - rows[0]) // 12), 0) : foot + 1].max(0) > 0.5  # what touches the floor
         feet = np.flatnonzero(low)
-        middle, half = (feet[0] + feet[-1]) / 2, max((feet[-1] - feet[0]) / 2, (columns[-1] - columns[0]) * 0.18)
+        middle, half = (feet[0] + feet[-1]) / 2, max((feet[-1] - feet[0]) / 2, (columns[-1] - columns[0]) * 0.18, 1.0)
         dots = ground(look, width, height, (foot - 0.09 * (foot - rows[0])) / height, middle / width)
-        down, across = np.mgrid[0.5:height, 0.5:width]
+        down = (np.arange(height, dtype=np.float32) + 0.5)[:, None]
+        across = (np.arange(width, dtype=np.float32) + 0.5)[None, :]
         far = np.hypot((across - middle) / (half * 1.25), (down - foot) / (half * 0.16 + 2))
-        dots = dots * (1 - shade * np.exp(-far * far * 1.6))[..., None]
-    return dots * (1 - alpha[..., None]) + picture[..., :3] * alpha[..., None]
+        dots *= (1 - shade * np.exp(-far * far * 1.6))[..., None]
+    return dots * (1 - alpha[..., None]) + picture[..., :3]

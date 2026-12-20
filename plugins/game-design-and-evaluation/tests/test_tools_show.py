@@ -44,6 +44,13 @@ class Show(unittest.TestCase):
         """The box that green fills on a page."""
         return tuple(map(int, re.search(r"BOX (\d+) (\d+) (\d+) (\d+)", self.read("where.py", page)).groups()))
 
+    def picture(self, name, width, height, colour):
+        """Writes a plain picture of one colour. A fourth number in the colour is how much of each dot it covers."""
+        raw = b"".join(b"\x00" + bytes(colour) * width for _ in range(height))
+        chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        head = struct.pack(">IIBBBBB", width, height, 8, 6 if len(colour) == 4 else 2, 0, 0, 0)
+        (self.work / name).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
     def size(self, page):
         head = (self.work / page).read_bytes()[:24]
         self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
@@ -178,7 +185,7 @@ class Show(unittest.TestCase):
         for file in "Crate.glb", "Crate.blend":
             self.show(file, "-o", "green.png", "--short", "--as-is", "--big", "Green.png", "--stats", "size")
             seen = float(re.search(r"GREEN ([\d.]+)", self.read("where.py", "green.png")).group(1))
-            self.assertGreater(seen, 0.999)  # all of it but its rounded corners
+            self.assertGreater(seen, 0.9995)  # all of it but its rounded corners, which are less than a name in one of them would take
 
     def test_it_says_which_model_made_each_and_how_hard_it_thought(self):
         told = self.show("Crate.glb", "Turned.glb", "-o", "made.png", "--short", "--model", "Opus", "Astra", "--effort", "25", "high", "--under", "", "old version")
@@ -297,12 +304,54 @@ class Show(unittest.TestCase):
         self.assertIn("no such ground", self.show("Crate.glb", "-o", "x.png", "--ground", "meadow", ok=False))
 
     def test_a_row_of_low_pictures_keeps_room_for_their_names(self):
-        raw = b"".join(b"\x00" + bytes((0, 230, 25)) * 1600 for _ in range(100))
-        chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-        banner = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1600, 100, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-        (self.work / "Banner.png").write_bytes(banner)
+        self.picture("Banner.png", 1600, 100, (0, 230, 25))
         self.show("Crate.glb", "Turned.glb", "Banner.png", "-o", "low.png", "--photo", "--columns", "2")
-        self.assertGreater(self.size("low.png")[1], 1600 + 100)
+        self.assertEqual(self.size("low.png"), (3210, 1600 + 10 + 165))  # the low row is as tall as a name in its corner needs
+
+    def test_what_a_page_says_and_measures_does_not_change_with_its_look(self):
+        said = {}
+        for look, ground in ("night", ()), ("porcelain", ("--ground", "#00e619")):
+            told = self.show("Crate.blend", "Turned.glb", "-o", f"said-{look}.png", "--for", "master", "prop", "--look", look, *ground)
+            said[look] = re.sub("picture: .*", "", told)
+        self.assertIn("Turned.glb: ", said["night"])
+        self.assertIn("unlike the master", said["night"])
+        self.assertEqual(said["night"], said["porcelain"])  # which way each faces, how far the copy is off and every grade are read the same
+        self.assertEqual(self.size("said-night.png"), self.size("said-porcelain.png"))
+
+    def test_the_ground_goes_under_every_picture_of_a_page_and_nowhere_else(self):
+        self.show("Crate.glb", "-o", "lawn-page.png", "--ground", "#00e619", "--stats", "size")
+        left, top, right, bottom = self.green("lawn-page.png")
+        self.assertEqual((left, right), (50, 2349))  # the large picture, from one edge of the page to the other
+        self.assertGreater(bottom - top, 1150 + 400)  # and on down under the sides and the closer looks, which the studio must hand over clear of its own backdrop
+        told = self.read("where.py", "lawn-page.png")
+        self.assertLess(float(re.search(r"CORNER ([\d.]+)", told).group(1)), 0.2)  # and the page itself keeps its own
+        self.assertTrue(0.3 < float(re.search(r"GREEN ([\d.]+)", told).group(1)) < 0.98, told)
+
+    def test_a_grade_shows_in_the_number_its_word_and_its_meter(self):
+        for use in "prop", "crowd":  # two parts to draw are light work for a prop and fair for one of a crowd
+            told = self.show("Crate.glb", "-o", f"graded-{use}.png", "--short", "--as-is", "--stats", "draws", "--for", use)  # as it is: a lighter copy would be made for a crowd
+            self.assertIn("draw calls 2 (%s)" % ("good" if use == "prop" else "fair"), told)
+        width, height = self.size("graded-prop.png")
+        self.assertEqual((width, height), self.size("graded-crowd.png"))
+        left, top, right, bottom = self.apart("graded-prop.png", "graded-crowd.png")
+        self.assertGreater(top, height - 320)  # nothing above the numbers changes
+        self.assertGreater(right, width * 0.8)  # and the mark on the meter, at the far end of the line, moves with the grade
+
+    def test_every_grade_reads_on_its_panel(self):
+        check = (
+            "import looks\n"
+            "light = lambda c: sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), looks.colour(c)))\n"
+            "apart = lambda a, b: (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)\n"
+            "print(min(apart(grade, look['panel']) for look in looks.LOOKS.values() for grade in look['grades']))"
+        )
+        least = float(subprocess.run([sys.executable, "-c", check], text=True, capture_output=True, cwd=KIT, check=True).stdout)
+        self.assertGreaterEqual(least, 4.5)  # what ordinary text needs to be read
+
+    def test_a_cut_out_picture_stands_on_the_ground(self):
+        self.picture("Cutout.png", 400, 300, (230, 230, 230, 0))  # nothing in it covers anything
+        self.show("Cutout.png", "-o", "cut.png", "--photo", "--ground", "#e60019")
+        corner = float(re.search(r"CORNER ([\d.]+)", self.read("where.py", "cut.png")).group(1))
+        self.assertTrue(0.25 < corner < 0.45, corner)  # the red ground shows through it, where it used to be laid on white
 
     def test_a_side_can_be_the_large_picture_to_hold_beside_a_drawing_of_it(self):
         self.show("Crate.glb", "Crate.glb", "-o", "sides.png", "--photo", "--big", "front", "back")
