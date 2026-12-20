@@ -338,10 +338,11 @@ def closer(subject, view, args, work, turns, moment, wanted):
                     aim = points[np.argmin(np.linalg.norm(points - np.asarray(middle), axis=1))]
                     more = ", close up"
             if kind == "depth":
-                # From the front, where depth is what a picture hides. Near and far lie half the model's larger side either way
-                # from its middle, so a model as deep as it is wide or tall runs through both colours and a flat one stays one.
+                # From the front, where depth is what a picture hides. Near and far lie half the model's width either way from its
+                # middle, so a model as deep as it is wide runs through both colours and a flat one stays one. Its height is left
+                # out, or a standing figure, which is far taller than it is deep, would always look flat.
                 size = np.asarray(subject.high) - np.asarray(subject.low)
-                bare.deep, round_, up, more = float(max(size[turns % 2], size[2])) / 2, 90 * turns, 0, ": strong is near"
+                bare.deep, round_, up, more = float(size[turns % 2]) / 2, 90 * turns, 0, ": strong is near"
             tile = bare.shoot("", aim, radius * near, round_, up, args.width)
         taken[name] = words, tile, more
     return [taken[name] for name in wanted]
