@@ -60,15 +60,15 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Evidence, cost and agent behavior**
 
-[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone)
+[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone) · [One design built by hand and from pictures](#one-design-built-by-hand-and-from-pictures)
 
 **Design images, correspondence and camera errors**
 
-[One solid, asked questions](#one-solid-asked-questions) · [A flat face can't be fixed by more detail](#a-flat-face-cant-be-fixed-by-more-detail) · [Parts that only meet themselves](#parts-that-only-meet-themselves) · [Agreement that isn't evidence](#agreement-that-isnt-evidence) · [Two pictures can't expose a wrong camera](#two-pictures-cant-expose-a-wrong-camera) · [A surface without cliffs](#a-surface-without-cliffs) · [What an image generator can be trusted with](#what-an-image-generator-can-be-trusted-with) · [Can a tool find a view that exposes a mistake?](#can-a-tool-find-a-view-that-exposes-a-mistake) · [Two useful views can put a part back](#two-useful-views-can-put-a-part-back) · [A camera error can look like a bad model](#a-camera-error-can-look-like-a-bad-model) · [Can a turntable video give the shape?](#can-a-turntable-video-give-the-shape) · [Can a relit set stand in for a light stage?](#can-a-relit-set-stand-in-for-a-light-stage) · [Which single edits of one picture hold up?](#which-single-edits-of-one-picture-hold-up) · [Does a plain-grey edit grade a shape better than the picture it came from?](#does-a-plain-grey-edit-grade-a-shape-better-than-the-picture-it-came-from) · [Which half of a tilt does a painted direction map carry?](#which-half-of-a-tilt-does-a-painted-direction-map-carry) · [How much depth survives adding up surface directions?](#how-much-depth-survives-adding-up-surface-directions) · [Can painted distance place the parts?](#can-painted-distance-place-the-parts) · [Where should the light be read from?](#where-should-the-light-be-read-from)
+[One solid, asked questions](#one-solid-asked-questions) · [A flat face can't be fixed by more detail](#a-flat-face-cant-be-fixed-by-more-detail) · [Parts that only meet themselves](#parts-that-only-meet-themselves) · [Agreement that isn't evidence](#agreement-that-isnt-evidence) · [Two pictures can't expose a wrong camera](#two-pictures-cant-expose-a-wrong-camera) · [A surface without cliffs](#a-surface-without-cliffs) · [What an image generator can be trusted with](#what-an-image-generator-can-be-trusted-with) · [Can a tool find a view that exposes a mistake?](#can-a-tool-find-a-view-that-exposes-a-mistake) · [Two useful views can put a part back](#two-useful-views-can-put-a-part-back) · [A camera error can look like a bad model](#a-camera-error-can-look-like-a-bad-model) · [Can a turntable video give the shape?](#can-a-turntable-video-give-the-shape) · [Can a relit set stand in for a light stage?](#can-a-relit-set-stand-in-for-a-light-stage) · [Which single edits of one picture hold up?](#which-single-edits-of-one-picture-hold-up) · [Does a plain-grey edit grade a shape better than the picture it came from?](#does-a-plain-grey-edit-grade-a-shape-better-than-the-picture-it-came-from) · [Which half of a tilt does a painted direction map carry?](#which-half-of-a-tilt-does-a-painted-direction-map-carry) · [How much depth survives adding up surface directions?](#how-much-depth-survives-adding-up-surface-directions) · [Can painted distance place the parts?](#can-painted-distance-place-the-parts) · [Where should the light be read from?](#where-should-the-light-be-read-from) · [Can a route match the front and miss the shape?](#can-a-route-match-the-front-and-miss-the-shape) · [Can a generated side drawing supply the depth?](#can-a-generated-side-drawing-supply-the-depth) · [How much of a sculpture can a new drawing settle?](#how-much-of-a-sculpture-can-a-new-drawing-settle)
 
 **Sculpture, mesh transfer and triangle budgets**
 
-[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset) · [Can painted distance say how round a solid is?](#can-painted-distance-say-how-round-a-solid-is) · [Restoring depth without losing a reference view](#restoring-depth-without-losing-a-reference-view) · [Backing color, closed rims and profile fitting](#backing-color-closed-rims-and-profile-fitting)
+[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset) · [Can painted distance say how round a solid is?](#can-painted-distance-say-how-round-a-solid-is) · [Restoring depth without losing a reference view](#restoring-depth-without-losing-a-reference-view) · [Backing color, closed rims and profile fitting](#backing-color-closed-rims-and-profile-fitting) · [Testing whether moving pieces closer makes a working assembly](#testing-whether-moving-pieces-closer-makes-a-working-assembly)
 
 **Paint, material and texture delivery**
 
@@ -80,7 +80,7 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Execution environment and independent inspection**
 
-[Do we need our own engine, and in which language?](#do-we-need-our-own-engine-and-in-which-language) · [A smaller engine made for agents](#a-smaller-engine-made-for-agents) · [What gets lost before anyone edits a model?](#what-gets-lost-before-anyone-edits-a-model) · [What outside work agrees on](#what-outside-work-agrees-on) · [Can overlapping inspectors count what they missed?](#can-overlapping-inspectors-count-what-they-missed)
+[Do we need our own engine, and in which language?](#do-we-need-our-own-engine-and-in-which-language) · [A smaller engine made for agents](#a-smaller-engine-made-for-agents) · [What gets lost before anyone edits a model?](#what-gets-lost-before-anyone-edits-a-model) · [What outside work agrees on](#what-outside-work-agrees-on) · [Can overlapping inspectors count what they missed?](#can-overlapping-inspectors-count-what-they-missed) · [What here counts as verification?](#what-here-counts-as-verification)
 
 ### Why finished models lose what the design picture had
 
@@ -88,11 +88,11 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Evidence.** Thirteen build records show no named use of a Blender server. Nine kept a single Python file and four kept several, built from balls, tubes and lofts. Two of the 13 finished files carried a normal texture. In one build of 504 s, all recorded tool time came to 15 %, and the first look at the model came after 248 s and 13,000 characters of code.
 
-**What it rules out.** A faster connection alone can't fix it, because most of the time went into writing and thinking. A bitmap on every model isn't the cure either. One of the best models in the set had none.
+**What it rules out.** A faster connection alone is unlikely to fix it, because in the one build timed here most of the time went into writing and thinking. A bitmap on every model isn't the cure either. One model we counted among the best in the set had none, though who rated it isn't recorded. The timing comes from one build.
 
 ### Who should say what's wrong with it?
 
-**Theory.** Makers improve a model more when somebody else says what's wrong with it.
+**Theory, seen on one pair of subjects.** Makers improve a model more when somebody else says what's wrong with it.
 
 **Test.** One finished first build of a hypercar by GPT-6.3 Astra on medium, and one of a moth knight by Sonnet 5.5 on medium, each from a single sentence. A fresh agent then got one more round on a copy, with a different start to its instructions each time. The critics saw five pictures of the model and the original sentence, and wrote five notes at most. They didn't change anything.
 
@@ -105,31 +105,33 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Result.** Both blind judges, Opus 5.5 and GPT-6.3 Astra, put the two cars made with Opus's notes above every version that had judged itself, including one with a third round. The two with notes from their own model haven't been judged blind yet.
 
-**Why, as far as we can tell.** It's neither the stronger critic nor the act of writing notes down. The maker that wrote its own was fresh too and hadn't built the first version, yet it picked changes that are easy to make. Agents that only had to look went for the overall shape. Knowing you'll have to do the work seems to shrink what you ask for.
+**What can be said.** Independent notes prompted structural changes on these examples. The two blind judges preferred the cars directed by the stronger reviewer over the self-directed cars they saw. The trial does not identify which reviewer characteristic caused the difference.
 
-**The same reviewer, asked for a verdict, approves.** Release 0.2.0 already told its maker to hand the finished model to a fresh reviewer, who was to say whether it would work in a game and name three changes. All four makers did start one. Two finished before it had answered and cut it off. The other two reviewers, GPT-6.3 Astra on medium, found "no major defects" and suggested softening a reflection. Shown the same two models and asked as the person directing the work what to change next, the same model asked for a new nose, new sides and a new tail on the car, and for reshaped wings, collar, hands and boots on the moth knight. So the question decides what comes back, and the step has to come while the maker still expects to do more work.
+**The same reviewer, asked for a verdict, approves.** Release 0.2.0 already told its maker to hand the finished model to a fresh reviewer, who was to say whether it would work in a game and name three changes. All four makers did start one. Two finished before it had answered and cut it off. The other two reviewers, GPT-6.3 Astra on medium, found "no major defects" and suggested softening a reflection. Shown the same two models and asked as the person directing the work what to change next, the same model asked for a new nose, new sides and a new tail on the car, and for reshaped wings, collar, hands and boots on the moth knight. So in these two builds the question changed what came back. That is two subjects and one reviewer model. It suggests putting the step while the maker still expects to do more work.
 
-**Rounds keep paying for a while.** GPT-6.3 Astra on medium directed another through three more rounds, with a new maker and a new director each time. Four blind judges of the same model put every directed version of its moth knight above the first build and were split between the third and the fourth, where the crisp eyespots on the wings had turned into smudges nobody had asked to change. On a fishing village on a cliff all four put the fourth version first and the first build last. The fourth village was photographed with some waves that were hidden in the others, which may have helped it.
+**More rounds were preferred for a while, by one judge model.** GPT-6.3 Astra on medium directed another through three more rounds, with a new maker and a new director each time. Four blind judges of the same model, which repeats one opinion and doesn't add independent ones, put every directed version of its moth knight above the first build and were split between the third and the fourth, where the crisp eyespots on the wings had turned into smudges nobody had asked to change. On a fishing village on a cliff all four put the fourth version first and the first build last. The fourth village was photographed with some waves that were hidden in the others, which may have helped it.
 
-**It stops paying when one agent does all the rounds.** The same step was written into release 0.2.0 in two ways and built twice each on the moth knight and the car. Told to have a fresh agent direct it, the makers added their own framing and got small notes back. Given the message to send word for word, they went through three or four rounds, and the directors sent them back to the earlier version when it was better. The models still came out no better than with the release. Four blind judges put both moth knights of 0.2.0 above both new ones, and on the car the new ones landed in the middle. The work explains it. A plain build wrote 5,400 to 7,700 tokens. The agents that went through three or four rounds wrote 7,200 to 10,400 for all of them together. Where every round had a new maker, each round had 5,200 to 9,600 to itself. An agent spends about one turn's work on a turn, however many rounds it is asked for.
+**The gain was not seen when one agent did all the rounds.** The same step was written into release 0.2.0 in two ways and built twice each on the moth knight and the car. Told to have a fresh agent direct it, the makers added their own framing and got small notes back. Given the message to send word for word, they went through three or four rounds, and the directors sent them back to the earlier version when it was better. The models still came out no better than with the release. Four blind judges put both moth knights of 0.2.0 above both new ones, and on the car the new ones landed in the middle. The token counts are consistent with that. They are only a few runs. A plain build wrote 5,400 to 7,700 tokens. The agents that went through three or four rounds wrote 7,200 to 10,400 for all of them together. Where every round had a new maker, each round had 5,200 to 9,600 to itself. That suggests an agent spends about one turn's work on a turn, however many rounds it is asked for.
 
-**A new maker for each round helps only if the message survives.** Two more versions of the instructions had the main agent start a new maker for every round. Their models still ranked below the release on the moth knight, and last on the car. In all eight blind rankings by GPT-6.3 Astra the versions from the rounds run outside the plugin came first. The helpers inside had written 1,600 to 3,600 tokens a round. Then the very same message and model went to one agent directly and to another through a main agent told to pass it on word for word. Direct, 7,601 and 7,749 tokens. Through a helper, 6,417 and 8,091, with equally good models. So a helper works as hard as anyone. What differed inside the plugin was what the main agent wrote to it. Those messages are encrypted in the log, so this is inferred from everything else being equal.
+**A new maker for each round helps only if the message survives.** Two more versions of the instructions had the main agent start a new maker for every round. Their models still ranked below the release on the moth knight, and last on the car. In all eight blind rankings by GPT-6.3 Astra the versions from the rounds run outside the plugin came first. The helpers inside had written 1,600 to 3,600 tokens a round. Then the very same message and model went to one agent directly and to another through a main agent told to pass it on word for word. Direct, 7,601 and 7,749 tokens. Through a helper, 6,417 and 8,091, with equally good models. With two runs each and overlapping counts, no difference in effort showed. What differed inside the plugin may have been what the main agent wrote to the helper. Those messages are encrypted in the log, so this is an inference.
 
-**A command that keeps the rounds carries the gain into a plugin.** The command takes the pictures of each version, writes every message to a file and prints one line for the main agent to pass on, so nobody rewords anything. Three rounds, then a fresh judge picks the best of the four versions. The skill around it is about 250 words.
+**A command that keeps the rounds did better than the release, in one judge model's rankings.** The command takes the pictures of each version, writes every message to a file and prints one line for the main agent to pass on, so nobody rewords anything. Three rounds, then a fresh judge picks the best of the four versions. The skill around it is about 250 words.
 
-In its first form every version lay in one folder. All 12 blind rankings put the first version last, so the rounds worked, but the finished models still lost to rounds run by hand. Makers had found the last maker's scripts and patched them, and wrote 2,400 to 4,700 tokens a round.
+In its first form every version lay in one folder. All 12 blind rankings put the first version last, which suggests the rounds helped, but the finished models still lost to rounds run by hand. Makers had found the last maker's scripts and patched them, and wrote 2,400 to 4,700 tokens a round.
 
 Then each version got a folder with nothing in it but the model, and the makers wrote 3,700 to 6,700. Started from the same three models as the rounds run by hand, and ranked four times each by GPT-6.3 Astra on medium, the result beat its starting model in all 12 rankings and both builds of release 0.2.0 in all 8 that included them. It came first on the car every time, was level with the hand-run rounds on the moth knight and slightly behind them on the village. One run for each subject. The main agent wrote 2,200 to 3,000 tokens, all agents together about 17,000 to 21,000, in 14 to 18 minutes on a busy machine.
 
-**From nothing, the first build decides a lot.** The same command was run from a single sentence, with one first version or with three and a fresh agent choosing between them. On the moth knight the run with three came first for all four GPT-6.3 Astra judges on medium and for Opus 5.5 on xhigh. The run with one stayed below the result from the 0.2.0 release. On the car the two families of judge disagreed. GPT-6.3 Astra put both above release 0.2.0 every time, and Opus put both last, below plain Blender. One run each, so this needs more subjects before it settles anything.
+**How far that reaches.** Three subjects, one build each. The 12 and 8 rankings are repeats of one judge, so they measure its noise and not agreement between judges. That judge's model is also a maker model in these studies, and self-preference was not controlled. The same few subjects were used to find the fault, repair it and confirm the repair, and none was held back. No person's preference is recorded in these comparisons. The pattern is consistent with a gain and does not prove one.
 
-**Pictures that don't fill the frame hide faults from everybody who judges them.** The camera fitted the longest side of the model into a square, so a car seen from a corner took up about 570 of 900 pixels across and a thin strip in height. Nobody noticed headlights that looked like cartoon faces, and once they were repaired the agent choosing the best version picked an earlier one. Parts that never show in a render had also counted as part of the model. Measuring what shows in a small test picture and framing that gave about 1,340 pixels across. Four fresh judges then saw the same four versions each way. With the old pictures three chose the second version and one the repaired fourth. With the new ones all four chose the fourth.
+**From nothing, the first build may decide a lot.** The same command was run from a single sentence, with one first version or with three and a fresh agent choosing between them. On the moth knight the run with three came first for all four GPT-6.3 Astra judges on medium and for Opus 5.5 on xhigh. The run with one stayed below the result from the 0.2.0 release. On the car the two families of judge disagreed. GPT-6.3 Astra put both above release 0.2.0 every time, and Opus put both last, below plain Blender. One run each, so this needs more subjects before it settles anything.
 
-**Cost.** On the car the notes cost less work, 12,480 tokens written over two rounds against 18,686 without them. On the moth knight they cost far more, 86,778 tokens in one round against 15,300. One pair for each row, so the size of the effect is open.
+**Pictures that don't fill the frame hide faults from everybody who judges them.** The camera fitted the longest side of the model into a square, so a car seen from a corner took up about 570 of 900 pixels across and a thin strip in height. Nobody noticed headlights that looked like cartoon faces, and once they were repaired the agent choosing the best version picked an earlier one. Parts that never show in a render had also counted as part of the model. Measuring what shows in a small test picture and framing that gave about 1,340 pixels across. Four fresh judges then saw the same four versions each way. With the old pictures three chose the second version and one the repaired fourth. With the new ones all four chose the fourth. This record does not say which framing the rankings above used, and any made with the old pictures rest on pictures that hid faults.
+
+**Cost.** On the car the notes cost less work, 12,480 tokens written over two rounds against 18,686 without them. On the moth knight they cost far more, 86,778 tokens in one round against 15,300. One pair for each row and in opposite directions, so no finding about cost follows.
 
 ### Does a live server make better models?
 
-**Theory, failed as stated.** Models suffer because agents work through scripts and not through a live server.
+**Theory, no gain shown.** Models suffer because agents work through scripts and not through a live server.
 
 **Test and result.** [BlenderArena](https://arxiv.org/html/2612.19785v1) compared the same agents on 154 matched tasks with a server and with plain commands. With vision the server scored 0.83 lower, with an interval from 4.04 lower to 2.25 higher. That was one model, the 48 tasks that required a reference were left out, and the server side could still use plain commands. The evidence shows no gain and doesn't rule out a small one either way.
 
@@ -142,11 +144,11 @@ Then each version got a folder with nothing in it but the model, and the makers 
 | Tokens written, all four | 26,937 | 23,942 | 30,491 |
 | Tokens read, all four | 1,111,570 | 793,988 | 2,557,139 |
 
-The official server has 26 tools. Across four builds agents used one, the one that runs Python. What a server offers on request went unused, so anything it adds has to come back by itself with ordinary code.
+The official server has 26 tools. Across four builds agents used one, the one that runs Python. What the server offered on request went unused, so its other tools were not tested. In these builds anything a server adds would have had to come back by itself with ordinary code.
 
-The plugin helped on the moth knight and not on the car, where one build had loose shards under the body. Its agents stopped after four to five minutes. They opened the main guide and those for shape and texture, and none of them used the commands that make a game version or a page for the person.
+With two builds in each cell and two judges, the plugin ranked higher on the moth knight and not on the car, where one build had loose shards under the body. Its agents stopped after four to five minutes. They opened the main guide and those for shape and texture, and none of them used the commands that make a game version or a page for the person.
 
-**A server of our own, made for agents.** It has three tools, described in about 1,700 tokens. One builds and sends back a picture and a short report after every step, one looks closer, and one finishes the file. The same maker built the same two subjects with it twice.
+**A server of our own, made for agents.** The results below come from two builds of each subject. It has three tools, described in about 1,700 tokens. One builds and sends back a picture and a short report after every step, one looks closer, and one finishes the file. The same maker built the same two subjects with it twice.
 
 - On the moth knight both of its builds ranked above plain Blender and above the official server for all four GPT-6.3 Astra judges, mostly below release 0.2.0, with 3,200 and 3,400 tokens written against 5,400 and 6,600 in plain Blender.
 - On the car it was level with plain Blender and mostly above the official server.
@@ -161,7 +163,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 **Theory, partly.** Keep a single solid from the first minute to the last. Photograph it from somewhere new, have an image generator show what it should look like from there, and accept only what fits the solid already there. Never ask the generator for a measurement. Ask for a change and measure the difference.
 
-**Why it seemed right.** Asked to redraw a picture with one thing changed, the generator left everything else within 0 to 1 dot of where it was at 1,536 dots wide. Asked for distances directly, it got the nearer of two spots wrong often enough to be useless. So the difference between two of its pictures carries measurement, and its stated depth doesn't.
+**Why it seemed right.** Asked to redraw a picture with one thing changed, the generator left everything else within 0 to 1 dot of where it was at 1,536 dots wide. Asked for distances directly, it got the nearer of two spots wrong often enough to be useless. That measures the outline of what stayed put on those pictures. Some edits preserved registration on the tested pictures. A control object can check its own direction or tone, and on [the relighting trial](#can-a-relit-set-stand-in-for-a-light-stage) a well-lit ball and the subject disagreed on the illumination. So a small change outside an edit, or success on a calibration ball, does not make the change inside the subject a physical measurement. Use an edited subject measurement only within a task for which it has independent evidence on the subject. Rendered depths from a known camera and generated brightness maps are different evidence.
 
 **Tests so far.** A character bust, taken round in stages. The rows below are the steps that taught us something.
 
@@ -173,12 +175,12 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 | Side views drawn freely, then each outline used to set the other picture's depth | Real depth front to back for the first time | Two outlines bound the depth. They don't say which part of the surface owns each extreme |
 | Four more angles asked from that deep but damaged solid | Full, deep, matching views, with no second face | Show it the right geometry first. Flat in, flat out. Deep in, deep out |
 | Depth searched dot by dot over seven views | The skin hanging in mid-air was gone. The mouth, the nose and the back of the hair stayed wrong, and they were the places no second picture confirmed | The engine can say where it doesn't know |
-| Six more views, unevenly spaced, taken from that solid | Mouth and nose whole, curls right the whole way round. Dots confirmed by another picture rose from 40–77 % to 69–90 % | A better solid makes a better photograph, and that gets a better answer |
+| Six more views, unevenly spaced, taken from that solid | Mouth and nose whole, curls right the whole way round. Dots confirmed by another picture rose from 40–77 % to 69–90 % | Agreement among pictures rose. Whether the depth is right was not measured on this subject |
 | Broad shape from all views, fine shape of each place from the one that saw it most squarely | Smile lines, eyelids, the folds of an ear and single pearls appeared in the bare shape | Averaging helps broad shape and ruins detail |
 
 **Cost so far.** 26 pictures for the bust, 13 of it and 13 of its surface directions, in five rounds of about two minutes each, plus several minutes of computing.
 
-**Limits.** One subject with one image generator. The last gain came from more views and uneven angles at once, so neither can take the credit alone. Every camera was level, and the underside of the chin came out as a flat shelf because nothing looked up at it. Thin limbs, chains, exact mechanical parts and loose hair are untested.
+**Limits.** One subject with one image generator, and no true shape held back. Pictures can [agree and still be wrong](#agreement-that-isnt-evidence). The last gain came from more views and uneven angles at once, so neither can take the credit alone. Every camera was level, and the underside of the chin came out as a flat shelf because nothing looked up at it. Thin limbs, chains, exact mechanical parts and loose hair are untested.
 
 ### Sculpting, retopology and baking
 
@@ -188,7 +190,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 **What the bake did do.** Given real detail it carried it. A gun went from 92,840 triangles to 35,149 and kept its look. Fine colour contrast suffered more than broad contrast on one character, 22 % kept against 59 %. A bake can never turn a strand that breaks the outline into geometry.
 
-**Theory, holds so far.** A game version keeps the look if hidden and tiny parts go first, the remaining triangles go where they're seen, and the fine relief becomes a normal map.
+**Theory, holds so far on four subjects and our own score.** A game version keeps the look if hidden and tiny parts go first, the remaining triangles go where they're seen, and the fine relief becomes a normal map.
 
 **Test.** Three detailed characters and a centaur, 192,000 to 1,300,000 triangles, taken down to 60,000, 30,000 and 10,000 in steps. Eleven fixed views, three of them close up. Each measure was checked against planted changes first, and a 10° tilt read as 10.0°. "Look kept" is our own blend of outline, surface direction, contrast, brightness and color.
 
@@ -196,7 +198,9 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 |---|---:|---:|---:|
 | Fewer triangles, colors in a texture | 82 % (71) | 62 % (9) | 50 % (10) |
 | The same with a normal map | 84 % (74) | 64 % (3) | 54 % (2) |
-| Hidden parts dropped, triangles where seen, normal map | 84 % (75) | 81 % (72) | 69 % (64) |
+| Hidden parts dropped, triangles where seen, normal map | 84 % (75) | 81 % (72) | 69 % (64) | 
+
+No person judged these. A normal map raised the mean by two points and lowered the worst subject at 30,000 and 10,000 triangles, from 9 to 3 and from 10 to 2.
 
 **Where the plain way breaks.** One character was built from about 1,100 separate pieces. Each has a smallest size it can't shrink below, so at 30,000 triangles the budget ran out and her face and legs vanished.
 
@@ -215,7 +219,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 | QuadriFlow | 0.61 % | 3.53 % | 2.17 % |
 | Rings, closer at the bend | 1.33 % | 2.51 % | 3.73 % |
 
-**How far it reaches.** The reduction steered towards the bend was closest every time and took about 0.6 s. The rings were a simple version, lost the cut ends of the limbs and tore a face into sheets, because a head isn't a tube. At a thirtieth they still folded the tail more smoothly than any reduction, which left creases. So steered reduction is the one to beat, and loops remain open for places seen up close in motion. The last column leaves out the tail, where QuadriFlow failed.
+**How far it reaches.** This is one run on four limbs, with every gap under 4 % of the limb's thickness. The reduction steered towards the bend was closest at each of the three budgets and took about 0.6 s. The rings were a simple version, lost the cut ends of the limbs and tore a face into sheets, because a head isn't a tube. At a thirtieth they still folded the tail more smoothly than any reduction, which left creases. So steered reduction is the one to beat, and loops remain open for places seen up close in motion. The last column leaves out the tail, where QuadriFlow failed.
 
 ### Can the best whole picture lose the eyes?
 
@@ -223,11 +227,11 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 **Test.** Three archived, rigged creatures with 30,523 to 45,950 triangles in the detailed game file, plus a rigid engine with 102,038. These references were already exports. Six camera angles, two distances and two lights per subject. The comparison used a CPU rasterizer with a simple material shader. Error is the mean absolute difference per RGB channel on a 0 to 255 scale over pixels covered by either render. It measures resemblance in this renderer. It says nothing about whether the original design was right.
 
-**Bigger maps, failed as a general answer.** Keeping the cheaper mesh and returning all its detailed maps cut mean close-view error by 51%, 16% and 52% on the creatures and only 1.6% on the engine at 15,251 triangles. The test called for at least 25% at both distances on all four. Maps differed in encoding as well as size. Two older exports had discarded colour samples in their JPEGs. Re-encoding at the same small dimensions helped both. The other two kept their original maps. This finding concerns those files. Current export code already requests full colour sampling when available.
+**Bigger maps, failed as a general answer.** Keeping the cheaper mesh and returning all its detailed maps cut mean close-view error by 51%, 16% and 52% on the creatures and only 1.6% on the engine at 15,251 triangles. The test called for at least 25% at both distances on all four. Maps differed in encoding as well as size. Two older exports had discarded colour samples in their JPEGs. Re-encoding at the same small dimensions helped both. The other two kept their original maps. This finding concerns those files. Current export code already requests full colour sampling when available. A [later comparison](#how-much-can-a-larger-sheet-buy) on other files, with another measure, found that which of map and mesh mattered more varied by subject.
 
 **Geometry.** Position and UV bounds gave a reciprocal match for 126, 277 and 170 connected pieces across the three levels. The engine had different counts and was excluded. Each rendered pixel contributed its error to the reference piece there, or the candidate piece where the reference was empty. A budgeted choice of one mesh per piece minimized the sum of those estimates. Reopening the mixed file matters because neighbouring pieces can now cover each other differently. On six new angles with changed phases and lights, the geometry change alone reduced mean close-view error by 8%, 22% and 8%. The first creature's whole view barely changed.
 
-**A failure hidden by the mean.** A separate moving camera and lamp followed 48 phases of the walk on each creature. Combining the geometry choices with the selected map encodings lowered mean image error on all three. Yet the third creature's two dark eye pieces went from 456 triangles to 128. In a front view, the areas that disagreed with the detailed eye masks rose from 4.9% and 5.0% of their unions to 10.8% and 19.3%. The aggregate rewarded a visibly worse face.
+**A failure hidden by the mean.** A separate moving camera and lamp followed 48 phases of the walk on each creature. Combining the geometry choices with the selected map encodings lowered mean image error on all three. Yet the third creature's two dark eye pieces went from 456 triangles to 128. In a front view, the areas that disagreed with the detailed eye masks rose from 4.9% and 5.0% of their unions to 10.8% and 19.3%. The aggregate rewarded a visibly worse face. The protection in the follow-up below was chosen by hand on the same three creatures, and the second creature was still worse than the original in 24 of 48 frames.
 
 **Follow-up on the same subjects.** Marking only those two pieces by hand on each creature and keeping them at full detail under the same cap brought the third creature's eye disagreement down to 3.3% and 2.6%. All six eyes improved over their original cheap versions in that view. Other parts paid for it.
 
@@ -245,7 +249,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 **Follow-up theory, failed.** If only three numbers are missing, fit the stretch and the up-and-down tilt from one side view and the head is done. Two side views gave stretches of 1.65 and 2.81, each missing the outline by 12 to 13 dots in the middle of the range, on a head 920 dots tall.
 
-**Why it failed, as far as we can tell.** The proof covers one smooth surface. A fringe hangs in front of a forehead, a chin juts over a neck and a collar stands off a chest. The size of each jump is invisible from the front. The two side views agreed with each other far better than either agreed with the stretched front. Half their rows lay within 7.6 dots and they moved together at 0.97.
+**Why it failed, as far as we can tell, from one head and two side views.** The proof covers one smooth surface. A fringe hangs in front of a forehead, a chin juts over a neck and a collar stands off a chest. The size of each jump is invisible from the front. The two side views agreed with each other far better than either agreed with the stretched front. Half their rows lay within 7.6 dots and they moved together at 0.97.
 
 ### Parts that only meet themselves
 
@@ -255,7 +259,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 | What we did | What happened | What it taught |
 | --- | --- | --- |
-| Asked the image generator to repaint each of four views by 13 named parts, left and right told apart | 97.5 to 98.1 % of the outline kept, every leg right in all four | An image generator can label its own pictures |
+| Asked the image generator to repaint each of four views by 13 named parts, left and right told apart | 97.5 to 98.1 % of the outline kept, every leg right in all four | The labels distinguished the legs in these four views of one centaur. Agreement with the outline does not establish the identity of parts on a new subject or which 3D surface receives the paint |
 | Gave each part the width it has from front and back and the depth it has from the sides, and let it continue behind whatever covered it | A whole centaur with four separate legs in under a minute | Four labelled pictures make a better rough body than four pictures |
 | Photographed that rough body from the four corners and asked for it finished | One face, one hammer, four legs, the same belongings in the same places | A rough body with the right depth is enough to ask from |
 | Painted the corner views by numbers too | In one of them the two front legs had swapped colours, with every row still right | Equal heights can't catch twins. The order of the legs from that side can, so the body now undoes such swaps. A wrong body could lock in its own mistake, so settle it with a second view from a corner |
@@ -295,7 +299,7 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 ### A surface without cliffs
 
-**Theory, holds on one subject.** Each view was treated as one rubber sheet, pushed nearer or farther in broad areas. A nose standing in front of a cheek is a cliff, and a sheet that can't tear stretches across it. Searching for the depth of every dot separately, and letting neighbouring dots part where the pictures say so, should remove the skin hanging in mid-air. It did.
+**Theory, holds on one subject.** Each view was treated as one rubber sheet, pushed nearer or farther in broad areas. A nose standing in front of a cheek is a cliff, and a sheet that can't tear stretches across it. Searching for the depth of every dot separately, and letting neighbouring dots part where the pictures say so, should remove the skin hanging in mid-air. By eye it did. No measure of the hanging skin is given.
 
 **Cost.** Seven pictures at 254 depths each took 17 s in Rust with 16 threads. Matching and pushing areas took over three minutes in Python.
 
@@ -305,16 +309,16 @@ The plugin helped on the moth knight and not on the car, where one build had loo
 
 | Asked for | Result | Use it for |
 |---|---|---|
-| The same picture with one part removed, lit differently or opened | 97 to 99 % of the outline shared, 0 to 1 dot of drift | Layers, hidden parts, mouth interiors, states |
+| The same picture with one part removed, lit differently or opened | 97 to 99 % of the outline shared, 0 to 1 dot of drift | Proposals for layers, hidden parts, mouth interiors and states. Outline overlap can't show that what was revealed is right |
 | A depth picture | The nearer of two spots was right 54 % of the time at 2 to 5 cm apart and 83 % beyond 40 cm, on a figure 3.3 m tall | Nothing that needs distance between nearby spots. [Placing whole parts](#can-painted-distance-place-the-parts) is a later, narrower result |
-| A picture of surface directions, with a ball of known shape in the corner to read the colours by | The ball read back to 1 to 3°, 2 to 6° at worst | Fine surface shape, though [the ball grades only itself](#can-a-relit-set-stand-in-for-a-light-stage) and [half of each tilt is missing](#which-half-of-a-tilt-does-a-painted-direction-map-carry) |
+| A picture of surface directions, with a ball of known shape in the corner to read the colours by | The ball read back to 1 to 3°, 2 to 6° at worst | A reading of fine surface shape to be checked on the subject, since [the ball grades only itself](#can-a-relit-set-stand-in-for-a-light-stage) and [half of each tilt is missing](#which-half-of-a-tilt-does-a-painted-direction-map-carry) |
 | The thing from another angle, drawn freely | Two opposite side views agreed on the front outline to 7.6 dots at the median in 920 | Broad depth |
 | Level lines drawn on the surface | Wandered by 3.5 to 4.3 cm on a 3.3 m figure | Too coarse for shape |
-| A printed suit to carry a pose | Drew a second arm | Dropped |
+| A printed suit to carry a pose | Drew a second arm, in one trial | Dropped |
 | A view "straight from the front" of a long body | Came back turned by 25 to 30°. Asked from the pure profile instead, the front came back square | Ask for the long side first, and solve the angle of every picture |
-| A raised arm | A hammer 1.14 m long came back 1.01 m long, and the hand sat beyond the arm's reach | The intent of a pose, never lengths or joints |
+| A raised arm | A hammer 1.14 m long came back 1.01 m long, and the hand sat beyond the arm's reach | The intent of a pose and not lengths or joints, on one hammer |
 
-Repeating a question measures the generator's noise. It doesn't measure its accuracy, since it can repeat a shared mistake perfectly. Put something known in the picture and grade the answer by that.
+Repeating a question measures the generator's noise. It doesn't measure its accuracy, since it can repeat a shared mistake perfectly. Something known in the picture grades the answer about that thing, and the area being asked about needs evidence of its own.
 
 ### Movement
 
@@ -324,7 +328,7 @@ Repeating a question measures the generator's noise. It doesn't measure its accu
 
 **Opening a mouth, reframed.** All 1,014 sampled dots inside the drawn lower teeth lay over beard strands on the closed model. The picture can't become a stretch of the existing surface. It is an excellent list of what has to be built: a cavity, teeth and a tongue.
 
-**Learning how a surface follows, partly.** One gesture at a time, or half of a strap's motion, was held out. Given the other poses as rehearsals and three dots on each small patch, 24 patches on a hand and eight on the strap, learning how the rest follows cut the ninth-decile miss from 2.99 to 1.50 % of length on one hand, from 3.39 to 1.80 % on another and from 1.19 to 0.59 % on a strap. Letting every small neighbourhood turn without stretching cut edges that were off by more than half from 1.47 to 0.52 % on one hand and from 1.69 to 0.61 % on the other. Placing the controls where an earlier pose went wrong hurt both hands and helped the strap.
+**Learning how a surface follows, partly, on two hands and one strap.** One gesture at a time, or half of a strap's motion, was held out. Given the other poses as rehearsals and three dots on each small patch, 24 patches on a hand and eight on the strap, learning how the rest follows cut the ninth-decile miss from 2.99 to 1.50 % of length on one hand, from 3.39 to 1.80 % on another and from 1.19 to 0.59 % on a strap. Letting every small neighbourhood turn without stretching cut edges that were off by more than half from 1.47 to 0.52 % on one hand and from 1.69 to 0.61 % on the other. Placing the controls where an earlier pose went wrong hurt both hands and helped the strap.
 
 **Pushes in place of rehearsals, failed so far.** Twelve small trial pushes predicted an unseen fist no better than distance alone, 4.82 against 4.73 %.
 
@@ -371,7 +375,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 | A rough pick, then a close-up with new numbers | 41 % | 64 % |
 | A rough pick, then close-ups from three sides where a number is the same place in each | 50 % | 67 % |
 
-**What went wrong.** At least one rough pick in ten landed on the wrong area, mostly the left leg for the right. Many of the rest were on the right part, on a smooth stretch with nothing to mark the exact place. Each way was tried once by one or two agents. One of the three sides lay close to the angle of the first picture, which made that version a little easier.
+**What went wrong.** At least one rough pick in ten landed on the wrong area, mostly the left leg for the right. Many of the rest were on the right part, on a smooth stretch with nothing to mark the exact place. Each way was tried once by one or two agents. Model and reasoning effort differ together between the first two rows, so neither can be credited. One of the three sides lay close to the angle of the first picture, which made that version a little easier.
 
 **Theory, failed.** If pointing works, a tool that puts one picked place on another will beat plain code at putting parts back.
 
@@ -390,7 +394,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 ### Where the time and the mistakes go
 
-**Writing and elapsed time were closely associated.** Over 65 finished builds, how long one took followed how much the agent wrote, at a correlation of 0.92 and about 26 tokens a second. A second count over 58 of them agreed. Digits made up 18 % of what was typed, around 1,500 numbers for each model.
+**Writing and elapsed time were closely associated.** Longer builds involved more writing. The records do not isolate a time saving from removing coordinate entry, or compare the total cost of generated images, cache reads, rendering, failed attempts and inspection. Over 65 finished builds, how long one took followed how much the agent wrote, at a correlation of 0.92 and about 26 tokens a second. A second count over 58 of them agreed. Digits made up 18 % of what was typed, around 1,500 numbers for each model.
 
 **What gets repaired.** Sorted by hand, 57 corrections from one long build were a third about parts that didn't touch properly, a third about place, size or pose, and a quarter about form. 51 from another had form first with 16, then contact with 14 and pose or size with 11. Only one was clearly an earlier join broken by a later edit.
 
@@ -409,7 +413,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 | Repaired, a character of 349 parts | 6 of 6 | 6 of 6 |
 | Tokens written for it | 10,190 | 17,707 |
 
-**What we make of it.** It was faster and did no harm, and it fixed slightly fewer. With one run each, 14 against 12 can be chance. On an engine of 1,409 parts the agent with the program fixed 5 of 6 and wrote 10,871 tokens. Without it, 3 of 6 and 22,509 tokens. On a character of 1,864 parts it fixed 6 of 6 with 43,857 in 23 minutes, and the agent without it had saved nothing when it was stopped after 30. Across six models no agent with the program changed a healthy part.
+**What we make of it.** No repair advantage was found, with one run for each side. On the first three models it was faster and changed no healthy part, and it repaired slightly fewer, which at 14 against 12 can be chance. Tokens written went either way by subject. On an engine of 1,409 parts the agent with the program fixed 5 of 6 and wrote 10,871 tokens. Without it, 3 of 6 and 22,509 tokens. On a character of 1,864 parts it fixed 6 of 6 with 43,857 in 23 minutes, and the agent without it had saved nothing when it was stopped after 30. Across six models no agent with the program changed a healthy part. Single runs do not make any of these differences a finding.
 
 ### Can one solver hold everything that has to stay true?
 
@@ -423,13 +427,13 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 ### Whether agents use what we give them
 
-- **Commands were easier to observe than advice.** Seven of seven makers used the measuring tool their own script needed. None of the seven used the painting tool described three times in the text, because it took a finished file and their work lived in a script.
+- **Commands were easier to observe than advice.** These points come from a few builds and single sessions. Seven of seven makers used the measuring tool their own script needed. None of the seven used the painting tool described three times in the text, because it took a finished file and their work lived in a script.
 - **Commands that accept any finished file are picked up. Libraries to import aren't.** One 4,123-line toolkit was never imported by a maker and was removed.
 - **What an agent decides it's making settles the rest.** Runs that set out to make "a scene and a film of it" built a real place. Runs that set out to make "a GIF" drew one.
 - **Check the tool's own log before reading a comparison.** A live connection to Blender looked as if it had made no difference. Its log was empty. Neither agent had called it once, so the two builds were the same setup twice and showed how much luck alone can do.
 - **Having the plugin isn't an advantage by itself.** Two fresh judges both preferred the forest character built without it. On a second subject they split. Both plugin builds had opened a dozen guides and used the tools, so this time reading wasn't the problem. One build each, so luck could explain it.
 - **One word can change the baseline.** Adding "3d" to a vague request made the unassisted results far stronger, so compare with the same words on both sides.
-- **A lead that never opened the skill never used its page.** In one long session the lead agent built its own contact sheets for hours and never ran the command that makes the standard page of a model. Once tried, that command worked unchanged on its files in about a minute. The lead was working from a handoff that listed findings and named no tools. A handoff or a worker's brief has to name the tools it expects to be used.
+- **A lead that never opened the skill never used its page.** In one long session the lead agent built its own contact sheets for hours and never ran the command that makes the standard page of a model. Once tried, that command worked unchanged on its files in about a minute. The lead was working from a handoff that listed findings and named no tools. That suggests naming the expected tools in a handoff or a worker's brief.
 
 ### A smaller engine made for agents
 
@@ -443,7 +447,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 | Horn, at most 20,000 triangles | 119 s, 99 % of faces within 0.76 mm, 174,000 | 108 s, within 0.78 mm, 46,000 |
 | Bison edit | 299 s, 4,000 triangles, closed, 851,000 | 264 s, 3,994 triangles, 956 open edges, 659,000 |
 
-**What it showed.** Quality was level and the smaller engine was neither faster nor cheaper. Pictures of the two bisons look the same. Sculta's agent had 68 of its 78 calls refused, 66 of them for parts passing through each other, before ten went through. The check works, but each refusal costs a round. The 956 open edges on the other side came from deliberately deleting faces that no direction can see, which is common for a static game model. Both agents said they had checked their work.
+**What it showed.** Quality was level and the smaller engine was neither faster nor cheaper. Pictures of the two bisons look the same. Sculta's agent had 68 of its 78 calls refused, 66 of them for parts passing through each other, before ten went through. Whether those refusals were correct was not checked, and each one cost a round. The 956 open edges on the other side came from deliberately deleting faces that no direction can see, which is common for a static game model. Both agents said they had checked their work.
 
 **How far it reaches.** One run each, and the other side had no server, so it says nothing about the official Blender server. Worth keeping is a check that refuses a known bad result. Better would be one that works out a valid alternative itself, in place of 66 refusals.
 
@@ -463,7 +467,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Test.** Compare sixteen directions at 192 pixels. Count pixels that change by at least 16 in any colour channel. Pick one, then test at 448 pixels with a shift of 2% of the view width. A handle, foot and flipper invisible in the usual angled view became visible. A row of trees showed almost twice the changed pixels. On the remaining 41 named meshes of those four models, an oblique shift exposed more pixels in the chosen view than in the usual view 32 times, fewer seven times, with two ties. It beat the median view 40 times. Trying small shifts along three axes during selection gave worse median results at both sizes tried.
 
-**Limits.** Hiding a parent hides its children too. The first attempt to move one lid had no effect because it already had a matrix. Moving its matrix translation fixed that case. The other 40 results repeated exactly. A zero change can mean a broken test. Repeated unchanged renders agreed. Seeing a part does not prove it belongs there. One agent used the local MCP to retrieve the handle and describe both mountings. A second agent saw pixelation in a flipper crop, so the prototype now renders a closer view from the geometry.
+**Limits.** The view is picked by how many pixels change and then judged by how many pixels change at another size, which favours the picked view by its making. Whether that view also shows a different error, the question in the theory, was not measured. Hiding a parent hides its children too. The first attempt to move one lid had no effect because it already had a matrix. Moving its matrix translation fixed that case. The other 40 results repeated exactly. A zero change can mean a broken test. Repeated unchanged renders agreed. Seeing a part does not prove it belongs there. One agent used the local MCP to retrieve the handle and describe both mountings. A second agent saw pixelation in a flipper crop, so the prototype now renders a closer view from the geometry.
 
 ### Two useful views can put a part back
 
@@ -478,7 +482,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 | Two clearest views of that part | 2/3 | 13/22 | 5/8 | 8/12 | 28/45 |
 | Visibility and independent directions | 3/3 | 20/22 | 4/8 | 10/12 | 37/45 |
 
-**Limits.** The middle two controls were added after the first result. The first method declined 25 corrections, the last declined one. Median disagreement on the unused views fell to 33% of the starting amount with the last method. One set of rods looked worse from those angles despite moving closer. The terrain did worse than front and right. The robot supplies almost half the cases. The solver knew the part, the calibrated cameras and the unchanged surroundings. This tests one rigid shift at a time in the same renderer, with no evidence yet for new design, drifting cameras, sculpture, skin, colour or taste. Related work includes [feature-driven inspection](https://link.springer.com/article/10.1007/s00138-020-01116-y) and [semantic view selection](https://www.sciencedirect.com/science/article/pii/S0097849309000259).
+**Limits.** The middle two controls were added after the first result, and every method is compared on the same 45 parts. The first method declined 25 corrections, the last declined one. Median disagreement on the unused views fell to 33% of the starting amount with the last method. One set of rods looked worse from those angles despite moving closer. The terrain did worse than front and right. The robot supplies almost half the cases. The solver knew the part, the calibrated cameras and the unchanged surroundings. This tests one rigid shift at a time in the same renderer, with no evidence yet for new design, drifting cameras, sculpture, skin, colour or taste. Related work includes [feature-driven inspection](https://link.springer.com/article/10.1007/s00138-020-01116-y) and [semantic view selection](https://www.sciencedirect.com/science/article/pii/S0097849309000259).
 
 ### A camera error can look like a bad model
 
@@ -488,7 +492,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **A bounded repair.** Give each part a new shared angle error, randomly signed and between one and six degrees. On the same two references compare no calibration with a search for the angle at which the model as it stands agrees best with the pictures. Three sets of eight angles cost 48 extra renders. With no calibration the solver recovered one of 45 displacements. With calibration it recovered 40, including 36 of the original 37 successes. Unintended moves on the 45 unchanged copies fell from four to zero. Five failures remained on a robot hip, three terrain features and a set of connecting rods.
 
-**How far it reaches.** The experiment uses a single unknown camera angle, the same renderer and fixed surroundings. It checks actual 3D displacement at a fit resolution of 256 pixels. No unknown focal length, pose, lighting, brushwork or design change is involved. The safe conclusion is to establish the camera before moving parts. This is too little evidence to give a tool permission to change arbitrary real models by itself.
+**How far it reaches.** The experiment reuses the same 45 parts and uses a single unknown camera angle, the same renderer and fixed surroundings. It checks actual 3D displacement at a fit resolution of 256 pixels. No unknown focal length, pose, lighting, brushwork or design change is involved. The safe conclusion is to establish the camera before moving parts. This is too little evidence to give a tool permission to change arbitrary real models by itself.
 
 ### Does the expensive part of an eye belong in the texture?
 
@@ -524,7 +528,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Theory, mixed.** If loss is mainly from texture reduction, restoring the original colour map on the lighter mesh should outperform restoring the denser geometry and UV mapping with the small map. The layout must still correspond.
 
-**Test.** Four archived pairs were used for development and ten were withheld. On exactly the shared camera rays in four oblique views, the median drop in linear RGB error was 12.5% for the larger map and 50.6% for the denser mesh at 768 pixels. The latter led in eight cases. The ghost and shopkeeper favoured the map. On another 15 files the denser mesh led on only eight. In a fixed central crop of four 2,048-pixel views on the one engine with a native 4K atlas, going back to 4K from 1K reduced error by 0.77%. Going back to the denser surface with the 1K map reduced it by 74.93%.
+**Test.** Four archived pairs were used for development and ten were withheld. On exactly the shared camera rays in four oblique views, the median drop in linear RGB error was 12.5% for the larger map and 50.6% for the denser mesh at 768 pixels. The latter led in eight cases. The ghost and shopkeeper favoured the map. On another 15 files the denser mesh led on only eight. So which mattered more varied by subject, and no rule for choosing is supported. [The test on three creatures and an engine](#can-the-best-whole-picture-lose-the-eyes) used other subjects, another measure and maps that differed in encoding, and the two have not been reconciled. In a fixed central crop of four 2,048-pixel views on the one engine with a native 4K atlas, going back to 4K from 1K reduced error by 0.77%. Going back to the denser surface with the 1K map reduced it by 74.93%.
 
 **An error a bigger colour texture cannot solve.** Pick the same reduced surface point and collect the original's colours along the rays that see it. The channelwise median gives the minimum absolute deviation for one constant colour. Even granting one freely chosen colour per point left a median 57.3% of the starting error across 14 pairs. This covers 26,034 points visible in two or more of 16 sampled directions, with no mip filtering or view-dependent shader. Missing surfaces do not contribute. The limit is specific to this sample and cannot predict how an arbitrary shader will look.
 
@@ -548,15 +552,15 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 ### Can a turntable video give the shape?
 
-**Failed as a source of shape. Partly open.** Seventy-two outlines of a turning model, carved into a block, gave the right envelope: 98 % outline overlap at a view halfway between two it used and 93 % from 30° above. Every hollow filled in, because no outline shows a dent. With slight camera wobble plus speed drift the horns and tail disappeared and overlap fell to 85 %. The test filled each outline's holes before carving, so holes you can see through went untested, and wobble and drift were never tried apart. A clip works as a ruler for sizes, angles and timing. Depth needs something else, such as learned depth from many views, which is untested.
+**Failed as a source of shape. Partly open.** Carving 72 silhouettes of one turning object reproduced much of the tested outer envelope and lost concavities that did not affect those silhouettes: 98 % outline overlap at a view halfway between two it used and 93 % from 30° above. Every hollow filled in, because no outline shows a dent. With slight camera wobble plus speed drift the horns and tail disappeared and overlap fell to 85 %. The test filled each outline's holes before carving, so holes you can see through went untested, and wobble and drift were never tried apart. It did not test calibrated depth, the appearance from many views or a viewer directing an edit live. A clip works as a ruler for sizes, angles and timing. Depth needs something else, such as learned depth from many views, which is untested.
 
 ### A small judge that runs for free
 
-**Failed.** Small local models ordered 1,268 pairs of finished models, against rankings from our judges, who agree with each other 88 % of the time. The line drawn beforehand was 65 % on subjects a model hadn't seen. "The busier picture wins", with no model at all, reached 66 %. PickScore reached 64 % as it came and 64 % after training on our rankings, SigLIP 2 61 % and 55 %, DINOv2 45 % after training. Three subjects gave training little to learn from, but nothing beat counting edges, so a local judge can't steer a search yet.
+**Failed.** Small local models ordered 1,268 pairs of finished models, against rankings from our judges, who agree with each other 88 % of the time (this record doesn't say whether they were of one model family). The line drawn beforehand was 65 % on subjects a model hadn't seen. "The busier picture wins", with no model at all, reached 66 %. PickScore reached 64 % as it came and 64 % after training on our rankings, SigLIP 2 61 % and 55 %, DINOv2 45 % after training. Three subjects gave training little to learn from, but nothing beat counting edges, so a local judge can't steer a search yet.
 
 ### What outside work agrees on
 
-**Reading, not our measurement.** Projects that never cite each other landed on the same shape. They fix the target before building, check each step with numbers from cameras the builder didn't choose, refuse a step that loses quality and let something other than the builder judge.
+**Reading, not our measurement.** Several separate projects landed on the same shape. They fix the target before building, check each step with numbers from cameras the builder didn't choose, refuse a step that loses quality and let something other than the builder judge.
 
 - A retopology tool for agents rejects a round below 97 % coverage or above 1 % of the model's size in near-worst distance ([QuadLoom](https://github.com/AidenZhao/QuadLoom)).
 - A bake toolkit measures missed rays before baking and keeps, pixel by pixel, the first extrusion that hits cleanly. On its one test model that cut pixels tilted inward from about 7.5 % to between 1 and 2 % ([Scenario skills](https://github.com/scenario-labs/skills)).
@@ -566,7 +570,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 ### Can a ray catch what an outline misses?
 
-**Theory, partly.** Look for a connected patch of first hits that the other copy cannot explain. Use the same camera for both and check in both directions. On a grid of 256 samples across the longest reference dimension, allow two samples laterally and in depth. Flag eight connected failures using four neighbours. These were trial settings.
+**Theory, partly, and sensitive to the sampling grid.** Look for a connected patch of first hits that the other copy cannot explain. Use the same camera for both and check in both directions. On a grid of 256 samples across the longest reference dimension, allow two samples laterally and in depth. Flag eight connected failures using four neighbours. These were trial settings.
 
 **Test.** Two development subjects. Six further files, including two dragons, carried 42 planted shape changes and 18 surface controls. A 99% whole-outline cutoff found 7 changes. Local outlines found 18. Six axial depth views found 31. Four more oblique views brought that to 32. No control raised a depth flag. The controls deliberately preserve two-sided geometry. They include reversed winding and damaged UVs that this check should miss. A separate point-to-triangle measurement, refined in double precision on two selected points, added three of the ten misses at the two-sample scale. Hidden changes can matter to a different question.
 
@@ -580,7 +584,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Test.** One Medium maker used the running Blender through its MCP bridge. Fourteen calls returned a clean scene. The maker compared CPU renders and re-opened the exports. A 7,958-triangle copy of a 47,067-triangle animal had 99.15% outline overlap at rest. The archived 7,963-triangle copy had 49.80%. Omitting the weld still gave 98.96%. The new versions also carried sixteen times the estimated image memory. On four additional pairs, the unchanged procedure reduced the largest patch once and tied three times. There was no matched test of live access against batch.
 
-**Result, partly.** At 128 samples, the 7,958-triangle copy raised a flag at just one of five grid origins in one of five poses. A 4,496-triangle copy raised seven flags in the same 25 conditions. The archive raised 25. At 64 the two new copies raised none. Treat the result near the cutoff as an invitation to inspect the exact view. A rig at rest, a file as loaded and its first animation key can all differ. In a separate hinge example, the two smaller archived copies moved a lid point about 0.95 m between load and the opening's first key. All three exported opening clips rotated about 102 degrees. The corrected exports reduced the discrepancy to about 0.002 m across all three sizes.
+**Result, partly, on one animal.** At 128 samples, the 7,958-triangle copy raised a flag at just one of five grid origins in one of five poses. A 4,496-triangle copy raised seven flags in the same 25 conditions. The archive raised 25. At 64 the two new copies raised none. Treat the result near the cutoff as an invitation to inspect the exact view. A rig at rest, a file as loaded and its first animation key can all differ. In a separate hinge example, the two smaller archived copies moved a lid point about 0.95 m between load and the opening's first key. All three exported opening clips rotated about 102 degrees. The corrected exports reduced the discrepancy to about 0.002 m across all three sizes.
 
 ### When is Shrinkwrap worth keeping?
 
@@ -594,7 +598,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Theory, partly.** Give a fresh Medium maker an existing mesh and six calibrated orthographic views of the intended mesh. Withhold target geometry and seven test cameras. Use the same contour fitter on a development bison and two unseen subjects. Supplied pixel disagreement fell from 388 to 156, 1,956 to 1,946 and 86 to 26. On the other views it went from 682 to 493, 801 to 754 and 438 to 441. Whole-file vertex RMS improved slightly only on the bison. A perfect start and a correct mesh with one camera three degrees off both stayed unchanged.
 
-**Limit.** The supplied views came from the answer. Opposite silhouettes repeat the same constraint. All projections shared a rasterizer. Known vertex correspondence provided a separate check. The trial supports using overlays for broad shape and locating edits. It does not show that independently generated drawings can agree, or that correcting the outline alone recovers a hidden feature.
+**Limit.** Three subjects, one of them used in development. The supplied views came from the answer. Opposite silhouettes repeat the same constraint. All projections shared a rasterizer. Known vertex correspondence provided a separate check. The trial supports using overlays for broad shape and locating edits. It does not show that independently generated drawings can agree, or that correcting the outline alone recovers a hidden feature.
 
 ### Can a part be right on its own and wrong in place?
 
@@ -626,7 +630,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **What a good average hid.** The whale's largest connected depth discrepancy grew from 95 to 100 samples under both fits, even while its overall unmatched hit count fell. The evidence supports offering a reversible trial alongside leaving the reduction alone. More iterations did not increase the number of subjects passing. A closer point on a thin surface can be on its opposite side.
 
-**Scope.** The first pass included a large scenery slab in the whale. The same revised thin-backdrop rule was applied to all four before testing either fit. The live replays returned identical coordinates and indices for all eight fitted arrays. This is a geometry-only test on aggregate, unshaded, fixed meshes with no per-subject parameter changes. Endpoint checks leave adjacent overlaps and motion unverified. No UV, rig, runtime speed or perceived improvement follows. The previously used subjects were new to this fit. They are four subjects, not hundreds of thousands of independent results.
+**Scope.** The first pass included a large scenery slab in the whale. The same revised thin-backdrop rule was applied to all four before testing either fit. The absolute changes are a few hundredths of a percent of span at most. No visible or functional endpoint was measured, and [the fits cost far more time](#can-the-same-fit-buy-10-fewer-triangles) than the native operation. The live replays returned identical coordinates and indices for all eight fitted arrays. This is a geometry-only test on aggregate, unshaded, fixed meshes with no per-subject parameter changes. Endpoint checks leave adjacent overlaps and motion unverified. No UV, rig, runtime speed or perceived improvement follows. The previously used subjects were new to this fit. They are four subjects, not hundreds of thousands of independent results.
 
 ### What does a smaller surface gap cost at first contact?
 
@@ -642,7 +646,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Test.** Borrow two questions from [video coding](https://arxiv.org/abs/2304.12852). At equal cost, how much error remains? At equal error, how much cost can go away? Use native Collapse at targets of 10,000 and 9,000 triangles on exactly the same four references. Keep the same fitting code, both directions and two sets of three independent sample seeds. Reuse the same six cameras. The second set checks numerical stability rather than supplying new views.
 
-**Result, partly.** The smaller unfitted copies matched the two distance targets on none. With a single area-weighted step the bat and ride matched both sets. The shop passed the first and missed the second. The whale missed both. None passed every replacement check. The bat's reflected-direction error rose about 7%. The ride had 427 unmatched hits against 378. The absolute sphere criterion omitted the direction of contact. At a radius of 2% of span the smaller fitted bat's absolute error rose about 1%, while its intrusion tail rose about 40%. Three directions of ideal reflected rays at matched surface samples are a slope diagnostic. They do not measure smooth shading or a baked material.
+**Result, no saving established.** The smaller unfitted copies matched the two distance targets on none. With a single area-weighted step the bat and ride matched both sets. The shop passed the first and missed the second. The whale missed both. None passed every replacement check. The bat's reflected-direction error rose about 7%. The ride had 427 unmatched hits against 378. The absolute sphere criterion omitted the direction of contact. At a radius of 2% of span the smaller fitted bat's absolute error rose about 1%, while its intrusion tail rose about 40%. Three directions of ideal reflected rays at matched surface samples are a slope diagnostic. They do not measure smooth shading or a baked material.
 
 **Cost.** The two proposed fits together took 28 to 41 seconds per 10,000-target case on the test CPU, compared with 0.03 to 0.08 seconds for the native nearest operation. The scopes differ. The timings include checking for some new intersections in the fitter. No game frame, rig, materials or new topology were tested. No general 10% saving follows.
 
@@ -658,13 +662,26 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **Theory, failed as a general assurance.** [Capture–recapture in software inspection](https://doi.org/10.1109/32.852741) suggests estimating the total number of problems from the overlap of two lists. On the four-subject panel the retrospective Chapman estimate from registered depth and center distances with inventory was 28.3 for 28 planted changes. It was 26.1 with the assembly diagnostic. On an earlier six-subject panel, six axial views and the ten views that included them estimated 32 for 42 known changes. A point-distance check with depth estimated 35.1 changes. Two related tests can share their blind spots. An asset with no single agreed list of defects is harder. Keep planted controls and untouched cases. There is no assurance that a clean run means nothing is left to find.
 
+### What here counts as verification?
+
+**Several checks have been tried on evidence the builder did not have, and none gives a calibrated decision to accept a new asset.**
+
+| What exists | What it used | What it showed |
+|---|---|---|
+| [Parts right alone and wrong in place](#can-a-part-be-right-on-its-own-and-wrong-in-place) | 28 planted changes and 12 controls on four subjects, answers opened after the predictions | Depth and labelled-part measures together flagged 25 changes and no control |
+| [A ray check for what an outline misses](#can-a-ray-catch-what-an-outline-misses) | 42 planted changes and 18 controls on six further files | 32 caught with ten depth views, and the result moved with the sampling grid |
+| Movement, pose and appearance checks, among the studies above | Held-out poses, withheld files and views kept back from the fit | Each within the narrow scope of its study |
+| [The test on existing models](#can-a-route-match-the-front-and-miss-the-shape) | 255 models with known geometry and held-back cameras | Front agreement can sit beside a wrong shape, and the confidence labels did not carry over |
+
+**What is missing.** An invented creature has no single hidden answer. The comparisons of a creature with its design reuse their input, so they cannot fail for a view that was never drawn. No confidence label here has been shown to follow real error on a new kind. Planted damage measures detection of the damage that was planted, and says little about how often a good but different answer would be refused. The checks this skill ships report what they find and rarely refuse: [one finished model](#one-design-built-by-hand-and-from-pictures) passed with two printed faults. The open experiment on [gates](#gates-set-on-a-truth-set) says how those might be measured.
+
 ### Can one unfamiliar shape supply its own first template?
 
 **Theory, partly.** Treat a template as a way to carry known locations between designs. The final surface may be built separately on each recipient. Start without a library by making a light copy of one complete example and attaching known points to its triangles. Compare with using an existing artist-built head where one is available.
 
 **Test.** Freeze one fitting program before exposing any challenge subjects. The maker used local surface correspondences in both directions, a smooth displacement field from sparse landmarks, and stiffness relaxed over three stages. Independent makers provided the target files and the withheld locations. The operator ran nine principal pairs under four conditions and two unrelated pairs with no anchors. Thirty-eight runs finished. Inputs included 12 head or 10 organic paired landmarks, none, the same markers displaced by 1% of box diagonal, and a swapped pair. Thirty-four head and 36 organic sites stayed outside the fitting code. All 36 meshes in the nine clean comparisons passed live Blender geometry readback, including rejected fits.
 
-**What transferred.** On the asymmetric head, median withheld-site error fell from 0.963% of target diagonal to 0.264% and its worst site was at 0.808%. On a different profile, the median landed at 0.764% but the throat missed by 6.814%. The archived donor retained all 18,120 face-corner UV addresses on each fit. An address can be unchanged while it rests over the wrong feature. The head targets share ancestry. The profile target is a subdivision of an existing light mesh and is an unusually favorable case for direct reduction.
+**What transferred, between related targets.** On the asymmetric head, median withheld-site error fell from 0.963% of target diagonal to 0.264% and its worst site was at 0.808%. On a different profile, the median landed at 0.764% but the throat missed by 6.814%. The archived donor retained all 18,120 face-corner UV addresses on each fit. An address can be unchanged while it rests over the wrong feature. The head targets share ancestry. The profile target is a subdivision of an existing light mesh and is an unusually favorable case for direct reduction.
 
 **Cold start.** A maker designed a closed organic form with paired wings, eyes and ridges. Reduce the first specimen to 6,000 triangles and use it on two further designs. The median error at 36 unobserved sites fell from 5.57% to 1.73% and from 3.22% to 0.75%. The worst points still missed by 7.72% and 7.32%. The two relatives used different sampling and one used a different profile law. They share procedural detail functions and material coordinates. A separate QuadriFlow run requested 3,000 quads and produced 2,395. Its lower realized budget confounds the comparison.
 
@@ -706,7 +723,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 ### Which single edits of one picture hold up?
 
-**Holds for two rendered subjects.** The generator was asked for one change at a time to a lit picture.
+**Held on two rendered subjects. Whether it carries over to generated designs is untested.** The generator was asked for one change at a time to a lit picture.
 
 | Edit | A plain statue | A bust with dark skin, curls and painted wrinkles |
 |---|---|---|
@@ -739,21 +756,21 @@ A test that would count needs candidates that agree from the front and differ wh
 
 ### How much depth survives adding up surface directions?
 
-**Holds.** Heights added up from the painted directions followed the true heights at 0.95 on the statue and 0.59 on the bust, and reached about half and about a third of the true depth. A second agent added up the true directions themselves and recovered 59 % and 61 %. The loss is at every edge where one thing passes in front of another, since a direction says nothing about how far the nearer thing stands off. The first master built this way was an eighth as deep as it was tall. Better directions cannot repair that. The distance between parts has to come from a separate reading.
+**Holds as a loss on two subjects.** Heights added up from the painted directions followed the true heights at 0.95 on the statue and 0.59 on the bust, and reached about half and about a third of the true depth. With the true masks and normals on the two subjects, the estimated-on-true depth slopes were 0.585 and 0.611 in the second agent's integration. These numbers do not describe a universal fraction of physical thickness. Within one continuous patch, normals constrain changes in depth. At an edge where one thing passes in front of another they do not by themselves say how far the nearer patch stands off. Boundary treatment and the numerical method can also contribute. The first master built this way was an eighth as deep as it was tall. The distance between parts needed a separate reading.
 
 ### Can painted distance place the parts?
 
-**Holds for whole parts on these subjects, which narrows the earlier result.** [An earlier study](#what-an-image-generator-can-be-trusted-with) found a generated depth picture little better than chance at telling which of two nearby spots is nearer. Asked for a picture in which brightness means nearness, the generator's answer followed the true depth at 0.82 on the statue and 0.87 on the bust, and 0.80 and 0.88 by rank. A second agent measured its scale: depth per unit of brightness was 0.379 and 0.373 of the picture's width, within 2 % of each other.
+**Ordered whole parts on these subjects, which narrows the earlier result. Their spacing was not verified.** [An earlier study](#what-an-image-generator-can-be-trusted-with) found a generated depth picture little better than chance at telling which of two nearby spots is nearer. Asked for a picture in which brightness means nearness, the generator's answer followed the true depth at 0.82 on the statue and 0.87 on the bust, and 0.80 and 0.88 by rank. A second agent measured its scale: depth per unit of brightness was 0.379 and 0.373 of the picture's width, within 2 % of each other. That is a separate result on two subjects.
 
-It was then used for one thing only: where each named part sits and how it leans, from a robust plane through that part's pixels, and only when it orders the parts the way the maker stated them. On three new creatures it ordered them at 0.79 to 0.90 and implied 265 to 290 pixels of depth where the added-up relief held 42 to 69. Two known subjects and one generator stand behind the scale, and it has to be measured again whenever the generator changes.
+It was then used for one thing only: where each named part sits and how it leans, from a robust plane through that part's pixels, and only when it orders the parts the way the maker stated them. On three invented creatures its order agreed by rank at 0.79 to 0.90 with the maker's own part list, which does not check their spacing, and it implied 265 to 290 pixels of depth where the added-up relief held 42 to 69. Two known subjects and one generator stand behind the scale, and it has to be measured again whenever the generator changes.
 
 ### Where should the light be read from?
 
-**Holds for these subjects.** Fitted to the painted directions, the light pointed 68° away from where a second agent measured it, and from the wrong side. One creature's own organ pipes, read under that light, followed a true cylinder at only 0.45, where 1.00 is a perfect match. A limb is round in section whatever anyone painted. So the maker states which parts are limbs, a program gives each the shape of a round swelling, the light is fitted to the plain-grey picture over those parts alone, and over limbs the painted directions give way to that shape. This arrived in the same build as four other changes, which together took one creature's brightness agreement with its design from 0.78 to 0.86, so its own share is unmeasured. It depends on the stated limbs being round.
+**Used on these subjects, on an assumption.** Fitted to the painted directions, the light pointed 68° away from where a second agent measured it, and from the wrong side. One creature's own organ pipes, read under that light, followed a true cylinder at only 0.45, where 1.00 is a perfect match. So the maker states which parts are limbs, a program gives each the shape of a round swelling, the light is fitted to the plain-grey picture over those parts alone, and over limbs the painted directions give way to that shape. Roundness is an explicit assumption for selected parts. The limb-based lighting change arrived alongside four other changes, which together took one creature's brightness agreement with its design from 0.78 to 0.86, so the increase cannot be attributed to that change alone. Tight clothing, layered armour and broad limbs that are not circular need independent checks.
 
 ### Can programs build a master from one design picture and a stated list of parts?
 
-**Holds from the design's camera. Fails when turned.** Three body-horror creatures were built from the one line "The thing that grew in the organ loft". No point, proportion or depth was typed. An agent wrote the design prompts, relayed picture requests and stated one short list for each creature: what its parts are called, which is in front of which, whether each is a limb, a solid or a thin sheet, and optionally which part it sits on and how far it runs on behind the parts in front. One creature's list is eight lines. Programs did the rest.
+**Reproduces its own design from the design's camera. Fails when turned.** Three body-horror creatures were built from the one line "The thing that grew in the organ loft". No point, proportion or depth was typed. An agent wrote the design prompts, relayed picture requests and stated one short list for each creature: what its parts are called, which is in front of which, whether each is a limb, a solid or a thin sheet, and optionally which part it sits on and how far it runs on behind the parts in front. One creature's list is eight lines. Programs did the rest.
 
 | Step | What it is made from |
 |---|---|
@@ -774,9 +791,94 @@ It was then used for one thing only: where each named part sits and how it leans
 | A bellows with a ring of mouths | 3,544,840 in 7 | 0.995 | 0.88 | 0.92 | 0.83 | 0.31 |
 | A choir of heads | 2,360,456 in 6 | 0.992 | 0.90 | 0.92 | 0.79 | 0.19 |
 
-Each number compares a render of the master from the design's own camera, under two lamps fitted to the design, with the design picture, where 1.00 is identical. Colour is stored on the points, with no UV map and no texture. One creature went from 0.71 to 0.90 over six builds.
+Each number compares a render of the master from the design's own camera, under two lamps fitted to the design, with the design picture. The outline figure is shared coverage. Brightness and colour values are correlations. A positive gain or offset can preserve a perfect correlation while the image changes, so 1.00 does not mean identical, and absolute error belongs beside it. Colour is stored on the points, with no UV map and no texture.
+
+**What the numbers can't show.** The outline is cut from the generator's edits of the design, the lamps are fitted to the design, the appearance is corrected from it, and the score is then taken against the design from its own camera. One creature went from 0.71 to 0.90 over six builds, so these are development figures on the same three creatures and not a test. There is no baseline, such as a height field inside the outline or a hand build, and no held-back view or independent shape. Reserving more views and lights would be a different claim. A later [test on existing models](#can-a-route-match-the-front-and-miss-the-shape) measured how far front agreement and shape can part.
 
 **What fails.** Turned 45° or more, each reads as a relief given depth: parts are slabs with stretched sides, and one creature's tall pipes are a single flat slab because they touch in the picture and were swollen as one. In plain grey the fine relief is soft, since hands, keys and faces are carried by colour more than by shape. The colour's fine layer was taken from one light and will not move under another. The back is the rear picture laid on parts that came from the front, and it shows where the two views disagree. Parts are kinds, not individuals: "arms" is one part, where movement needs each arm, finger and key. Nothing was compared with any other image-to-3D tool, and every scale here was read from one version of one generator.
+
+### Can a route match the front and miss the shape?
+
+**Yes. On 251 existing models with known shapes, the one-solid route matched the front outline at a median 99.79% and agreed with the true depth from held-back cameras at a mean 30.72%.** This was asked because every score on the invented creatures was taken from the camera that drew the design.
+
+**Test.** A snapshot of 120 Poly Haven assets and 135 Google Scanned Objects, one geometry for each entry, was rendered from known cameras, four of them offered as inputs and ten others held back, including top and bottom. A point passes when both the true shape and the build occupy it and their depths agree within 2% of the common frame width. A ray that only one of them hits fails. Cameras count equally within an object, then objects count equally, and neither scale nor camera is refitted. Below 90% was set before the pilot as a deliberately generous early rejection.
+
+The route under test is the program that built [the creatures above](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts), in one part, with its camera fit and picture requests removed. It was given what no picture route would have: true masks, true surface directions, flat colour, true plain-grey light, measured front and back depths and side outlines in known registration. It was given no labelled parts or template. With one part it ignores the distance map, and on the bust its output was identical with and without that map. A successful run does not show that a program used an important input.
+
+The control is a plain hull: the volume inside all four outlines, cut by measured depths. It receives depth that a picture route does not have, so it is a diagnostic and not a fair baseline for one.
+
+| On the same 251 models | One-solid route | Hull with four silhouettes and four depths |
+|---|---:|---:|
+| Mean depth agreement from held-back cameras | 30.72% | 90.70% |
+
+The hull led on 250 of the 251, and no one-solid file reached 90%. Over all 255 the hull averaged 90.36% and 179 reached 90%. Two grass assets came to about 9% and 15% and a chain-link fence to about 28%. The one-solid route made 253 meshes from 255 inputs and 251 valid scores. A model of a picture frame gave an empty or invalid grid, a grass asset failed the minimum mask size, a basket left the scoring frame and an encyclopedia set produced extreme coordinates.
+
+A six-model pilot at 320 pixels showed what each input added.
+
+| Model | Four silhouettes | One-solid route | Silhouettes, front and back depth | Silhouettes and four depths |
+|---|---:|---:|---:|---:|
+| Marble bust | 36.7% | 55.0% | 99.2% | 99.5% |
+| Apple | 34.2% | 53.2% | 98.1% | 98.2% |
+| Brass vase | 37.2% | 67.1% | 84.5% | 84.4% |
+| Wooden hammer | 79.3% | 70.4% | 98.5% | 99.0% |
+| Rubber duck | 38.6% | 37.4% | 98.8% | 99.7% |
+| Open bucket | 21.1% | 20.9% | 68.5% | 68.8% |
+| Mean | 41.2% | 50.7% | 91.3% | 91.6% |
+
+An outline can also agree while the inside does not: seen from above, the hull of a wooden bucket overlapped the true outline at 99.86% and agreed with its depth at 13.39%.
+
+**Asking for one more measurement.** On the 135 scanned objects, a first reconstruction chose whether to measure the top or the bottom, whichever held more of what it had labelled guessed. Adding that measurement raised agreement on eight other views from 94.82% to 96.79%. Always asking for the top reached 96.63%. The choice gained 0.16 points against a requirement of one point set for it, so this selection rule is retired. A relevant extra measurement did help where one existed. These scans had been scored before, the measurement was exact depth and coverage, and no generated picture was involved.
+
+**Confidence.** Each surface was labelled face-on, slanted or guessed from the build's own geometry and the input masks. These are labels and not learned probabilities, and they did not work as confidence. In the one-solid results on the scanned objects, depth was correct on 40.9% of samples predicted face-on against 53.4% of guessed samples, averaged by object. On one grass asset 9 of 11 surviving face-on rays passed while only 33 of 126 face-on rays of the true shape were matched, so a build can be precise about the few points that survive and miss nearly everything. For the hull, the guessed class was right 76.4% of the time on the group it was fitted on and 84.4% on the other source, a difference of 7.95 points with an exploratory 95% interval of 2.81 to 13.17 points, which failed the proposed five-point equivalence. The interval for eleven held-out container entries was too wide to use, and that split went by catalog prefix, which left vases and other containers in the fitting group. No confidence claim for an unseen family follows.
+
+**Limits.**
+
+- The batch ran at 192 pixels and the pilot at 320, far below the usual 1,254, and the route's pixel thresholds were inherited at those sizes. The six pilot models are also in the batch.
+- The measure covers geometry visible from those cameras and depends on resolution. It is not volume, surface area, artistic quality, game readiness, animation or whether a person likes the design.
+- The comparison does not isolate one cause. The route had no useful split into parts, and known depth is an enormous advantage for the control, which the old program did not exploit.
+- The control made dense diagnostic surfaces, 340,772 triangles on the bust against 104,996 for the route. No equal-cost, movement or picture-to-shape advantage follows.
+- Four perfect silhouettes and two exact depth maps do not show that two photographs suffice.
+- The renderer handles static base colour and geometry, double-sided coverage, a fixed lamp, approximate cut-out transparency and one sample per pixel, with no material response. Animated poses, morphs, some compressions, other scene files and very dense meshes are not supported.
+- These 255 entries are the boundary of the claims. The code is private research and not part of the plugin. One reviewer of one model family checked it, and no second-family review ran.
+
+### Can a generated side drawing supply the depth?
+
+**Failed. Four ways of using side drawings were tried in one day. They changed how far a model reaches from front to back, each gave up something else, and no true depth exists for these invented subjects to say whether the new depth was right.** For five subjects the image generator was asked for the other side in profile as well, so that each had a design from the front and then the back and both sides drawn from that design. The four ways were not all tried on every subject, so this is not a matched comparison.
+
+Two generated sides of one thing are two guesses. Row by row, the nearest and farthest edge of the two drawings differed at the median by 19, 42 and 50 pixels of a 1,254 frame on three creatures and by 216 on a fourth, which was drawn in another pose. One check asked whether a side drawing's front edge rose and fell down the height as the front of the solve made from the front pictures did. On two creatures both drawings followed it (0.82 to 0.89), on one the first drawing did not (0.20 against 0.56) and was left out, and on a standing person neither did (about 0.1), where that solve's front is nearly flat. A check by the colours of each row could not tell the wrong drawing from the right one (0.78 against 0.81) and was dropped.
+
+The solves had come out a third to a half as deep as their own side drawings, and each way below brought the extent to within a few tens of pixels of them.
+
+| How the side outline was used | What it cost |
+|---|---|
+| Every row of the solid carried to the outline at its height | It bent every part row by row. Agreement of brightness with the design from the front fell from 0.81 to between 0.63 and 0.70 on one creature, from 0.88 to 0.69 on another, and to 0.38 on the one whose side drawings disagreed |
+| Each part shifted, leaned and its broad form swollen, as a whole | The parts lay within 62 pixels of the outline where they had been 240 off, and a person's head was sheared back by four tenths of its height |
+| A solid's front and back moved straight apart, with everything else riding on the face it touches | Nothing turned, and brightness still fell to 0.76 and fine light and shade to 0.59, by shadows that parts now cast on each other. Between the faces was a straight band, and from any corner a round hive was a thick cut-out |
+| Each face of each free solid given more of its own round swelling | A hive became a plausible lens. A cape, stated to be a solid, became a balloon, and brightness on that creature fell from 0.88 to 0.68 |
+
+**The drawings themselves were read wrongly.** A step that kept only the largest region of each side drawing cut the shoes off both sides of the person, more than 15,000 pixels of footwear on each, and stretched what remained by about 9% in height. The same mistake happened twice. Figures taken from those two drawings carry it. On one creature the straight and the rounded exports also ranked the other way from what its most attractive turned view suggested, so each figure has to stay with the solve, the bake and the pictures that produced it.
+
+**Limits.** A front outline and a side outline do not say whether a slice through a thing is a box or an ellipse, and none of the rules tried suited both a hive and a cape. The measures in use did not flag the damage: the front outline stayed at 0.99 while the flanks were plainly wrong, because nothing scored a view that no picture covered. Pictures from a front corner, and colouring the flanks from the side drawings, were [tried separately](#how-much-of-a-sculpture-can-a-new-drawing-settle).
+
+### How much of a sculpture can a new drawing settle?
+
+**A front corner can choose between two broad shapes, and not how round each part is. Run and written by the second agent.**
+
+Two complete fantasy subjects, a hive creature and a clothed human, supplied a front design, generated profiles, labelled parts and an exported mesh. The flat drawings requested from a front design are correlated proposals. The cameras are instructions to an image editor. Their achieved angles, hidden anatomy and materials are unknown.
+
+A simple ambiguity test halved every vertex's depth in an orthographic view. This changed zero unlit front colour pixels on either subject. For the hive creature the side footprint fell from 626,962 samples to 313,499. Lighting can add constraints where the surface is visible. It cannot reveal the far side through an opaque surface. Source colours, inferred continuations and newly chosen hidden shapes need separate records.
+
+The comparison used two independent requests for the same rightward 45° view, a leftward 45° request and two further views requested at 65° and excluded from fitting. The repeated 45° silhouettes overlapped by 74.3% on the creature and 82.8% on the human. In one repeated view the number of visible legs changed. The two profile drawings, compared after mirroring, overlapped by 74.0% and 75.5%. A level orthographic mesh would have identical opposing silhouettes after reflection. The test aligned height and horizontal centre without stretching width. An initial largest-component mask erased the human's shoes. Including the disconnected dark-ground foreground reduced the depth inferred from the two profiles from 329 to 302 pixels in a 1,254-pixel frame. Both masks had made the same mistake, so the profiles had agreed closely on the wrong height.
+
+One construction moved the front and back of the main body apart, leaving a straight band. Another gave the extra depth the shape of a dome that falls away at the outline. Both carried attached parts with their host. I triangulated both solved grids before remeshing and baking. On the human the rounded candidate won on all three corner drawings, with a 10° camera perturbation in either direction and with two ways of registering the candidates. Overlap on the two reserved drawings rose from 68.4% to 72.1% and from 66.1% to 73.8%. Front brightness correlation under the same diffuse shading changed from 0.661 to 0.669, while on the hive creature the front held near 0.787, where one reserved overlap fell from 69.5% to 67.8% and the other rose from 69.3% to 70.3%. That second gain vanished with the same registration for both candidates.
+
+The whole outline could not select individual shapes reliably. Tapering the honey drop changed its isolated silhouette and changed zero assembled outline samples at all five projections. Tapering just the human's robe improved all three selection views and hurt both reserved views. An interior feature needs an observation of its own, such as a visible boundary, a contact or what is revealed when it moves.
+
+In a separate colour test on exported meshes, I projected each side drawing only onto surface points that faced it, were visible from that side and were unseen from both front and back. On those points also covered by the corresponding reserved drawing, direct transfer lowered mean absolute RGB error in all four comparisons. Broad colour from the side drawings performed better still, including against a similarly smoothed control. Yet one projection painted apparent leg and braid detail onto the hive. Part diagrams disagreed with the receiving part on 41–48% of classified transfers on the creature and 17–19% on the human. These are conflicts between estimates. The diagrams can also be wrong. A lower mean error can reward blur and cannot certify detail placement.
+
+A subsequent rounded export of the hive creature reduced the share of visible points on the two 65° turns that could not be seen from either front or back. That share went from about 40–42% to 9–10% under a two-pixel depth tolerance and matching part identity. The two side silhouettes nevertheless got worse. Profile transfer on the smaller unsupported region had only a small effect and lost to a similarly blurred control on one side. Visibility and shape agreement answer different questions.
+
+Use corner drawings to compare broad shape proposals. Preserve uncertainty when the choice changes with registration, camera angle or which side is examined. Test the method next on existing assets with known cameras and withheld geometry. Check per-part coverage, ownership, deformation, materials under new light, elapsed work and inference cost. These two examples do not establish reliable recovery of hidden surfaces or a production threshold.
 
 ### What may move when two parts share the same pixels?
 
@@ -803,6 +905,8 @@ With the rule "only a hidden stretch gives way, and a part is never moved where 
 | The bellows | 9,452 | 0.94 | 0.94 | 0.83 | 17 % |
 | The choir | 9,196 | 0.97 | 0.97 | 0.78 | 13 % |
 
+The front, behind and turned columns are brightness correlations and the last column is missing coverage. The masters they are compared with are themselves [slabs when turned](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts).
+
 On an earlier build of the organist, a frozen examiner with sixteen cameras and lamps compared it with the plugin's exporter.
 
 | Copy | Triangles | Outline shared | Master left bare | Grey differs | Direction differs |
@@ -812,7 +916,7 @@ On an earlier build of the organist, a frozen examiner with sixteen cameras and 
 | The exporter's second level | 12,473 | 0.946 | 4.9 % | 0.082 | 20.0° |
 | The exporter's third level | 4,149 | 0.895 | 9.5 % | 0.122 | 26.7° |
 
-The exporter made the better copy at nearly three times the triangles it was asked for, on a master of nine parts. Inside the budget the shells beat its 4,149-triangle level on every reading and matched its 12,473-triangle level. They pay for it in texture, two pictures of 4,096 pixels, and edge-on they fail, because a shell has no side. A budget was met here. The lowest count that still holds was not looked for.
+The exporter made the better copy at nearly three times the triangles it was asked for, on a master of nine parts. On that earlier build of one creature the 9,484-triangle cutout was inside budget and better than the 4,149-triangle level on the four listed readings. Against the 12,473-triangle level it lost less reference coverage, but had lower outline agreement, higher grey error and slightly larger direction error. The study set no equivalence margin, and no equal-triangle, equal-texture or equal-runtime conclusion follows. The shells pay in texture, two pictures of 4,096 pixels, and edge-on they fail, because a shell has no side. A budget was met here. The lowest count that still holds was not looked for.
 
 ### Does a skin survive reduction, or only what it was for?
 
@@ -820,7 +924,7 @@ The exporter made the better copy at nearly three times the triangles it was ask
 
 ### Can a medium-effort worker make a creature with the programs alone?
 
-**Holds once, with the same failure when turned.** A worker on a smaller reasoning budget was given a new one-line brief, "Something that used to keep bees", a one-page runbook and the programs, and nothing else from the three creatures above. It wrote three designs and chose one, a living beehive bound in braided hair with six legs and a pair of human hands. It made all 27 picture requests with no failure and no refusal, stated a list of eight parts, and asked for the rear view again because the first one kept the forward-facing palms. The programs then ran on its work unchanged.
+**Ran once, with the same failure when turned.** A worker on a smaller reasoning budget was given a new one-line brief, "Something that used to keep bees", a one-page runbook and the programs, and nothing else from the three creatures above. It wrote three designs and chose one, a living beehive bound in braided hair with six legs and a pair of human hands. It made all 27 picture requests with no failure and no refusal, stated a list of eight parts, and asked for the rear view again because the first one kept the forward-facing palms. The programs then ran on its work unchanged.
 
 | | The worker's creature | The three made by the lead |
 |---|---|---|
@@ -830,7 +934,30 @@ The exporter made the better copy at nearly three times the triangles it was ask
 | Depth as a share of height | 0.33 | 0.19 to 0.31 |
 | Game copy against its master, front | 0.97 at 9,300 triangles | 0.94 to 0.97 |
 
-From the front, the back and at 45° it is the creature in the picture. From the side the hive, which should be as deep as it is wide, is a thin slab, and the drop of honey hangs loose beside it. So the programs carried a worker with less reasoning to the place they carried the lead, and the failure is in the method and not in who runs it. One worker, one brief. Two things in the runbook had to be guessed: whether a limit of three or four sentences covered the fixed ending of each design prompt, and where to keep the first answers when a round was asked again.
+From the front, the back and at 45° it is the creature in the picture. From the side the hive, which should be as deep as it is wide, is a thin slab, and the drop of honey hangs loose beside it. So one worker completed the procedure on a new subject, and the turned result had a familiar weakness. This shows that another maker could run the procedure and meet a similar failure. It does not isolate the effect of reasoning effort or establish consistency across makers. Its front scores were lower than the lead's, and the views are our own reading. Two things in the runbook had to be guessed: whether a limit of three or four sentences covered the fixed ending of each design prompt, and where to keep the first answers when a round was asked again.
+
+### One design built by hand and from pictures
+
+**One trial, one subject, and no overall winner. The hand-built model is the one to continue as a playable character, if its movement and performance defects are fixed. The picture-built one is the closer match to the front picture.** The same front picture of a robed druid in bark armour went to two routes, each run by a worker on a medium reasoning budget. One built the model in Blender, following this skill as it stood, with a cap of 45 minutes, and also used generated artwork. The other relayed picture requests for [the programs described above](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts).
+
+| | Built by hand with this skill | Built by programs from picture requests |
+|---|---|---|
+| Worker's reported time | 43 minutes 9 seconds, including waits for a shared machine | About 16 minutes, plus program runs outside it |
+| Input tokens of the completed worker | 4,949,198 | 2,967,646 |
+| Of them read again from the cache | 4,862,289 | 2,867,795 |
+| Uncached input tokens | 86,909 | 99,851 |
+| Output tokens | 13,692 | 3,846 |
+| Completed image requests in the worker's log | 2 | 31, among them three designs and two earlier answers of a repeated round |
+| Master | 573,214 triangles in separate parts | About 7 million triangles at first, 6,446,716 in a later export |
+| Game mesh at the highest level | 79,994 triangles, with lighter levels of 35,318 and 11,148 | 9,996 triangles |
+| Movement | Eight bones and four clips | Static |
+| From the side | A body 57 cm deep | Two reliefs joined at the outline, 35 cm deep |
+| Outline shared with the design from the front | 0.88 | About 0.99 |
+| Brightness and colour following the design from the front | 0.26 and 0.33 | About 0.80 and 0.84 |
+
+**Read with care.** The last two rows favour the picture route by their making: that model is built from the picture's own pixels and scored in the picture's frame, while the hand-built one is photographed from the front and laid on the picture by size and place. The hand-built game mesh was also allowed eight times as many triangles at its highest level. Neither token row covers every cost of producing its outcome, and the categories differ greatly in cache and output, so they don't add up to "about the same". The hand-built model was not finished. Its maker reported feet sliding 14 mm and a gap of 4.9 mm between two pieces and handed it over because the time was up. This skill's own check had printed both, and then said that nothing that can be measured was missing and passed. The separate review that the skill asks for was never opened. So on this build the skill reported faults and stopped nothing. A comparison script counted 80,074 faces in two objects where the delivered file holds one game mesh of 79,994 triangles, which fits a known leftover helper shape of 80 faces.
+
+**Limits.** One human design and one run for each route cannot show which route reasons better on its own, what each costs in total, which is preferred on other kinds or what this plugin contributed. A person is a kind of subject hands do well. No creature has been built both ways under the same conditions.
 
 ### How low can the triangle count go without losing the asset?
 
@@ -877,14 +1004,14 @@ Finally, even treating every 9,640-face triangle as opaque, 18,139 of 132,006 si
 
 ### Can painted distance say how round a solid is?
 
-**Holds on one creature, at a small cost from the front.** A master solved from one front picture was a slab from the side, and two causes were found.
+**A rounder volume was built and measured on one hive. Agreement with the painted distance improved. The independently checked geometric change was real, while the intended shape was unknown.** A master solved from one front picture was a slab from the side, and two causes were found.
 
 - **The swelling stopped short.** The round swelling given to limbs and to the back of every solid was solved by plain sweeps, which need as many passes as a part's half-width squared. Stopped at 400, they left a wide part a cone a fifth as deep as it was wide. Solved small first and carried up one size at a time, a disc of radius 250 comes out 179 high at its middle, against 177 for a true dome.
 - **A solid's front was only the added-up relief,** which [reaches a half to a third of a true depth](#how-much-depth-survives-adding-up-surface-directions).
 
-Painted distance is poor between nearby spots and good across a whole part, and a part's broad form is exactly that. So for each part stated to be a solid, the broad form was blended from the solved one toward a round swelling in five steps. The step kept was the least that came within 5 % of the best fit to painted distance once a plane was taken out, and none at all unless it beat the solved surface by 15 %. On the hive of the beehive creature, what was left between the surface and its painted distance fell from 36 pixels to 23 at half a swelling and rose to 30 at a full one, so it took half. Its depth went from 0.21 of its own width to 0.57, and from the side it reads as a body where it had read as a slab. No solid of the organist earned any rounding by that rule.
+Painted distance is poor between nearby spots and had ordered whole parts, and a part's broad form was taken to be of that second kind. So for each part stated to be a solid, the broad form was blended from the solved one toward a round swelling in five steps. The step kept was the least that came within 5 % of the best fit to painted distance once a plane was taken out, and none at all unless it beat the solved surface by 15 %. On the hive of the beehive creature, what was left between the surface and its painted distance fell from 36 pixels to 23 at half a swelling and rose to 30 at a full one, so it took half. Its depth went from 0.21 of its own width to 0.57, and from the side it reads as a body where it had read as a slab. No solid of the organist earned any rounding by that rule.
 
-Two things failed on the way. Choosing the blend by how well the shaded surface matched the plain-grey picture always chose no change, because the surface had already been fitted to that picture. And rounding a part without the parts that sit on it left those in grooves: braids on the hive threw dark ledges, and agreement with the design from the front fell from 0.84 to 0.63, then came back to 0.81 once attached parts rode out on the part they sit on, still below where it began. One creature, no held-back side picture, and a seam shows where front meets back.
+Two things failed on the way. Choosing the blend by how well the shaded surface matched the plain-grey picture always chose no change, because the surface had already been fitted to that picture. And rounding a part without the parts that sit on it left those in grooves: braids on the hive threw dark ledges, and agreement with the design from the front fell from 0.84 to 0.63, then came back to 0.81 once attached parts rode out on the part they sit on, still below where it began. One creature, no held-back side picture, and a seam shows where front meets back. The lighting and attachment rules changed together between the first and revised attempts.
 
 ### Restoring depth without losing a reference view
 
@@ -892,7 +1019,7 @@ Two things failed on the way. Choosing the blend by how well the shaded surface 
 
 A creature made from the brief “Something that used to keep bees” had a hive for a torso. Two defects made it look thin. A broad swelling calculation converged too slowly on wide masks. Integrating surface directions also underestimated broad relief. The revised solver first solves small versions of the mask, scales up and refines. It then tries adding 0%, 25%, 50%, 75% and 100% of the missing broad swelling to a solid. It subtracts a fitted plane before scoring against painted distance. It chooses the smallest share within 5% of the lowest residual, and adds nothing unless that best residual improves on zero swelling by at least 15%. These are design choices for an experiment.
 
-A numerical control separates solver convergence from the choice of shape. For a disk of radius R with zero boundary values, the equation −Δu = 2 has the radial solution u = (R² − r²)/2. Taking the square root gives a center height of R/√2. At R = 250, the rebuilt solver returned 178.47 pixels against 176.78 predicted. This checks the chosen dome calculation. A hemisphere of that radius would have center height 250. Agreement with the differential equation cannot identify the physical depth of an unseen object.
+A numerical control separates solver convergence from the choice of shape. For a disk of radius R with zero boundary values, the equation −Δu = 2 has the radial solution u = (R² − r²)/2. Taking the square root gives a center height of R/√2. At R = 250, the rebuilt solver returned 178.47 pixels against 176.78 predicted. This tests convergence to the chosen swelling function. A hemisphere of that radius would have center height 250. Agreement with the differential equation cannot identify the physical depth of an unseen object.
 
 On the hive, the residual fell from 35.70 pixels for the original surface to 22.81 at half swelling, and rose to 30.27 at full swelling. The reported peak thickness-to-width ratio rose from around 0.21 to 0.57, and the exported triangles confirmed a widest front-ray depth range of 622.73 mm across a width of 1,086.05 mm. Most of the body is thinner. The median occupied front-ray range was 361.97 mm and the 95th percentile 570.56 mm. The entire front-to-rear bounding-box extent was 668.64 mm. These three measures answer different questions.
 
@@ -925,17 +1052,39 @@ One rendering control matters when comparing textured copies to vertex-colored m
 
 A subsequent solver assigned dark colors at supported pixels and dilated only the unsupported pixel mask. This removed the extreme jumps in the residual floor. It still left 27 and three native cells open and double-covered six and 37 on the two subjects. Recomputing the missing cells from four-corner support and packing exactly those cells into separate sheet masks closed these gaps without changing any ordinary part. Such tests apply before remeshing. The patches require a separate physical attachment check.
 
+Complete support at the original grid does not establish attachment after remeshing. On a later build an actual residual floor crossed the pipe bank. A separately triangulated replacement also intersected the frozen remeshed pipes in a diagnostic comparison. The closest ordinary surface was the cape, 4.65 mm away, and the chest was 166.57 mm away. Closure, attachment and appearance are separate requirements.
+
+### Testing whether moving pieces closer makes a working assembly
+
+**Closer, and still not attached. Run and written by the second agent, on the build that came after the one above.**
+
+On a two-metre organ creature, a rule moved isolated parts toward the rest along the front camera axis until four picture pixels of clearance remained at the closest shared sample. The pipe bank advanced 36.69 pixels and the cape advanced 2.60 relative to the stationary group, leaving 54.72 mm of relative travel. The four-pixel minimum at matching grid coordinates meant 6.42 mm along a front ray. A shortest-distance check on remeshed triangles found 4.65 mm between pipes and cape and 166.57 mm between pipes and chest. The cape was the nearest body surface. A rigid attachment to the chest would still require a support. The pipe bank crossed a separate patch flooring a cavity. An overlap anywhere would have passed the wrong connection.
+
+A plane that separated an earlier build gave overlapping projected intervals on this one. That test became inconclusive. Bounding boxes eliminated pairs farther apart than a witnessed distance. For the remaining triangles, closest points on faces and edges supplied an upper bound and projection onto each candidate separation direction supplied a lower bound. Strict edge crossings were checked separately. The preceding exported master measured 38.29 mm to the cape by the same test. The two exports also differed in their pit treatment and remeshing, so that change of distance describes the two outputs.
+
+From the side, 16,780 first hits on a severe single-grid-step depth jump fell to zero in the updated build. The check counted jumps above 50 picture pixels along horizontal or vertical grid edges of a surface, excluding intentional closing walls. The separate floor alone accounted for 11,434 side samples before and 92 afterwards. With all 9,392 cutout triangles treated as opaque, the updated game copy still missed 20,863 of 167,515 ordinary side samples. A separate rendered comparison with material masks and floors included left 18.28% of the master's side uncovered.
+
+An alternative held the same 9,940 triangles, part outlines and paired front and back topology fixed and fitted only depths at three angles. It excluded the separate floor on both sides of the comparison. Side silhouette intersection over union rose from 90.91% to 96.21% on the single-sample projection. With four samples per pixel the coverage error on the four withheld turns fell from 5.03%, 9.13%, 7.60% and 4.93% to 4.78%, 5.62%, 4.04% and 4.73%. All exceeded the experiment's 2% limit. The fitted pipes were 5.06 mm from the cape. This repeat used one familiar subject and geometry alone. It established neither a minimum nor animation readiness.
+
+A reducer using one front and one back depth per ray needs an eligibility test. One ray through the remeshed cape intersected four surfaces with 5.22 mm of air between the two occupied intervals. Filling that interval may be harmless at distance or destructive at a joint. Split the patch or keep another representation when the gap matters. Give a required attachment its two owners, mating regions, allowed clearance or penetration and movements to survive. Verify those same regions on the final imported file. A nearby surface, an invisible cutout triangle or a cavity floor cannot stand in for the intended attachment.
+
+In a separate renderer control on an earlier version, the receiving code changed how it displayed imported vertex colours on the master, leaving the textured game copies and portable files unchanged. On one cutout, the largest channel mean absolute difference on an eight-bit display fell from 62.45 to 34.42 in front and rose from 70.87 to 72.41 on the side. This was specific to a Godot Compatibility capture. It supplies no numerical correction to Blender comparisons, silhouette measurements from triangles or motion measurements.
+
 ## What the combined evidence supports
+
+### The largest test so far
+
+On [255 existing models with known shapes](#can-a-route-match-the-front-and-miss-the-shape), the route that builds one solid from one front surface and one back surface agreed with the front outline almost perfectly and was wrong about much of the shape from other cameras, with no model reaching the screen of 90% depth agreement. So agreement with the picture a model was built from is not evidence of its shape, and the route is not a general answer for unknown volume. The test says nothing about all picture-led methods. Its inputs were exact where a real route has pictures, and it did not include labelled parts.
 
 ### A decision with the measurements left in
 
-On one previously unseen bat reduction with 10,000 triangles, the larger direction of the two p95 gaps was 0.0867% of span. A single surface-weighted pass lowered it to 0.0723%. A 9,000-triangle version with that pass reached 0.0807%. It appears to buy a tenth of the triangles. Yet the reflected-direction result worsened by about 7% compared with the unmodified 10,000-triangle reference reduction. For a tangent sphere with a radius of 2% of span, the absolute error rose by less than 2% across both seed sets while the intrusion tail rose by about 40%. A team specifying a mating clearance has a different decision than one displaying a distant matte object.
+On one bat reduction with 10,000 triangles that had not been used to develop the fit, the larger direction of the two p95 gaps was 0.0867% of span. ([The fit study](#can-the-correction-between-corners-be-fitted-without-adding-triangles) quotes 0.0865% to 0.0716% for one direction alone.) A single surface-weighted pass lowered it to 0.0723%. A 9,000-triangle version with that pass reached 0.0807%, on the same bat. That is not a saving of a tenth of the triangles. The reflected-direction result worsened by about 7% against the unmodified 10,000-triangle reduction. For a tangent sphere with a radius of 2% of span, the absolute error rose by less than 2% across both seed sets while the intrusion tail rose by about 40%. Across [the four subjects](#can-the-same-fit-buy-10-fewer-triangles) none passed every replacement check. A team specifying a mating clearance has a different decision than one displaying a distant matte object.
 
-In a separate experiment with no supplied skeleton, the brief supplied the branch direction, rotation axis and angle. A simple rule placed the pivot from the bounding box and the furthest point along the requested axis. Another placed it at the fork next to that tip on the recovered graph. At a 25-degree bend the latter cut moving-point p95 by about 68% on both scored subjects. Replacing the inferred pivot alone with the known pivot reduced the two errors to 1.53% and 1.54% of the diagonal. Replacing the weights alone reduced them to 1.43% and 0.55%. Those substitutions are diagnostic access to a known answer. Both errors matter. The two examples share a design and both laws use distance to line segments. No automatic inference of action intent, motion range or unfamiliar anatomy was demonstrated.
+In a separate experiment with no supplied skeleton, the brief supplied the branch direction, rotation axis and angle. A simple rule placed the pivot from the bounding box and the furthest point along the requested axis. Another placed it at the fork next to that tip on the recovered graph. At a 25-degree bend the latter cut moving-point p95 by about 68% on both scored subjects. Replacing the inferred pivot alone with the known pivot reduced the two errors to 1.53% and 1.54% of the diagonal. Replacing the weights alone reduced them to 1.43% and 0.55%. Those substitutions are diagnostic access to a known answer. Both errors matter. The other side of that result is that on points meant to stay still, 121 and 33 vertices still moved by more than 1% of the diagonal, and the graph moved more of them than the box rule on the second subject. The two examples share a design and both laws use distance to line segments. No automatic inference of action intent, motion range or unfamiliar anatomy was demonstrated.
 
 ### Choose a representation by the failure it prevents
 
-The strongest result is about separation of concerns. An inferred branch graph predicted a useful joint even when the mesh grown around that graph intersected itself. Fitting a donor projected familiar features better than a rough alignment while losing a new fin. Color sampled in undeformed coordinates stayed attached through two poses. Storing that same color at vertices blurred the detail between them. There is no common winner across those questions.
+The strongest result is about separation of concerns. An inferred branch graph cut moving-point error on two related subjects even when the mesh grown around that graph intersected itself. Fitting a donor projected familiar features better than a rough alignment while losing a new fin. Color sampled in undeformed coordinates stayed attached through two poses. Storing that same color at vertices blurred the detail between them. There is no common winner across those questions.
 
 | Decision | Starting comparison | Evidence that should reverse it |
 |---|---|---|
@@ -948,7 +1097,7 @@ The strongest result is about separation of concerns. An inferred branch graph p
 
 ### A master from pictures, as far as it goes
 
-An image generator's single edits of one picture can be read as measurements once each has been scored on a subject whose truth is held back, and the scales last only as long as that version of the generator. A shape known beforehand beat a painted one: a limb stated to be round gave the light that the painted directions got wrong. Directions give relief and never the distance between parts, which needs a reading of its own. What a maker states in a few lines, the parts, their order and their kind, was enough for programs to do the rest, for a lead and for a worker with less reasoning. And a number taken from the design's camera cannot see the failure that mattered most, a model that is a slab from the side. The examiner needs cameras the maker never used.
+A short semantic description plus task-specific programs produced geometrically real masters with good frontal agreement on these examples. The pictures were used in construction and evaluation. Registration, unobserved surfaces, side appearance, rigging and portability remain separate sources of failure. A controlled run completing on a second maker is evidence that the procedure can be run. It is not enough evidence of universal quality or transfer to a new kind. A number taken from the design's camera cannot see a model that is a slab from the side.
 
 ### The most useful negative controls
 
@@ -966,22 +1115,22 @@ A decisive test changes one assumption at a time. For a character, compare a sha
 
 ### What remains unknown
 
-The strongest current demonstrations use controlled families or one-off recovery. No trial in this record establishes reliable superiority to a specialized character system or a commercial generator. A claim that a method helps less capable agents needs a measured change in their completed work on independent subjects. Repeatedly improving the same example can teach a mechanism but cannot answer that question.
+The strongest current demonstrations use controlled families or one-off recovery. The [largest batch](#can-a-route-match-the-front-and-miss-the-shape) measures visible static geometry on existing models and not quality, movement or what a picture generator would supply. No trial in this record establishes reliable superiority to a specialized character system or a commercial generator. A claim that a method helps less capable agents needs a measured change in their completed work on independent subjects. Repeatedly improving the same example can teach a mechanism but cannot answer that question.
 
 ## Failure catalogue
 
-These are failed uses under particular conditions. A different source of evidence, representation or resource budget may change the outcome.
+These are failed uses under particular conditions. A different source of evidence, representation or resource budget may change the outcome. A row marked "reported without its study" states a result whose study, subjects and method are not in this record, so it cannot be weighed here.
 
 | Idea | Why the trial failed |
 |---|---|
-| Bending a finished model until its outline matches a picture | Overlap rose from 72–81 % to 85–93 % while feet flattened, chins wrinkled and eyes went oval. The score rose as the model got worse |
-| Merging views drawn separately | They're three slightly different things, 1 to 3 % apart, and merging breaks on the difference |
-| Pasting a design picture onto a body as paint | Buckles land on legs and a second face lands on the nose wherever one part hangs in front of another |
-| Asking for six or four views in one picture | Each view is a different sculpture |
-| Averaging several paintings of fine detail | Fine detail shifts a little in each, so the average is blur |
-| Working out the camera from an outline alone | Too many cameras give the same outline |
-| Guessing which object is the studio floor | Failed three times. Have the maker name it |
-| A single "percent of detail that survived" | It reads as precise and steers work towards the number |
+| Bending a finished model until its outline matches a picture | Overlap rose from 72–81 % to 85–93 % while feet flattened, chins wrinkled and eyes went oval. The score rose as the model got worse. Reported without its study |
+| Merging views drawn separately | They're three slightly different things, 1 to 3 % apart, and merging breaks on the difference. Reported without its study |
+| Pasting a design picture onto a body as paint | Buckles land on legs and a second face lands on the nose wherever one part hangs in front of another. Reported without its study |
+| Asking for six or four views in one picture | Each view is a different sculpture. Reported without its study |
+| Averaging several paintings of fine detail | Fine detail shifts a little in each, so the average is blur. Reported without its study |
+| Working out the camera from an outline alone | Too many cameras give the same outline. Reported without its study |
+| Guessing which object is the studio floor | Failed three times. Have the maker name it. Reported without its study |
+| A single "percent of detail that survived" | It reads as precise and steers work towards the number. Reported without its study |
 | Carving the shape from a turntable's outlines | Hollows fill in, and thin parts vanish with a little wobble. Use the clip as a ruler |
 | A small local judge of taste | None beat "the busier picture wins" on our rankings |
 | A set of relit pictures as a light stage | Each relit picture invents its own fine surface. Two halves of the set agreed at 0.29 and 0.11 |
@@ -990,6 +1139,12 @@ These are failed uses under particular conditions. A different source of evidenc
 | A correction curve for a painted map, fitted on one subject | Wrong on the next subject, where it could reverse a comparison |
 | Pushing the farther part back wherever two parts share pixels | Grooves along every join, and visible surfaces pushed back by up to 374 mm. Only a hidden stretch may give way |
 | Judging a master from its design's camera alone | Every number was at its best while the side view was a slab |
+| Carrying every row of a solid to the outline of a generated side view | It matched how far the drawing reached from front to back and bent every part row by row, and brightness agreement with the design from the front fell from 0.81 to between 0.63 and 0.70 on one creature |
+| Shifting and leaning each part to a generated side outline | A lean that fitted the outline sheared a head back by four tenths of its height |
+| Moving a solid's front and back apart to a generated side outline | Nothing turned, and a straight band joined the two faces, so a round body was a thick cut-out from any corner |
+| Giving a solid more of its own round swelling until it met a generated side outline | A hive became a lens and a cape became a balloon. The rule did not suit both |
+| Telling a wrong side drawing from a right one by the colours of each row | A creature of one colour gave 0.78 for the drawing in another pose and 0.81 for the right one |
+| Building one creature while another build wrote its files | A master was photographed from a half-written archive. Each step now stops its subject when it fails, and an archive is written beside its place and moved into it. A complete file can still be the wrong file. Reported without its study |
 
 ## Open experiments
 
@@ -1005,7 +1160,7 @@ The questions below retain the original motivation and proposed falsifiers. Late
 
 **Testing and repair**
 
-[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch)
+[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch) · [Gates set on a truth set](#gates-set-on-a-truth-set)
 
 ### Which part of the model should get the next triangle?
 
@@ -1019,7 +1174,7 @@ A generator can propose appearance. A geometry engine can measure its own repres
 
 So let them talk directly. One solid exists from the first minute. The engine photographs it and asks a question that has a visible answer. "What does this look like from over there?" "The same, with the bag taken off?" "The same, lit from below?" The generator answers with a picture. The engine compares it with what it knows, believes the parts that fit, moves what has to move, and asks again where it knows least.
 
-**The difference is the data.** A single picture says little about shape. Two pictures of the same thing with one change between them say a great deal, because everything that stayed put is a ruler for what moved.
+**The difference is the data.** A single picture says little about shape. The hope is that two pictures of the same thing with one change between them say much more, because everything that stayed put is a ruler for what moved. Later trials narrow this: the [generator copies what it is shown](#agreement-that-isnt-evidence), and [a relit set failed](#can-a-relit-set-stand-in-for-a-light-stage).
 
 **The kind of question hints at the kind of fault.** Ask the same question of the generator and of the model. Disagreement tells us where to look. The camera, the generator's change and the model can each be at fault, so settle it with a fact none of them was fitted to. A turn exposes depth. A pose exposes joints and weights. A lamp exposes slopes. Taking something off exposes layers. Opening the exported file exposes the export.
 
@@ -1084,7 +1239,7 @@ Every edit should answer with a small close-up of what changed, beside what it w
 
 ### Say what it knows
 
-Most tools for agents hand over pictures, because people need pictures. An engine holds the shape itself. It can say that this ring fits that crown, that these twelve rivets are a set and the ninth sits 7 mm deeper, or that nothing holds the lantern. Agents reason well about facts like these and badly about spots in a picture, so words may do more than any view. They cost less, and they reach a model that can't see. Pictures stay for what words can't settle, such as a likeness or a mood.
+Most tools for agents hand over pictures, because people need pictures. An engine holds the shape itself. It can say that this ring fits that crown, that these twelve rivets are a set and the ninth sits 7 mm deeper, or that nothing holds the lantern. Words might do more than a view for facts like these, and they reach a model that can't see. [One trial](#does-it-help-to-be-told-in-words-how-the-parts-sit), one run for each side, found no repair advantage, so both that and any saving in cost are untested. Pictures stay for what words can't settle, such as a likeness or a mood.
 
 When something must be shown, show one plain view and say what else can be asked for, such as distances, a slice or the same place from another side.
 
@@ -1224,11 +1379,19 @@ Limbs that touch in the picture are swollen as one blob, so a rank of pipes is a
 
 ### A side picture as evidence
 
-A generated side view could not be scored, because both subjects with a held-back truth stand turned to the camera. Build a known subject that faces it squarely, score a generated side view against its true side, and only then let such a picture move a part.
+A generated side view could not be scored, because both rendered subjects with a held-back truth stand turned to the camera, and [rules that moved parts to generated side drawings](#can-a-generated-side-drawing-supply-the-depth) failed. Build a known subject that faces it squarely, score a generated side view against its true side, and only then let such a picture move a part.
 
 ### The lowest count that still holds
 
-Game copies here were cut to a budget. The better question is how few triangles still look the same. [A first trial](#how-low-can-the-triangle-count-go-without-losing-the-asset) found two minima under narrow definitions and no certified one: the copy it started from has no sides, and its quality did not rise steadily with its triangles, so a search that halves a tolerance can throw the best candidate away. The next trial needs a representation that has sides and attachments first. Then minimize triangles with quality as the limit that cannot be broken, over kinds of representation as well as sizes, with tests that are shown to catch planted damage.
+Game copies here were cut to a budget. The better question is how few triangles still look the same. [A first trial](#how-low-can-the-triangle-count-go-without-losing-the-asset) found two minima under narrow definitions and no certified one: the copy it started from has no sides, and its quality did not rise steadily with its triangles (reported without its study), so a search that halves a tolerance can throw the best candidate away. The next trial needs a representation that has sides and attachments first. Then minimize triangles with quality as the limit that cannot be broken, over kinds of representation as well as sizes, with tests that are shown to catch planted damage.
+
+### Gates set on a truth set
+
+A maker should be free, and a gate should not. Measurements alone are not enough to open one, because a front outline at 99.79% [sat beside a depth agreement of 30.72%](#can-a-route-match-the-front-and-miss-the-shape). So a reviewer who did not make the model can close it too, by showing one specific defect, the picture it shows in, the requirement it breaks and what follows from it. Whether the defect is gone is decided by somebody other than the maker. Whoever makes a stage, by hand, from a template, with a generator or from pictures, hands over files, and a gate measures those files and writes a record that carries their fingerprint. The next stage refuses files without a passing record, or with one made for other files. The stages might be the design, the volume, the bare form, the surface, the game copy, the movement and the handover. This is a proposal and no such chain has been run.
+
+A limit could come from existing models whose true shape is held. Run each measure on the true models against their own pictures to get its noise, then on the same models with damage planted on purpose, such as depth halved, a part removed, colour shifted or triangles cut too far. That measures detection of those faults only. A pass also needs comparisons with valid alternative solutions, with common real defects and with usefulness decided independently. Every number proposed as a limit stays provisional until it has held on kinds left out of the setting.
+
+**What would sink it.** A gate rejects a valid redesign and passes the producer's own favoured defect, its error rates do not carry over to a kind it was not set on, or a model passes that a person rejects at a glance.
 
 ### Where the ideas were borrowed from
 
