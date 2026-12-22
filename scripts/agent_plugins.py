@@ -5,8 +5,8 @@ Setup installs missing selections through the native clients and never uninstall
 existing plugins. Update mode updates installed eligible plugins, including manual
 installations, without installing new catalog members. Disabled choices are
 preserved; updates that would enable them are deferred. A selection can start
-disabled: setup turns it off once, right after installing it, and the choice is
-the user's from then on. Client consent is never pre-answered.
+disabled: the setup run that installs it also turns it off, and the choice is the
+user's from then on. Client consent is never pre-answered.
 
 Cursor has no plugin install command: the selected plugins are fetched with Git and
 copied into <cursor home>/plugins/local/<name>/ with receipts; Cursor loads new
