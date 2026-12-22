@@ -814,16 +814,17 @@ def setup_tasks(manifest: Manifest, client: str, platform: str, profiles: frozen
                 if plugin in installed:  # an installed selection needs no catalog listing, even when delisted
                     available.setdefault(spec.marketplace, []).append(plugin)
     desired = resolve_selection(manifest, client, platform, profiles, available)
-    tasks = []
-    for spec in manifest.client_specs(client, platform):
-        starts_disabled = {f"{item.name}@{spec.marketplace}" for item in spec.selection.required if not item.default_enabled}
-        for plugin in desired.get(spec.marketplace, []):
-            if plugin in installed:
-                continue
-            tasks.append(plugin_task(client, plugin, spec.scope, False))
-            if plugin in starts_disabled:  # native installs always turn a plugin on
-                tasks.append(disable_task(client, plugin, spec.scope))
-    return tasks
+    return [plugin_task(client, plugin, spec.scope, False)
+            for spec in manifest.client_specs(client, platform)
+            for plugin in desired.get(spec.marketplace, []) if plugin not in installed]
+
+
+def disable_tasks(manifest: Manifest, client: str, platform: str, profiles: frozenset[str], installed: Mapping[str, Installed]) -> list[Task]:
+    """Selections that start disabled and are not installed yet; an installed one keeps the state its user chose."""
+    return [disable_task(client, plugin, spec.scope)
+            for spec in manifest.client_specs(client, platform)
+            for name in active_refs((item for item in spec.selection.required if not item.default_enabled), profiles)
+            if (plugin := f"{name}@{spec.marketplace}") not in installed]
 
 
 def setup_refreshes(manifest: Manifest, client: str, platform: str, observed: Mapping[str, Marketplace], profiles: frozenset[str],
@@ -926,15 +927,37 @@ def apply_task(native: NativeClient, options: Options, task: Task, report: Repor
     action.applied = True
 
 
-def turn_off(native: NativeClient, manifest: Manifest, options: Options, task: Task, report: Report, admission: Callable[[], None]) -> None:
-    """Turn off a plugin this run installed. Later runs leave its state alone, so a failure names what may have stayed on."""
+def turn_off(native: NativeClient, manifest: Manifest, options: Options, tasks: Sequence[Task], report: Report, admission: Callable[[], None]) -> None:
+    """Turn off the plugins this run installed that start disabled, once nothing more will be installed.
+
+    Installing a plugin also turns on the ones it depends on, and Claude Code refuses to turn off a plugin that an
+    enabled one needs, so refused tasks are tried again while others succeed. Later runs leave these plugins alone,
+    so a failure names every one that may have stayed on."""
+    waiting, left_on = list(tasks), [task.resource for task in tasks]
     try:
-        apply_task(native, options, task, report, admission)
-        entry = native.installed(manifest).get(task.resource)
-        if entry is not None and entry.enabled:
-            raise PluginError(f"{task.operation} {task.resource} had no effect")
+        while True:
+            refused: list[tuple[Task, str]] = []
+            report.actions[:] = [action for action in report.actions if action.applied or action.operation != "disable-plugin"]
+            for task in waiting:
+                entry = native.installed(manifest).get(task.resource)
+                if entry is None or not entry.enabled:
+                    continue
+                try:
+                    apply_task(native, options, task, report, admission)
+                except Cancelled:
+                    raise
+                except PluginError as exc:
+                    refused.append((task, str(exc)))
+            if not refused or len(refused) == len(waiting):
+                break
+            waiting = [task for task, _ in refused]
+        after = native.installed(manifest)
+        left_on = [plugin for plugin in left_on if plugin in after and after[plugin].enabled]
+        reason = "; ".join(text for _, text in refused) or "the client accepted the change and left it enabled"
     except PluginError as exc:
-        raise type(exc)(f"{exc}; {task.resource} is installed and may still be enabled: turn it off in {options.client}") from exc
+        reason = str(exc)
+    if left_on:
+        raise PluginError(f"{reason}; may still be enabled, so turn off in {options.client}: {', '.join(left_on)}")
 
 
 def pause(seconds: float, stop: Callable[[], None]) -> None:
@@ -954,6 +977,7 @@ def run_native(manifest: Manifest, native: NativeClient, options: Options, admis
         _run_native(manifest, native, options, report, admission)
     except PluginError as exc:
         report.failures.append(f"{options.client}: {exc}")
+    report.changed |= any(action.applied and action.operation == "install-plugin" for action in report.actions)
     report.verified = report.succeeded() and not report.deferred and not options.dry_run
     return report
 
@@ -997,6 +1021,7 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
         report.deferred.append("plugin discovery requires the planned marketplace refresh")
         return
     before = native.installed(manifest)
+    disables: list[Task] = []
     if options.update:
         observed = native.marketplaces(manifest) if before else {}
         tasks, deferred = update_tasks(manifest, client, before, observed)
@@ -1032,24 +1057,30 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
                     return
                 catalogs = native.catalogs(manifest, platform)
         tasks = setup_tasks(manifest, client, platform, profiles, native.installed(manifest), catalogs)
+        disables = [] if options.verify_only else disable_tasks(manifest, client, platform, profiles, before)
     if options.verify_only and tasks:
         raise PluginError("selected plugin is missing")
-    preserved: set[str] = set()
-    for task in tasks:
-        if not options.dry_run and task.operation != "refresh-marketplace":
-            current = native.installed(manifest)
-            if task.operation == "install-plugin" and task.resource in current:
-                preserved.add(task.resource)
-                continue
-            if task.operation == "disable-plugin":
-                if task.resource not in preserved and task.resource in current and current[task.resource].enabled:
-                    turn_off(native, manifest, options, task, report, admission)
-                continue
-            if task.operation == "update-plugin" and not (task.resource in current and (client == "claude-code" or current[task.resource].enabled)):
-                report.deferred.append(f"{task.resource}: no longer eligible for this native update command")
-                continue
-        apply_task(native, options, task, report, admission)
+    try:
+        for task in tasks:
+            if not options.dry_run and task.operation in {"install-plugin", "update-plugin"}:
+                current = native.installed(manifest)
+                if task.operation == "install-plugin" and task.resource in current:
+                    continue
+                if task.operation == "update-plugin" and not (task.resource in current and (client == "claude-code" or current[task.resource].enabled)):
+                    report.deferred.append(f"{task.resource}: no longer eligible for this native update command")
+                    continue
+            apply_task(native, options, task, report, admission)
+    except PluginError as exc:
+        if not disables:
+            raise
+        report.failures.append(f"{client}: {exc}")  # what did install must still not stay on
     if options.dry_run:
+        for task in disables:
+            apply_task(native, options, task, report, admission)
+        return
+    if disables:
+        turn_off(native, manifest, options, disables, report, admission)
+    if report.failures:
         return
     after = native.installed(manifest)
     verify_inventory(before, after, options.update, report)
