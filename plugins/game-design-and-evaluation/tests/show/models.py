@@ -58,16 +58,34 @@ box("Jumper", (0.8, 1.2, 1.5), Hop=0.1, Jump=0.5)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
 block = bpy.context.object
-block.name = "Signs"
+block.name = "sign"
 for color in (paint("Grey", (0.5, 0.5, 0.5)), paint("Yellow", (0.9, 0.85, 0.02)), paint("Magenta", (0.9, 0.02, 0.9))):
     block.data.materials.append(color)
 for face in block.data.polygons:
     face.material_index = 1 if face.normal.z > 0.5 else 2 if face.normal.z < -0.5 else 0
 bpy.ops.mesh.primitive_cube_add(size=0.5, location=(0, -1.2, 0.25))
-bpy.context.object.name = "Signs front"
+bpy.context.object.name = "sign front"
 bpy.context.object.data.materials.append(paint("Cyan", (0.02, 0.8, 0.9)))
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Signs.blend"))
 bpy.ops.export_scene.gltf(filepath=str(out / "Signs.glb"), export_format="GLB")
+
+# A figure far taller than it is deep, with something held out in front of its middle. And a block that nobody gave a material.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for name, size, place in ("body", (0.4, 0.15, 1.8), (0, 0, 0.9)), ("held out", (0.2, 0.15, 0.4), (0, -0.15, 0.9)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=place)
+    bpy.context.object.name, bpy.context.object.scale = name, size
+    bpy.context.object.data.materials.append(paint("Grey", (0.5, 0.5, 0.5)))
+bpy.ops.export_scene.gltf(filepath=str(out / "Tall.glb"), export_format="GLB")
+# And an animal's proportions: far longer than it is wide, with its upper half set back from its front.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for name, size, place in ("lower", (0.2, 1.4, 0.3), (0, 0, 0.15)), ("upper", (0.2, 0.8, 0.3), (0, 0, 0.45)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=place)
+    bpy.context.object.name, bpy.context.object.scale = name, size
+    bpy.context.object.data.materials.append(paint("Grey", (0.5, 0.5, 0.5)))
+bpy.ops.export_scene.gltf(filepath=str(out / "Long.glb"), export_format="GLB")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+bpy.ops.export_scene.gltf(filepath=str(out / "Bare.glb"), export_format="GLB")
 
 # A ball of 81,920 triangles: so many that a picture of them has to come close to tell them apart.
 bpy.ops.wm.read_factory_settings(use_empty=True)

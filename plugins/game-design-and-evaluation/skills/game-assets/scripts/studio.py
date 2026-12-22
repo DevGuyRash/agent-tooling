@@ -177,8 +177,10 @@ class Studio:
                     self.far.append(material.node_tree.nodes[FAR])
                     mix = material.node_tree.nodes[NEAR_FAR]
                     mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = near, far
-        if style == "pieces":  # colours as far apart round the wheel as any number of pieces allows, in the order of their names
-            pieces = sorted((ob for ob in bpy.data.objects if ob.type in measure.SOLID), key=lambda ob: ob.name)
+        if style == "pieces":
+            # Colours a golden step apart round the wheel, in the order of their names, which keeps neighbours well apart however many
+            # there are. Only pieces that show count, and not the ground and the person that a studio before this one put away.
+            pieces = sorted((ob for ob in bpy.data.objects if ob.type in measure.SOLID and not ob.hide_render), key=lambda ob: ob.name)
             for i, ob in enumerate(pieces):
                 ob.color = (*colorsys.hsv_to_rgb(i * 0.618034 % 1, 0.6, 0.9), 1)
         self.ground = self.extra(

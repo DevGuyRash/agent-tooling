@@ -44,6 +44,10 @@ class Show(unittest.TestCase):
         """A box of a page: its mean red, green and blue, and what share of it is red and what share blue."""
         return tuple(map(float, re.search(r"IN ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", self.read("where.py", page, ",".join(map(str, box)))).groups()))
 
+    def crossed(self, page, *box):
+        """How many thin dark lines cross the middle row of a box of a page."""
+        return int(re.search(r"CROSSED (\d+)", self.read("where.py", page, ",".join(map(str, box)))).group(1))
+
     def magenta(self, page):
         """How many of a page's dots are magenta."""
         return int(re.search(r"MAGENTA (\d+)", self.read("where.py", page)).group(1))
@@ -387,11 +391,12 @@ class Show(unittest.TestCase):
         still = self.show("Crate.glb", "-o", "still.png", "--stats", "size", "--shots", "front", "moving")  # nothing moves it
         self.assertIn("moving is left out", still)
         self.assertIn("shows front\n", still)
-        # With nothing left to show there is no row of small pictures at all, also beside a flat picture, and the page is still made.
-        none = self.show("Green.png", "Crate.glb", "-o", "none.png", "--stats", "size", "--shots", "moving")
-        self.assertIn("moving is left out", none)
-        self.assertNotIn("shows", none)
-        self.assertLess(self.size("none.png")[1], self.size("still.png")[1])
+        # With nothing left to show, it says so and makes no page.
+        self.assertIn("no movement that every model here has", self.show("Green.png", "Crate.glb", "-o", "none.png", "--shots", "moving", ok=False))
+        self.assertFalse((self.work / "none.png").exists())
+        # Every place for the camera on a page is drawn at one size, also one that stands in a row of its own.
+        self.show("Crate.glb", "-o", "mixed.png", "--stats", "size", "--shots", "front", "back", "left side", "right side", "its outline", "from above")
+        self.assertEqual(self.size("mixed.png")[1] - self.size("usual.png")[1], 278 + 10)  # one more row of small ones, and the seam above it
         self.assertIn("no such picture", self.show("Crate.glb", "-o", "x.png", "--shots", "sideways", ok=False))
         self.assertIn("leave out", self.show("Crate.glb", "-o", "x.png", "--short", "--shots", "front", ok=False))
 
@@ -431,6 +436,36 @@ class Show(unittest.TestCase):
         self.assertLess(sum(self.inside("outline-light.png", *middle)[:3]), 0.6)
         self.assertIn("asked for twice", self.show("Signs.glb", "-o", "x.png", "--shots", "front", "front", ok=False))
 
+    def test_each_look_starts_from_the_model_as_it_came(self):
+        # Four looks change what a model is made of. Its paint is its paint after two of them too, though it comes third.
+        self.show("Signs.glb", "-o", "paint-third.png", "--stats", "size", "--shots", "how deep it is", "its separate pieces", "its paint alone")
+        self.show("Signs.glb", "-o", "paint-alone.png", "--stats", "size", "--shots", "which way its faces point", "how its texture is laid out", "its paint alone")
+        left, top, right, bottom = self.apart("paint-third.png", "paint-alone.png")
+        self.assertLess(right, 1590)  # only the first two places differ
+        # And so it is on a model that nobody gave a material.
+        self.show("Bare.glb", "-o", "bare-second.png", "--stats", "size", "--shots", "how deep it is", "its paint alone")
+        self.show("Bare.glb", "-o", "bare-alone.png", "--stats", "size", "--shots", "which way its faces point", "its paint alone")
+        left, top, right, bottom = self.apart("bare-second.png", "bare-alone.png")
+        self.assertLess(right, 820)
+        # Its pieces have the same colours whatever was taken before them.
+        self.show("Signs.glb", "-o", "pieces-first.png", "--stats", "size", "--shots", "its separate pieces")
+        self.show("Signs.glb", "-o", "pieces-second.png", "--stats", "size", "--shots", "beside a person", "its separate pieces")
+        y = self.apart("pieces-first.png", "pieces-second.png")[1] - 21
+        for one, other in zip(self.inside("pieces-first.png", 50, y, 810, y + 471), self.inside("pieces-second.png", 820, y, 1580, y + 471)):
+            self.assertAlmostEqual(one, other, delta=0.01)
+
+    def test_a_standing_figure_shows_how_deep_it_is(self):
+        self.show("Tall.glb", "-o", "tall.png", "--stats", "size", "--shots", "how deep it is")
+        self.show("Tall.glb", "-o", "tall-outline.png", "--stats", "size", "--shots", "its outline")
+        x, y = 50, self.apart("tall.png", "tall-outline.png")[1] - 21
+        held, body = self.inside("tall.png", x + 372, y + 245, x + 388, y + 275), self.inside("tall.png", x + 372, y + 90, x + 388, y + 120)
+        self.assertGreater(sum(held[:3]) - sum(body[:3]), 0.5)  # what it holds out in front of it is drawn clearly nearer than its body
+        self.show("Long.glb", "-o", "long.png", "--stats", "size", "--shots", "how deep it is")
+        self.show("Long.glb", "-o", "long-outline.png", "--stats", "size", "--shots", "its outline")
+        y = self.apart("long.png", "long-outline.png")[1] - 21
+        lower, upper = self.inside("long.png", x + 372, y + 330, x + 388, y + 360), self.inside("long.png", x + 372, y + 130, x + 388, y + 160)
+        self.assertGreater(sum(lower[:3]) - sum(upper[:3]), 0.1)  # both stand before its middle by more than it is wide, and still one is nearer
+
     def test_a_close_look_ends_where_its_picture_ends(self):
         told = self.show("Dense.glb", "-o", "dense.png", "--as-is", "--stats", "size", "--shots", "its triangles")
         self.assertIn("shows its triangles, close up", told)
@@ -447,6 +482,13 @@ class Show(unittest.TestCase):
         # Beside a ball of 81,920 triangles it is shown from as near as the ball needs, so that the two can be compared.
         pair = self.show("Crate.glb", "Dense.glb", "-o", "pair.png", "--as-is", "--stats", "size", "--shots", "its triangles", "--for", "prop", "prop")
         self.assertIn("shows its triangles, close up\n", pair)
+        # And there is something to compare: the camera is aimed at a corner it can see, so edges of the crate's few triangles cross its picture.
+        self.show("Crate.glb", "Dense.glb", "-o", "pair-outline.png", "--as-is", "--stats", "size", "--shots", "its outline", "--for", "prop", "prop")
+        y = self.apart("pair.png", "pair-outline.png")[1] - 21
+        wide = (self.size("pair.png")[0] - 100 - 40) // 2  # two columns between the page's edges, with the gap between them
+        third = (wide - 20) // 3
+        low = y + round(third * 0.74 * 0.85)  # a row low on the crate's sides
+        self.assertGreaterEqual(self.crossed("pair.png", 50 + third // 5, low - 1, 50 + third * 4 // 5, low + 1), 3)  # an edge of the crate and a diagonal on either side of it
 
     def test_a_cut_out_picture_stands_on_the_ground(self):
         self.picture("Cutout.png", 400, 300, (230, 230, 230, 0))  # nothing in it covers anything
