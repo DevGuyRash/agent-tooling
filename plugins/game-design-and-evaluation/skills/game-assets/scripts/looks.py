@@ -63,6 +63,32 @@ LOOKS = {
 GLASS = "#000000", "#ffffff", 0.55
 
 
+def in_light(text):
+    """A colour as the amounts of light a renderer mixes, where colour() gives it as a screen shows it."""
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in colour(text))
+
+
+def written(rgb):
+    """Three shares of red, green and blue as a colour's name."""
+    return "#" + "".join(f"{round(c * 255):02x}" for c in rgb)
+
+
+def light(text):
+    """How light a colour is, as a share of white."""
+    return sum(weight * amount for weight, amount in zip((0.2126, 0.7152, 0.0722), in_light(text)))
+
+
+def near_far(look, ground=""):
+    """The two colours of a picture of depth, of which the first also draws an outline. What is near takes whichever of the look's ink and the
+    dark of its page stands out more on the ground its pictures stand on. What is far takes the look's accent, drawn most of the way into that ground."""
+    wears = chosen(look, ground)
+    under = GROUNDS.get(wears["pictures"], wears["pictures"])  # a plain colour is itself, a recipe the middle of its sweep
+    if not isinstance(under, str):
+        under = written((a + b) / 2 for a, b in zip(*map(colour, under["sweep"])))
+    apart = lambda text: (max(light(text), light(under)) + 0.05) / (min(light(text), light(under)) + 0.05)
+    return max((wears["ink"], wears["page"]["sweep"][1]), key=apart), written(a + (b - a) * 0.6 for a, b in zip(colour(wears["accent"]), colour(under)))
+
+
 def chosen(look, ground=""):
     """A look by name, with another ground under its pictures where one was asked for."""
     return {**LOOKS[look], **({"pictures": ground} if ground else {})}

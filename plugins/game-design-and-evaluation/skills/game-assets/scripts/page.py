@@ -262,33 +262,66 @@ def sides(subject, args, work, turns=0, frame=None):
     return [view.shoot("", middle, radius, round_ + 90 * turns, up, args.width) for _, round_, up in SIDES]
 
 
-def closer(subject, args, work, turns, moment):
-    """What the sides don't tell: how big it is, how it moves or what its bare form is like, and how it's built. moment: the clip that every model here has and how far into
-    it to look. Without one, all of them show their bare form, because the same place on the page shows the same thing for all."""
-    view = studio.Studio(work, subject.size, args)
+def turn(kind):
+    """When a closer look is taken, whatever order a page shows them in: first those that leave the model as it came, then those that swap what
+    each surface is made of, then those that put one material on all of it, after which nothing of its own is left to show."""
+    return 0 if kind in ("person", "moving", "outline") else 1 if kind in studio.RECOATED else 2
+
+
+def runs(shots):
+    """The small pictures asked for, in order, as runs of places for the camera and runs of closer looks, which are drawn at different sizes."""
+    return [(place, list(names)) for place, names in itertools.groupby(shots, key=lambda name: name in stats.ANGLES)]
+
+
+def closer(file, subject, view, args, work, turns, moment, wanted):
+    """What the sides don't tell: how big it is, how it moves, what its bare form is like, how it's built, or whatever else was asked for of
+    stats.CLOSER. subject: the model in the file, just opened. view: a studio that shows it as it is. moment: the clip that every model here has and how far into it to look.
+    Gives, in the order asked for, each look's name, its picture, and what to add to the name on the page alone."""
     middle, radius = studio.frame(subject, None)
-    yield "Beside a person", studio.beside_person(view, subject, "", args.width, turns), ""
-    if moment:
-        clips, (wanted, share) = subject.clips, moment
-        name = next(name for name in clips.entries if called(name) == called(wanted))
-        start, end = clips.span(name)
-        clips.play(name)
-        clips.seek(start + (end - start) * share)
-        low, high = measure.bounds(measure.collect())
-        words = "Moving" if called(name) == "play" else "Moving: " + name
-        yield words, view.shoot("", (low + high) / 2, float(np.linalg.norm(high - low)) / 2, 40 + 90 * turns, 15, args.width), ""
-        clips.reset()
-    for words, style in ([] if moment else [("Without colour", "clay")]) + [("Its triangles", "wire")]:
-        bare = studio.Studio(work, subject.size, SimpleNamespace(**{**vars(args), "style": style}))
-        near, aim = 1.0, middle
-        if style == "wire":
-            # Lines a dot or two apart run together into one blot. So a heavy model is seen from as near as gives each
-            # triangle about nine dots, where a model fills a third of its picture.
-            near = min(1.0, max(0.04, (args.width**2 / 27 / max(sum(len(p.corners) for p in subject.parts), 1)) ** 0.5))
-            if near < 1:  # and aimed at its surface, since the middle of a model in several pieces can be empty air
-                points = np.concatenate([p.points for p in subject.parts])
-                aim = points[np.argmin(np.linalg.norm(points - np.asarray(middle), axis=1))]
-        yield words, bare.shoot("", aim, radius * near, 40 + 90 * turns, 15, args.width), ", close up" * (near < 1)
+    taken, changed = {}, False
+    for name in sorted(dict.fromkeys(wanted), key=lambda name: turn(stats.CLOSER[name])):
+        kind, words, more = stats.CLOSER[name], name.capitalize(), ""
+        if kind == "person":
+            tile = studio.beside_person(view, subject, "", args.width, turns)
+        elif kind == "moving":
+            clips, (wanted_clip, share) = subject.clips, moment
+            clip = next(clip for clip in clips.entries if called(clip) == called(wanted_clip))
+            start, end = clips.span(clip)
+            clips.play(clip)
+            clips.seek(start + (end - start) * share)
+            low, high = measure.bounds(measure.collect())
+            words = words if called(clip) == "play" else words + ": " + clip
+            tile = view.shoot("", (low + high) / 2, float(np.linalg.norm(high - low)) / 2, 40 + 90 * turns, 15, args.width)
+            clips.reset()
+        elif kind == "outline":  # its shape alone, in the one colour that stands out most on its ground, which is how it reads from far away
+            tile = view.shoot("", middle, radius, 40 + 90 * turns, 15, args.width)
+            tile[..., :3] = looks.colour(args.near_far[0])
+        else:
+            if kind in studio.RECOATED:
+                if changed:  # the look before this one changed what the model is made of, so this one starts from the file again
+                    subject = opened(file)
+                changed = True
+            bare = studio.Studio(work, subject.size, SimpleNamespace(**{**vars(args), "style": kind}))
+            near, aim, round_, up = 1.0, middle, 40 + 90 * turns, 15
+            if kind == "wire":
+                near = args.near  # one closeness for every model on the page, so that the denser one shows the smaller triangles
+                if near < 1:
+                    # Aimed at a corner of its triangles, the one that lies nearest to the middle of the picture and to the camera. The middle
+                    # of a model can be empty air, and a corner on its far side would leave a plain face of a simple model in the picture.
+                    toward = np.array(Euler((math.radians(90 - up), 0, math.radians(round_))).to_matrix() @ Vector((0, 0, 1)))
+                    points = np.concatenate([p.points for p in subject.parts]) - np.asarray(middle)
+                    ahead = points @ toward
+                    aim = np.asarray(middle) + points[np.argmin(np.linalg.norm(points - np.outer(ahead, toward), axis=1) - ahead)]
+                    words += ", close up"  # said on the page and in the report, since it changes what the picture can be read for
+            if kind == "depth":
+                # From the front, where depth is what a picture hides. Near and far lie as far apart as the model is wide, or as it is
+                # deep where that is more. So one as deep as it is wide runs through both colours and a relief stays close to one. Its
+                # height is left out, or a standing figure, which is far taller than it is deep, would always look flat.
+                size = np.asarray(subject.high) - np.asarray(subject.low)
+                bare.deep, round_, up, more = float(max(size[:2])) / 2, 90 * turns, 0, ": strong is near"
+            tile = bare.shoot("", aim, radius * near, round_, up, args.width)
+        taken[name] = words, tile, more
+    return [taken[name] for name in wanted]
 
 
 def telling(subject, moves):
@@ -320,10 +353,15 @@ def outline(tile):
 
 
 def cut(tile, box, w, h):
-    """A piece of this size around the middle of a box, filled up with the backdrop where the picture ends."""
+    """A piece of this size around the middle of a box. Where the picture ends, one that stands on a backdrop is filled up with it, and one that
+    is clear of any has nothing there, so that a model seen from close is not smeared on past the edge it was cut at."""
     x, y = round((box[0] + box[2] - w) / 2), round((box[1] + box[3] - h) / 2)
     down, across = (np.clip(np.arange(at, at + n), 0, most - 1) for at, n, most in ((y, h, tile.shape[0]), (x, w, tile.shape[1])))
-    return tile[np.ix_(down, across)]
+    piece = tile[np.ix_(down, across)]
+    if tile.shape[2] == 4:
+        within = ((np.arange(y, y + h) >= 0) & (np.arange(y, y + h) < tile.shape[0]))[:, None] & ((np.arange(x, x + w) >= 0) & (np.arange(x, x + w) < tile.shape[1]))[None]
+        piece = piece * within[..., None]
+    return piece
 
 
 def spread(image, w, h):
@@ -505,7 +543,13 @@ def portraits(model, big, args, work, width, height, moment):
     """The large picture, and the closer looks at a solid model."""
     file = model["file"]
     if model["tiles"] and not (args.short or args.photo):
-        model["closer"] = list(closer(opened(file), args, work, model["turns"], moment))
+        subject = opened(file)
+        view = studio.Studio(work, subject.size, args)
+        # The six sides were taken to measure by. Any other place for the camera is taken now, for the page alone, and before a
+        # closer look coats the model in something else.
+        model["more"] = {name: view.shoot("", *model["frame"], stats.ANGLES[name][0] + 90 * model["turns"], stats.ANGLES[name][1], args.width)
+                         for name in args.shots if name in stats.ANGLES and name not in stats.SIDES}
+        model["closer"] = closer(file, subject, view, args, work, model["turns"], moment, [name for name in args.shots if name in stats.CLOSER])
     own = Path(args.original) if args.original and model["role"] != "master" and file.suffix.lower() == ".glb" else file
     if own != file and not big and model["place"]:
         scene.Subject(own)
@@ -572,11 +616,13 @@ def compose(args, models, judged, work):
     wears = looks.chosen(args.look, args.ground)
     column, _ = plan(per)
     inner = per * column + (per - 1) * GAP
-    row = len(SIDES) if per == 1 else 3  # one model shows its sides in a single row
+    row = len(SIDES) if per == 1 else 3  # one model shows six of its sides in a row
     small, third = ((column - (n - 1) * SEAM) // n for n in (row, 3))
     low, deep = round(small * 0.74), round(third * (0.62 if per == 1 else 0.74))
+    if max((len(names) for place, names in runs(args.shots) if place), default=0) <= 3:
+        row, small, low = 3, third, deep  # few places for the camera stand as large as closer looks, all of them on the page alike, so that a row isn't mostly empty
     shown = not args.short and any(m["tiles"] for m in models)
-    below = math.ceil(len(SIDES) / row) * (low + SEAM) + deep + GAP if shown else 0
+    below = sum(math.ceil(len(names) / (row if place else 3)) * ((low if place else deep) + SEAM) for place, names in runs(args.shots)) - SEAM + GAP if shown else 0
     large = round(column * min(0.8, max(m["big"].shape[0] / m["big"].shape[1] for m in models if m["tiles"] or not shown)))  # a tall one would push the rest off the screen
 
     def lines_of(these):
@@ -637,16 +683,24 @@ def around(page, model, x, y, w, h, sizes, note):
         return
     boxes = [outline(t) for t in model["tiles"]]
     across, down = (max(b[2 + j] - b[j] for b in boxes) * 1.06 for j in (0, 1))
-    for j, (tile, box) in enumerate(zip(model["clear"], boxes)):
-        # A narrow side comes closer than the widest one, but not so close that the model seems to change size.
-        near = max((box[2] - box[0]) * 1.06 / across, (box[3] - box[1]) * 1.06 / down, 0.6)
-        page.picture(framed(tile, box, across * near, down * near, small, low), x + j % row * (small + SEAM), y + j // row * (low + SEAM), small, low, 16, floor=False)
-        page.tag(x + j % row * (small + SEAM) + 12, y + j // row * (low + SEAM) + 12, SIDES[j][0], small)
-    under = y + h - deep
-    for j, (words, tile, more) in enumerate(model["closer"]):  # more: what to add to its name on the page alone
-        box = outline(plain(tile))
-        page.picture(framed(tile, box, (box[2] - box[0]) * 1.06, (box[3] - box[1]) * 1.06, third, deep), x + j * (third + SEAM), under, third, deep, 16)
-        page.tag(x + j * (third + SEAM) + 12, under + 12, words + more, third)
+    six, nearer = list(stats.SIDES), iter(model["closer"])  # the closer looks come in the order they were asked for
+    for place, names in runs(model["shots"]):
+        per, wide_, tall = (row, small, low) if place else (3, third, deep)
+        for j, name in enumerate(names):
+            at = x + j % per * (wide_ + SEAM), y + j // per * (tall + SEAM)
+            if place:
+                tile, box = (model["clear"][six.index(name)], boxes[six.index(name)]) if name in six else (model["more"][name], outline(plain(model["more"][name])))
+                # A narrow side comes closer than the widest one, but not so close that the model seems to change size.
+                near = max((box[2] - box[0]) * 1.06 / across, (box[3] - box[1]) * 1.06 / down, 0.6)
+                page.picture(framed(tile, box, across * near, down * near, wide_, tall), *at, wide_, tall, 16, floor=False)
+                words = name.capitalize()
+            else:
+                words, tile, more = next(nearer)  # more: what to add to its name on the page alone
+                box = outline(plain(tile))
+                page.picture(framed(tile, box, (box[2] - box[0]) * 1.06, (box[3] - box[1]) * 1.06, wide_, tall), *at, wide_, tall, 16)
+                words += more
+            page.tag(at[0] + 12, at[1] + 12, words, wide_)
+        y += math.ceil(len(names) / per) * (tall + SEAM)
 
 
 def head(columns):
@@ -732,6 +786,7 @@ def request(page, words, art, caption, x, y, w, h):
 
 def run(args, work):
     args.clear, args.person = True, looks.LOOKS[args.look]["person"]  # pictures come clear of a backdrop, for the look to stand them on
+    args.near_far = looks.near_far(args.look, args.ground)  # an outline and what is near are drawn strong on the ground they stand on, and what is far fades into it
     lines, models = [], [observe(file, args, work) for file in args.files]
     solid = [m for m in models if m["tiles"]]
     faces = [thumbs(m["tiles"]) for m in solid]
@@ -750,7 +805,21 @@ def run(args, work):
         clips = [{called(name) for name in f["clips"]} for f in facts]
         if (moves := set.intersection(*clips)) and not (args.short or args.photo):
             moment = telling(opened(solid[-1]["file"]), moves)
+    # Which small pictures the page shows: those asked for, or the usual ones. A movement can only be shown where every model has it,
+    # and the usual page shows the bare form only where it can't show one.
+    # Lines a dot or two apart run together into one blot. So a heavy model's triangles are seen from as near as gives each about nine
+    # dots, where a model fills a third of its picture. On a page of several models the one with the most sets that for them all.
+    args.near = min((min(1.0, max(0.04, (args.width**2 / 27 / max(m["facts"]["triangles"], 1)) ** 0.5)) for m in solid), default=1.0)
+    usual, wanted = args.shots is None, args.shots or stats.USUAL
+    args.shots = [name for name in wanted if moment or name != "moving"]
+    if usual and moment:
+        args.shots.remove("without colour")
+    if not usual and len(args.shots) < len(wanted):
+        if not args.shots:
+            raise Problem("--shots: there is no movement that every model here has, so there is nothing to show")
+        lines.append("moving is left out: there is no movement that every model here has")
     for m, role in zip(models, asked):
+        m["shots"] = args.shots
         m["role"] = (role or likely) if m["tiles"] else ""  # a flat picture isn't for anything in a game
         if m["role"] == "master":
             m["facts"]["lighter"] = None  # its game copy has those for far away
@@ -801,7 +870,11 @@ def run(args, work):
         lines.append(m["file"].name + f" by {maker}" * bool(maker) + ": " + "; ".join(f"{c.title.lower()} {c.number}" + f" ({c.word})" * bool(c.word) + f", {c.note[:1].lower()}{c.note[1:]}" * bool(c.note) for c in m["cells"]))
     compose(args, models, judged, work)
     seen = next((m["closer"] for m in solid if not args.short), ())
-    return "\n".join([*lines, judged, *["shows every side, then " + ", ".join(words.lower() for words, *_ in seen)] * bool(seen)]).strip() + "\n"
+    shows = []
+    if solid and args.shots and not (args.short or args.photo):  # only a page with small pictures says which, and in the order it shows them
+        nearer = iter(seen)
+        shows = [("every side" if names == list(stats.SIDES) else ", ".join(names)) if place else ", ".join(next(nearer)[0].lower() for _ in names) for place, names in runs(args.shots)]
+    return "\n".join([*lines, judged, *["shows " + ", then ".join(shows)] * bool(shows)]).strip() + "\n"
 
 
 def main(work):

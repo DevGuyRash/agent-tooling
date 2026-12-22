@@ -17,6 +17,7 @@
   show.py a1.png a2.glb b1.png b2.glb -o grid.png --photo --columns 2 --across Design Model --down "The fox" "The crate"
                                                                    a grid of pictures, with a heading over each column and a caption over each row
   show.py Fox.glb -o fox.png --look ember                          the whole page in another look: its ground, its panels and what its pictures stand on
+  show.py Fox.glb -o fox.png --shots front back "its paint alone" "its outline"      only these small pictures, in this order. --help lists them all
   show.py Fox.glb -o fox.png --ground porcelain                    another ground under the pictures alone, by name or as a colour like "#101418"
 
 The numbers come from the files. Each runs from green, light work for the machine, to red, heavy. It shows the six that matter most for
@@ -71,6 +72,8 @@ def parse(argv):
     p.add_argument("--big", nargs="+", default=[], metavar="PICTURE", help="use these as the large pictures. 'camera' looks through the file's own camera in its own light, which suits a place. 'studio' is the usual one. "
                    f"A side shows the model straight from there, to hold beside a drawing of that side: {', '.join(stats.SIDES)}")
     p.add_argument("--columns", type=int, metavar="N", help="how many stand side by side before the next row begins. Four at most unless you say")
+    p.add_argument("--shots", nargs="+", metavar="NAME", help=f"which small pictures a page shows, in order. Sides: {', '.join(stats.ANGLES)}. "
+                   f"Closer looks: {', '.join(stats.CLOSER)}. Unless you say: every side, beside a person, moving or else without colour, and its triangles")
     p.add_argument("--look", choices=looks.LOOKS, default="night", help="what the whole page wears: the ground of the page, its panels and letters, and the ground its pictures stand on")
     p.add_argument("--ground", default="", metavar="NAME", help=f"what the pictures stand on, where the look's own doesn't suit: {', '.join(looks.GROUNDS)}, or a plain colour as '#101418'")
     p.add_argument("--across", nargs="+", default=[], metavar="TEXT", help="with --photo: a heading over each column")
@@ -97,6 +100,13 @@ def parse(argv):
         setattr(args, option, getattr(args, option) + [""] * (many - len(getattr(args, option))))
     if args.columns is not None and args.columns < 1:
         p.error("--columns takes 1 or more")
+    for name in args.shots or ():
+        if name not in stats.ANGLES and name not in stats.CLOSER:
+            p.error(f"--shots {name}: no such picture. Sides: {', '.join(stats.ANGLES)}. Closer looks: {', '.join(stats.CLOSER)}")
+    if args.shots and len(set(args.shots)) < len(args.shots):
+        p.error("--shots: " + next(name for name in args.shots if args.shots.count(name) > 1) + " is asked for twice")
+    if args.shots and (args.short or args.photo):
+        p.error("--shots chooses the small pictures of a page, which --short and --photo leave out")
     plain = args.ground.startswith("#") and len(args.ground) == 7 and all(c in "0123456789abcdefABCDEF" for c in args.ground[1:])
     if args.ground and args.ground not in looks.GROUNDS and not plain:
         p.error(f"--ground {args.ground}: no such ground. There are: {', '.join(looks.GROUNDS)}, or a plain colour as '#101418'")
