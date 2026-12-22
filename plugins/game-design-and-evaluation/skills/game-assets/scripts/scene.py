@@ -8,10 +8,12 @@ import sys
 from types import SimpleNamespace
 
 import bpy
+from mathutils import Quaternion
 import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import belongings
 import measure
 import wants
 from measure import Problem
@@ -44,7 +46,10 @@ def render_visibility():
 
 
 class Keep:
-    """What Blender's importer leaves out: how far a lamp reaches, and the shape of a camera's picture."""
+    """What Blender's importer leaves out: how far a lamp reaches, the shape of a camera's picture, and to ask whether a file that the model names is its own."""
+
+    def gather_import_gltf_before_hook(self, gltf):
+        belongings.ask(gltf)
 
     def gather_import_light_before_hook(self, node, light, gltf):
         # KHR_lights_punctual defaults to 1. Otherwise Blender keeps its new lamp's wattage.
@@ -73,17 +78,20 @@ def import_gltf(path, **options):
     return bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
 
 
+TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}
+
+
 def load(path, empty=True):
-    """Open a file. empty: without what was open before."""
+    """Open a file, and nothing that it names and that isn't its own. empty: without what was open before."""
     extension = path.suffix.lower()
     name = str(path)
     try:
-        if extension == ".blend":
-            result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
-        else:
-            if empty:
-                bpy.ops.wm.read_factory_settings(use_empty=True)
-            if extension in (".gltf", ".glb"):
+        if extension != ".blend" and empty:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+        with belongings.only_its_own(name):
+            if extension == ".blend":
+                result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
+            elif extension in (".gltf", ".glb"):
                 # Ask the importer to retain default transforms and morph weights. Otherwise
                 # unkeyed channels inherit poses from the first clip that happens to play.
                 addon = bpy.context.preferences.addons.get("io_scene_gltf2")
@@ -96,10 +104,21 @@ def load(path, empty=True):
                 result = bpy.ops.import_scene.fbx(filepath=name)
             else:
                 result = getattr(bpy.ops.wm, extension[1:] + "_import")(filepath=name)
+    except belongings.Stranger as exc:
+        raise Problem(str(exc)) from exc
     except (RuntimeError, TypeError, AttributeError) as exc:
         raise Problem(f"Blender can't open {path.name}: {str(exc).strip()[:350]}") from exc
     if "FINISHED" not in result:
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
+    if name in TURNED:
+        around, angle = TURNED[name]
+        whole = bpy.data.objects.new("turned", None)
+        bpy.context.scene.collection.objects.link(whole)
+        for obj in bpy.context.scene.objects:
+            if obj.parent is None and obj is not whole:
+                obj.parent = whole
+        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
+        bpy.context.view_layer.update()
 
 
 class Clips:

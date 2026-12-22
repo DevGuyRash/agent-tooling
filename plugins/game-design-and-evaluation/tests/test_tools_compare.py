@@ -1,0 +1,654 @@
+"""Any number of models on one page: that it can be read however many there are, and that what it says about them is so."""
+
+import base64
+import html
+import itertools
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+
+HERE = Path(__file__).resolve().parent
+KIT = HERE.parent / "skills" / "game-assets" / "scripts"
+sys.path[:0] = str(KIT), str(HERE / "compare"), str(HERE / "show")
+
+import asking  # noqa: E402
+import browsing  # noqa: E402
+import compare  # noqa: E402
+from compare import cards  # noqa: E402
+import facts  # noqa: E402
+from figures import every, numbers  # noqa: E402
+import invented  # noqa: E402
+import laid  # noqa: E402
+import laying  # noqa: E402
+import looks  # noqa: E402
+from photo import Shot  # noqa: E402
+
+WIDE, PHONE = 1600, 760
+BROWSER = os.environ.get("BROWSER") or next(filter(None, map(shutil.which, ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge"))), None)
+DOT = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")  # a picture of one dot
+ANY = "crowd", "index", "size", "budget", "spread", "numbers"  # parts that say something about any number of models
+
+
+class AnyNumber(unittest.TestCase):
+    def test_nothing_runs_into_anything_else_or_off_the_page(self):
+        for many in 2, 3, 5, 6, 7, 11, 24, 40, 41, 90, 220:
+            models = [invented.model(i) for i in range(many)]
+            for wide, name in itertools.product((WIDE, PHONE), ANY):
+                ask = invented.page(models, [name], wide)
+                if (why := every()[name].needs) and why(ask, models):
+                    continue
+                with self.subTest(f"{name} of {many} models on a page {wide} wide"):
+                    self.fits(laying.lay(ask))
+
+    def test_a_few_stand_on_a_screen_in_as_many_rows_as_show_them_largest(self):
+        models = [invented.model(3, name=f"Lamp {i}") for i in range(5)]
+        ask = invented.page(models, ["cover"])
+
+        def rows(wide, window):
+            ask.wide, ask.window = wide, window
+            floors = [round(mark.y + mark.tall) for mark in laying.lay(ask).marks if mark.kind == "picture" and mark.z]
+            return [floors.count(floor) for floor in dict.fromkeys(floors)]
+
+        self.assertEqual(rows(1600, 0.0), [3, 2])  # a picture
+        self.assertEqual(rows(1600, 0.5), [5])  # a window
+        self.assertGreater(len(rows(PHONE, 1.7)), 1)
+
+    def test_posters_in_one_row_are_equally_tall_and_the_next_row_goes_by_its_own(self):
+        models = [invented.model(3, name=f"{thing} / {version}") for thing in ("Lantern", "Chest", "Spider", "Robot") for version in ("Before", "After")]
+        for model in models[4:]:
+            model.numbers = [number for number in model.numbers if number["name"] == "triangles"]
+        ask = invented.page(models, ["pairs"])
+        laying.lay(ask)
+        posters = every()["pairs"].draw(ask, models).boxes[-1]
+        rows = [[poster.tall(ask.paper, 694) for poster in row.boxes[:2]] for row in posters.rows(1408)]
+        self.assertEqual([len(set(row)) for row in rows], [1, 1], rows)
+        self.assertLess(rows[1][0], rows[0][0] - 100)
+
+    def test_it_all_fits_in_wider_letters_too(self):
+        """A look can have letters of its own, and some run wide."""
+        wide = {name: style._replace(spread=style.spread + 0.05, size=style.size * 1.06) for name, style in looks.VOICES["serif"].items()}
+        for many, name in itertools.product((5, 24, 220), ANY):
+            ask = invented.page([invented.model(i) for i in range(many)], [name], PHONE, letters=wide)
+            if (why := every()[name].needs) and why(ask, ask.models):
+                continue
+            with self.subTest(f"{name} of {many} models"):
+                self.fits(laying.lay(ask))
+
+    def test_small_words_are_large_enough_to_read_on_a_phone(self):
+        """It shows a page 760 units wide on about 390 pixels, and words of 11 of those can just be read. Numbers get smaller where a column has no room for them."""
+        for many in 2, 5, 9, 24, 60, 220:
+            models = [invented.model(i) for i in range(many)]
+            for name in ANY:
+                ask = invented.page(models, [name], PHONE)
+                if name == "cover" and many > 24 or (why := every()[name].needs) and why(ask, models):
+                    continue
+                small = {(mark.text, round(mark.size, 1)) for mark in laying.lay(ask).marks if mark.kind == "words" and mark.size * 390 / PHONE < 11}
+                self.assertEqual(small, set(), f"{name} of {many} models")
+
+    def fits(self, page):
+        self.assertEqual(laid.faults(page), ([], []))
+        self.assertEqual([mark.says for mark in page.marks if isinstance(getattr(mark, "source", None), Shot) and not -2 <= mark.x <= mark.x + mark.wide <= page.wide + 2], [])
+
+    def test_several_comparisons_fit_as_well(self):
+        for things, many in (2, 2), (9, 2), (7, 4), (60, 2):
+            versions = ("Without any help at all", "With it", "A third one", "Once more")[:many]
+            models = [invented.model(5 * i + k, name=f"{invented.NAMES[i % len(invented.NAMES)]} {i} / {version}") for i in range(things) for k, version in enumerate(versions)]
+            del models[-1]  # one of them isn't there
+            for wide in WIDE, PHONE:
+                with self.subTest(f"{things} things in {many} versions on a page {wide} wide"):
+                    page = laying.lay(invented.page(models, ["crowd", "pairs"], wide))
+                    self.fits(page)
+                    self.assertIn("not here", [mark.text for mark in page.marks if mark.kind == "words"])
+
+    def test_sums_say_what_they_leave_out(self):
+        """Three versions of one thing beside two of another."""
+        models = [invented.model(i, name=name) for i, name in enumerate(("Lantern / A", "Lantern / B", "Lantern / C", "Chest / A", "Chest / B"))]
+        for wide in WIDE, PHONE:
+            page = laying.lay(invented.page(models, ["crowd", "pairs"], wide))
+            self.fits(page)
+            self.assertIn("Added up over the 1 of 2 that come in every version.", " ".join(mark.text for mark in page.marks if mark.kind == "words"))
+
+    def test_everybody_is_there(self):
+        for many in 9, 60, 220:
+            models = [invented.model(i) for i in range(many)]
+            for wide, name in itertools.product((WIDE, PHONE), ("crowd", "index", "size", "spread", "budget")):
+                with self.subTest(f"{name} of {many} models on a page {wide} wide"):
+                    page = laying.lay(invented.page(models, [name], wide))
+                    self.assertEqual({mark.source.model for mark in page.marks if isinstance(getattr(mark, "source", None), Shot)}, {model.file for model in models})
+
+    def test_everybody_is_seen_from_one_side(self):
+        """The one that was asked for. Without that a few follow the cover, which shows the first of them from its best side, and many don't."""
+        for many, given, best, seen in (3, (90, 20), None, 90), (3, None, [45.0, 9.0], 45), (50, (90, 20), [45.0, 9.0], 90), (50, None, [45.0, 9.0], -28):
+            models = [invented.model(i, **(dict(side=best) if best else {})) for i in range(many)]
+            for name in "crowd", "index", "size", "budget", "spread", "numbers":
+                ask = invented.page(models, [name], view=given)
+                if (why := every()[name].needs) and why(ask, models):
+                    continue
+                with self.subTest(f"{name} of {many} models, asked for {given}"):
+                    self.assertLessEqual({mark.source.around for mark in laying.lay(ask).marks if isinstance(getattr(mark, "source", None), Shot)}, {seen})
+
+    def test_what_is_larger_looks_larger_in_the_photograph(self):
+        models = [invented.model(i) for i in range(60)]
+        for sizes, wanted in (0.34, 1), (0.0, 0):
+            page = laying.lay(invented.page(models, ["crowd"], settings={("crowd", "sizes"): sizes}))
+            large = {mark.source.model: max(mark.wide, mark.tall) for mark in page.marks if isinstance(getattr(mark, "source", None), Shot)}
+            true = {model.file: max(cards.framed(model, (-28, 9))[2] - cards.framed(model, (-28, 9))[0], cards.framed(model, (-28, 9))[3] - cards.framed(model, (-28, 9))[1]) for model in models}
+            order = sorted(true, key=true.get)
+            shown = [large[file] for file in order]
+            self.assertTrue(all(b >= a - 0.5 for a, b in zip(shown, shown[1:])), sizes)
+            self.assertEqual(shown[-1] > shown[0] * 1.5, bool(wanted))
+            floors = {mark.source.model: mark.y + mark.tall for mark in page.marks if isinstance(getattr(mark, "source", None), Shot)}
+            if wanted:  # and the largest stand farther back than the smallest
+                self.assertLess(sum(floors[file] for file in order[-6:]) / 6, sum(floors[file] for file in order[:6]) / 6 - 60)
+
+    def test_a_thousand_models_take_seconds_to_lay_out(self):
+        models = [invented.model(i) for i in range(1000)]
+        began = time.monotonic()
+        page = laying.lay(invented.page(models, ["page"]))
+        self.assertLess(time.monotonic() - began, 60)
+        self.assertEqual(laid.faults(page)[1], [])
+
+    def test_a_model_is_photographed_once_however_often_it_is_shown(self):
+        models = [invented.model(i) for i in range(50)]
+        page = laying.lay(invented.page(models, ["page"]))
+        shots = {source for source in laying.wanted([page], 1.5) if isinstance(source, Shot)}
+        self.assertEqual(len(shots), 50)
+        self.assertGreater(sum(isinstance(getattr(mark, "source", None), Shot) for mark in page.marks), 200)
+
+
+class Cover(unittest.TestCase):
+    """What a page about a few models begins with."""
+
+    THIN = dict(size=(0.06, 0.02, 1.0), outline=[(x, y, z) for x in (-0.03, 0.03) for y in (-0.01, 0.01) for z in (0.0, 1.0)])  # a katana, which leaves hardly any room under it
+
+    def lines(self, models, wide, **more):
+        """Every line of words on its cover, and how far down the last picture reaches."""
+        page = laying.lay(invented.page(models, ["cover"], wide, **more))
+        AnyNumber.fits(self, page)
+        return [mark.text for mark in page.marks if mark.kind == "words"], max(mark.y + mark.tall for mark in page.marks if isinstance(getattr(mark, "source", None), Shot))
+
+    def test_every_name_is_written_whole_however_thin_its_model_is(self):
+        names = "Katana", "Treasure chest", "A cold-storage container for backpacks", "Magnifying glass", "The elephant in the bath, take two", "Spoon"
+        for many, wide in itertools.product((2, 3, 4, 5, 6), (WIDE, PHONE)):
+            with self.subTest(f"{many} models on a page {wide} wide"):
+                said = " ".join(self.lines([invented.model(i, name=name, **self.THIN) for i, name in enumerate(names[:many])], wide)[0])
+                for name in names[:many]:
+                    self.assertIn(name, said)  # neither cut short nor with a broken word
+
+    def test_what_was_asked_for_is_shown_for_all_of_them_or_for_each(self):
+        models = [invented.model(i) for i in range(3)]
+        for wide in WIDE, PHONE:
+            said = " ".join(self.lines(models, wide, words="A lantern that is kind to moths")[0])
+            self.assertEqual(said.count("A lantern that is kind to moths"), 1)
+        for model, words in zip(models, ("a lantern", "a chest", "a whale")):
+            model.words = words
+        said = " ".join(self.lines(models, WIDE)[0])
+        for words in "a lantern", "a chest", "a whale":
+            self.assertIn(f"“{words}”", said)
+
+    def test_the_first_screen_holds_the_models_and_their_names(self):
+        for many, wide, window in (2, WIDE, 0.5), (4, WIDE, 0.5), (3, PHONE, 1.7), (6, PHONE, 1.7):
+            models = [invented.model(i) for i in range(many)]
+            ask = invented.page(models, ["cover"], wide)
+            ask.window = window
+            page = laying.lay(ask)
+            lowest = max(mark.y for mark in page.marks if mark.kind == "words")
+            self.assertLess(lowest, window * wide - 60, (many, wide))  # and leaves the keys their place
+
+
+class WhichPage(unittest.TestCase):
+    """What a page shows unless somebody names its parts goes by how many models there are and whether they're versions of one thing."""
+
+    def parts(self, models):
+        return [figure.name for figure, _ in laying.parts(invented.page(models, ["page"]))]
+
+    def test_versions_of_one_thing_are_held_against_each_other(self):
+        same = invented.model(1)
+        lighter = invented.model(1, triangles=same.told["triangles"] // 9, name="Its light copy")
+        self.assertEqual(self.parts([same, lighter])[:2], ["halves", "changed"])
+        self.assertIn("changed", self.parts([same, lighter, lighter]))
+        self.assertNotIn("changed", self.parts([same, invented.model(2)]))
+
+    def test_versions_are_known_wherever_they_lie_in_their_files(self):
+        same, moved = invented.model(1), invented.model(1, foot=(4.0, -2.0, 1.0))
+        self.assertTrue(compare.versions([same, moved]))
+        self.assertEqual(compare.laid_over(same, moved)[1], (0.0, 0.0, 0.0))
+
+    def test_what_was_added_to_a_thing_leaves_the_rest_of_it_in_its_place(self):
+        thing = invented.model(1, foot=(0.0, 0.0, 0.0))
+        wide, deep, tall = thing.size
+        half = wide * 0.3  # it reaches farther to the right now, and with that the middle of its floor has moved
+        longer = invented.model(1, size=(wide + half, deep, tall), foot=(half / 2, 0.0, 0.0), outline=[(x - half / 2, y, z) for x, y, z in thing.outline] + [(wide / 2 + half / 2, 0.0, tall / 2)])
+        apart, moved = compare.laid_over(thing, longer)
+        self.assertEqual(moved, (half / 2, 0.0, 0.0))
+        self.assertLess(apart, 0.1)
+
+    def test_names_can_say_that_several_things_come_in_the_same_versions(self):
+        named = lambda *names: [invented.model(i, name=name) for i, name in enumerate(names)]
+        both = named("Lantern / Before", "Lantern / After", "Chest / Before", "Chest / After")
+        self.assertEqual({thing: list(some) for thing, some in compare.sets(both).items()}, {"Lantern": ["Before", "After"], "Chest": ["Before", "After"]})
+        self.assertEqual(compare.called(both), "Before & After")
+        self.assertEqual(self.parts(both), ["crowd", "pairs", "numbers"])
+        for others in named("Lantern", "Chest"), named("Lantern / Before", "Lantern / After"), named("1 / 2 inch bolt", "Nut"), named("A / Before", "A / Before", "B / After"):
+            self.assertEqual((compare.sets(others), compare.called(others)), ({}, ""))
+
+    def test_it_can_be_asked_for_before_any_model_was_read(self):
+        """That's when it's settled which numbers will be worked out. Whether they're versions of one thing isn't known then."""
+        for many in 2, 8, 50:
+            unread = asking.Page([asking.Model(f"/nowhere/{i}.obj", f"Old {i}") for i in range(many)], parts=["page"], names=["triangles", "memory"])
+            self.assertIn("numbers", compare.page(unread))
+            self.assertEqual(laying.counted(unread), ["triangles", "memory"])  # its table has all that were asked for
+
+    def test_the_page_goes_by_the_question_and_not_only_by_how_many_there_are(self):
+        """Eight answers to one request get what one about a few has, and a collection of eight things doesn't."""
+        few = ["cover", "around", "layers", "size", "moves", "numbers"]
+        plain = lambda **more: [invented.model(i, **more) for i in range(8)]
+        for model in (collection := plain()):
+            model.by = ""
+        self.assertEqual(self.parts(collection)[0], "crowd")
+        self.assertIn("around, layers and moves", compare.left_out(invented.page(collection, ["page"]))[0][0])  # and says what isn't there
+        self.assertEqual([figure.name for figure, _ in laying.parts(invented.page(collection, ["page"], words="A lantern"))], few)
+        for model in (tries := plain()):
+            model.by = "Ada"
+        self.assertEqual(self.parts(tries), few)
+        self.assertEqual(compare.left_out(invented.page(tries, ["page"])), [])
+        words = [mark.text for mark in laying.lay(invented.page(tries, ["numbers"])).marks if mark.kind == "words"]
+        self.assertNotIn("All together", words)  # nobody takes all of them
+
+    def test_what_was_said_of_a_model_stays_on_the_page_of_many(self):
+        models = [invented.model(i) for i in range(30)]
+        for model in models:
+            model.by, model.effort = ("Ada", "high") if model is models[4] else ("", "")
+        words = " ".join(mark.text for mark in laying.lay(invented.page(models, ["crowd", "index"], words="Things for a night market")).marks if mark.kind == "words")
+        self.assertIn("Ada, high", words)
+        self.assertIn("“Things for a night market”", words)
+
+    def test_the_few_numbers_that_many_models_get_are_all_known(self):
+        self.assertEqual(set(facts.choose(compare.NUMBERS, "model")), set(compare.NUMBERS))
+
+    def test_a_collection_gets_a_page_of_its_own(self):
+        self.assertEqual(self.parts([invented.model(i) for i in range(20)]), ["crowd", "index", "size", "budget", "numbers"])
+        self.assertEqual(self.parts([invented.model(i) for i in range(60)]), ["crowd", "index", "spread", "size", "budget", "numbers"])
+
+
+class Numbers(unittest.TestCase):
+    def test_a_change_is_said_the_way_people_say_it(self):
+        number = lambda amount, name="triangles": dict(name=name, amount=amount, said=str(amount))
+        for before, after, says in (
+            (100, 25, "75% fewer"), (100, 135, "35% more"), (100, 200, "2 times as many"), (13198, 105584, "8 times as many"), (10.0, 5.0, "50% less"), (1000, 999, "under 1% fewer"), (1000, 4, "99.6% fewer"), (100000, 4, "over 99.9% fewer"),
+            (0, 3, "new"), (3, 0, "none any more"), (7, 7, "the same"),
+        ):
+            self.assertEqual(numbers.change(number(before), number(after)), says, (before, after))
+        self.assertEqual(numbers.change(number(1.0, "size"), number(3.0, "size")), "3 times as tall")
+        share = lambda amount: dict(name="glows", amount=amount, said=f"{amount:.0%}")
+        self.assertEqual([numbers.change(share(0.13), share(after)) for after in (0.15, 0.142, 0.05, 0.128)], ["2 points more", "1 point more", "8 points less", "under 1 point less"])
+
+    def test_what_is_the_same_for_all_is_said_once(self):
+        models = [invented.model(i) for i in range(5)]
+        page = laying.lay(invented.page(models, ["numbers"]))
+        words = [mark.text for mark in page.marks if mark.kind == "words"]
+        self.assertEqual(words.count("Materials"), 1)  # each of them has one
+        self.assertEqual(words[words.index("Materials") - 1], "The same for all")
+        self.assertEqual(sum(f"{model.told['triangles']:,}" in words for model in models), 5)
+
+    def test_what_counts_as_the_same(self):
+        row = lambda name, *some: [dict(name=name, value=value, amount=amount, said=said, note=note) for value, amount, said, note in some]
+        self.assertTrue(numbers.same(row("missing_files", (0, 0, "0", "of 3"), (0, 0, "0", "it has none beside it"))))
+        self.assertTrue(numbers.same(row("depth", (0.993, 0.993, "0.993x", ""), (0.997, 0.997, "0.997x", ""))))
+        self.assertFalse(numbers.same(row("triangles", (1000, 1000, "1,000", ""), (1001, 1001, "1,001", ""))))
+        self.assertTrue(numbers.same(row("size", ([1.0, 1.0, 2.0], 2.0, "2.00 m", "1.00 m wide"), ([1.004, 1.0, 2.0], 2.0, "2.00 m", "1.00 m wide"))))
+        self.assertFalse(numbers.same(row("size", ([1.0, 1.0, 2.0], 2.0, "2.00 m", "1.00 m wide"), ([3.0, 1.0, 2.0], 2.0, "2.00 m", "3.00 m wide"))))
+        self.assertFalse(numbers.same(row("clips", (1, 1, "1", "Walk 1.50 s"), (1, 1, "1", "Run 1.50 s"))))
+        self.assertFalse(numbers.same(row("colours", (["#cc873c"], None, "#cc873c 56%, #174e54 20%", ""), (["#cb863b"], None, "#cb863b 66%, #6b4709 15%", ""))))  # words have no amount to go by
+        self.assertTrue(numbers.same(row("lamps", (None, None, "none", ""), (None, None, "none", ""))))
+
+    def test_what_cannot_be_told_says_why(self):
+        for many in 5, 12, 60:
+            models = [invented.model(i) for i in range(many)]
+            still = [model.name for model in models if not model.clips]
+            with self.subTest(f"{many} models"):
+                words = [mark.text for mark in laying.lay(invented.page(models, ["numbers"])).marks if mark.kind == "words"]
+                whole = " ".join(words)
+                self.assertIn("Strays from it, Missing here: it takes another model to hold it against", whole)
+                self.assertNotIn("Strays from it", words)  # and nowhere else, with a dash
+                self.assertIn(f"{', '.join(still) if len(still) <= 6 else f'{len(still)} of the {many}'}: it has no movements", whole)
+
+    def test_what_takes_another_model_is_told_of_each_later_version(self):
+        def shown(*feet):
+            """What the page says of versions of one thing whose floors lie so many metres to the side in their files."""
+            models = [invented.model(3, name=name, foot=(foot, 0.0, 0.0)) for name, foot in zip(("Old", "New", "Newest"), feet)]
+            for model in models:
+                model.numbers = [dict(number, name={"strays": "strays_from_it", "missing": "movements_lost"}.get(number["name"], number["name"])) for number in model.numbers]
+            ask = invented.page(models, ["numbers"], names=["triangles", "strays_from_it", "movements_lost"])
+            asked = []
+            none = dict(value=None, said="–", note="there were none", state="none")
+            works = SimpleNamespace(call=lambda by, files, kept: asked.append((by, len(files), kept["names"])) or [
+                dict(strays_from_it=dict(value=0.002, said=f"{i + 2} mm", note="", state="known"), movements_lost=none) for i in range(len(files) - 1)])
+            every()["numbers"].first(ask, models, works, {})
+            return asked, " ".join(mark.text for mark in laying.lay(ask).marks if mark.kind == "words")
+
+        asked, words = shown(0.0, 0.0, 0.0005)  # half a millimetre is what a lighter copy is easily off
+        self.assertEqual(asked, [("compare._differ:held", 3, ["strays_from_it", "movements_lost"])])
+        self.assertRegex(words, "Strays from it.*2 mm 3 mm.*Missing here: there were none.*Old: it’s what the others are held against")
+        asked, words = shown(0.0, 0.0, 9.0)
+        self.assertEqual(asked[0][1], 2)
+        self.assertRegex(words, "2 mm.*Newest: it stands elsewhere in its file than the first one")
+        asked, words = shown(0.0, 9.0)
+        self.assertEqual(asked, [])
+        self.assertIn("Strays from it, Missing here: they stand in different places in their files", words)
+
+    def test_the_versions_of_a_thing_stand_together_and_are_not_added_up(self):
+        models = [invented.model(i * 7 + k, name=f"{thing} / {version}") for i, thing in enumerate(("Lantern", "Chest", "Spider", "Robot")) for k, version in enumerate(("Before", "After"))]
+        words = [mark.text for mark in laying.lay(invented.page(models, ["numbers"])).marks if mark.kind == "words"]
+        things = [(words[i - 1], words[i]) for i in range(1, len(words)) if words[i] in ("Before", "After")]
+        self.assertEqual([version for _, version in things], ["Before", "After"] * 4)
+        self.assertTrue(all(things[i][0] == things[i + 1][0] for i in range(0, 8, 2)), things)
+        self.assertNotIn("All together", words)
+
+    def test_a_long_name_never_loses_the_version_it_ends_in(self):
+        things = "Spider monster of the deep", "Treasure chest", "Lamp", "Tray"
+        for many, wide in itertools.product((2, 3, 4), (WIDE, PHONE)):  # a column for each of four or of six, and a line for each of eight
+            models = [invented.model(i, name=f"{thing} / {version}") for i, (thing, version) in enumerate(itertools.product(things[:many], ("Before", "After")))]
+            page = laying.lay(invented.page(models, ["numbers"], wide))
+            words = [mark.text for mark in page.marks if mark.kind == "words" and mark.y > page.areas[-1]["y"]]
+            before, after = (sum(word.endswith(version) for word in words) for version in ("Before", "After"))
+            self.assertTrue(before == after >= many, f"{many} on a page {wide} wide: {words}")  # the lines go on in a second list, with all of them again
+
+    def test_all_together_is_what_they_add_up_to(self):
+        models = [invented.model(i) for i in range(12)]
+        words = [mark.text for mark in laying.lay(invented.page(models, ["numbers"])).marks if mark.kind == "words"]
+        self.assertIn(f"{sum(model.told['triangles'] for model in models):,}", words)
+
+    def test_the_heaviest_comes_first(self):
+        models = [invented.model(i) for i in range(12)]
+        words = [mark.text for mark in laying.lay(invented.page(models, ["numbers"])).marks if mark.kind == "words"]
+        said = [f"{model.told['triangles']:,}" for model in sorted(models, key=lambda model: -model.told["triangles"])]
+        self.assertEqual([word for word in words if word in said], said)
+
+
+class NoWorks:
+    """Stands in for the Blender that would take the pictures."""
+
+    def take(self, wanted):
+        return {pair: Path("dot.png") for pair in wanted}
+
+    def press(self, wants):
+        return {name: (DOT, "image/png") for name in wants}
+
+
+# What goes wrong on a page, as window.wrong has it. It comes before any other script.
+WATCH = "<script>window.wrong = []; addEventListener('error', (e) => wrong.push(e.message)); addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason)));</script>"
+# Another part of a page that knows of models in its own way, as the one that lets a model be turned does.
+STRANGER = '<script type="application/json" data-part="stranger">{"told": {"models": {"somewhere.glb": {"left": 0}}, "numbers": 3}, "pictures": {}, "places": []}</script>'
+
+
+def watched(file, first=""):
+    """A page that keeps what goes wrong on it. first: what stands before everything else in it."""
+    page = file.read_text(encoding="utf-8")
+    assert page.count("<title>") == 1
+    file.write_text(page.replace("<title>", WATCH + first + "<title>"), encoding="utf-8")
+
+
+@unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")
+class InABrowser(unittest.TestCase):
+    """What a page answers when somebody uses it, with nothing going wrong on it."""
+
+    def ask(self, models, parts, script, wide=1280):
+        """Opens a page and does something with it. script: JavaScript that gives back what came of it."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "page.html")
+            ask = invented.page(models, [parts] if isinstance(parts, str) else parts, settings={("page", "live"): False})
+            browsing.for_browser(ask, NoWorks(), file)
+            watched(file, STRANGER)
+            with open(file, "a", encoding="utf-8") as page:
+                page.write(f"<pre id=came></pre><script>addEventListener('load', async () => {{ const came = await (async () => {{ {script} }})(); document.querySelector('#came').textContent = JSON.stringify([came, wrong]); }});</script>")
+            done = subprocess.run([BROWSER, "--headless", "--no-sandbox", "--disable-gpu", "--force-prefers-reduced-motion", f"--user-data-dir={folder}/own", f"--window-size={wide},900", "--virtual-time-budget=9000", "--dump-dom", file.as_uri()],
+                                  text=True, capture_output=True, timeout=300)
+        came = re.search(r'<pre id="?came"?>(.*?)</pre>', done.stdout, re.DOTALL)
+        self.assertTrue(came and came[1], done.stderr[-2000:])
+        came, wrong = json.loads(came[1].replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+        self.assertEqual(wrong, [])
+        return came
+
+    CARDS = "const cards = () => [...document.querySelectorAll('.index')].find((one) => one.offsetParent).querySelectorAll('.one:not(.gone)'), name = (one) => one.dataset.name, named = () => [...cards()].map(name); " \
+            "const find = (words) => { const box = [...document.querySelectorAll('.index-tools input')].find((one) => one.offsetParent); box.value = words; box.dispatchEvent(new Event('input')); }; " \
+            "const press = (words) => [...document.querySelectorAll('button')].find((one) => one.textContent === words && one.offsetParent).click(); " \
+            "const order = (words) => { const list = [...document.querySelectorAll('.index-tools select')].find((one) => one.offsetParent); list.value = [...list.options].find((one) => one.textContent === words).value; list.dispatchEvent(new Event('change')); }; "
+
+    def test_a_model_is_found_among_many_by_its_name_and_by_a_word_for_its_weight(self):
+        models = [invented.model(i) for i in range(60)]
+        for wide in 1280, 400:  # a window and a phone
+            everybody, some, heavy, nobody, says = self.ask(models, "index", self.CARDS + "const out = [named()]; find('ladder'); out.push(named()); find('heavy'); out.push(named()); find('no such thing'); out.push(named());"
+                                                            " return [...out, document.querySelector('.none').textContent];", wide)
+            heaviest = sorted(models, key=lambda model: -model.told["triangles"])
+            self.assertEqual(everybody, [model.name for model in heaviest])  # those to do something about come first
+            self.assertEqual(some, [model.name for model in heaviest if "ladder" in model.name.lower()])
+            self.assertEqual(heavy, [model.name for model in heaviest if next(number for number in model.numbers if number["name"] == "triangles")["word"] == "heavy"])
+            self.assertGreater(len(heavy), 3)
+            self.assertEqual(nobody, [])
+            self.assertIn("no such thing", says)
+
+    def test_they_can_be_put_in_order_and_spread_out_by_any_number(self):
+        models = [invented.model(i) for i in range(40)]
+        largest, said, spread = self.ask(models, "index", self.CARDS + "order('Texture memory'); const out = [named(), cards()[0].querySelector('small').textContent]; order('Triangles'); press('Spread');"
+                                         " return [...out, [...cards()].map((one) => [name(one), new DOMMatrix(getComputedStyle(one).transform).e])];")
+        most = sorted(models, key=lambda model: -model.told["memory"])
+        self.assertEqual(largest, [model.name for model in most])
+        self.assertIn(next(number["said"] for number in most[0].numbers if number["name"] == "memory"), said)  # under its name stands what they're in order by
+        self.assertEqual([name for name, _ in spread], [model.name for model in sorted(models, key=lambda model: -model.told["triangles"])])
+        along = [x for _, x in spread]
+        self.assertEqual(along, sorted(along, reverse=True))  # the heavier, the farther to the right
+        self.assertGreater(along[0] - along[-1], 700)
+
+    def test_two_that_are_picked_stand_side_by_side(self):
+        models = [invented.model(i) for i in range(12)]
+        opened, words = self.ask(models, "index", self.CARDS + f"const card = (words) => [...cards()].find((one) => name(one) === words); card('{models[3].name}').click(); const out = [document.querySelector('dialog').textContent]; press('Compare it');"
+                                 f" card('{models[7].name}').click(); press('Hold them side by side');"
+                                 " return [...out, [...document.querySelectorAll('dialog .beside > *')].map((one) => one.textContent)];")
+        self.assertIn(models[3].name, opened)
+        self.assertIn(f"{models[3].told['triangles']:,}", opened)
+        for model in models[3], models[7]:
+            self.assertIn(model.name, words)
+            self.assertTrue(any(word.startswith(f"{model.told['triangles']:,}") for word in words), words)
+        self.assertNotIn(models[4].name, words)
+
+    def test_two_stand_at_their_true_size(self):
+        lamp = dict(size=(0.5, 0.5, 3.9), outline=[(x, y, z) for x in (-0.25, 0.25) for y in (-0.25, 0.25) for z in (0.0, 3.9)], name="Lamp")
+        child = dict(size=(0.9, 0.5, 1.3), outline=[(x, y, z) for x in (-0.45, 0.45) for y in (-0.25, 0.25) for z in (0.0, 1.3)], name="Child")
+        models = [invented.model(0, **lamp), invented.model(1, **child), *(invented.model(i) for i in range(2, 8))]
+        tall = self.ask(models, "index", self.CARDS + "const card = (words) => [...cards()].find((one) => name(one) === words); card('Lamp').click(); press('Compare it'); card('Child').click(); press('Hold them side by side');"
+                                         " press('At their true size'); return [...document.querySelectorAll('.beside .stand img')].map((one) => one.getBoundingClientRect().width / models[one.alt]);"
+                                         .replace("const card", "const models = " + json.dumps({model.name: shot.frame[2] - shot.frame[0] for model in models[:2] for shot in [cards.seen(model, (-28, 9))]}) + "; const card"))
+        self.assertAlmostEqual(tall[0] / tall[1], 1, delta=0.02)  # a metre of either is as long as a metre of the other
+
+    def test_six_fit_side_by_side_on_a_phone(self):
+        models = [invented.model(i) for i in range(12)]
+        wide = self.ask(models, "index", self.CARDS + "for (const one of [...cards()].slice(0, 6)) document.querySelector('dialog[open]') || one.click(), document.querySelector('dialog[open]') && press('Compare it');"
+                                         " press('Hold them side by side'); return [...document.querySelectorAll('.beside .stand')].map((one) => one.offsetWidth);", 400)
+        self.assertEqual(len(wide), 6)
+        self.assertGreaterEqual(min(wide), 80)  # and whoever wants the last of them moves the table along
+
+    def test_a_name_on_the_wall_keeps_its_version(self):
+        models = [invented.model(i, name=f"{thing} / {version}") for i, (thing, version) in enumerate(itertools.product([f"Spider monster of the deep {i}" for i in range(30)], ("Old", "New")))]
+        for wide in 1280, 400:
+            names = self.ask(models, "index", "await document.fonts.ready; await new Promise((then) => setTimeout(then, 60)); return [...document.querySelectorAll('.index .one span')].filter((one) => one.getBoundingClientRect().width).map((one) => [one.textContent, one.scrollHeight - one.clientHeight]);", wide)
+            self.assertEqual(len(names), 60)
+            self.assertEqual([(name, over) for name, over in names if not name.endswith(("Old", "New")) or over > 1], [], wide)
+
+    def test_the_browser_says_of_a_change_what_the_page_says(self):
+        """The same words come from Python for the page and from JavaScript for what somebody picks, so both are held to the same cases."""
+        counted = (100, 25), (100, 135), (100, 200), (13198, 105584), (1000, 999), (1000, 4), (100000, 4), (0, 3), (3, 0), (7, 7), (3, 5), (1000, 1995), (1000, 1994), (1, 99500)
+        measured = (10.0, 5.0), (1.5, 1.5), (0.04, 4.54), (4.54, 0.35), (0.0, 3.2), (200.0, 0.1), (1.0, 1.004)
+        shares = (0.13, 0.15), (0.13, 0.142), (0.13, 0.05), (0.13, 0.128)
+        number = lambda name, amount, said: dict(name=name, amount=amount, said=said)
+        cases = [(number(name, a, f"{a:.0%}" if name == "glows" else str(a)), number(name, b, f"{b:.0%}" if name == "glows" else str(b))) for name, some in (("triangles", counted), ("memory", measured), ("size", measured), ("glows", shares)) for a, b in some]
+        asked = [[[one["said"], one["amount"]] for one in pair] + [pair[0]["name"] == "triangles", pair[0]["name"] == "size"] for pair in cases]
+        lines = [1, 2, 5, 9], [20, 300, 4000, 3139162], [0, 3, 140], [0.05, 0.4, 844.0], [-2.0, 1.0, 5.0]  # and so do the places along a line
+        said, places = self.ask([invented.model(i) for i in range(8)], "index", f"return [{json.dumps(asked)}.map((one) => showCards.change(...one)), {json.dumps(lines)}.map((some) => some.map(showCards.placing(some).at))];")
+        self.assertEqual(said, [numbers.change(*pair) for pair in cases])
+        for some, found in zip(lines, places):
+            for value, share in zip(some, found):
+                self.assertAlmostEqual(share, numbers.placing(some)(value), places=6, msg=(some, value))
+
+    def test_nobody_heavy_stands_over_what_is_fair(self):
+        models = [invented.model(i) for i in range(60)]
+        stands = self.ask(models, "index", self.CARDS + "press('Spread'); const lines = [...document.querySelectorAll('.axis em')].map((one) => one.getBoundingClientRect().x);"
+                                           " return [...cards()].map((one) => { const box = one.getBoundingClientRect(); return [name(one), lines.filter((x) => box.x + box.width / 2 >= x).length]; });")
+        words = {model.name: next(number for number in model.numbers if number["name"] == "triangles")["word"] for model in models}
+        self.assertEqual([(name, ("good", "fair", "heavy")[zone]) for name, zone in stands], [(name, words[name]) for name, _ in stands])
+
+    POINT = "const click = (one) => { const box = one.getBoundingClientRect(); one.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 })); };"
+
+    def test_a_click_on_somebody_in_the_photograph_opens_that_model(self):
+        models = [invented.model(i) for i in range(9)]
+        for part in "crowd", "spread":
+            told = self.ask(models, [part, "index"], self.POINT + f"const one = [...document.querySelectorAll('use[data-part={part}][role=img]')].find((use) => use.getAttribute('aria-label').startsWith('V8;')); one.scrollIntoView(); click(one);"
+                                                                  " return document.querySelector('dialog[open]')?.textContent;")
+            self.assertIn("V8", told)
+            self.assertIn(f"{models[3].told['triangles']:,}", told)
+
+    def test_a_click_on_a_thing_holds_its_versions_side_by_side(self):
+        models = [invented.model(3 * i + k, name=f"{thing} / {version}") for i, thing in enumerate(("Lantern", "Chest")) for k, version in enumerate(("Before", "After"))]
+        words = self.ask(models, "pairs", "document.querySelector('.pair[aria-label^=Chest]').click(); return [...document.querySelectorAll('dialog[open] .beside > *')].map((one) => one.textContent);")
+        self.assertIn("Chest / Before", words)
+        self.assertIn("Chest / After", words)
+        self.assertNotIn("Lantern / Before", words)
+        self.assertTrue(any(word.startswith(f"{models[3].told['triangles']:,}") for word in words), words)
+
+    def test_the_keys_of_the_cut_cover_no_words(self):
+        models = [invented.model(1, name="Before"), invented.model(1, name="After", triangles=60)]
+        for wide in 1280, 400:
+            over = self.ask(models, "halves", "const keys = document.querySelector('.cut-keys').getBoundingClientRect(); return [...document.querySelectorAll('svg.page text')].map((one) => [one.textContent, one.getBoundingClientRect()])"
+                                              ".filter(([, box]) => box.width && box.bottom > keys.top + 2 && box.top < keys.bottom - 2 && box.right > keys.left && box.left < keys.right).map(([words]) => words);", wide)
+            self.assertEqual(over, [], wide)
+
+    def test_the_handle_of_the_cut_covers_no_key(self):
+        """It's as large in every window, while the room between the models and the keys shrinks with the page."""
+        for wide in 1600, 1024, 400:
+            over = self.ask([invented.model(1, name="Before"), invented.model(1, name="After", triangles=60)], "halves",
+                            "const ball = document.querySelector('.cut i').getBoundingClientRect(); return [...document.querySelectorAll('.cut-keys button')].map((one) => [one.textContent, one.getBoundingClientRect()])"
+                            ".filter(([, box]) => box.right > ball.left && box.left < ball.right && box.bottom > ball.top && box.top < ball.bottom).map(([words]) => words);", wide)
+            self.assertEqual(over, [], wide)
+
+    def test_the_cut_between_two_versions_can_be_moved(self):
+        models = [invented.model(1, name="Old"), invented.model(1, name="New", triangles=60)]
+        begun, moved, old, new = self.ask(models, "halves", "const grip = document.querySelector('.cut'), sides = () => [...document.querySelectorAll('.s0 clipPath rect')].map((one) => [+one.getAttribute('x'), +one.getAttribute('width')]);"
+                                          " const key = (name) => grip.dispatchEvent(new KeyboardEvent('keydown', { key: name }));"
+                                          " const out = [sides()]; key('ArrowRight'); out.push(sides()); const press = (words) => [...document.querySelectorAll('.cut-keys button')].find((one) => one.textContent === words).click();"
+                                          " for (const version of ['Old', 'New']) { press(version); out.push([sides(), grip.ariaValueText]); } return out;")
+        edge = lambda some: {round(x + across) for x, across in some if x == 0} | {round(x) for x, _ in some if x > 0}
+        self.assertEqual(len(edge(begun)), 1)  # what's left of the cut ends where the rest begins
+        self.assertEqual(len(edge(moved)), 1)
+        self.assertGreater(min(edge(moved)), min(edge(begun)))
+        self.assertEqual((old[1], new[1]), ("Old", "New"))
+        self.assertGreater(min(edge(old[0])), min(edge(moved)))
+        self.assertLess(min(edge(new[0])), min(edge(begun)))
+
+
+class WithBlender(unittest.TestCase):
+    """What show.py says and shows of models whose differences are known."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.work = Path(cls.tmp.name)
+        subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "models.py", cls.work], check=True, capture_output=True, timeout=600)
+
+    def show(self, *args):
+        done = subprocess.run([sys.executable, KIT / "show.py", *map(str, args), "--quality", "draft"], text=True, capture_output=True, cwd=self.work, timeout=1500)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
+    def words(self, page):
+        """Every line of words on a page for a browser, as laid out for a wide window, and what each of its pictures shows."""
+        wide = (self.work / page).read_text(encoding="utf-8").split('<svg class="page p1"')[0]
+        return [html.unescape(line) for line in re.findall(r"<text[^>]*>([^<]*)</text>", wide)], [html.unescape(told) for told in re.findall(r'<use [^>]*aria-label="([^"]*)"', wide)]
+
+    def changed(self, before, after):
+        """What a page says about what changed between two of the models, and what was found out for it."""
+        self.show(f"Before={before}.glb", f"After={after}.glb", "-o", f"{after}.html", "--parts", "changed", "--numbers", "triangles", "--keep")
+        found = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / f"{after}.show" / "readings").glob("*.json")]
+        return *self.words(f"{after}.html"), next(one for one in found if "spots" in one)
+
+    def test_what_was_added_is_found_where_it_is(self):
+        words, pictures, found = self.changed("Plain", "Knob")
+        first = found["spots"][0]
+        self.assertLess(max(abs(a - b) for a, b in zip(first["point"], (0.58, 0.1, 0.75))), 0.16, first)
+        self.assertTrue(first["edges"] > 0.05, first)  # it sticks out
+        self.assertRegex(" ".join(words), r"After looks different on [1-9]% of what you see")
+        self.assertTrue(any(word.startswith("Its outline") for word in words), words)
+        self.assertEqual(sum(told == "Before, close up" for told in pictures), len(found["spots"]))
+        self.assertEqual(sum(told == "After, close up" for told in pictures), len(found["spots"]))
+
+    def test_another_colour_is_told_from_another_form(self):
+        words, _, found = self.changed("Plain", "Painted")
+        self.assertLess(found["spots"][0]["point"][1], -0.3)  # the front was painted
+        self.assertIn("Its colours", words)
+        self.assertFalse(any(word.startswith("Its outline") or "form" in word for word in words), words)
+
+    def test_a_version_is_held_against_the_first_one(self):
+        """How far it strays from it and how far apart their colours are can only be told beside it."""
+        asked = "strays_from_it", "same_outline", "colour_apart"
+        for after in "Knob", "Painted", "Moved":
+            self.show("Before=Plain.glb", f"After={after}.glb", "-o", f"{after}-held.html", "--parts", "numbers", "--numbers", *asked, "--keep")
+        read = lambda after: next((one[0] for file in (self.work / f"{after}-held.show" / "readings").glob("*.json") if isinstance(one := json.loads(file.read_text(encoding="utf-8")), list) and isinstance(one[0], dict)), None)
+        knob, painted = read("Knob"), read("Painted")
+        # The knob's faces have 0.0256 square metres each. One lies 0.16 m off, four 0.08 m on average and one touches, out of 6.15 square metres, and from the other side nothing is off.
+        self.assertAlmostEqual(knob["strays_from_it"]["value"], (0.0256 * 0.16 + 4 * 0.0256 * 0.08) / 6.1536 / 2, delta=0.0002)
+        self.assertLess(knob["same_outline"]["value"], 0.995)
+        self.assertLess(painted["strays_from_it"]["value"], 1e-4)
+        self.assertGreater(painted["same_outline"]["value"], 0.999)
+        self.assertGreater(painted["colour_apart"]["value"], knob["colour_apart"]["value"] + 1)
+        words = " ".join(self.words("Knob-held.html")[0])
+        self.assertIn(knob["strays_from_it"]["said"], words)
+        self.assertIn("Before: it’s what the other one is held against", words)
+        self.assertIsNone(read("Moved"))  # it can't be told how far one strays that stands somewhere else
+        self.assertIn("Strays from it, Same outline, Colour apart: they stand in different places in their files", " ".join(self.words("Moved-held.html")[0]))
+
+    def test_the_same_thing_elsewhere_in_its_file_looks_the_same(self):
+        words, _, found = self.changed("Plain", "Moved")
+        self.assertIn("After looks the same.", words)
+        self.assertEqual(found["spots"], [])
+
+    def test_a_collection_comes_as_a_picture_and_for_a_browser_with_each_model_photographed_once(self):
+        told = self.show("many", "-o", "many.png", "many.html", "--title", "Things")
+        words, _ = self.words("many.html")
+        for i in range(18):
+            self.assertIn(f"Thing {i:02}", words)
+        self.assertEqual((self.work / "many.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        taken = [int(many) for many in re.findall(r"taking (\d+) picture", told)]
+        self.assertLessEqual(taken[0], 2 * 18, told)  # itself and the shade it throws
+
+    def test_what_was_built_facing_another_way_is_turned(self):
+        self.show("Shop / One=Shop.glb", "Shop / Two=Shop turned.glb", "Knob / One=Knob.glb", "Knob / Two=Knob.glb", "-o", "pairs.html", "--parts", "pairs", "--numbers", "triangles", "--keep")
+        found = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / "pairs.show" / "readings").glob("*.json")]
+        self.assertEqual(sorted(one for one in found if isinstance(one, list)), [[0, 0], [0, 90]])  # its door was to the side
+        self.assertIn("What was built facing another way is turned.", " ".join(self.words("pairs.html")[0]))
+
+    @unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")
+    def test_both_halves_are_the_models_themselves(self):
+        self.show("Before=Plain.glb", "After=Knob.glb", "-o", "halves.html", "--parts", "halves", "numbers", "--numbers", "triangles")
+        watched(self.work / "halves.html")
+        with open(self.work / "halves.html", "a", encoding="utf-8") as page:  # the browser's clock runs ahead of its work, so something has to hold it up
+            page.write("<script>setInterval(() => { let k = 0; for (let i = 0; i < 6e7; i++) k += i; window.k = k; document.title = wrong.join() || 'nothing wrong'; }, 100)</script>")
+        with tempfile.TemporaryDirectory() as mine:
+            done = subprocess.run([BROWSER, "--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", f"--user-data-dir={mine}", "--window-size=1200,900",
+                                   "--virtual-time-budget=20000", "--dump-dom", (self.work / "halves.html").as_uri()], text=True, capture_output=True, timeout=300)
+        cut = re.findall(r'<canvas[^>]*clip-path: inset\(([^)]*)\)', done.stdout)
+        self.assertEqual(len(cut), 2, done.stderr[-2000:])
+        self.assertTrue(cut[0].endswith(("0px 0px", "0 0")) and not cut[1].endswith(("0px 0px", "0 0")), cut)  # one loses its right side and the other its left
+        self.assertEqual(re.findall(r"<button[^>]*>([^<]*)</button>", done.stdout)[:4], ["Before", "Half and half", "After", "Blink"])
+        self.assertIn("<title>nothing wrong</title>", done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

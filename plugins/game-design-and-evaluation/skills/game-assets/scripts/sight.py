@@ -50,6 +50,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import look
+import record
 import wants
 
 VIEW = re.compile(r"view\s+(\S+)\s*=\s*(.+?\.(?:png|jpe?g|webp))(?:\s+(\d+),(\d+),(\d+),(\d+))?", re.IGNORECASE)
@@ -119,12 +120,15 @@ def main(argv):
     if not source.is_file() or out.suffix.lower() != ".json":
         parser.error("give a text file of points, and an output that ends in .json")
     request = argparse.Namespace(**read(source), out=str(out.absolute()))
-    look.unharmed([source, *(view["art"] for view in request.views.values())], [out, out.with_suffix(".png")])
+    marks = out.with_suffix(".png")
+    look.unharmed([source, *(view["art"] for view in request.views.values())], [out, marks])
+    if marks.exists() and not look.signed(marks):
+        raise RuntimeError(f"{marks} is there already, and these commands didn't make it, so it stays. The marks go there, so give the result another name with -o")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="sight-") as work:
+    with record.timed(out, "measuring", "sight.py", file=out), tempfile.TemporaryDirectory(prefix="sight-") as work:
         told = look.run_blender(request, Path(work), "views.py")
-        look.sign(out.with_suffix(".png"))
-        print(told + f"measured: {out}\nmarks: {out.with_suffix('.png')}")
+        look.sign(marks)
+        print(told + f"measured: {out}\nmarks: {marks}")
         print("Look at the marks before you build from them.")
         if len(request.views) == 1:  # with more they have its other sides already
             art = Path(next(iter(request.views.values()))["art"])

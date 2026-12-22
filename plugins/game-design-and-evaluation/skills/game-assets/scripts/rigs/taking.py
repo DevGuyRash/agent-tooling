@@ -1,0 +1,242 @@
+"""Takes a picture, and sees to it that one came of it with everything in it.
+
+When a graphics card has no room left, the renderer that follows rays writes a line about it, hands over a black or a grainy picture and goes on as if
+nothing had happened. So this listens to what is written while a picture is made, and tries again on the processor. The renderer that draws as games do
+doesn't even write a line. It leaves out what found no room, a trunk or a whole head, and the next picture may be right again. So there a small second
+look has to show the same. Where nothing helps this refuses and says why.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import ctypes
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import bpy
+import numpy as np
+
+BLOCKS = 48  # across a picture, to compare two of them by
+ROOM = "Make room on the graphics card, or ask for a smaller picture"
+FULL = re.compile(  # how the renderers and the denoiser say that a graphics card is full
+    r"out of (?:gpu|device|video|graphics)?[ _]?(?:and [a-z ]+)?memory|OUT_OF_(?:DEVICE_|HOST_)?MEMORY|failed to (?:build|create) (?:optix|cuda|hip|metal|oneapi)|error running denoiser",
+    re.IGNORECASE,
+)
+
+
+def take(work=None, sure=True):
+    """Render what is set up, and give what somebody should know about how the picture was made, or nothing. work: what renders, unless it's to be
+    bpy.ops.render.render(write_still=True). sure: whether to look again, small, where the renderer doesn't say what it left out. Whatever is wrong with a
+    picture that didn't come out is raised as a RuntimeError."""
+    scene, begun = bpy.context.scene, time.time()
+    work = work or (lambda: bpy.ops.render.render(write_still=True))
+    scene.update_tag()  # Blender doesn't notice when a script changes a setting of Cycles, and where it keeps its data it would go on with the old one
+    trouble, cycles = _tried(work), scene.cycles
+    if trouble and scene.render.engine == "CYCLES":  # what is changed here stays for the pictures that follow, or each would fail first
+        full = f"the graphics card had no room for it ({trouble}), so the processor "
+        if re.search("denois|oidn", trouble, re.IGNORECASE) and cycles.denoising_use_gpu:
+            cycles.denoising_use_gpu = False
+            if not (trouble := _tried_anew(work)):
+                return full + "took the grain out of it"
+        if trouble and cycles.device != "CPU":
+            cycles.device, cycles.denoising_use_gpu = "CPU", False
+            if not (trouble := _tried_anew(work)):
+                return full + "drew it, which takes longer"
+    if trouble:
+        raise RuntimeError(f"the picture did not come out: {trouble}. {ROOM}, for fewer samples or for the processor")
+    path = _written()
+    if not sure or scene.render.engine == "CYCLES" or not path or path.stat().st_mtime < begun - 2:
+        return ""
+    return _all_there(work, path)
+
+
+def _all_there(work, path):
+    """Take a picture again until another take shows the same, or a small second look does. Eevee loads the whole model onto the card anew for every picture,
+    so each fails by itself, and what is missing from one of them is there in the next. Only what is missing from all of them alike goes unnoticed. Something
+    that mirrors a lot looks a little different when it's small, and then it takes a second take to be sure."""
+    takes = [_blocks(path)]
+    while True:
+        if any(_same(takes[-1], other) for other in takes[:-1]) or _same(takes[-1], _again_small()):
+            return "" if _same(takes[-1], takes[0]) else "part of the model was missing in the first picture, as it happens when a graphics card is full, so it was taken again"
+        if len(takes) == 4:
+            raise RuntimeError(f"the picture did not come out: each time something else is missing in it, as it happens when a graphics card is full. {ROOM}")
+        if trouble := _tried_anew(work):
+            raise RuntimeError(f"the picture did not come out: {trouble}. {ROOM}")
+        takes.append(_blocks(path))
+
+
+def _again_small():
+    with small(4 * BLOCKS, 4) as path, _nothing_kept():
+        bpy.ops.render.render(write_still=True)
+        return _blocks(path)
+
+
+def _same(one, other):
+    """Whether two pictures, as _blocks() gives them, show the same things. Of the same model in even light no more than two blocks are ever that far apart,
+    and with a part of some size missing it's twenty and more."""
+    return one is not None and other is not None and one.shape == other.shape and int((np.abs(one - other).max(2) > 0.12).sum()) < 5
+
+
+def _blocks(path):
+    """A picture as the mean colour of each of so many blocks across it, or nothing where it can't be read."""
+    try:
+        image = bpy.data.images.load(str(path), check_existing=False)
+    except RuntimeError:
+        return None
+    try:
+        dots = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(dots)
+        dots = np.clip(dots.reshape(image.size[1], image.size[0], -1), 0, 1)
+    finally:
+        bpy.data.images.remove(image)
+    if dots.shape[2] == 4:  # what can't be seen has no colour
+        dots[:, :, :3] *= dots[:, :, 3:]
+    tall, wide = dots.shape[:2]
+    for axis, many in ((0, max(round(BLOCKS * tall / wide), 1)), (1, BLOCKS)):
+        edges = np.linspace(0, dots.shape[axis], many + 1).round().astype(int)
+        dots = np.add.reduceat(dots, np.minimum(edges[:-1], dots.shape[axis] - 1), axis) / np.maximum(np.diff(edges), 1).reshape((-1, 1, 1) if axis == 0 else (1, -1, 1))
+    return dots
+
+
+@contextmanager
+def small(wide, samples, **picture):
+    """The next picture about so many dots wide, with so many samples at most and into a file of its own, whose path this gives. Everything is as it was
+    afterwards. picture: what kind of file it is and what it holds, where that isn't to be as for the others."""
+    scene, render, kind = bpy.context.scene, bpy.context.scene.render, bpy.context.scene.render.image_settings
+    kept = [(render, name) for name in ("resolution_percentage", "filepath", "use_file_extension")]
+    kept += [(kind, name) for name in ("media_type", "file_format", "color_mode", "color_depth") if hasattr(kind, name)]  # what kind of file decides what the rest may be
+    kept += [(scene.cycles, "samples"), (scene.eevee, "taa_render_samples")]
+    kept = [(thing, name, getattr(thing, name)) for thing, name in kept]
+    with tempfile.TemporaryDirectory(prefix="rigs-") as folder:
+        path = Path(folder, "small")
+        render.resolution_percentage = min(max(1, round(100 * wide / render.resolution_x)), 100)
+        render.filepath, render.use_file_extension = str(path), False
+        scene.cycles.samples, scene.eevee.taa_render_samples = min(scene.cycles.samples, samples), min(scene.eevee.taa_render_samples, samples)
+        try:
+            for name, value in picture.items():
+                if hasattr(kind, name):
+                    setattr(kind, name, value)
+            yield path
+        finally:
+            for thing, name, value in kept:
+                setattr(thing, name, value)
+
+
+@contextmanager
+def _nothing_kept():
+    """Meanwhile everything is loaded for each picture anew. Where Blender keeps its data from one picture to the next, it keeps the error of a graphics card with
+    it, and every picture after that fails at once."""
+    render = bpy.context.scene.render
+    keeps, render.use_persistent_data = render.use_persistent_data, False
+    try:
+        yield
+    finally:
+        render.use_persistent_data = keeps
+
+
+def _tried_anew(work):
+    with _nothing_kept():
+        return _tried(work)
+
+
+def _tried(work):
+    """Do it, and give what went wrong with the graphics card meanwhile, if anything did."""
+    with _overheard() as said:
+        try:
+            work()
+        except RuntimeError as error:
+            if not FULL.search(str(error)):
+                raise
+            said.append(str(error))
+    lines = [line.strip().rpartition("Error: ")[2] for text in said for line in text.splitlines() if FULL.search(line)]
+    if lines:
+        return next((line for line in lines if "memory" in line.lower()), lines[0])
+    return _spoilt()
+
+
+def broken(path):
+    """What is wrong with a picture in a file, or nothing where it's whole. There may be none, or nobody can read it, or it's black all over, which is what
+    a graphics card that is full can leave without a word."""
+    path = Path(path)
+    if not path.is_file() or not path.stat().st_size:
+        return "there is no picture"
+    try:
+        image = bpy.data.images.load(str(path), check_existing=False)
+    except RuntimeError:
+        return "it can't be read"
+    try:
+        dots = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(dots)
+        dots = dots.reshape(-1, max(image.channels, 1))
+    finally:
+        bpy.data.images.remove(image)
+    if not len(dots):
+        return "it can't be read"
+    seen = dots.shape[1] < 4 or dots[:, 3].max() > 0  # what's cut out of nothing at all may be black
+    return "it is black all over" if seen and not dots[:, :3].any() else ""
+
+
+def _written():
+    """The file that a single picture has just been written to, if it's one that can be looked at."""
+    render = bpy.context.scene.render
+    told = bpy.path.abspath(render.filepath)  # it's called just that, with its ending if it hasn't got one
+    path = next((path for path in (Path(told), Path(told + render.file_extension)) if path.is_file()), None)
+    return path if render.image_settings.file_format in ("PNG", "JPEG", "OPEN_EXR", "WEBP", "TIFF") else None
+
+
+def _spoilt():
+    """What is wrong with the picture that was just written, where the graphics card drew one."""
+    scene, path = bpy.context.scene, _written()
+    drawn = scene.render.engine != "CYCLES" or scene.cycles.device != "CPU"
+    return broken(path) if drawn and path else ""
+
+
+
+def _flush():
+    sys.stdout.flush()
+    sys.stderr.flush()
+    for library in (None, "ucrtbase", "msvcrt"):  # Blender's own lines wait in the C library
+        try:
+            ctypes.CDLL(library).fflush(None)
+            return
+        except (OSError, TypeError, AttributeError):
+            continue
+
+
+@contextmanager
+def _overheard():
+    """All that this process writes meanwhile, as a list of texts that is filled at the end. Whoever reads along gets it as it comes, also where Blender crashes,
+    wherever there is a program that can do both."""
+    said = []
+    try:
+        kept = os.dup(1), os.dup(2)
+    except OSError:  # started without anywhere to write to
+        yield said
+        return
+    with tempfile.TemporaryDirectory(prefix="rigs-", ignore_cleanup_errors=True) as folder:
+        path = Path(folder, "said")
+        _flush()
+        ear = subprocess.Popen([shutil.which("tee"), str(path)], stdin=subprocess.PIPE, stdout=kept[0], stderr=subprocess.DEVNULL) if shutil.which("tee") else None
+        into = ear.stdin.fileno() if ear else os.open(path, os.O_WRONLY | os.O_CREAT)
+        try:
+            os.dup2(into, 1)
+            os.dup2(into, 2)
+            yield said
+        finally:
+            _flush()
+            for own, copy in zip((1, 2), kept):
+                os.dup2(copy, own)
+                os.close(copy)
+            if ear:
+                ear.stdin.close()
+                ear.wait()
+            else:
+                os.close(into)
+            said.append(path.read_text(encoding="utf-8", errors="replace") if path.exists() else "")
+            if not ear:
+                sys.stdout.write(said[-1])

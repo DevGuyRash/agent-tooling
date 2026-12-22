@@ -68,6 +68,68 @@ for track in data.nla_tracks:
     track.mute = True
 save("Waiting")
 
+
+
+def waits(ob, name):
+    """Put the clip somebody just gave it on a track where it waits, and doesn't play."""
+    moves = ob.animation_data
+    action, moves.action = moves.action, None
+    row = moves.nla_tracks.new()
+    row.name, row.mute = name, True
+    row.strips.new(name, 1, action)
+
+
+# Two that are left standing the way none of their clips begins or ends: sails on a cap that turns too, with a flag that's gone when the wind has died down, and a face whose smile follows a number on its skeleton.
+fresh()
+stone, cloth = coat("Stone", (0.5, 0.5, 0.5)), coat("Cloth", (0.9, 0.8, 0.6))
+box("Tower", (1, 1, 2), (0, 0, 1), stone)
+cap, sails, flag = box("Cap", (1.2, 1.2, 0.4), (0, 0, 2.2), stone), box("Sails", (3, 0.1, 0.3), (0, 0, 0), cloth), box("Flag", (0.1, 0.5, 0.3), (0, 0, 3), cloth)
+sails.parent, sails.location = cap, (0, -0.8, 0)
+for name, turn, spin in ("Breeze", 0, 1.5), ("Storm", 1.4, 3):
+    for part, axis, most in (cap, 2, turn), (sails, 1, spin), (flag, 2, turn):
+        for frame, angle in (1, 0), (25, most):
+            part.rotation_euler[axis], part.hide_viewport = angle, part == flag and frame > 1
+            part.keyframe_insert("rotation_euler", frame=frame)
+            part.keyframe_insert("hide_viewport", frame=frame)
+        waits(part, name)
+cap.rotation_euler.z, sails.rotation_euler.y, flag.rotation_euler.z, flag.hide_viewport = 0.4, 0.3, 0, False
+bpy.context.scene.frame_end = 25
+save("Mill")
+
+fresh()
+bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0, 0, 1), segments=32, ring_count=16)
+face, rig = bpy.context.object, bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+face.name = "Face"
+face.data.materials.append(coat("Skin", (0.8, 0.45, 0.3)))
+face.shape_key_add(name="Basis")
+for point in face.shape_key_add(name="Smile", from_mix=False).data:
+    point.co.x *= 1.4 if point.co.x > 0.5 else 1
+bpy.context.scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+neck = rig.data.edit_bones.new("Neck")
+neck.head, neck.tail = (0, 0, 0), (0, 0, 1)
+bpy.ops.object.mode_set(mode="OBJECT")
+face.vertex_groups.new(name="Neck").add(range(len(face.data.vertices)), 1, "REPLACE")
+face.modifiers.new("Rig", "ARMATURE").object = face.parent = rig
+rig["glad"] = 0.0
+follows = face.data.shape_keys.driver_add('key_blocks["Smile"].value').driver
+follows.type = "AVERAGE"
+number = follows.variables.new().targets[0]
+number.id, number.data_path = rig, '["glad"]'
+neck = rig.pose.bones["Neck"]
+neck.rotation_mode = "XYZ"
+for name, most in ("Laugh", 1.0), ("Grin", 0.6):
+    for frame, much in (1, 0.0), (25, most):
+        rig["glad"] = neck.rotation_euler.z = much
+        rig.keyframe_insert('["glad"]', frame=frame)
+        neck.keyframe_insert("rotation_euler", frame=frame)
+    waits(rig, name)
+rig["glad"], neck.rotation_euler.z = 0.3, 0.2
+rig.update_tag()
+bpy.context.scene.frame_end = 25
+save("Glad")
+
 fresh()
 glass, iron, gem = coat("Glass", (0.6, 0.9, 1), 0.2), coat("Iron", (0.1, 0.1, 0.1)), coat("Gem", (1, 0, 0.2))
 case = box("Case", (1, 1, 1), (0, 0, 0.5), glass, iron)

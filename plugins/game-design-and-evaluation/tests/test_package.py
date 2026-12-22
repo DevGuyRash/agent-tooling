@@ -66,6 +66,22 @@ class PackageTests(unittest.TestCase):
                     self.assertNotRegex(line, r"[.!?:)]\d+\. [A-Z]")
                     self.assertFalse(prose(line) and prose(following), "paragraphs need a blank line between them")
 
+    def test_the_check_of_a_pull_request_runs_every_kind_of_test(self):
+        """One that isn't named in there never runs. A whole file can be, or every part of it, or one of its classes where no Blender is needed."""
+        jobs = yaml.safe_load((REPO / ".github" / "workflows" / f"{PLUGIN.name}.yml").read_text(encoding="utf-8"))["jobs"]
+        parts, bare = {}, " ".join(step.get("run", "") for step in jobs["package"]["steps"])
+        for entry in jobs["tests"]["strategy"]["matrix"]["tests"]:
+            *names, part = entry.split() if "/" in entry else (*entry.split(), "1/1")
+            for name in names:
+                parts.setdefault(name, []).append(part)
+        for path in sorted(PLUGIN.glob("tests/test_tools_*.py")):
+            some = parts.get(path.stem.removeprefix("test_tools_"), [])
+            if some and some == [f"{k}/{len(some)}" for k in range(1, len(some) + 1)]:
+                continue
+            for name in re.findall(r"(?m)^class (\w+)\(unittest\.TestCase\):", path.read_text(encoding="utf-8")):
+                with self.subTest(file=path.stem, tests=name):
+                    self.assertRegex(bare, rf"\b{path.stem}(?![\w.])|\b{path.stem}\.{name}\b")
+
     def test_both_marketplaces_list_this_version(self):
         for host, catalogue in (("codex", ".agents/plugins/marketplace.json"), ("claude", ".claude-plugin/marketplace.json")):
             entries = [entry for entry in json.loads((REPO / catalogue).read_text(encoding="utf-8"))["plugins"] if entry["name"] == PLUGIN.name]

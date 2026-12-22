@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import math
 import shlex
 from functools import cached_property
 from dataclasses import dataclass
+from itertools import product
+from pathlib import Path
+import sys
 
 import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
-import stats
-from stats import length, quantity
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import belongings
+from facts import limits
+from facts.say import length, listing, quantity
 import wants
 
 
@@ -39,10 +48,16 @@ class Part:
     paint: np.ndarray  # (triangles,) into materials
     materials: list  # materials, or None for an empty slot
     uv: bool
+    placed: np.ndarray = None  # what puts it there, (3, 4): how it's turned and scaled, and where its own middle is
+    # For who asks for a close look, a value for each corner of each triangle.
+    sheets: dict = None  # where it lies on a picture, (triangles, 3, 2), for each layout by name
+    sheet: str = ""  # the layout a game uses
+    tints: dict = None  # painted straight onto the mesh, (triangles, 3, 4) in linear light, for each such coat by name
+    shading: np.ndarray = None  # the way light takes it to face, (triangles, 3, 3)
 
 
-def collect():
-    """Every surface the file would put on screen, including instances."""
+def collect(close=False):
+    """Every surface the file would put on screen, including instances. close: with what lies on each corner too, which takes longer."""
     found = []
     scale = unit()
     for item in bpy.context.evaluated_depsgraph_get().object_instances:
@@ -65,7 +80,8 @@ def collect():
             mesh.loop_triangles.foreach_get("material_index", paint)
             matrix = np.array(item.matrix_world, dtype=float) * scale
             corners = corners.reshape(-1, 3)
-            if np.linalg.det(matrix[:3, :3]) < 0:
+            mirrored = np.linalg.det(matrix[:3, :3]) < 0
+            if mirrored:
                 corners = corners[:, ::-1]  # A mirrored object turns its faces around.
             points = points.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
             # Evaluated materials expire on the next scene update. --near needs their names after rendering.
@@ -84,6 +100,8 @@ def collect():
                     np.clip(paint, 0, len(materials) - 1),
                     materials,
                     bool(mesh.uv_layers),
+                    matrix[:3],
+                    **(on_corners(mesh, matrix[:3, :3], mirrored) if close else {}),
                 )
             )
         ob.to_mesh_clear()
@@ -92,8 +110,34 @@ def collect():
     return sorted(found, key=lambda part: part.key)
 
 
+def on_corners(mesh, turn, mirrored):
+    """What a mesh carries on the corners of its triangles, in the order collect() has them."""
+    count = len(mesh.loop_triangles)
+    loops, points = np.empty(count * 3, np.int32), np.empty(count * 3, np.int32)
+    mesh.loop_triangles.foreach_get("loops", loops)
+    mesh.loop_triangles.foreach_get("vertices", points)
+
+    def read(data, what, width, at):
+        values = np.empty(len(data) * width, np.float32)
+        data.foreach_get(what, values)
+        values = values.reshape(-1, width)[at].reshape(-1, 3, width)
+        return values[:, ::-1] if mirrored else values
+
+    shading = read(mesh.corner_normals, "vector", 3, loops) @ np.linalg.inv(turn if abs(np.linalg.det(turn)) > 1e-30 else np.eye(3))
+    return dict(
+        sheets={layer.name: read(layer.uv, "vector", 2, loops) for layer in mesh.uv_layers},
+        sheet=next((layer.name for layer in mesh.uv_layers if layer.active_render), ""),
+        tints={coat.name: read(coat.data, "color", 4, loops if coat.domain == "CORNER" else points) for coat in mesh.color_attributes},
+        shading=shading / np.maximum(np.linalg.norm(shading, axis=2, keepdims=True), 1e-30),
+    )
+
+
 def bounds(parts):
-    used = [part.points[np.unique(part.corners)] for part in parts]
+    used = []
+    for part in parts:  # a point no face stands on takes no room
+        stands = np.zeros(len(part.points), bool)
+        stands[part.corners] = True
+        used.append(part.points[stands])
     low = np.min([points.min(0) for points in used], axis=0)
     high = np.max([points.max(0) for points in used], axis=0)
     return low, high
@@ -108,29 +152,24 @@ class Surface:
         points = np.concatenate([part.points for part in parts])
         corners = np.concatenate([part.corners + offset for part, offset in zip(parts, start)])
         origin = np.concatenate([np.full(len(part.corners), index) for index, part in enumerate(parts)])
-        # Exporters split vertices at seams. Joining equal positions brings the real surface back.
+        # Exporters split vertices at seams, and rounding can set the two halves a hair apart. Joining them brings the real surface back.
         # Never let a coincident seam on a different object seal an open shell.
-        _, positions = np.unique(points, axis=0, return_inverse=True)
         owners = np.repeat(np.arange(len(parts)), np.diff(start))
-        _, first, joined = np.unique(
-            owners * len(points) + positions.reshape(-1), return_index=True, return_inverse=True
-        )
-        self.locations = positions.reshape(-1)[first]
+        _, first, joined = np.unique(welded(points, owners), return_index=True, return_inverse=True)
+        self.locations = np.unique(points[first], axis=0, return_inverse=True)[1].reshape(-1)  # a number for each place, whichever parts have a corner there
         corners = joined.reshape(-1)[corners]
         whole = (
             (corners[:, 0] != corners[:, 1]) & (corners[:, 1] != corners[:, 2]) & (corners[:, 2] != corners[:, 0])
         )
         self.points, self.corners, self.origin = points[first], corners[whole], origin[whole]
+        self.kept = np.flatnonzero(whole)  # Which of all the parts' triangles these are.
         self.vertices = first  # Where each point sits among all the parts' points, to follow it through a clip.
         a, b, c = (self.points[self.corners[:, i]] for i in range(3))
         cross = np.cross(b - a, c - a)
         length = np.linalg.norm(cross, axis=1)
         self.area = length / 2
         self.centers = (a + b + c) / 3
-        self.shell = connected(len(self.points), self.corners[:, [0, 1]], self.corners[:, [1, 2]])[
-            self.corners[:, 0]
-        ]
-        self.ids, self.shell = np.unique(self.shell, return_inverse=True)
+        self.ids, self.shell = np.unique(connected(len(self.corners), self._joined()), return_inverse=True)
         self.shell = self.shell.reshape(-1)
         self.volume = np.bincount(self.shell, np.einsum("ij,ij->i", a - self.points.mean(0), cross) / 6)
 
@@ -144,16 +183,101 @@ class Surface:
         return f"{self.parts[self.origin[pick]].name} near {spot(self.centers[pick])}"
 
     @cached_property
+    def edges(self):
+        """The edge each side of each triangle runs along, (triangles, 3), and for every edge: its two ends, how many
+        triangles meet there, and how many more of them run along it one way than the other."""
+        a, b = self.corners.ravel().astype(np.int64), np.roll(self.corners, -1, axis=1).ravel().astype(np.int64)
+        pair, along, count = np.unique(np.minimum(a, b) * len(self.points) + np.maximum(a, b), return_inverse=True, return_counts=True)
+        along = along.reshape(-1)
+        ends = np.stack([pair // len(self.points), pair % len(self.points)], 1)
+        return along.reshape(-1, 3), ends, count, np.bincount(along, np.where(a < b, 1, -1), len(pair))
+
+    @cached_property
+    def _sides(self):
+        """The sides of all triangles, counted three to a triangle, edge by edge, and where those of each edge begin."""
+        along, _, count, _ = self.edges
+        return np.argsort(along.ravel(), kind="stable"), np.cumsum(count) - count
+
+    @cached_property
+    def beside(self):
+        """Where exactly two faces meet and agree about which way is out: the side of one and the side of the other, counted
+        three to a triangle, and the edge they share. The two run along it in opposite directions."""
+        _, _, count, balance = self.edges
+        (order, first), two = self._sides, np.flatnonzero((count == 2) & (balance == 0))
+        return order[first[two]], order[first[two] + 1], two
+
+    def _joined(self):
+        """Pairs of triangles that hang together, which is what makes a shell. Two bricks that share an edge stay two: where more than two faces meet, those belong together that have
+        something solid between them, or nothing but air."""
+        along, ends, count, _ = self.edges
+        (order, first), two = self._sides, np.flatnonzero(count == 2)
+        links = np.stack([order[first[two]], order[first[two] + 1]], 1) // 3
+        crowded = order[np.repeat(count > 2, count)]
+        if not len(crowded):
+            return links
+        edge, triangle = along.ravel()[crowded], crowded // 3
+        begins = np.r_[True, edge[1:] != edge[:-1]]
+        group, start = np.cumsum(begins) - 1, np.flatnonzero(begins)
+        # Around an edge the faces stand like the pages of an open book. How far is each from the first?
+        low, high = self.points[ends[edge, 0]], self.points[ends[edge, 1]]
+        axis = (high - low) / np.maximum(np.linalg.norm(high - low, axis=1), 1e-30)[:, None]
+        page = self.points[self.corners[triangle, (crowded + 2) % 3]] - low
+        page -= np.einsum("ij,ij->i", page, axis)[:, None] * axis
+        other = np.cross(axis, page[start[group]])
+        turn = np.arctan2(np.einsum("ij,ij->i", page, other), np.einsum("ij,ij->i", page, np.cross(other, axis))) % math.tau
+        # Going round, something solid begins behind a face of one kind and ends at one of the other. Where one lies on another, as between two bricks, it ends before it begins.
+        opens = self.corners[triangle, crowded % 3] != ends[edge, 0]
+        turn += math.tau * (~opens & (turn < 1e-3)) - math.tau * (opens & (turn > math.tau - 1e-3))
+        way = np.lexsort((turn, group))
+        place = np.cumsum(np.r_[True, begins[1:] | (np.diff(turn[way]) > 1e-3)])
+        way = way[np.lexsort((opens[way], place))]
+        # They nest like brackets, and at every depth one that opens is followed by the one that closes it, if need be past the first page.
+        deep = np.cumsum(np.where(opens[way], 1, -1)) + ~opens[way]
+        nest = np.lexsort((deep, group))
+        way, deep = way[nest], deep[nest]
+        starts = np.flatnonzero(begins | np.r_[True, np.diff(deep) != 0])
+        after = np.arange(1, len(way) + 1)
+        after[np.r_[starts[1:], len(way)] - 1] = starts
+        even = (2 * np.bincount(group, opens) == np.bincount(group))[group]
+        pick, odd = np.flatnonzero(even & opens[way]), np.flatnonzero(~even & ~np.r_[begins[1:], True])  # one that is left over hangs on all the others
+        return np.concatenate([links, np.stack([triangle[way[pick]], triangle[way[after[pick]]]], 1), np.stack([triangle[odd], triangle[odd + 1]], 1)])
+
+    @cached_property
+    def is_open(self):
+        """Which shells one could get into: with a rim, or with neighbours that face opposite ways, so that one of them isn't
+        there from outside. An edge where more than two faces meet lets nobody in, and neither does a rim too short to see."""
+        along, ends, count, balance = self.edges
+        gap = np.where((count == 1) | (count == 2) & (balance != 0), np.linalg.norm(np.subtract(*self.points[ends].transpose(1, 0, 2)), axis=1), 0)
+        low, high = self.boxes()
+        return np.bincount(self.shell, gap[along].sum(1), len(self.ids)) > 1e-3 * np.linalg.norm(high - low, axis=1)
+
+    @cached_property
+    def lying(self):
+        """Every two triangles that lie over each other in one plane, to within a fifty-thousandth of the whole, whether both
+        face the same way, and a place they share: (pairs, same, places). Two that face the same way flicker, and two that face
+        each other are what makes a crate stand on a floor."""
+        reach, way = 2e-5 * self.size, np.cross(*(self.points[self.corners[:, i]] - self.points[self.corners[:, 0]] for i in (1, 2)))
+        way /= np.maximum(2 * self.area, 1e-30)[:, None]
+        # Asked at the middle of each, or of the 300,000 largest, and at three more places in the 20,000 largest. A sliver's middle is as good as on its rim.
+        order = np.argsort(-self.area, kind="stable")[:300_000]
+        order = order[4 * self.area[order] / np.maximum(sides(self.points, self.corners[order]).sum(1), 1e-30) > 20 * reach]
+        found = {}
+        for share, pick in ((1 / 3, 1 / 3, 1 / 3), order), ((0.8, 0.1, 0.1), order[:20_000]), ((0.1, 0.8, 0.1), order[:20_000]), ((0.1, 0.1, 0.8), order[:20_000]):
+            places = np.einsum("j,ijk->ik", share, self.points[self.corners[pick]])
+            for one, place in zip(pick.tolist(), places.tolist()):
+                for _, _, other, _ in self.tree.find_nearest_range(place, reach):
+                    if other != one and (alike := way[one] @ way[other]) ** 2 > 0.99999:
+                        found[min(one, other), max(one, other)] = (alike > 0, *place)
+        pairs, rest = np.array(list(found), np.int64).reshape(-1, 2), np.array(list(found.values()), float).reshape(-1, 4)
+        drawn = ~self.ink[pairs].any(1)
+        return pairs[drawn], rest[drawn, 0] > 0, rest[drawn, 1:]
+
+    @cached_property
     def inside_out(self):
         """Closed shells whose faces point inward, leaving out hollows inside a larger shell."""
         if not len(self.corners) or not (self.volume < 0).any():
             return []
-        a, b = self.corners.ravel(), np.roll(self.corners, -1, axis=1).ravel()
-        pair = np.minimum(a, b) * len(self.points) + np.maximum(a, b)
-        _, index, count = np.unique(pair, return_inverse=True, return_counts=True)
-        balance = np.bincount(index, np.where(a < b, 1, -1))
-        loose = ((count != 2) | (balance != 0))[index].reshape(-1, 3).any(1)
-        is_open = np.bincount(self.shell, loose, len(self.ids)) > 0
+        is_open = self.is_open
         flipped = np.flatnonzero(~is_open & (self.volume < -((self.size * 1e-3) ** 3)))
         if not len(flipped):
             return []
@@ -185,28 +309,99 @@ class Surface:
             np.maximum.at(high, self.shell, self.points[self.corners[:, i]])
         return low, high
 
+    @cached_property
+    def at_rest(self):
+        """crossings() of the surface as it stands."""
+        return self.tree, self._crossing(self.tree)
+
+    @cached_property
+    def cuts(self):
+        """The pairs of triangles that really go through each other as the surface stands. What only touches, such as a crate on a
+        floor, doesn't."""
+        pairs = self.at_rest[1]
+        three = self.points[self.corners]
+        return pairs[np.isfinite(meeting(three[pairs[:, 0]], three[pairs[:, 1]], 1e-5 * self.size)).all((1, 2))]
+
     def crossings(self, points):
-        """A search tree over these positions and the pairs of triangles that cut each other. An ink outline has none."""
+        """A search tree over these positions and the pairs of triangles that cut or touch each other. An ink outline has none."""
         tree = BVHTree.FromPolygons(points.tolist(), self.corners.tolist(), all_triangles=True)
+        return tree, self._crossing(tree)
+
+    def _crossing(self, tree):
         pairs = np.array(tree.overlap(tree), np.int64).reshape(-1, 2)
         pairs = pairs[pairs[:, 0] < pairs[:, 1]]
-        return tree, pairs[~self.ink[pairs].any(1)]
+        return pairs[~self.ink[pairs].any(1)]
 
     @cached_property
     def ink(self):
-        drawn = np.zeros(len(self.corners), bool)
+        """Which triangles are a cartoon's ink outline: a closed shell that faces inward and wraps around something that faces it, so that all one sees of it is its far side, past the
+        rim. A part that is only inside out wraps around nothing. What such lines are made of makes a line of every other shell that faces inward too, since a game copy leaves out
+        whatever one of them went around where nobody sees it."""
+        inward, drawn, lines = np.zeros(len(self.corners), bool), np.zeros(len(self.corners), bool), set()
+        begin = np.cumsum([0] + [len(part.corners) for part in self.parts])
+
+        def made_of(shell):
+            part = self.parts[self.origin[shell[0]]]
+            return part.materials[part.paint[self.kept[shell[0]] - begin[self.origin[shell[0]]]]]
+
         for shell in self.inside_out:
-            drawn[shell] = True
+            inward[shell] = True
+        for shell in self.inside_out:
+            some = shell[np.linspace(0, len(shell) - 1, min(len(shell), 40)).astype(int)]
+            a, b, c = self.points[self.corners[some]].transpose(1, 0, 2)
+            ways = np.cross(b - a, c - a) / (2 * np.maximum(self.area[some], 1e-30))[:, None]
+            faced = 0
+            for start, way in zip(self.centers[some] + ways * self.size * 1e-5, ways):
+                for _ in range(8):  # past the outlines of whatever is close by, which overlap this one
+                    place, normal, other, _ = self.tree.ray_cast(start.tolist(), way.tolist(), 0.1 * self.size)
+                    if place is None or not inward[other] or self.shell[other] == self.shell[shell[0]]:
+                        break
+                    start = np.array(place) + way * self.size * 1e-5
+                faced += place is not None and not inward[other] and np.dot(normal, way) < 0
+            if faced > len(some) / 2:
+                drawn[shell] = True
+                lines.add(made_of(shell))
+        for shell in self.inside_out:
+            if made_of(shell) in lines - {None}:
+                drawn[shell] = True
         return drawn
 
-    def clusters(self, pairs):
-        """Label shells that touch, directly or through others, with one number. Also the cluster with most surface."""
-        places, shells = self.locations[self.corners].ravel(), np.repeat(self.shell, 3)
-        order = np.argsort(places, kind="stable")
-        places, shells = places[order], shells[order]
-        shared = np.flatnonzero(places[1:] == places[:-1])
-        links = np.concatenate([self.shell[pairs], np.stack([shells[shared], shells[shared + 1]], 1)])
-        cluster = connected(len(self.ids), links)
+    @cached_property
+    def contacts(self):
+        """Where different shells touch without cutting each other: two triangles each, and a place on both. (pairs, places). Closer than a thousandth of the whole counts, because
+        nobody can see that much air."""
+        spots = self.corners.ravel()
+        order = np.argsort(self.locations[spots], kind="stable")
+        same = np.flatnonzero(np.diff(self.locations[spots][order]) == 0)
+        two = np.stack([order[same], order[same + 1]], 1)  # corners in the same spot, counted three to a triangle
+        two = two[self.shell[two[:, 0] // 3] != self.shell[two[:, 1] // 3]]
+        pairs, places = np.concatenate([two // 3, self.lying[0]]), np.concatenate([self.points[spots[two[:, 0]]], self.lying[2]])
+        # Whatever is still by itself after that may hover a hair over the rest, as a rivet does over its plate.
+        cluster = connected(len(self.ids), self.shell[self.at_rest[1]], self.shell[pairs])[self.shell]
+        alone = np.flatnonzero(cluster != np.bincount(cluster, self.area).argmax())
+        corner, first = np.unique(self.corners[alone], return_index=True)
+        alone = alone[first // 3]
+        order = np.argsort(cluster[alone], kind="stable")
+        _, begin, many = np.unique(cluster[alone][order], return_index=True, return_counts=True)
+        order = order[(np.arange(len(order)) - np.repeat(begin, many)) % np.repeat(many // 1000 + 1, many) == 0]  # no more than a thousand of each such piece
+        more = []
+        for mine, place in zip(alone[order].tolist(), self.points[corner[order]].tolist()):
+            for near in 2e-5, 1e-4, 1e-3:  # farther only if nothing is nearer, for in something dense a thousandth holds a lot
+                others = [(away, other) for _, _, other, away in self.tree.find_nearest_range(place, near * self.size) if cluster[other] != cluster[mine]]
+                if others:
+                    more.append((mine, min(others)[1], *place))
+                    break
+        more = np.array(more, float).reshape(-1, 5)
+        return np.concatenate([pairs, more[:, :2].astype(int)]), np.concatenate([places, more[:, 2:]])
+
+    def clusters(self, pairs, points=None):
+        """Label shells that touch, directly or through others, with one number. Also the cluster with most surface. pairs: the triangles that cut each other. points: where all
+        points are now, if they have moved, because what only touched at rest may have come apart since."""
+        touching, places = self.contacts
+        if points is not None:
+            one, other = (carried(places, self.points[self.corners[touching[:, i]]], points[self.corners[touching[:, i]]]) for i in (0, 1))
+            touching = touching[np.linalg.norm(one - other, axis=1) < 0.002 * self.size]
+        cluster = connected(len(self.ids), self.shell[pairs], self.shell[touching])
         return cluster, np.bincount(cluster[self.shell], self.area).argmax()
 
     def gap(self, points, tree, cluster, label, limit):
@@ -218,33 +413,38 @@ class Surface:
             for triangle in mine:
                 corners = points[self.corners[triangle]]
                 for point in (*corners, corners.mean(0)):
-                    for _, _, other, away in tree.find_nearest_range(point.tolist(), min(reach, limit)):
+                    for _, _, other, away in tree.find_nearest_range(point.tolist(), min(reach, limit, best[0])):
                         if away < best[0] and cluster[self.shell[other]] != label and not self.ink[other]:
                             best = away, triangle, other
             reach *= 3
         return best
 
     def near_misses(self):
-        """Pieces that stop just short of what they were meant to touch, widest gap first.
+        """Pieces that stop just short of what they were meant to touch, widest gap first: (how far, a triangle on it, the nearest one)."""
+        return sorted((one for one in self._loose if one[0] is not None), key=lambda one: -one[0])
 
-        Something well clear of the rest floats on purpose, and something standing on the ground needs no hold.
-        """
-        tree, pairs = self.crossings(self.points)
+    def floating(self):
+        """A triangle on each piece that is well clear of the rest, by more than three hundredths of the whole. Such a thing floats on purpose."""
+        return [triangle for away, triangle, _ in self._loose if away is None]
+
+    @cached_property
+    def _loose(self):
+        """Every piece that touches nothing and doesn't stand on the ground, but for the tiniest: how far it is from the rest and a triangle on either side, or None for how far where
+        that's a long way."""
+        tree, pairs = self.at_rest
         cluster, main = self.clusters(pairs)
         area = np.bincount(cluster[self.shell], self.area, len(self.ids))
         floor = self.points[self.corners][..., 2].min()
         found = []
         for label in np.argsort(-area)[:60]:
-            across = np.sqrt(area[label])
-            if label == main or across < 0.004 * self.size:
+            if label == main or np.sqrt(area[label]) < 0.004 * self.size:
                 continue
             mine = cluster[self.shell] == label
             if self.ink[mine].all() or self.points[self.corners[mine]][..., 2].min() < floor + 0.001 * self.size:
                 continue
             away, triangle, other = self.gap(self.points, tree, cluster, label, 0.03 * self.size)
-            if triangle is not None and away > max(0.001 * self.size, 0.03 * across):
-                found.append((away, triangle, other))
-        return sorted(found, key=lambda item: -item[0])
+            found.append((away, triangle, other) if triangle is not None else (None, int(np.flatnonzero(mine)[self.area[mine].argmax()]), None))
+        return found
 
     def title(self, triangle):
         """What to call the piece a triangle belongs to, in words --near understands."""
@@ -257,9 +457,12 @@ class Surface:
         return part.name
 
     def coincident(self):
-        """A common directed edge and equal normals put both faces on the same side.
-        Unlike triangle equality this also catches stacked quads with opposite diagonals.
-        """
+        """Triangles that lie in one plane with another one and face the same way, so that the two flicker. Those with a common edge
+        are found by that, stacked quads with opposite diagonals too, and all others by what lies over their middle."""
+        pairs, same, _ = self.lying
+        return np.union1d(self._stacked(), pairs[same].ravel()).astype(int)
+
+    def _stacked(self):
         faces = self.locations[self.corners]
         directed = (faces * len(self.points) + np.roll(faces, -1, axis=1)).ravel()
         order = np.argsort(directed)
@@ -277,6 +480,50 @@ class Surface:
         same = np.linalg.norm(normals(i) - normals(j), axis=1) < 1e-6
         same &= np.minimum(self.area[i], self.area[j]) > (self.size * 1e-5) ** 2
         return np.union1d(i[same], j[same])
+
+
+def welded(points, owners):
+    """A number for every point, the same for all of one owner's that lie within half a millionth of its size of each other. owners: in order, all of one before those of the next."""
+    many = int(owners.max()) + 1
+    low, high = np.full((many, 3), np.inf), np.full((many, 3), -np.inf)
+    np.minimum.at(low, owners, points)
+    np.maximum.at(high, owners, points)
+    cell = np.maximum(np.linalg.norm(high - low, axis=1) * 1e-6, 1e-12)
+    grid, links = (points - low[owners]) / cell[owners, None], []
+    # Two points that near share a cell in at least one of eight grids that are shifted by half a cell against each other.
+    for shift in product((0, 0.5), repeat=3):
+        key = np.floor(grid + shift).astype(np.int64) @ (1, 1 << 21, 1 << 42)
+        order = np.argsort(key, kind="stable")  # which leaves those of one owner together
+        same = np.flatnonzero((np.diff(key[order]) == 0) & (np.diff(owners[order]) == 0))
+        links.append(np.stack([order[same], order[same + 1]], 1))
+    return connected(len(points), *links)
+
+
+def meeting(one, other, least=0.0):
+    """Where triangles cut each other, pair by pair: both ends of the line they share, (pairs, 2, 3), and nan for a pair that doesn't cut or only touches. least: how far each has to
+    reach past the other's plane to count."""
+    ends, both = np.full((2, len(one), 3), np.nan), np.ones(len(one), bool)
+    for a, b in (one, other), (other, one):
+        p = b[:, 0]
+        way = np.cross(b[:, 1] - p, b[:, 2] - p)
+        way /= np.maximum(np.linalg.norm(way, axis=1), 1e-30)[:, None]
+        far = np.einsum("ijk,ik->ij", a - p[:, None], way)
+        both &= (far.max(1) > least) & (far.min(1) < -least)
+        for i, j in (0, 1), (1, 2), (2, 0):
+            through = (far[:, i] * far[:, j] <= 0) & (far[:, i] != far[:, j])
+            share = np.divide(far[:, i], far[:, i] - far[:, j], out=np.zeros(len(a)), where=through)
+            at = a[:, i] + share[:, None] * (a[:, j] - a[:, i])
+            for k in range(3):
+                edge = b[:, (k + 1) % 3] - b[:, k]
+                through &= np.einsum("ij,ij->i", np.cross(edge, at - b[:, k]), way) >= -1e-12 * np.abs(edge).max(1)
+            first = through & np.isnan(ends[0, :, 0])
+            ends[0, first] = at[first]
+            # Of all the places found the farthest from the first is the other end.
+            later = through & ~first
+            farther = later & ~(np.linalg.norm(ends[1] - ends[0], axis=1) >= np.linalg.norm(at - ends[0], axis=1))
+            ends[1, farther] = at[farther]
+    ends[:, ~both | ~(np.linalg.norm(ends[1] - ends[0], axis=1) > least)] = np.nan
+    return ends.transpose(1, 0, 2)
 
 
 def connected(count, *edges):
@@ -395,6 +642,56 @@ class Finding:
         )
 
 
+def moments(clips, name, many, quick):
+    """The frames of a clip to look at. Where it has no more than so many, that's every one of them and every key it was set by. Of a longer one it's so many evenly spread, with both
+    ends of the so many short stretches in which most happens: a strike is over in a tenth of a second, and anybody who only looks at even steps misses it."""
+    start, end = clips.span(name)
+    even, moved = np.linspace(start, end, many), list(curves(clips, name))
+    whole, keys = np.concatenate([np.arange(np.ceil(start), np.floor(end) + 1), [start, end]]), [np.array([start, end], float)]
+    for curve, off, pace in moved:
+        points = np.empty(len(curve.keyframe_points) * 2, np.float32)
+        curve.keyframe_points.foreach_get("co", points)
+        keys.append(points[::2] * pace + off)
+    keys = np.unique(np.round(np.concatenate(keys).astype(float), 3))
+    keys = keys[(keys >= start) & (keys <= end)]
+    # What was written down picture by picture, at whatever pace, is best looked at right there.
+    whole = np.unique(keys if len(keys) > 0.75 * (end - start) else np.concatenate([whole, keys]))
+    if len(whole) <= many:
+        return whole
+    shares = []
+    for curve, off, pace in moved:
+        height = np.fromiter((curve.evaluate(frame) for frame in (whole - off) / pace), float, len(whole))
+        reach = np.ptp(height)
+        if reach > 1e-4:
+            shares.append(np.abs(np.diff(height)) / reach / np.diff(whole) * (end - start))
+    if not shares:
+        return even
+    # What counts is that something does much of all it ever does at once, however little that is beside the rest of the body. At an even pace every stretch has 1.
+    busiest = np.sort(np.array(shares), 0)[-3:].mean(0)
+    top = [i for i in np.argsort(-busiest, kind="stable")[:quick] if busiest[i] > 2]
+    top = np.array(top, int)
+    return np.unique(np.concatenate([even, whole[top], whole[top + 1]]))
+
+
+def curves(clips, name):
+    """Every curve that moves something in a clip, and how to get from a frame of the curve to one of the clip: times the pace, plus the offset. (curve, offset, pace) each."""
+    entries = clips.entries[name]
+    actions = [(source, slot, 0, 1) for _, source, slot in entries if isinstance(source, bpy.types.Action)]
+    tracks = [source for _, source, _ in entries if isinstance(source, bpy.types.NlaTrack)]
+    for owner in (*bpy.context.scene.objects, *bpy.data.shape_keys) if not entries else ():  # a whole timeline, and everything in it
+        if moves := owner.animation_data:
+            actions += [(moves.action, moves.action_slot, 0, 1)] if moves.action else []
+            tracks += [track for track in moves.nla_tracks if not track.mute]
+    for strip in [strip for track in tracks for strip in track.strips if strip.action]:  # one may play its action later, slower or backwards
+        pace, first = (-strip.scale, strip.action_frame_end) if strip.use_reverse else (strip.scale, strip.action_frame_start)
+        actions.append((strip.action, strip.action_slot, strip.frame_start - first * pace, pace))
+    for action, slot, off, pace in actions:
+        for layer in action.layers:
+            for part in layer.strips:
+                if slot and (bag := part.channelbag(slot)):
+                    yield from ((curve, off, pace) for curve in bag.fcurves)
+
+
 class Motion:
     """Follow the same evaluated geometry through a clip. Lose correspondence, lose the claim."""
 
@@ -408,15 +705,16 @@ class Motion:
         self.gap = None
         self.dip = 0
         self.changed = False
-        self.frames = np.linspace(self.start, self.end, 8)
-        samples = np.unique(np.concatenate([self.frames, np.linspace(self.start, self.end, 17)]))
+        self.frames = np.linspace(self.start, self.end, 8)  # to draw it by
+        self.moments = moments(clips, name, 8, 4)  # and to look for faults at
+        samples = np.unique(np.concatenate([self.moments, np.linspace(self.start, self.end, 17)]))
         lengths = [sides(p.points, p.corners) for p in rest]
         caps = [
             (i, label, ids, np.zeros(len(ids))) for i, part in enumerate(rest) for label, ids in ends(part, size)
         ]
-        strain = 0
+        self.strain = 0  # the share of its posed area that is pulled out of shape, at its worst
         times = {}
-        joints = Joints(subject)
+        joints = self.joints = Joints(subject)
         clips.play(name)
         first = None
         for frame in samples:
@@ -433,7 +731,7 @@ class Motion:
             if self.changed or not same_topology(rest, parts):
                 self.changed = True
                 continue
-            if frame in self.frames:
+            if frame in self.moments:
                 joints.follow(parts, when)
             total = torn = largest = 0
             for part, before, edge in zip(parts, rest, lengths):
@@ -446,10 +744,10 @@ class Motion:
                     label = bone_at(part.owner, int(triangle[0]))
                     point = part.points[triangle].mean(0)
                     reference = before.points[triangle].mean(0)
-            if total > 0 and torn > strain * total and largest > 0:
-                strain = torn / total
+            if total > 0 and torn > self.strain * total and largest > 0:
+                self.strain = torn / total
                 stretch = Finding(
-                    f"an edge stretches past 2.5x on {strain:.2%} of posed area, check near {label}",
+                    f"an edge stretches past 2.5x on {self.strain:.2%} of posed area, check near {label}",
                     when,
                     point,
                     0.11 * size,
@@ -463,7 +761,7 @@ class Motion:
         if self.changed:
             return
         self.gap = max(float(np.linalg.norm(a.points - b.points, axis=1).max()) for a, b in zip(first, parts))
-        if strain > 0.003:
+        if self.strain > 0.003:
             self.findings.append(stretch)
         self.findings.extend(joints.findings())
         for i, label, ids, peak in caps:
@@ -504,30 +802,80 @@ class Joints:
     def __init__(self, subject):
         self.surface, self.size = subject.surface, subject.size
         self.moving = {owner for entries in subject.clips.entries.values() for owner, *_ in entries}
-        _, pairs = self.surface.crossings(self.surface.points)
-        self.rest, _ = self.surface.clusters(pairs)
-        self.through, self.apart = {}, {}
+        self.rest, _ = self.surface.clusters(self.surface.at_rest[1])
+        self.through, self.apart, self.steps = {}, {}, {}
+        # Where two parts cut each other from the start, such as a wheel and its axle, they are joined. A tree of such places for every two of them.
+        self.joined = {}
+        for two, places, _ in self.met(self.surface.points):
+            places = places.reshape(-1, 3)
+            tree = self.joined[two] = KDTree(len(places))
+            for i, place in enumerate(places.tolist()):
+                tree.insert(place, i)
+            tree.balance()
+
+    @cached_property
+    def carrier(self):
+        """What carries each triangle, as a number into a list of triangles that stand for all of theirs: a part of its own, or the bone that pulls the most on its first corner."""
+        surface, names, label = self.surface, {}, np.empty(len(self.surface.corners), int)
+        first = self.surface.vertices[self.surface.corners[:, 0]]
+        start = 0
+        for i, part in enumerate(surface.parts):
+            mine = np.flatnonzero(surface.origin == i)
+            if part.owner.type == "MESH" and part.owner.vertex_groups:
+                corners, of = np.unique(first[mine] - start, return_inverse=True)
+                label[mine] = np.array([names.setdefault((i, bone_at(part.owner, int(corner))), len(names)) for corner in corners])[of.reshape(-1)]
+            else:
+                label[mine] = names.setdefault((i, ""), len(names))
+            start += len(part.points)
+        return label, np.unique(label, return_index=True)[1]
+
+    def met(self, points, pairs=None):
+        """Where parts that nothing but a long way along the skeleton joins cut each other: for every two of them their numbers, both ends of each line they share, (lines, 2, 3), and
+        the triangles that share it."""
+        surface = self.surface
+        pairs = surface.at_rest[1] if pairs is None else pairs
+        label, stands = self.carrier
+        one, other = label[pairs].T
+        apart = one != other
+        pairs, one, other, three = pairs[apart], one[apart], other[apart], points[surface.corners]
+        kinds, of = np.unique(np.minimum(one, other) * len(stands) + np.maximum(one, other), return_inverse=True)
+        for i, kind in enumerate(kinds.tolist()):
+            a, b = divmod(kind, len(stands))
+            if (a, b) not in self.steps:
+                self.steps[a, b] = steps(self.chain(stands[a]), self.chain(stands[b]))
+            if self.steps[a, b] < 3:
+                continue
+            mine = pairs[of == i]
+            mine = mine[np.linspace(0, len(mine) - 1, min(len(mine), 3000)).astype(int)]
+            # The part with the lower number comes first in every pair.
+            mine = np.where((label[mine[:, 0]] == a)[:, None], mine, mine[:, ::-1])
+            ends = meeting(three[mine[:, 0]], three[mine[:, 1]], 1e-5 * self.size)
+            cut = np.isfinite(ends).all((1, 2))
+            if cut.any():
+                yield (a, b), ends[cut], mine[cut]
 
     def follow(self, parts, when):
         surface = self.surface
         points = np.concatenate([part.points for part in parts])[surface.vertices]
         tree, pairs = surface.crossings(points)
         centers = points[surface.corners].mean(1)
-        # A crease folds onto its own neighbourhood. Only what started far away has run into something.
-        far = np.linalg.norm(surface.centers[pairs[:, 0]] - surface.centers[pairs[:, 1]], axis=1) > 0.06 * self.size
-        met = {}
-        for a, b in pairs[far][:: max(1, np.count_nonzero(far) // 400)]:
-            chains = self.chain(a), self.chain(b)
-            if steps(*chains) > 2:
-                met.setdefault(tuple(sorted(chain[0][1] for chain in chains)), []).append((a, b))
-        for names, touching in met.items():
-            touching = np.array(touching)
-            spots = centers[touching[:, 0]]
-            extent = float(np.linalg.norm(np.ptp(spots, axis=0)))
+        for two, ends, mine in self.met(points, pairs):
+            # Where both ends of each line lay at rest on the one part, and where on the other.
+            home = [[carried(ends[:, end], points[surface.corners[mine[:, side]]], surface.points[surface.corners[mine[:, side]]]) for end in (0, 1)] for side in (0, 1)]
+            # A crease folds onto its own neighbourhood. Only what started far away has run into something.
+            away = np.min([np.linalg.norm(home[0][end] - home[1][end], axis=1) for end in (0, 1)], 0) > 0.06 * self.size
+            if joint := self.joined.get(two):
+                # And whatever is still near the place where the two were joined from the start, on either of them, hasn't run into anything.
+                away &= np.min([[joint.find(place)[2] for place in some.tolist()] for part in home for some in part], 0) > 0.03 * self.size
+            ends, mine = ends[away], mine[away]
+            if not len(ends):
+                continue
+            extent = float(np.linalg.norm(np.ptp(ends.reshape(-1, 3), axis=0)))
+            names = tuple(sorted(self.chain(self.carrier[1][one])[0][1] for one in two))
             if extent > max(0.015 * self.size, self.through.get(names, (0,))[0]):
-                rest = surface.centers[touching[:, 0]].mean(0)
-                self.through[names] = extent, when, spots.mean(0), rest
-        cluster, main = surface.clusters(pairs)
+                rest = surface.centers[mine[:, 0]].mean(0)
+                self.through[names] = extent, when, ends.mean((0, 1)), rest
+        cluster, main = surface.clusters(pairs, points)
         for label in np.unique(cluster):
             if label == main or self.rest[label] != self.rest[main]:
                 continue
@@ -557,16 +905,31 @@ class Joints:
             bone = bone.parent
         return links
 
-    def findings(self):
-        worst = lambda found: max(found.items(), key=lambda item: item[1][0], default=None)
-        if through := worst(self.through):
+    def worst(self):
+        """How far something runs into something else at most, and how far something comes away at most: each as (metres, what happens), or None."""
+        largest = lambda found: max(found.items(), key=lambda item: item[1][0], default=None)
+        through, apart = largest(self.through), largest(self.apart)
+        if through:
             (a, b), (extent, when, point, rest) = through
-            yield Finding(f"{a} goes through {b}", when, point, max(0.08 * self.size, extent), rest)
-        if apart := worst(self.apart):
+            through = extent, Finding(f"{a} goes through {b}", when, point, max(0.08 * self.size, extent), rest)
+        if apart:
             _, (away, when, triangle, other, point) = apart
             surface = self.surface
             text = f"{surface.title(triangle)} comes {length(away)} away from {surface.title(other)}"
-            yield Finding(text, when, point, 0.1 * self.size, surface.centers[triangle])
+            apart = away, Finding(text, when, point, 0.1 * self.size, surface.centers[triangle])
+        return through, apart
+
+    def findings(self):
+        return [found[1] for found in self.worst() if found]
+
+
+def carried(places, here, there):
+    """Where some places on triangles are when those stand elsewhere. here, there: the corners of the triangle each lies on, (places, 3, 3)."""
+    e, f, g = here[:, 1] - here[:, 0], here[:, 2] - here[:, 0], places - here[:, 0]
+    ee, ff, ef, ge, gf = (np.einsum("ij,ij->i", a, b) for a, b in ((e, e), (f, f), (e, f), (g, e), (g, f)))
+    whole = np.maximum(ee * ff - ef * ef, 1e-30)
+    b, c = (ff * ge - ef * gf) / whole, (ee * gf - ef * ge) / whole
+    return np.einsum("ij,ijk->ik", np.stack([1 - b - c, b, c], 1), there)
 
 
 def steps(a, b):
@@ -574,8 +937,10 @@ def steps(a, b):
     return next((i + b.index(link) for i, link in enumerate(a) if link in b), len(a) + len(b) + 2)
 
 
-def footwork(subject, motion, name, travel):
-    """How each part that stands on the ground moves while it's down, or only the one named.
+def footing(subject, motion, name=None, travel=None):
+    """How each part that stands on the ground moves while it's down, or only the one named: how fast the game has to carry
+    the model for the feet to hold, then (metres it slides, what, from when, till when, the speed it would hold at) for each,
+    the worst first, and what stands near the ground at rest and never stays there.
 
     A foot holds when it goes back exactly as fast as the game carries the model forward. Points touching in two
     samples running are followed from one to the next, so a foot can roll from heel to toe.
@@ -626,9 +991,9 @@ def footwork(subject, motion, name, travel):
     rows = []
     for label, a, b, steps, pace in stands:
         slide = np.linalg.norm(np.cumsum(steps + speed * times[1], axis=0), axis=1).max()
-        rows.append((slide, f"- {label} is down {a:.2f}–{b:.2f} s, slides {length(slide)}, would hold at {going(pace)}"))
+        rows.append((float(slide), label, a, b, pace))
     rows.sort(key=lambda row: -row[0])
-    more = [f"- {len(rows) - 12} more slide less"] if len(rows) > 12 else []
+    missing = set()
     if not name:
         # A slipped or sunken part can move the measured floor, hiding a foot
         # from the report. Compare the standing set against the rest surface.
@@ -636,10 +1001,18 @@ def footwork(subject, motion, name, travel):
         expected = {bone_at(owners[i][0], int(owners[i][1])) for i in np.flatnonzero(rest[:,2] <= rest[:,2].min() + slack)
                     if owners[i][0].vertex_groups}
         missing = expected - {label for label, *_ in stands}
-        if missing:
-            more.append("Near the floor at rest but no sustained contact measured: " + listing(sorted(missing), 8)
-                        + ". Check for a raised foot or another part below it")
-    return [f"feet: {motion.name} travelling at {going(speed)}"] + [text for _, text in rows[:12]] + more
+    return speed, rows, sorted(missing)
+
+
+def footwork(subject, motion, name, travel):
+    """What footing() finds, for somebody to read."""
+    speed, rows, missing = footing(subject, motion, name, travel)
+    lines = [f"- {label} is down {a:.2f}–{b:.2f} s, slides {length(slide)}, would hold at {going(pace)}" for slide, label, a, b, pace in rows[:12]]
+    more = [f"- {len(rows) - 12} more slide less"] if len(rows) > 12 else []
+    if missing:
+        more.append("Near the floor at rest but no sustained contact measured: " + listing(missing, 8)
+                    + ". Check for a raised foot or another part below it")
+    return [f"feet: {motion.name} travelling at {going(speed)}"] + lines + more
 
 
 def going(velocity):
@@ -655,7 +1028,8 @@ def bone_at(owner, vertex):
     return owner.name
 
 
-def skin_notes(parts):
+def loose_skin(parts):
+    """Every mesh that hangs on a skeleton and has points no bone holds, and how many."""
     for obj in {p.owner for p in parts if p.owner.type == "MESH"}:
         rigs = [m for m in obj.modifiers if m.type == "ARMATURE" and m.object and m.show_viewport]
         if len(rigs) != 1:
@@ -667,33 +1041,52 @@ def skin_notes(parts):
         groups = {g.index for g in obj.vertex_groups if g.name in bones}
         count = sum(not any(g.group in groups and g.weight > 0 for g in v.groups) for v in obj.data.vertices)
         if count:
-            subject = "1 vertex has" if count == 1 else f"{count} vertices have"
-            yield f"{obj.name}: {subject} no positive weight for a deforming bone"
+            yield obj.name, count
+
+
+def skin_notes(parts):
+    for name, count in loose_skin(parts):
+        subject = "1 vertex has" if count == 1 else f"{count} vertices have"
+        yield f"{name}: {subject} no positive weight for a deforming bone"
+
+
+def points_out(ways):
+    """Whether nearly all of these are directions of length one that point out of a surface, as the dots of a normal map are and colours aren't."""
+    return ((ways[:, 2] > 0.1) & (abs(np.linalg.norm(ways, axis=1) - 1) < 0.3)).mean() > 0.75
 
 
 def false_relief(parts):
-    """Materials whose normal map isn't one. Its dots are directions of length one that point out of the surface, which colours aren't."""
+    """Materials whose normal map, taken as a whole, doesn't look like one. facts.maps.not_a_relief() then looks at what of it lies on the model."""
     seen = {}
 
-    def points_out(image):
+    def relief(image):
         dots = np.empty(len(image.pixels), np.float32)
         image.pixels.foreach_get(dots)
         dots = dots.reshape(-1, image.channels)[:: max(1, len(dots) // 400_000), :3]
         ways = dots[dots.max(1) > 0] * 2 - 1  # black is the empty part of a sheet
-        long = np.linalg.norm(ways, axis=1)
-        return not len(ways) or ((ways[:, 2] > 0.1) & (abs(long - 1) < 0.3)).mean() > 0.75
+        return not len(ways) or points_out(ways)
 
     for material in dict.fromkeys(m for p in parts for m in p.materials if m and m.node_tree):
         for node in material.node_tree.nodes:
             if node.type == "NORMAL_MAP" and node.outputs[0].is_linked:
                 for image in image_maps(material.node_tree, node.inputs["Color"]):
                     if image not in seen:
-                        seen[image] = image.channels < 3 or points_out(image)
+                        seen[image] = image.channels < 3 or relief(image)
                     if not seen[image]:
                         yield material.name
 
 
 def image_maps(tree, into=None):
+    """The pictures image_nodes() finds."""
+    return (node.image for node in image_nodes(tree, into))
+
+
+def image_nodes(tree, into=None):
+    """Those that show a picture, of all that nodes_behind() finds."""
+    return (node for node in nodes_behind(tree, into) if node.type == "TEX_IMAGE" and node.image)
+
+
+def nodes_behind(tree, into=None):
     """Follow connected nodes upstream from active outputs, or from one input. Ignore unused choices in the editor."""
     if tree is None:
         return
@@ -707,29 +1100,42 @@ def image_maps(tree, into=None):
         if node in seen:
             continue
         seen.add(node)
-        if node.type == "TEX_IMAGE" and node.image:
-            yield node.image
+        yield node
         if node.type == "GROUP":
-            yield from image_maps(node.node_tree)
+            yield from nodes_behind(node.node_tree)
         pending.extend(link.from_node for socket in node.inputs for link in socket.links if not link.is_muted)
 
 
+def lamps():
+    """The lamps that shine in the file, without those in a collection that's switched off."""
+    return [ob for ob in bpy.context.scene.objects if ob.type == "LIGHT" and not ob.hide_render and ob.visible_get()]
+
+
+def strength(lamp):
+    """How strong a lamp is in the file's own numbers, which the import turned into watts."""
+    return lamp.energy * 2.0**lamp.exposure / (1 if lamp.type == "SUN" else 4 * np.pi)
+
+
 def brightest_lamp():
-    """The strongest lamp in the file's own numbers, which the import turned into watts."""
-    lamps = [ob.data for ob in bpy.context.scene.objects if ob.type == "LIGHT"]
-    return max((lamp.energy / (1 if lamp.type == "SUN" else 4 * np.pi) for lamp in lamps), default=0)
+    """The strongest lamp in the file's own numbers."""
+    return max((strength(ob.data) for ob in lamps()), default=0)
 
 
-def crowded(parts):
-    """Every part that more lamps reach than many engines light it with, and how many, most first."""
-    lamps = [ob for ob in bpy.context.scene.objects if ob.type == "LIGHT" and ob.data.type != "SUN"]
-    places = np.array([ob.matrix_world.translation for ob in lamps]).reshape(-1, 3)
-    reach = np.array([ob.data.cutoff_distance if ob.data.use_custom_distance else np.inf for ob in lamps])
+def lamps_on(parts):
+    """How many lamps reach each part, a sun not counted."""
+    near = [ob for ob in lamps() if ob.data.type != "SUN"]
+    places = np.array([ob.matrix_world.translation for ob in near]).reshape(-1, 3) * unit()
+    reach = np.array([ob.data.cutoff_distance if ob.data.use_custom_distance else np.inf for ob in near]) * unit()
     counts = []
     for part in parts:
         gaps = places - np.clip(places, part.points.min(0), part.points.max(0))
         counts.append(np.count_nonzero(np.linalg.norm(gaps, axis=1) < reach))
-    return [f"{part.name} {count}" for count, part in sorted(zip(counts, parts), key=lambda p: -p[0]) if count > 8]
+    return counts
+
+
+def crowded(parts):
+    """Every part that more lamps reach than many engines light it with, and how many, most first."""
+    return [f"{part.name} {count}" for count, part in sorted(zip(lamps_on(parts), parts), key=lambda p: -p[0]) if count > 8]
 
 
 def coverings(parts):
@@ -887,8 +1293,7 @@ def waste(subject, images):
             "and the mesh takes up to twice the memory. Unless that's the style, shade it smooth and keep an edge "
             "hard only where it really creases"
         )
-    odd = sorted(im.name for im in images if min(im.size) > 128 and (im.size[0] % 4 or im.size[1] % 4))
-    if odd:
+    if odd := sorted(im.name for im in images if min(im.size) > 128 and loose_blocks(im.size)):
         yield (
             f"most games can't compress {listing(odd, 3)}, because four doesn't divide the sides, so that takes "
             "four times the memory. Save pictures at 512, 1024 or 2048"
@@ -897,9 +1302,17 @@ def waste(subject, images):
 
 def missing(subject, motions, args, bare):
     """Whole layers it lacks, for wants.left(). What its maker says is meant isn't missing."""
-    if false := list(dict.fromkeys(false_relief(subject.parts))):
+    false = list(dict.fromkeys(false_relief(subject.parts)))
+    if false and args.time is None:  # a closer look puts it at rest, and then it would lose its pose
+        from facts.maps import not_a_relief
+        from facts.model import Model
+
+        false = not_a_relief(Model(subject.path, subject=subject))
+    if false:
         yield wants.RELIEF.format(names=listing(false, 3), wear="wears" if len(false) == 1 else "wear", file=wants.typed(wants.scene(subject.path)))
-    if lost := sorted({image.name for image in surfaces(subject.parts)[1] if not image.size[0]}):
+    if strangers := list(belongings.strangers):
+        yield wants.STRANGERS.format(names=listing(strangers, 3))
+    if lost := sorted({image.name for image in surfaces(subject.parts)[1] if not image.size[0] and belongings.NOWHERE not in Path(image.filepath).parts}):
         yield wants.LOST.format(names=listing(lost, 3))
     if not motions and args.time is None and "still" not in args.meant:
         yield wants.STILL
@@ -909,16 +1322,26 @@ def missing(subject, motions, args, bare):
             share, names = share + even, "flat or fading colour without a mark on it"
         if share > 0.3:
             yield wants.PLAIN.format(share=share, names=names, file=wants.typed(subject.path))
-    triangles, bones = sum(len(p.corners) for p in subject.parts), sum(len(rig.data.bones) for rig in subject.clips.rigs)
-    role = stats.guess(dict(extent=subject.high - subject.low, bones=bones))
-    heavy = stats.LIMITS["pc"][role][0]["triangles"][1]
-    if subject.clips.gltf and triangles > heavy:
-        yield wants.HEAVY.format(triangles=triangles, heavy=heavy, role=stats.ROLES[role], file=wants.typed(subject.path))
+    count, bones = triangles(subject.parts), sum(len(rig.data.bones) for rig in subject.clips.rigs)
+    role = limits.guess(subject.high - subject.low, bones)
+    heavy = limits.LIMITS["pc"][role][0]["triangles"][1]
+    if subject.clips.gltf and count > heavy:
+        yield wants.HEAVY.format(triangles=count, heavy=heavy, role=limits.ROLES[role], file=wants.typed(subject.path))
     elif subject.clips.gltf and "pieces" not in args.meant:
         moving = {owner for entries in subject.clips.entries.values() for owner, *_ in entries}
         now, least = fewest_draws(subject.parts, moving)
         if now - least > max(4, least / 2):
             yield wants.PIECES.format(now=now, least=least, file=wants.typed(subject.path))
+
+
+def triangles(parts):
+    """How many triangles all of this puts on the screen."""
+    return sum(len(part.corners) for part in parts)
+
+
+def stored(parts):
+    """How many of them a file has to hold, since a mesh that is placed many times is stored once."""
+    return sum({part.owner.data: len(part.corners) for part in parts}.values())
 
 
 def surfaces(parts):
@@ -927,9 +1350,14 @@ def surfaces(parts):
     return slots, {image for material in set(slots) if material for image in image_maps(material.node_tree)}
 
 
+def loose_blocks(size):
+    """Whether a picture of this size can't be compressed for a graphics card, which works in blocks of four by four."""
+    return bool(size[0] % 4 or size[1] % 4)
+
+
 def megabytes(images):
     """What these take up in a game: a byte for each pixel, or four where it can't compress, and a third more for smaller copies."""
-    return sum(w * h * (4 if w % 4 or h % 4 else 1) * 4 / 3 for w, h in (image.size for image in images)) / 1e6
+    return sum(image.size[0] * image.size[1] * (4 if loose_blocks(image.size) else 1) * 4 / 3 for image in images) / 1e6
 
 
 def describe(subject, motions, args):
@@ -946,10 +1374,9 @@ def describe(subject, motions, args):
             f", largest {biggest.size[0]} x {biggest.size[1]}, about {megabytes(present):.3g} MB in a game, "
             f"on {worn:.0%} of its surface"
         )
-    triangles = quantity(sum(len(p.corners) for p in parts), "triangle")
-    stored = {p.owner.data: len(p.corners) for p in parts}
-    if subject.clips.gltf and len(stored) < len(parts):
-        triangles += f" placed, {sum(stored.values()):,} stored"
+    many = quantity(triangles(parts), "triangle")
+    if subject.clips.gltf and len({p.owner.data for p in parts}) < len(parts):
+        many += f" placed, {stored(parts):,} stored"
     pieces = len({(p.owner.data, index) for p in parts for index in np.unique(p.paint)})
     drawn = quantity(len(slots), "piece") + (f" ({pieces:,} different)" if pieces < len(slots) else "")
     bones = sum(len(rig.data.bones) for rig in subject.clips.rigs)
@@ -959,7 +1386,7 @@ def describe(subject, motions, args):
     lines = [
         f"{subject.path.name} ({subject.path.stat().st_size / 1e6:.2f} MB) · Blender {bpy.app.version_string}",
         f"size: {width} wide, {depth} deep, {height} tall, lowest point {base}, centred at X {x:.3g} m, Y {y:.3g} m",
-        f"mesh: {triangles}, {quantity(len(parts), 'part')} drawn in {drawn}, "
+        f"mesh: {many}, {quantity(len(parts), 'part')} drawn in {drawn}, "
         f"{quantity(len(materials), 'material')}, {texture}, {quantity(bones, 'bone')}",
     ]
     if args.style == "checker" and any(not p.uv for p in parts):
@@ -1033,5 +1460,7 @@ def describe(subject, motions, args):
     return wants.left(todo) + lines + wants.on_purpose(args.meant)
 
 
-def listing(names, most):
-    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
+if __name__ == "__main__":  # look.run_blender starts a worker that lies in this folder, and this is its way to the one in facts
+    from facts.worker import main
+
+    main(Path(sys.argv[-1]))

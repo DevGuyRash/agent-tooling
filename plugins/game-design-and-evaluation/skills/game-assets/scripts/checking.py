@@ -1,0 +1,73 @@
+"""What's here to work with, and what's missing, before anybody waits for a page. Plain Python."""
+from argparse import Namespace
+from pathlib import Path
+import tempfile
+
+import asking
+import look
+import menu
+import packs
+from paper import type as letters
+from photo.work import Works
+
+LEAST = (4, 5)  # the oldest Blender these commands are meant for
+FACES = "serif", "black", "bold", "text", "strong"
+
+
+def check(files, tell):
+    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without."""
+    lacks = []
+    for name in FACES:
+        try:
+            letters.face(name)
+        except (OSError, ValueError) as error:
+            lacks.append(f"letters: {name} can't be read ({error}). Copy the folder paper/faces/ again")
+    tell(f"letters: {len(FACES) - len(lacks)} of {len(FACES)} faces")
+    for kind, names in menu.kinds().items():
+        if kind in ("parts", "looks", "lights", "worlds", "numbers"):
+            tell(f"{kind}: {len(names)}" + ("" if names else f", because there's no folder {kind}/ beside show.py. A page goes without"))
+    for name in packs.known():
+        tell(f"pack {packs.told(name)}")
+        lacks += [f"pack {name}: {path} isn't what it should be. Delete it and fetch it again" for path in packs.checked(name)[:8]]
+    try:
+        blender = look.find_blender()
+    except OSError:
+        tell("Blender: not found. Get it from https://www.blender.org/download/, then put it on PATH or name it in BLENDER, as BLENDER=/path/to/blender")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="show-") as scratch, Works(Path(scratch), Path(scratch), "draft", "auto", tell=lambda text: None) as works:
+        told = {}
+        faults = works.together([dict(kind="about", engine="auto")], lambda said, job: told.update(said) if said["kind"] == "about" else None)
+        if faults:
+            tell(f"Blender: {blender} doesn't run: {faults[0]['why']}")
+            return 1
+        version = tuple(told["version"])
+        tell(f"Blender: {'.'.join(map(str, version))} at {blender}. " + {
+            "gpu": f"It draws with {told['card'] or 'the graphics card'}", "quick": "It draws the way a game does, on the graphics card",
+            "cpu": "It draws with the processor, which takes minutes where a graphics card takes seconds. --quality draft is quicker"}[told["engine"]])
+        if version[:2] < LEAST:
+            lacks.append(f"Blender {'.'.join(map(str, LEAST))} or newer. Yours is {'.'.join(map(str, version))}")
+        if files:
+            lacks += models(files, works, tell)
+    for one in lacks:
+        tell(f"missing: {one}")
+    tell("ready" if not lacks else "not ready")
+    return 1 if lacks else 0
+
+
+def models(files, works, tell):
+    """Opens every model and says what it lacks."""
+    entries, _, _ = asking.gathered(Namespace(files=files), tell)
+    lacks = []
+    for one in entries:
+        if Path(one["file"]).suffix.lower() not in asking.MODELS:
+            continue
+        name = Path(one["file"]).name
+        told, = works.read([(one["file"], "", False)], [])
+        if not isinstance(told, dict):
+            lacks.append(f"{name}: {told}")
+            continue
+        moves = ", ".join(clip["name"] for clip in told["clips"][:6]) or "none"
+        tell(f"{name}: opens. {told['triangles']:,} triangles, {told['size'][2]:.3g} m tall, movements: {moves}")
+        lacks += [f"{name}: its picture {lost}. What wears it shows pink or black" for lost in told["missing"]]
+        lacks += [f"{name}: {stranger} isn't opened, since only pictures and data inside the model's own folder are" for stranger in told["strangers"]]
+    return lacks

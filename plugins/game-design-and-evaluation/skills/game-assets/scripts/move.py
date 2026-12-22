@@ -50,6 +50,7 @@ import sys
 
 sys.dont_write_bytecode = True
 import look
+import record
 import run
 
 
@@ -85,7 +86,10 @@ def main():
         if options or a.name or a.soles or (a.out and not a.moves):
             p.error("choose --walk SPEED or a moves.json")
         plan = str(a.moves.resolve()) if a.moves else None
-    sys.exit(run.play("from gde import motion; motion.run(%r, %r, %r)" % (str(src), plan, str(out.absolute()))))
+    with record.timed(src, "animation", "move.py", file=out if plan else None, begin=False) as noted:
+        code = run.play("from gde import motion; motion.run(%r, %r, %r)" % (str(src), plan, str(out.absolute())))
+        noted["failed"] = bool(code)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

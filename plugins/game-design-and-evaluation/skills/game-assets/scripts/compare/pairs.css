@@ -1,0 +1,4 @@
+.pair{position:absolute;padding:0;border:0;border-radius:18px;background:none;cursor:pointer;transition:background .2s}
+.pair:hover{background:color-mix(in srgb,var(--card-ink) 7%,transparent)}
+.pair:focus-visible{outline:2px solid var(--card-ink);outline-offset:6px}
+@media print{.pair{display:none}}

@@ -15,6 +15,7 @@ import sys
 
 sys.dont_write_bytecode = True
 import look
+import record
 import run
 
 
@@ -33,6 +34,8 @@ def main():
     p.add_argument("--paint", action="append", metavar="PICTURE", help="grow the fur, stone or brushwork this picture shows over everything that's still one plain colour. '#rrggbb=x,y,width,height' says where in it a colour shows best, '#rrggbb=none' leaves one plain")
     p.add_argument("--tris", type=int, help="how many triangles to aim for. It says so where the shape can't do with that few. Without it, as few as keep every part within a pixel of a large picture")
     p.add_argument("--tex", type=int, help="texture size in pixels, chosen to suit the model unless you say")
+    p.add_argument("--by", metavar="NAME", help="who made it, to be written into every file. What a .glb already says of that goes along by itself")
+    p.add_argument("--licence", "--license", metavar="TEXT", help="what it may be used for, such as 'CC BY 4.0', to be written there too")
     a = p.parse_args()
     if not os.path.exists(a.model):
         sys.exit(a.model + ": no such file")
@@ -44,8 +47,11 @@ def main():
         look.unharmed([a.model, *paint], made)
     except RuntimeError as error:
         sys.exit("error: %s" % error)
-    sys.exit(run.play("from gde import door, game; door.open_any(%r, %r); game.hand_over(%r, %r, only=%r, tris=%r, tex=%r, paint=%r, writes=%r)" % (
-        os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint, made)))
+    with record.timed(a.model, "export", "game.py", file=made[0], begin=False) as noted:
+        code = run.play("from gde import door, game; door.open_any(%r, %r); game.hand_over(%r, %r, only=%r, tris=%r, tex=%r, paint=%r, writes=%r, by=%r, licence=%r)" % (
+            os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint, made, a.by, a.licence))
+        noted["failed"] = bool(code)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

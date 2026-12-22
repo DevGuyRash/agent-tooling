@@ -1,296 +1,187 @@
 #!/usr/bin/env python3
-"""Make the picture to show people: a large portrait, every side and the numbers, on one page.
+"""Show 3D models at their best: a page of pictures, sides and numbers, for one model or for any number side by side.
 
-  show.py Fox.glb -o fox.png                                       one model on its own, or the light copy of it if it's heavy for a game
-  show.py old.glb new.glb -o rescue.png --names Before After       two or more side by side, turned to face the same way
-  show.py a.glb b.glb -o two.png --model Opus Astra --effort high  which AI model made each, and how hard it thought
-  show.py old.blend new.blend -o fox.png --copies master           the heavy originals only, for one model or several
-  show.py Fox.blend -o fox.png --copies both                       a master beside its game copy
-  show.py old.glb new.glb -o fox.png --all                         that page, and fox-master-vs-game.png and fox-master.png of the last one
-  show.py Fox.glb -o fox.png --words "make me a fox" --picture design.png      what was asked for, across the top
-  show.py a.glb b.glb -o two.png --picture a.png b.png             or one for each model, above its own
-  show.py Fox.glb -o plain.png --photo                             any of these without the page around it. One model has nothing written on it,
-                                                                   and several or a master have a small label in the corner
-  show.py Fox.glb -o fox.png --for crowd --on phone                judge its numbers as one of many on a phone
-  show.py a.glb b.glb c.glb d.glb e.glb f.glb -o six.png           as many as you like. Past four they go on in rows, or past --columns
-  show.py design.png Fox.blend game/Fox.glb -o match.png --photo --big "" front front      the picture to match beside the model from the same side
-  show.py a1.png a2.glb b1.png b2.glb -o grid.png --photo --columns 2 --across Design Model --down "The fox" "The crate"
-                                                                   a grid of pictures, with a heading over each column and a caption over each row
-  show.py Fox.glb -o fox.png --look ember                          the whole page in another look: its ground, its panels and what its pictures stand on
-  show.py Fox.glb -o fox.png --shots front back "its paint alone" "its outline"      only these small pictures, in this order. --help lists them all
-  show.py Fox.glb -o fox.png --ground porcelain                    another ground under the pictures alone, by name or as a colour like "#101418"
+  show.py lantern.glb                              lantern.png: the thing itself, every side, what's under its colours, how big it is, how it moves, its numbers
+  show.py lantern.glb -o lantern.html              the same page for a browser, in one file that anybody can open. The model in it can be turned
+  show.py lantern.glb -o lantern.mp4               a film that loops: the model turns in front of its name and moves if it can. --light and --world film it there
+  show.py lantern.glb --words "make me a lantern" --match drawing.png --by "GPT-6.3 Astra" --effort medium --took "6 min"
+                                                   with what was asked for, the picture it was to match, and who made it
+  show.py Before=old.glb After=new.glb             side by side, from the same places and on the same scales
+  show.py models/ --parts wall                     everything in a folder, each on a small cover of its own
+  show.py lantern.glb --parts cover around         only these parts. --list parts names them all
+  show.py lantern.glb --stage uv ao                two stages of making it: what there is to see of each, and its numbers. all is the whole way
+  show.py lantern.glb --look dusk                  in another look. Unless you say, it's made from the model's own colours
+  show.py lantern.glb --try looks                  the model in every look, to choose by eye. lights and worlds are the others there are
+  show.py lantern.glb --photo --light forge        and the finished picture by itself, by the light of a set-up. --world puts it in a background
+  show.py lantern.glb --keep                       keeps its pictures in lantern.show/, and then
+  show.py lantern.show --look ember                other words, parts or colours take seconds
+  show.py lantern.glb --inspect                    every side and detail of it on numbered sheets, kept for whoever asks next
+  show.py --list                                   everything there is to choose from
+  show.py lantern.glb --explain                    what it would settle by itself for this model, why, and how to have each thing otherwise
+  show.py --check lantern.glb                      what's here to work with, and what a model is missing
+  show.py --pack show-anywhere.py                  all of this in one file, for somebody who only has Blender
 
-The numbers come from the files. Each runs from green, light work for the machine, to red, heavy. It shows the six that matter most for
-what the file is, so a creature shows its bones and a barrel its materials.
-Opens .blend .glb .fbx .obj and so on, and flat pictures too.
-Needs Blender on PATH, or BLENDER set to its executable.
+Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
+them or one for each. Needs Blender, on PATH or named in BLENDER.
 """
 import argparse
-import itertools
-import json
 import os
 from pathlib import Path
-import subprocess
+import signal
 import sys
-import tempfile
 
-import game
-import look
-import looks
-import stats
+sys.dont_write_bytecode = True
 
-
-ENDS = "master", "master-vs-game"
-PORTRAITS = "", "studio", "camera", *stats.SIDES  # what --big takes besides a picture of your own
-
-
-def beside(page, end):
-    """Where a picture that goes with a page is written."""
-    return str(Path(page).with_name(f"{Path(page).stem}-{end}.png"))
+import asking  # noqa: E402
+import facts.limits as limits  # noqa: E402
+import laying  # noqa: E402
+import looks  # noqa: E402
+import making  # noqa: E402
+import menu  # noqa: E402
+import packs  # noqa: E402
+from photo import upright  # noqa: E402
+from photo.work import QUALITIES, Trouble  # noqa: E402
+from rigs import SIDES  # noqa: E402
 
 
-def parse(argv):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("files", nargs="+", metavar="FILE")
-    p.add_argument("-o", "--out", required=True, metavar="PAGE.png")
-    p.add_argument("--names", nargs="+", default=[], metavar="NAME", help="a heading for each, its file's name unless you say")
-    p.add_argument("--model", nargs="+", default=[], metavar="NAME", help="the AI model that made it, one for all or one for each, such as 'GPT-6.3 Astra'")
-    p.add_argument("--effort", nargs="+", default=[], metavar="LEVEL", help="the reasoning effort it worked at, as medium or 25, one for all or one for each")
-    p.add_argument("--under", nargs="+", default=[], metavar="TEXT", help="more to say under each heading, after the model and its effort")
-    p.add_argument("--stats", metavar="NAMES", help=f"which numbers, up to {stats.MOST}, as triangles,draws,file. There are: {', '.join(stats.STATS)}")
-    p.add_argument("--for", dest="roles", nargs="+", default=[], choices=stats.ROLES, help="what it's for, one for all or one for each, judged by its size and bones unless you say. A master isn't judged, and the rest are compared with it")
-    p.add_argument("--copies", choices=("master", "both"), help="master shows only the heavy originals. Where you give a game copy, the original it was made from takes its place. both puts one model's master beside its game copy, which gets made if it isn't there")
-    p.add_argument("--all", action="store_true", help="besides the picture you ask for, make two more of the last file: its master beside its game copy, and its master alone")
-    p.add_argument("--on", dest="target", choices=stats.LIMITS, default="pc", help="the machine it has to run on, a PC or console unless you say")
-    size = p.add_mutually_exclusive_group()
-    size.add_argument("--short", action="store_true", help="only the large pictures and the numbers")
-    size.add_argument("--photo", action="store_true", help="only the large picture of each model, side by side, without the page around them. Goes with --names, --copies and --all")
-    p.add_argument("--as-is", action="store_true", help="show the file you give even if it's heavy for a game, without making a light copy of it")
-    p.add_argument("--units", choices=("metric", "imperial"), default="metric")
-    p.add_argument("--facts", nargs="+", default=[], metavar="TEXT", help="numbers of your own for each, as 'Time to make=8 min;Cost=$2'")
-    p.add_argument("--notes", nargs="+", default=[], metavar="TEXT", help="for a flat picture: what to say where its other sides would be")
-    p.add_argument("--big", nargs="+", default=[], metavar="PICTURE", help="use these as the large pictures. 'camera' looks through the file's own camera in its own light, which suits a place. 'studio' is the usual one. "
-                   f"A side shows the model straight from there, to hold beside a drawing of that side: {', '.join(stats.SIDES)}")
-    p.add_argument("--columns", type=int, metavar="N", help="how many stand side by side before the next row begins. Four at most unless you say")
-    p.add_argument("--shots", nargs="+", metavar="NAME", help=f"which small pictures a page shows, in order. Sides: {', '.join(stats.ANGLES)}. "
-                   f"Closer looks: {', '.join(stats.CLOSER)}. Unless you say: every side, beside a person, moving or else without colour, and its triangles")
-    p.add_argument("--look", choices=looks.LOOKS, default="night", help="what the whole page wears: the ground of the page, its panels and letters, and the ground its pictures stand on")
-    p.add_argument("--ground", default="", metavar="NAME", help=f"what the pictures stand on, where the look's own doesn't suit: {', '.join(looks.GROUNDS)}, or a plain colour as '#101418'")
-    p.add_argument("--across", nargs="+", default=[], metavar="TEXT", help="with --photo: a heading over each column")
-    p.add_argument("--down", nargs="+", default=[], metavar="TEXT", help="with --photo: a caption over each row, such as what the row is there to show")
-    p.add_argument("--words", nargs="+", default=[], metavar="TEXT", help="what was asked for. One goes across the top, one for each file goes above its own")
-    p.add_argument("--picture", nargs="+", default=[], metavar="PICTURE", help="the reference or the design, one for all or one for each file")
-    p.add_argument("--caption", default="the picture to match", metavar="TEXT", help="what that picture is, when it isn't the one to match, such as 'the design, painted first'")
-    args = p.parse_args(argv)
-    many = len(args.files)
-    if args.copies == "both" and many > 1:
-        p.error("--copies both takes one model")
-    if args.copies == "both" and args.names:
-        p.error("--copies both labels the master and game copy. Leave --names out")
-    if args.all and args.copies:
-        p.error("--all already makes those")
-    if args.copies == "master" and args.roles:
-        p.error("--copies master already says what they're for, so leave --for out")
-    for option, given in (("words", args.words), ("picture", args.picture), ("for", args.roles), ("model", args.model), ("effort", args.effort)):
-        if len(given) not in (0, 1, many):
-            p.error(f"--{option} takes one for all of them or one for each, so 1 or {many}")
-    for option in ("names", "under", "facts", "notes", "big"):
-        if len(getattr(args, option)) > many:
-            p.error(f"--{option} has more entries than there are files")
-        setattr(args, option, getattr(args, option) + [""] * (many - len(getattr(args, option))))
-    if args.columns is not None and args.columns < 1:
-        p.error("--columns takes 1 or more")
-    for name in args.shots or ():
-        if name not in stats.ANGLES and name not in stats.CLOSER:
-            p.error(f"--shots {name}: no such picture. Sides: {', '.join(stats.ANGLES)}. Closer looks: {', '.join(stats.CLOSER)}")
-    if args.shots and len(set(args.shots)) < len(args.shots):
-        p.error("--shots: " + next(name for name in args.shots if args.shots.count(name) > 1) + " is asked for twice")
-    if args.shots and (args.short or args.photo):
-        p.error("--shots chooses the small pictures of a page, which --short and --photo leave out")
-    plain = args.ground.startswith("#") and len(args.ground) == 7 and all(c in "0123456789abcdefABCDEF" for c in args.ground[1:])
-    if args.ground and args.ground not in looks.GROUNDS and not plain:
-        p.error(f"--ground {args.ground}: no such ground. There are: {', '.join(looks.GROUNDS)}, or a plain colour as '#101418'")
-    rows = stats.rows_of(2 if args.copies == "both" else many, args.columns)  # a master and its game copy are two pictures of one file
-    if (args.across or args.down) and not args.photo:
-        p.error("--across and --down head the columns and rows of pictures, so they go with --photo")
-    for option, given, most in (("across", args.across, max(rows)), ("down", args.down, len(rows))):
-        if len(given) > most:
-            p.error(f"--{option} has {len(given)} entries for {most} {'columns' if option == 'across' else 'rows'}")
-    if (args.all or args.copies == "both") and args.big[-1] not in PORTRAITS:
-        p.error("a master and game copy need separate portraits. Use --big studio, --big camera or a side of it, such as --big front")
-    for file, big in zip(args.files, args.big):
-        if big in stats.SIDES and Path(file).suffix.lower() in look.PICTURES:
-            p.error(f"{file}: a flat picture has no {big}. Give --big \"\" for it")
-    models, efforts = (given * (many if len(given) == 1 else 1) or [""] * many for given in (args.model, args.effort))
-    efforts = [f"effort {effort}" if effort.isdigit() else f"{effort} effort" if effort else "" for effort in efforts]
-    args.under = [", ".join(filter(None, line)) for line in zip(models, efforts, args.under)]
-    args.files = [str(Path(entry).absolute()) for entry in args.files]
-    for b in args.big:
-        if b not in PORTRAITS and not Path(b).is_file():
-            p.error(f"--big {b}: no such picture, and no side of a model. The sides are: {', '.join(stats.SIDES)}")
-    args.big = [b if b in PORTRAITS else str(Path(b).absolute()) for b in args.big]
-    args.picture = [str(Path(path).absolute()) for path in args.picture]
-    read = args.files + [b for b in args.big if b not in PORTRAITS] + args.picture
-    for path in read:
-        if not Path(path).is_file():
-            p.error(f"{path}: no such file")
-        if Path(path).suffix.lower() not in (*look.FORMATS.split(), *look.PICTURES):
-            p.error(f"{path}: give a 3D file ({look.FORMATS}) or a picture")
-    args.stats = args.stats.split(",") if args.stats else None
-    if args.stats and (len(args.stats) > stats.MOST or any(name not in stats.STATS for name in args.stats)):
-        p.error(f"--stats takes up to {stats.MOST} of {', '.join(stats.STATS)}")
-    if Path(args.out).suffix.lower() != ".png":
-        p.error("the page ends in .png")
-    if args.copies or args.all:
-        for file in args.files[-1:] if args.all else args.files:
-            if Path(file).suffix.lower() in look.PICTURES:
-                p.error(f"{file}: a flat picture has no master and no game copy")
-    args.read, args.original = read, None
-    # What the viewer's studio asks for.
-    args.engine, args.width, args.style, args.view, args.stand, args.to_paint = "auto", 900, "color", None, None, False
-    return args
-
-
-def made(model):
-    """What game.py wrote down about a copy it made, or nothing for any other file."""
+def angles(text):
+    """'-30,12' as degrees round from the front toward the model's own left, and up. Or a side by its name."""
+    if text in SIDES:
+        return list(SIDES[text])
     try:
-        told = json.loads(model.with_suffix(".json").read_text(encoding="utf-8"))
-        return told if told["files"][0]["file"] == model.name else None
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return None
+        around, up = (float(part) for part in text.split(","))
+        return [around, up]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is no place for a camera. Give degrees round and up, as --view=-30,12, or one of: {', '.join(SIDES)}") from None
 
 
-def current(folder, origin):
-    """The recorded master and every file it depended on are still the same."""
-    files = origin.get("files")
-    return isinstance(files, dict) and origin["model"] in files and all(
-        (folder / path).is_file() and look.fingerprint(folder / path) == mark for path, mark in files.items()
-    )
+def shape(text):
+    """'16:9' as how wide that is for each unit it's tall."""
+    try:
+        wide, tall = (float(part) for part in text.split(":"))
+        if 0.2 <= wide / tall <= 5:
+            return wide / tall
+    except (ValueError, ZeroDivisionError):
+        pass
+    raise argparse.ArgumentTypeError(f"{text!r} is no shape for a picture. Give one such as 16:9, up to five times as wide as tall or as tall as wide")
 
 
-def original(model, read):
-    """The heavy original a game copy was made from, or the file itself where game.py didn't make it."""
-    told = made(model)
-    if not told:
-        return model
-    origin = told.get("made_from")
-    if not isinstance(origin, dict) or not isinstance(origin.get("model"), str):
-        raise FileNotFoundError(f"{model} is a game copy, and an older game.py didn't note what it was made from. Give that file")
-    if "only" in origin.get("asked", []):
-        raise RuntimeError(f"{model} contains only part of its master. Rebuild the game copy without --only to compare them")
-    source = (model.parent / origin["model"]).resolve()
-    if not source.is_file():
-        raise FileNotFoundError(f"{model} was made from {source}, which isn't there any more. Give the file it's called now")
-    if source.suffix.lower() not in look.FORMATS.split():
-        raise RuntimeError(f"{source}: give a 3D master ({look.FORMATS})")
-    if not current(model.parent, origin):
-        raise RuntimeError(f"{model}: the master or one of its files no longer matches. Give the original master or rebuild the game copy")
-    read.extend(str(model.parent / path) for path in origin["files"])
-    return source
-
-
-def room(model, theirs):
-    """Where the light copy of a model goes, and whether it's there and still true. Nobody asked for it, so it only ever takes the place of one made here of the same model, that nobody has touched since and theirs, the files being read, has none of."""
-    for k in itertools.count(1):
-        copy = model.parent / ("game" if k == 1 else f"game-{k}") / (model.stem + ".glb")
-        if not copy.parent.exists() and not copy.parent.is_symlink():
-            return copy, False
-        origin, there = (made(copy) or {}).get("made_from"), [Path(path) for path in game.outputs(copy.parent, model.stem) if os.path.exists(path)]
-        if not origin or copy not in there or (copy.parent / origin["model"]).resolve() != model.resolve():
-            continue
-        if any(path.stat().st_mtime > copy.with_suffix(".json").stat().st_mtime for path in there):
-            continue
-        if "only" not in origin["asked"] and current(copy.parent, origin):
-            return copy, True
-        if not origin["asked"] and not any(os.path.samefile(path, one) for path in there for one in theirs):
-            return copy, False
-
-
-def light(model, why, theirs):
-    """The copy of a heavy model that a game loads, made now unless it's there, and what to say about it. The model itself where that copy doesn't look or move the same."""
-    copy, ready = room(model, theirs)
-    if not ready:
-        print(f"{why}. Making the light copy a game loads, in a minute or two", flush=True)
-        done = subprocess.run([sys.executable, Path(__file__).with_name("game.py"), model, "-o", copy.parent], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        if done.returncode:
-            return model, "this is the file you gave. No game copy could be made of it: " + (done.stdout.strip().splitlines() or ["?"])[-2:][0]
-    told = made(copy)
-    if told["faults"]:
-        return model, "this is the file you gave, because the game copy isn't the same yet:\n" + "\n".join(f"  {fault}" for fault in told["faults"])
-    heavy, files = told["master"], told["files"]
-    return copy, (f"this is {os.path.relpath(copy)}, the copy for the game: {files[0]['triangles']:,} triangles, down from {heavy['triangles']:,}, drawn in {told['draws']} where yours takes {heavy['draws']:,}. "
-                  f"Beside it are {len(files) - 1} lighter ones for far away and a shape to bump into. Hand those over with your own file. --as-is shows yours")
-
-
-def about(args, files, roles, out):
-    """The same request about the last model alone, or about its master and its game copy."""
-    again, n = argparse.Namespace(**vars(args)), len(files)
-    again.files, again.roles, again.out, again.names = [str(file) for file in files], roles, out, args.names if len(args.files) == n == 1 else [""] * n
-    again.copies = "both" if n > 1 else "master"
-    for option in "under", "facts", "notes", "big":
-        setattr(again, option, getattr(args, option)[-1:] * n)
-    again.words, again.picture, again.original = args.words[-1:], args.picture[-1:], None
-    again.across, again.down, again.columns = [], [], None  # those arrange the picture that was asked for
-    return again
-
-
-def both(args, heavy, given, out):
-    """A master beside the copy a game loads, made now if it's missing."""
-    role = args.roles[-1] if args.roles else ""
-    copy = given
-    if heavy == given:
-        copy, note = light(heavy, f"{heavy.name} is shown beside its game copy", args.read)
-        if copy == heavy:
-            raise RuntimeError(f"no page with a master beside its game copy, {note}")
-    return about(args, [heavy, copy], ["master", "" if role == "master" else role], out)
-
-
-def requests(args):
-    """What to draw: the page asked for, then the pictures that go with it."""
-    given = Path(args.files[-1])
-    if args.copies == "master":
-        args.files, args.roles = [str(original(Path(file), args.read)) for file in args.files], ["master"]
-    if args.all or args.copies == "both":
-        heavy = original(given, args.read)
-    look.unharmed(args.read, [args.out] + [beside(args.out, end) for end in ENDS if args.all])
-    if args.copies == "both":
-        pair = both(args, heavy, given, args.out)
-        pair.across, pair.down, pair.columns = args.across, args.down, args.columns  # this pair is the picture that was asked for
-        yield pair
-        return
-    yield args
-    if args.all:
-        alone, pair = (beside(args.out, end) for end in ENDS)
-        yield about(args, [heavy], ["master"], alone)
-        yield both(args, heavy, given, pair)
-
-
-def draw(args):
-    """One page, and what to say about it."""
-    note = ""
-    args.lighten = len(args.files) == 1 and not (args.as_is or args.photo or args.roles == ["master"])
-    args.rows = stats.rows_of(len(args.files), args.columns)  # how many of these go in each row
-    with tempfile.TemporaryDirectory(prefix="show-") as work:
-        text = look.run_blender(args, Path(work), "page.py")
-        if text.startswith(stats.HEAVY):
-            args.original = args.files[0]
-            chosen, note = light(Path(args.original), text.strip(), args.read)
-            args.files, args.lighten = [str(chosen)], False
-            look.unharmed(args.files, [args.out])
-            text = look.run_blender(args, Path(work), "page.py")
-        look.publish(Path(work, "page.png"), Path(args.out).absolute())
-    return text + (note and note + "\n") + f"picture: {os.path.abspath(args.out)}"
+def parser():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("files", nargs="*", metavar="FILE", help="models, as FILE or NAME=FILE, a folder of them, a .show folder kept from before, or a .json that says the same as these options")
+    p.add_argument("-o", "--out", nargs="+", metavar="PAGE", help="where it goes: .png for a picture, .html for a browser, .mp4 for a film, or several of them. NAME.png unless you say")
+    said = p.add_argument_group("what's said about them")
+    said.add_argument("--title", help="the name across the page")
+    said.add_argument("--names", nargs="+", metavar="NAME")
+    said.add_argument("--words", nargs="+", metavar="TEXT", help="what was asked for, in the words it was asked in")
+    said.add_argument("--match", nargs="+", metavar="PICTURE", help="the picture it was to match")
+    said.add_argument("--by", nargs="+", metavar="WHO", help="the AI model or the person who made it")
+    said.add_argument("--effort", nargs="+", metavar="LEVEL", help="how hard it thought, as medium or 25")
+    said.add_argument("--took", nargs="+", metavar="TIME", help="how long it took to make")
+    said.add_argument("--note", nargs="+", metavar="TEXT", help="anything else to say under its name")
+    said.add_argument("--fact", dest="facts", nargs="+", metavar="NAME=TEXT", help="numbers of your own to go with those that are measured, as 'Tries=3'")
+    said.add_argument("--up", nargs="+", metavar="SIDE", help=f"which of its sides belongs on top, for a model that comes out lying down: {', '.join(upright.SIDES)}, or above for one that's fine")
+    page = p.add_argument_group("what's on the page")
+    page.add_argument("--parts", nargs="+", metavar="PART", help=f"parts by name, or a ready-made page: {', '.join(asking.PAGES)}")
+    page.add_argument("--stage", dest="stages", nargs="+", metavar="STAGE", help="a page of these stages of making a model, with what there is to see of each and its numbers: stages, "
+                      "whole phases such as maps, words of the trade such as ao, or all. --list stages names them")
+    page.add_argument("--numbers", nargs="+", metavar="NUMBER", help="which numbers, by name or by stage")
+    page.add_argument("--role", nargs="+", metavar="ROLE", help=f"what it's for in the game, which decides what's heavy: {', '.join(limits.ROLES)}")
+    page.add_argument("--target", choices=limits.TARGETS, help="the machine it has to run on")
+    page.add_argument("--units", choices=("metric", "imperial"))
+    page.add_argument("--sides", nargs="+", metavar="SIDE", help="which sides, in order")
+    page.add_argument("--skins", nargs="+", metavar="SKIN", help="what it's dressed in where a part shows what's under its colours. --list skins names them")
+    page.add_argument("--world", dest="worlds", nargs="+", metavar="PLACE", help="show it in these backgrounds too, and in the first of them for the finished picture. --list worlds names them")
+    page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
+    page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
+    page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
+    page.add_argument("--view", type=angles, metavar="ROUND,UP", help="where the large pictures are taken from: degrees from the front toward the model's own left, and up")
+    page.add_argument("--match-view", type=angles, metavar="ROUND,UP", help="where the picture to match was taken from")
+    page.add_argument("--earlier", nargs="+", metavar="STAGE=FILE", help="how it looked at earlier stages, as blocking=rough.blend, so that a page of those stages can show the real thing")
+    page.add_argument("--shape", type=shape, metavar="WIDE:TALL", help="the shape of the finished picture, 3:2 unless you say")
+    page.add_argument("--columns", type=int, metavar="N", help="how many models stand side by side")
+    page.add_argument("--set", dest="settings", nargs="+", metavar="PART.NAME=VALUE", help="anything else about a part, as moves.many=12. --list settings tells all there are")
+    films = p.add_argument_group("a film")
+    films.add_argument("--seconds", type=float, metavar="N", help="about how long the loop is. It comes out as near to that as whole movements of the model fit. Unless you say, it's as long as the background or the set-up likes, or 12")
+    films.add_argument("--fps", type=int, metavar="N", help="how many pictures a second, 24 unless you say")
+    dress = p.add_argument_group("how it looks")
+    dress.add_argument("--look", metavar="LOOK", help="a look by name, a colour to make one from as '#24403f', or auto")
+    dress.add_argument("--letters", choices=looks.VOICES)
+    dress.add_argument("--eyes", choices=asking.EYES, help="whose eyes it's for. A person gets large pages. An agent gets pictures of up to 2000 dots each way, because its viewer shrinks "
+                       "anything larger until small words can't be read. That's what you get with --stage unless you say")
+    dress.add_argument("--wide", type=int, metavar="DOTS", help="how wide a picture is: 2400 unless you say, or 3840 for the finished picture by itself")
+    dress.add_argument("--tall", type=int, metavar="DOTS", help="how tall a picture may get before the page goes on in the next one: 8000 unless you say. 0 is never")
+    dress.add_argument("--quality", choices=QUALITIES, help="draft in seconds, good, or best for a last picture")
+    dress.add_argument("--engine", choices=("auto", "gpu", "quick", "cpu"), help="what draws: gpu and cpu follow every ray of light, quick draws the way a game does")
+    dress.add_argument("--seed", type=int, metavar="N", help="another draw of what's left to chance, such as the fine noise of light and where the grass of a background grows: 0 unless you say. The same seed "
+                       "gives the same page")
+    does = p.add_argument_group("besides a page")
+    does.add_argument("--inspect", action="store_true", help="look a model over, or two versions of one side by side: a film goes round it and up close to whatever matters, and its best moments come "
+                      "on numbered sheets. They stay in a folder beside the model, so that the next one who asks has them at once")
+    does.add_argument("--film", action="store_true", help="the film of that as well, which takes minutes")
+    does.add_argument("--frames", type=int, nargs="+", metavar="N", help="only these pictures of that film, large")
+    does.add_argument("--open", action="store_true", help="show what was made in a browser as soon as it's done")
+    does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
+    does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
+    does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
+    does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Takes no pictures")
+    does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing")
+    does.add_argument("--packs", action="store_true", help="the packs of extra things for backgrounds: how large, where from, and which are here")
+    does.add_argument("--get", metavar="PACK", help="fetch a pack. It says how large it is and where it's from, and does nothing without --yes")
+    does.add_argument("--yes", action="store_true", help="whoever this computer belongs to has said yes to that")
+    does.add_argument("--pack", metavar="FILE.py", help="write all of this into one file that runs by itself")
+    does.add_argument("--keep", action="store_true", help="keep the pictures in a .show folder beside the page, so that the next one takes seconds")
+    does.add_argument("--fresh", action="store_true", help="take every picture again, also those that were kept")
+    does.add_argument("--jobs", type=int, metavar="N", help="how many Blenders may work at once")
+    does.add_argument("--trace", action="store_true", help="show what Blender says")
+    return p
 
 
 def main(argv):
+    args = parser().parse_args(argv)
+    tell = lambda text: print(text, flush=True)
     try:
-        for request in requests(parse(argv)):
-            print(draw(request), flush=True)
-    except (OSError, RuntimeError) as error:
+        if args.list is not None:
+            tell(menu.listed(args.list) if args.list else menu.short())
+        elif args.packs:
+            tell("\n".join(map(packs.told, packs.known())) or "no packs yet. Everything there is comes with these commands")
+        elif args.get:
+            return 0 if packs.get(args.get, args.yes, tell) else 1
+        elif args.pack:
+            import packing
+
+            tell(packing.pack(Path(args.pack).absolute()))
+        elif args.check:
+            import checking
+
+            return checking.check(args.files, tell)
+        else:
+            making.make(args, tell)
+    except (Trouble, laying.Cannot, ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("error: stopped", file=sys.stderr)
+        return 130
     return 0
 
 
+def run():
+    def stopped(number, frame):  # unwinds everything, so that Blender stops too and nothing stays behind
+        raise SystemExit(128 + number)
+
+    for name in "SIGTERM", "SIGHUP":  # the second is a terminal that was closed
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stopped)
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    argv = sys.argv[1:]
+    if "bpy" in sys.modules:  # started as blender -b -P show.py -- lantern.glb, by a Blender that may be nowhere on PATH
+        os.environ.setdefault("BLENDER", sys.modules["bpy"].app.binary_path)
+        argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    sys.exit(main(argv))
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    run()
