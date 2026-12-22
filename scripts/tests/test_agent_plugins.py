@@ -42,6 +42,14 @@ def entry(plugin, data):
                 **({{"installPath": data["root"]}} if data.get("root") else {{}})}}
     return {{"id": plugin, "version": data["version"], "scope": data.get("scope", "user"), "enabled": data["enabled"],
             **({{"errors": data["errors"]}} if data.get("errors") else {{}})}}
+def install(plugin, **fields):
+    state["installed"][plugin] = {{"version": latest(plugin), "enabled": plugin not in state.get("author_disabled", []), **fields}}
+    for needed in state.get("dependencies", {{}}).get(plugin, []):
+        state["installed"].setdefault(needed, {{"version": latest(needed), **fields}})["enabled"] = True
+    save()
+def refusal(plugin):
+    holders = [p for p, needed in state.get("dependencies", {{}}).items() if plugin in needed and state["installed"].get(p, {{}}).get("enabled")]
+    return state.get("fail", {{}}).get("disable:" + plugin) or (f"{{plugin}} is still required by {{holders[0]}}" if holders else None)
 def latest(plugin):
     name, market = plugin.split("@")
     return state["catalog"][market][name]
@@ -79,18 +87,49 @@ elif args[:2] == ["plugin", "list"] and "--available" in args:
     available = [{{"pluginId": f"{{n}}@{{m}}", "marketplaceName": m}} for m in markets if m in state["marketplaces"] for n in state["catalog"].get(m, {{}})]
     print(json.dumps({{"installed": [], "available": available}}))
 elif args[:2] == ["plugin", "list"]:
+    if state.get("unreadable_with") in state["installed"]:
+        sys.stderr.write("inventory is unreadable\n")
+        sys.exit(1)
     installed = [entry(p, d) for p, d in sorted(state["installed"].items())]
     print(json.dumps({{"installed": installed}} if client == "codex" else installed))
 elif client == "codex" and args[:2] == ["plugin", "add"]:
     plugin = args[2] + "@" + args[args.index("--marketplace") + 1]
     fail_if("install:" + plugin)
-    state["installed"][plugin] = {{"version": latest(plugin), "enabled": True}}
-    save()
+    install(plugin)
     print("{{}}")
 elif client == "claude" and args[:2] == ["plugin", "install"]:
     fail_if("install:" + args[2])
-    state["installed"][args[2]] = {{"version": latest(args[2]), "enabled": True, "scope": args[args.index("--scope") + 1]}}
+    install(args[2], scope=args[args.index("--scope") + 1])
+elif client == "claude" and args[:2] == ["plugin", "disable"]:
+    reason = refusal(args[2]) or (None if state["installed"][args[2]]["enabled"] else "already disabled at user scope")
+    if reason:
+        sys.stderr.write(f'Failed to disable plugin "{{args[2]}}": {{reason}}\n')
+        sys.exit(1)
+    state["installed"][args[2]]["enabled"] = False
     save()
+elif client == "codex" and args == ["app-server"]:
+    # Like the real server, this drops a request whose reply is still pending when its input closes, and exits 0.
+    import re, select, time
+    requests, ready = open(0, "rb", buffering=0), False
+    for line in iter(requests.readline, b""):
+        message = json.loads(line)
+        method, params = message["method"], message.get("params", {{}})
+        if state.get("app_server") == "silent":
+            time.sleep(60)
+        if method == "initialize":
+            print(json.dumps({{"id": message["id"], "result": {{}}}}), flush=True)
+            print(json.dumps({{"method": "remoteControl/status/changed", "params": {{}}}}), flush=True)
+        elif method == "initialized":
+            ready = True
+        elif method == "config/value/write":
+            if state.get("app_server") == "exits" or select.select([requests], [], [], 0.2)[0]:
+                sys.exit(0)
+            plugin = re.fullmatch(r'plugins\."([^"]+)"\.enabled', params["keyPath"]).group(1)
+            error = refusal(plugin) or (None if ready else "Not initialized")
+            if error is None and state.get("app_server") != "ignores":
+                state["installed"][plugin]["enabled"] = params["value"]
+                save()
+            print(json.dumps({{"id": message["id"], **({{"error": {{"code": -32600, "message": error}}}} if error else {{"result": {{"status": "ok"}}}})}}), flush=True)
 elif client == "claude" and args[:2] == ["plugin", "update"]:
     fail_if("update:" + args[2])
     data = state["installed"][args[2]]
@@ -218,6 +257,126 @@ class NativeClientTests(unittest.TestCase):
         result = self.f.run("--client", "codex", "--format", "json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(sorted(self.f.read_state("codex")["installed"]), ["alpha@tools"])
+
+    def off_by_default(self, name: str = "gamma", **fields) -> dict:
+        """Both native clients select alpha, which starts on, and one plugin that starts off."""
+        selection = {"mode": "include", "plugins": ["alpha", {"name": name, "default_enabled": False, **fields}]}
+        return manifest(codex={**CODEX_SPEC, "selection": selection}, **{"claude-code": {**CLAUDE_SPEC, "selection": selection}})
+
+    def enabled(self, client: str) -> dict[str, bool]:
+        return {plugin: data["enabled"] for plugin, data in self.f.read_state(client)["installed"].items()}
+
+    def test_a_selection_that_starts_disabled_is_turned_off_once_and_then_left_to_the_user(self) -> None:
+        both = ("--client", "codex", "--client", "claude-code", "--format", "json")
+        value = self.off_by_default()
+        first = self.f.run(*both, manifest_value=value)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        for client in ("codex", "claude"):
+            self.assertEqual(self.enabled(client), {"alpha@tools": True, "gamma@tools": False})
+        self.assertIn(["claude", "plugin", "disable", "gamma@tools", "--scope", "user"], self.f.calls())
+        verify = self.f.run(*both, "--verify-only", manifest_value=value)
+        self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
+        # The user turns it on, and turns the other one off. Neither setup nor update takes that back.
+        for client in ("codex", "claude"):
+            state = self.f.read_state(client)
+            state["installed"]["gamma@tools"]["enabled"], state["installed"]["alpha@tools"]["enabled"] = True, False
+            self.f.write_state(client, state)
+        for mode in ([], ["--update"]):
+            again = self.f.run(*both, *mode, manifest_value=value)
+            self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+            for client in ("codex", "claude"):
+                self.assertEqual(self.enabled(client), {"alpha@tools": False, "gamma@tools": True}, mode)
+
+    def test_a_plugin_whose_author_already_starts_it_disabled_needs_no_second_step(self) -> None:
+        for client in ("codex", "claude"):
+            self.f.update_state(client, author_disabled=["gamma@tools"])
+        result = self.f.run("--client", "codex", "--client", "claude-code", manifest_value=self.off_by_default())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for client in ("codex", "claude"):
+            self.assertEqual(self.enabled(client), {"alpha@tools": True, "gamma@tools": False})
+
+    def test_dry_run_names_the_step_that_turns_a_plugin_off(self) -> None:
+        for client, source in (("codex", "https://github.com/owner/tools.git"), ("claude", "owner/tools")):
+            self.f.update_state(client, marketplaces={"tools": source})
+        result = self.f.run("--client", "codex", "--client", "claude-code", "--dry-run", manifest_value=self.off_by_default())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for client in ("codex", "claude-code"):
+            self.assertIn(f"{client} would-install-plugin gamma@tools\n{client} would-disable-plugin gamma@tools\n", result.stdout)
+        self.assertNotIn("would-disable-plugin alpha", result.stdout)
+        self.assertEqual((self.enabled("codex"), self.enabled("claude")), ({}, {}))
+
+    def test_a_profile_gated_selection_can_start_disabled(self) -> None:
+        value = self.off_by_default("mobile", profiles=["mobile_dev"])
+        result = self.f.run("--client", "codex", manifest_value=value)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.enabled("codex"), {"alpha@tools": True})
+        result = self.f.run("--client", "codex", "--profile", "mobile_dev", manifest_value=value)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.enabled("codex"), {"alpha@tools": True, "mobile@tools": False})
+
+    def test_a_dependency_that_starts_disabled_stays_off_in_either_order(self) -> None:
+        for order in (("beta", "gamma"), ("gamma", "beta")):
+            for beta_starts in (True, False):
+                with self.subTest(order=order, beta_starts=beta_starts):
+                    starts = {"beta": beta_starts, "gamma": False}
+                    selection = {"mode": "include", "plugins": [{"name": name, "default_enabled": starts[name]} for name in order]}
+                    value = manifest(**{"claude-code": {**CLAUDE_SPEC, "selection": selection}})
+                    self.f.update_state("claude", installed={}, dependencies={"beta@tools": ["gamma@tools"]})
+                    result = self.f.run("--client", "claude-code", "--format", "json", manifest_value=value)
+                    report = self.report(result)
+                    if beta_starts:  # the client keeps what an enabled plugin needs; the conflict is reported
+                        self.assertEqual(result.returncode, 1, report)
+                        self.assertRegex(report["failures"][0], "still required by beta@tools.*may still be enabled.*gamma@tools")
+                    else:
+                        self.assertEqual(result.returncode, 0, report)
+                        self.assertEqual(self.enabled("claude"), {"beta@tools": False, "gamma@tools": False})
+                        self.assertTrue(all(action["applied"] for action in report["actions"]), report)
+
+    def test_a_later_failed_install_does_not_leave_an_earlier_plugin_on(self) -> None:
+        selection = {"mode": "include", "plugins": [{"name": "gamma", "default_enabled": False}, "alpha"]}
+        value = manifest(codex={**CODEX_SPEC, "selection": selection}, **{"claude-code": {**CLAUDE_SPEC, "selection": selection}})
+        for client in ("codex", "claude"):
+            self.f.update_state(client, fail={"install:alpha@tools": "registry is down"})
+        result = self.f.run("--client", "codex", "--client", "claude-code", "--format", "json", manifest_value=value)
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        self.assertEqual([("registry is down" in failure, "may still be enabled" in failure) for failure in report["failures"]], [(True, False)] * 2)
+        for client in ("codex", "claude"):
+            self.assertEqual(self.enabled(client), {"gamma@tools": False})
+
+    def test_an_inventory_that_fails_after_the_install_names_the_plugin(self) -> None:
+        for client in ("codex", "claude"):
+            self.f.update_state(client, unreadable_with="gamma@tools")
+        result = self.f.run("--client", "codex", "--client", "claude-code", "--format", "json", manifest_value=self.off_by_default())
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        for client in ("codex", "claude-code"):
+            self.assertTrue(any(failure.startswith(client) and "inventory is unreadable" in failure and "gamma@tools" in failure
+                                for failure in report["failures"]), report)
+
+    def test_a_plugin_left_on_because_it_could_not_be_turned_off_is_a_failure(self) -> None:
+        for client in ("codex", "claude"):
+            self.f.update_state(client, fail={"disable:gamma@tools": "configuration is read-only"})
+        result = self.f.run("--client", "codex", "--client", "claude-code", "--format", "json", manifest_value=self.off_by_default())
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        self.assertEqual(len(report["failures"]), 2, report)
+        for failure in report["failures"]:
+            self.assertIn("configuration is read-only", failure)
+            self.assertRegex(failure, "may still be enabled.*gamma@tools")
+        self.assertTrue(report["changed"], "both plugins were installed")
+
+    def test_codex_that_never_confirms_the_change_is_a_failure(self) -> None:
+        for behavior, reason in (("exits", "ended without answering"), ("silent", "timed out after 2s"), ("ignores", "left it enabled")):
+            with self.subTest(behavior):
+                self.f.update_state("codex", app_server=behavior, installed={})
+                started = time.monotonic()
+                result = self.f.run("--client", "codex", "--format", "json", "--timeout-seconds", "2", manifest_value=self.off_by_default())
+                report = self.report(result)
+                self.assertEqual(result.returncode, 1, report)
+                self.assertIn(reason, report["failures"][0])
+                self.assertRegex(report["failures"][0], "may still be enabled.*gamma@tools")
+                self.assertLess(time.monotonic() - started, 30)
 
     def test_dry_run_reports_without_mutating(self) -> None:
         result = self.f.run("--client", "claude-code", "--dry-run")
@@ -595,6 +754,21 @@ class UnitTests(unittest.TestCase):
         value["policies"]["externally_managed_plugins"] = ["alpha@tools"]
         with self.assertRaisesRegex(agent_plugins.PluginError, "external plugin"):
             agent_plugins.parse_manifest(json.dumps(value).encode())
+
+    def test_manifest_rejects_a_disabled_start_that_cannot_take_effect(self) -> None:
+        def parse(client: str, spec: dict, **selection) -> agent_plugins.Manifest:
+            return agent_plugins.parse_manifest(json.dumps(manifest(**{client: {**spec, "selection": {"mode": "include", **selection}}})).encode())
+
+        off = {"name": "gamma", "default_enabled": False}
+        cursor = {key: value for key, value in CLAUDE_SPEC.items() if key != "scope"}
+        parse("codex", CODEX_SPEC, plugins=[off, {"name": "beta", "default_enabled": True}])
+        for client, spec, selection in (
+            ("codex", CODEX_SPEC, {"plugins": [{"name": "gamma", "default_enabled": "no"}]}),
+            ("codex", CODEX_SPEC, {"plugins": ["alpha"], "available_plugins": [off]}),  # never installed
+            ("cursor", cursor, {"plugins": [off]}),  # local copies have no disabled state
+        ):
+            with self.subTest(client=client, selection=selection), self.assertRaisesRegex(agent_plugins.PluginError, "default_enabled"):
+                parse(client, spec, **selection)
 
     def test_npm_shim_rewrites_only_the_registry_tarball_of_the_resolved_package(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

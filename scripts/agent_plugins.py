@@ -4,8 +4,9 @@
 Setup installs missing selections through the native clients and never uninstalls
 existing plugins. Update mode updates installed eligible plugins, including manual
 installations, without installing new catalog members. Disabled choices are
-preserved; updates that would enable them are deferred. Client consent is never
-pre-answered.
+preserved; updates that would enable them are deferred. A selection can start
+disabled: the setup run that installs it also turns it off, and the choice is the
+user's from then on. Client consent is never pre-answered.
 
 Cursor has no plugin install command: the selected plugins are fetched with Git and
 copied into <cursor home>/plugins/local/<name>/ with receipts; Cursor loads new
@@ -84,6 +85,7 @@ class Cancelled(PluginError):
 class PluginRef:
     name: str
     profiles: tuple[str, ...] = ()
+    default_enabled: bool = True  # whether setup leaves a plugin it installs on
 
 
 @dataclasses.dataclass(frozen=True)
@@ -181,8 +183,11 @@ def _refs(value: object) -> tuple[PluginRef, ...]:
         if isinstance(item, str):
             ref = PluginRef(_string(item))
         else:
-            data = _fields(item, ("name", "profiles"))
-            ref = PluginRef(_string(data["name"]), tuple(_strings(data["profiles"], allow_empty=False)))
+            data = _fields(item, ("name",), ("profiles", "default_enabled"))
+            profiles = tuple(_strings(data["profiles"], allow_empty=False)) if "profiles" in data else ()
+            ref = PluginRef(_string(data["name"]), profiles, data.get("default_enabled", True))
+            if not isinstance(ref.default_enabled, bool):
+                raise PluginError("plugin default_enabled must be boolean")
         if "@" in ref.name or any(existing.name == ref.name for existing in result):
             raise PluginError("plugin selection needs unique bare names")
         result.append(ref)
@@ -218,6 +223,8 @@ def _selection(value: object) -> Selection:
         raise PluginError("plugin include selection is empty")
     if {item.name for item in required} & {item.name for item in available}:
         raise PluginError("required and available plugin selections overlap")
+    if not all(item.default_enabled for item in available):
+        raise PluginError("default_enabled applies to installed plugins; available_plugins are never installed")
     return Selection("include", required, available)
 
 
@@ -304,7 +311,10 @@ def parse_manifest(raw: bytes) -> Manifest:
                 raise PluginError("cursor plugin marketplaces require a source registration")
             if registration.mode == "source" and kind != "platform-official" and normalize_source(registration.source or "") != normalize_source(evidence):
                 raise PluginError("plugin source differs from provenance repository")
-            specs[client].append(ClientSpec(marketplace_id, marketplace, platforms, scope, registration, _selection(data["selection"])))
+            selection = _selection(data["selection"])
+            if client == "cursor" and not all(item.default_enabled for item in selection.required):
+                raise PluginError("default_enabled is unsupported for cursor, whose local copies have no disabled state")
+            specs[client].append(ClientSpec(marketplace_id, marketplace, platforms, scope, registration, selection))
     for plugin in external_plugins:
         name, marketplace = qualified(plugin) or ("", "")
         for spec in (spec for values in specs.values() for spec in values if spec.marketplace == marketplace):
@@ -398,6 +408,7 @@ class Task:
     operation: str
     resource: str
     arguments: tuple[str, ...]
+    request: tuple[str, dict] | None = None  # a Codex app-server method and its parameters
 
 
 def _text(value: object) -> str | None:
@@ -595,7 +606,67 @@ class NativeClient:
         except ValueError as exc:
             raise PluginError(f"`{' '.join(arguments)}` returned malformed JSON") from exc
 
+    def request(self, arguments: Sequence[str], method: str, params: dict, timeout: int) -> None:
+        """Make one app-server request and wait for its reply.
+
+        The server drops an unanswered request when its input closes and still exits 0, so the input stays
+        open until the reply arrives. Output goes to files for the reason given in bounded_run."""
+        self.stop()
+        argv = [str(self.executable), *arguments]
+        options: dict = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        deadline = time.monotonic() + timeout
+        with tempfile.TemporaryDirectory(prefix="agent-plugins-") as raw, (Path(raw) / "out").open("wb") as out, \
+                (Path(raw) / "out").open("rb") as replies, tempfile.TemporaryFile() as err:
+            try:
+                process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=err, env=dict(self.environment), cwd=self.cwd, **options)
+            except OSError as exc:
+                raise PluginError(f"cannot run {Path(argv[0]).name}: {exc}") from exc
+
+            def send(message: dict) -> None:
+                with contextlib.suppress(OSError):  # an exited server is reported while waiting for its reply
+                    process.stdin.write(json.dumps(message).encode() + b"\n")
+                    process.stdin.flush()
+
+            def answer(identifier: int) -> dict:
+                partial = b""
+                while True:
+                    ended = process.poll() is not None
+                    *lines, partial = (partial + replies.read(OUTPUT_LIMIT)).split(b"\n")
+                    for line in lines:
+                        with contextlib.suppress(ValueError):
+                            reply = json.loads(line)
+                            if isinstance(reply, dict) and reply.get("id") == identifier:
+                                return reply
+                    if ended or len(partial) >= OUTPUT_LIMIT:
+                        err.seek(0)
+                        detail = failure_detail(subprocess.CompletedProcess(argv, process.returncode, "", err.read(OUTPUT_LIMIT).decode("utf-8", errors="replace")))
+                        raise PluginError("app-server ended without answering" + (f": {detail}" if detail else ""))
+                    _settle_wait(process, self.stop, deadline, argv, timeout)
+                    time.sleep(0.05)
+
+            try:
+                send({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "agent-plugins", "title": "agent-plugins", "version": "1"}}})
+                reply = answer(1)
+                if "error" not in reply:
+                    send({"method": "initialized"})
+                    send({"id": 2, "method": method, "params": params})
+                    reply = answer(2)
+                if "error" in reply:
+                    error = reply["error"]
+                    raise PluginError(redact(str(error.get("message") if isinstance(error, dict) else error))[:600])
+            finally:
+                with contextlib.suppress(OSError):
+                    process.stdin.close()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    _kill_group(process)
+                    process.wait()
+
     def execute(self, task: Task, timeout: int) -> None:
+        if task.request is not None:
+            self.request(task.arguments, *task.request, timeout)
+            return
         output = self.capture(task.arguments, timeout)
         if "--json" in task.arguments:
             try:
@@ -691,6 +762,16 @@ def plugin_task(client: str, plugin: str, scope: str, update: bool) -> Task:
     return Task("update-plugin" if update else "install-plugin", plugin, arguments)
 
 
+def disable_task(client: str, plugin: str, scope: str) -> Task:
+    if client != "codex":
+        return Task("disable-plugin", plugin, ("plugin", "disable", operand(plugin), "--scope", scope))
+    # Codex has no command for this; its app-server edits config.toml and keeps the rest of the file as written.
+    if not all(identifier(part) for part in qualified(plugin) or ("",)):
+        raise PluginError(f"{plugin}: cannot name this plugin in the Codex configuration")
+    params = {"keyPath": f'plugins."{plugin}".enabled', "value": False, "mergeStrategy": "replace"}
+    return Task("disable-plugin", plugin, ("app-server",), ("config/value/write", params))
+
+
 def bulk_refresh_affects_external(manifest: Manifest, client: str, marketplace: str) -> bool:
     # Codex upgrades every plugin of a marketplace; Claude refreshes the catalog only.
     return client == "codex" and any((qualified(plugin) or ("", ""))[1] == marketplace for plugin in manifest.external_plugins)
@@ -736,6 +817,14 @@ def setup_tasks(manifest: Manifest, client: str, platform: str, profiles: frozen
     return [plugin_task(client, plugin, spec.scope, False)
             for spec in manifest.client_specs(client, platform)
             for plugin in desired.get(spec.marketplace, []) if plugin not in installed]
+
+
+def disable_tasks(manifest: Manifest, client: str, platform: str, profiles: frozenset[str], installed: Mapping[str, Installed]) -> list[Task]:
+    """Selections that start disabled and are not installed yet; an installed one keeps the state its user chose."""
+    return [disable_task(client, plugin, spec.scope)
+            for spec in manifest.client_specs(client, platform)
+            for name in active_refs((item for item in spec.selection.required if not item.default_enabled), profiles)
+            if (plugin := f"{name}@{spec.marketplace}") not in installed]
 
 
 def setup_refreshes(manifest: Manifest, client: str, platform: str, observed: Mapping[str, Marketplace], profiles: frozenset[str],
@@ -838,6 +927,39 @@ def apply_task(native: NativeClient, options: Options, task: Task, report: Repor
     action.applied = True
 
 
+def turn_off(native: NativeClient, manifest: Manifest, options: Options, tasks: Sequence[Task], report: Report, admission: Callable[[], None]) -> None:
+    """Turn off the plugins this run installed that start disabled, once nothing more will be installed.
+
+    Installing a plugin also turns on the ones it depends on, and Claude Code refuses to turn off a plugin that an
+    enabled one needs, so refused tasks are tried again while others succeed. Later runs leave these plugins alone,
+    so a failure names every one that may have stayed on."""
+    waiting, left_on = list(tasks), [task.resource for task in tasks]
+    try:
+        while True:
+            refused: list[tuple[Task, str]] = []
+            report.actions[:] = [action for action in report.actions if action.applied or action.operation != "disable-plugin"]
+            for task in waiting:
+                entry = native.installed(manifest).get(task.resource)
+                if entry is None or not entry.enabled:
+                    continue
+                try:
+                    apply_task(native, options, task, report, admission)
+                except Cancelled:
+                    raise
+                except PluginError as exc:
+                    refused.append((task, str(exc)))
+            if not refused or len(refused) == len(waiting):
+                break
+            waiting = [task for task, _ in refused]
+        after = native.installed(manifest)
+        left_on = [plugin for plugin in left_on if plugin in after and after[plugin].enabled]
+        reason = "; ".join(text for _, text in refused) or "the client accepted the change and left it enabled"
+    except PluginError as exc:
+        reason = str(exc)
+    if left_on:
+        raise PluginError(f"{reason}; may still be enabled, so turn off in {options.client}: {', '.join(left_on)}")
+
+
 def pause(seconds: float, stop: Callable[[], None]) -> None:
     """Wait between retries; cancellation raises from `stop` immediately."""
     deadline = time.monotonic() + seconds
@@ -855,6 +977,7 @@ def run_native(manifest: Manifest, native: NativeClient, options: Options, admis
         _run_native(manifest, native, options, report, admission)
     except PluginError as exc:
         report.failures.append(f"{options.client}: {exc}")
+    report.changed |= any(action.applied and action.operation == "install-plugin" for action in report.actions)
     report.verified = report.succeeded() and not report.deferred and not options.dry_run
     return report
 
@@ -898,6 +1021,7 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
         report.deferred.append("plugin discovery requires the planned marketplace refresh")
         return
     before = native.installed(manifest)
+    disables: list[Task] = []
     if options.update:
         observed = native.marketplaces(manifest) if before else {}
         tasks, deferred = update_tasks(manifest, client, before, observed)
@@ -933,18 +1057,30 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
                     return
                 catalogs = native.catalogs(manifest, platform)
         tasks = setup_tasks(manifest, client, platform, profiles, native.installed(manifest), catalogs)
+        disables = [] if options.verify_only else disable_tasks(manifest, client, platform, profiles, before)
     if options.verify_only and tasks:
         raise PluginError("selected plugin is missing")
-    for task in tasks:
-        if not options.dry_run and task.operation in {"install-plugin", "update-plugin"}:
-            current = native.installed(manifest)
-            if task.operation == "install-plugin" and task.resource in current:
-                continue
-            if task.operation == "update-plugin" and not (task.resource in current and (client == "claude-code" or current[task.resource].enabled)):
-                report.deferred.append(f"{task.resource}: no longer eligible for this native update command")
-                continue
-        apply_task(native, options, task, report, admission)
+    try:
+        for task in tasks:
+            if not options.dry_run and task.operation in {"install-plugin", "update-plugin"}:
+                current = native.installed(manifest)
+                if task.operation == "install-plugin" and task.resource in current:
+                    continue
+                if task.operation == "update-plugin" and not (task.resource in current and (client == "claude-code" or current[task.resource].enabled)):
+                    report.deferred.append(f"{task.resource}: no longer eligible for this native update command")
+                    continue
+            apply_task(native, options, task, report, admission)
+    except PluginError as exc:
+        if not disables:
+            raise
+        report.failures.append(f"{client}: {exc}")  # what did install must still not stay on
     if options.dry_run:
+        for task in disables:
+            apply_task(native, options, task, report, admission)
+        return
+    if disables:
+        turn_off(native, manifest, options, disables, report, admission)
+    if report.failures:
         return
     after = native.installed(manifest)
     verify_inventory(before, after, options.update, report)
