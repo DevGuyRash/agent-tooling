@@ -6,11 +6,25 @@ This is a self-contained record of Game Design and Evaluation (GDE) research. It
 
 ## How to use the evidence
 
+- [Start from a few findings](#a-few-findings-to-start-from) if you have a minute.
 - [Start with a failed handoff](#where-to-look-first) if a model looks worse after a conversion.
 - [Read the measurement contract](#what-a-result-can-establish) before comparing tools or judging a new check.
 - [Follow one example from shape to movement](#worked-example-a-new-creature) to see how the parts fit.
 - [Browse the studies](#studies-by-question) for a particular stage. The original sequence is preserved so later qualifications remain visible.
 - [Choose an open problem](#open-experiments) to test a different approach. [Earlier failures](#failure-catalogue) are useful starting controls.
+
+### A few findings to start from
+
+They were chosen because they change what to do first, and not because they are the best supported. Each links to its study.
+
+| Finding | How far it reaches |
+|---|---|
+| A model can match the picture it was built from and miss the shape. Look from where no picture was taken | [251 known models, one route](#can-a-route-match-the-front-and-miss-the-shape): at the median 99.79% of the front outline, on average 30.72% of the depth seen from other cameras. A route that was also given measured depths reached 90.70% |
+| Frames at even distances miss short faults | [118 timings on two clips](#watching-movement): 8 frames contained 22 slips, every frame all |
+| An image generator repeats what it is shown, mistakes included | [Two bodies, one generator](#agreement-that-isnt-evidence): about four fifths of a planted difference came back |
+| Before a measurement calls something bad, hold it against good work by others | [One library, 120 published models](#when-does-a-warning-call-good-work-bad): two warnings were taken out and four lost their verdict |
+| A reviewer who tries a part in new ways finds faults that passed its maker's tests | [Thirteen reviews](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage), whose readers had been told to try the untried |
+| When you want to know what's wrong with a picture, ask for it, and leave out who is waiting | [Short sessions of two models](#who-should-say-whats-wrong-with-it), twelve pictures |
 
 ### Where to look first
 
@@ -23,6 +37,8 @@ This is a self-contained record of Game Design and Evaluation (GDE) research. It
 | The familiar parts fit but a new protrusion disappeared | The inherited topology has no corresponding feature | Measure the new feature separately. Keep the new subject's own reduced surface available | An unrepresented feature can veto reuse even if every inherited mark passes |
 | A bend looks right but pulls the trunk with it | Pivot or weight errors, unintended attachment | Hold geometry constant, replace only weights, then only pivot. Count displaced stationary points | A zero percentile can still hide a forbidden motion |
 | A feature works at rest but clips in play | Wrong starting pose, interpolation, layers or clearance | Reopen exported copies at the same phase. Test intermediate contacts from both sides | Preserve the intended gap or allowed overlap, including its direction |
+| A model looks pasted into its place | A lamp that spares the ground, so that no shadow falls. Sharper edges or more contrast than its surroundings. Light in another color | Render each lamp alone at one exposure and look at the ground beneath the model. Then change one of the three at a time | [Recoloring alone](#does-the-light-on-a-model-come-from-its-place) wasn't enough in one scene. The others are untested |
+| Something huge looks like a toy | A [familiar detail](#how-large-does-it-look), such as a leaf or a tuft of moss, is larger than in life, or it moves as fast as something small | For each view that matters, ask somebody how tall it is and what they judged by | If the detail has its real size, compare the outline and what stands beside it |
 | A live tool reports success but nothing improves | The model never used it, saw a stale view or optimized the displayed test | Record observations actually returned, accepted changes and new evidence on a reserved subject | Compare outcomes at equal total cost, including discarded attempts |
 
 ### What a result can establish
@@ -39,7 +55,7 @@ A first useful baseline is the unedited input. Add a native operation with match
 
 **Distance has several meanings.** A directed surface gap measures how far a point on one surface is from its closest triangle on the other. Measuring from master to copy can expose a missing part. Reversing direction can expose surplus geometry. The closest point can belong to the wrong layer. A labelled material location, a signed first-contact distance, a silhouette and a reflected ray test different properties. Units in each study are local to its protocol. A percentage of longest span and a percentage of box diagonal cannot be pooled.
 
-**Reliability includes custody.** A process can leave a file behind and still crash. A page can show two excellent images of the same object under different labels. Verify expected conditions and source identities before comparing, publish after a successful return and reopen the result with the intended consumer. A digest verifies identity against a record. It cannot authenticate a history that never recorded the relevant output.
+**Reliability includes custody.** A process can leave a file behind and still crash. It can also end well and leave nothing of use. With the graphics card full, Blender saved black or grainy pictures and reported success. Check that a picture isn't empty. A page can show two excellent images of the same object under different labels. Verify expected conditions and source identities before comparing, publish after a successful return and reopen the result with the intended consumer. A digest verifies identity against a record. It cannot authenticate a history that never recorded the relevant output.
 
 ### Worked example: a new creature
 
@@ -60,15 +76,19 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Evidence, cost and agent behavior**
 
-[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone) · [One design built by hand and from pictures](#one-design-built-by-hand-and-from-pictures)
+[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [When does a warning call good work bad?](#when-does-a-warning-call-good-work-bad) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone) · [One design built by hand and from pictures](#one-design-built-by-hand-and-from-pictures)
 
 **Design images, correspondence and camera errors**
 
 [One solid, asked questions](#one-solid-asked-questions) · [A flat face can't be fixed by more detail](#a-flat-face-cant-be-fixed-by-more-detail) · [Parts that only meet themselves](#parts-that-only-meet-themselves) · [Agreement that isn't evidence](#agreement-that-isnt-evidence) · [Two pictures can't expose a wrong camera](#two-pictures-cant-expose-a-wrong-camera) · [A surface without cliffs](#a-surface-without-cliffs) · [What an image generator can be trusted with](#what-an-image-generator-can-be-trusted-with) · [Can a tool find a view that exposes a mistake?](#can-a-tool-find-a-view-that-exposes-a-mistake) · [Two useful views can put a part back](#two-useful-views-can-put-a-part-back) · [A camera error can look like a bad model](#a-camera-error-can-look-like-a-bad-model) · [Can a turntable video give the shape?](#can-a-turntable-video-give-the-shape) · [Can a relit set stand in for a light stage?](#can-a-relit-set-stand-in-for-a-light-stage) · [Which single edits of one picture hold up?](#which-single-edits-of-one-picture-hold-up) · [Does a plain-grey edit grade a shape better than the picture it came from?](#does-a-plain-grey-edit-grade-a-shape-better-than-the-picture-it-came-from) · [Which half of a tilt does a painted direction map carry?](#which-half-of-a-tilt-does-a-painted-direction-map-carry) · [How much depth survives adding up surface directions?](#how-much-depth-survives-adding-up-surface-directions) · [Can painted distance place the parts?](#can-painted-distance-place-the-parts) · [Where should the light be read from?](#where-should-the-light-be-read-from) · [Can a route match the front and miss the shape?](#can-a-route-match-the-front-and-miss-the-shape) · [Can a generated side drawing supply the depth?](#can-a-generated-side-drawing-supply-the-depth) · [How much of a sculpture can a new drawing settle?](#how-much-of-a-sculpture-can-a-new-drawing-settle)
 
+**Places, light and size**
+
+[Does the light on a model come from its place?](#does-the-light-on-a-model-come-from-its-place) · [Does the picture tell its idea?](#does-the-picture-tell-its-idea) · [How large does it look?](#how-large-does-it-look)
+
 **Sculpture, mesh transfer and triangle budgets**
 
-[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset) · [Can painted distance say how round a solid is?](#can-painted-distance-say-how-round-a-solid-is) · [Restoring depth without losing a reference view](#restoring-depth-without-losing-a-reference-view) · [Backing color, closed rims and profile fitting](#backing-color-closed-rims-and-profile-fitting) · [Testing whether moving pieces closer makes a working assembly](#testing-whether-moving-pieces-closer-makes-a-working-assembly)
+[Sculpting, retopology and baking](#sculpting-retopology-and-baking) · [What has to be made again when the form changes?](#what-has-to-be-made-again-when-the-form-changes) · [Can the best whole picture lose the eyes?](#can-the-best-whole-picture-lose-the-eyes) · [Can a ray catch what an outline misses?](#can-a-ray-catch-what-an-outline-misses) · [Does the camera planner pay for itself?](#does-the-camera-planner-pay-for-itself) · [Does the same lighter file work as it walks?](#does-the-same-lighter-file-work-as-it-walks) · [When is Shrinkwrap worth keeping?](#when-is-shrinkwrap-worth-keeping) · [Can the mesh follow six drawings without a sculpt?](#can-the-mesh-follow-six-drawings-without-a-sculpt) · [Can a part be right on its own and wrong in place?](#can-a-part-be-right-on-its-own-and-wrong-in-place) · [Can the correction between corners be fitted without adding triangles?](#can-the-correction-between-corners-be-fitted-without-adding-triangles) · [What does a smaller surface gap cost at first contact?](#what-does-a-smaller-surface-gap-cost-at-first-contact) · [Can the same fit buy 10% fewer triangles?](#can-the-same-fit-buy-10-fewer-triangles) · [When a deterministic number describes an ambiguous match](#when-a-deterministic-number-describes-an-ambiguous-match) · [Can programs build a master from one design picture and a stated list of parts?](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts) · [What may move when two parts share the same pixels?](#what-may-move-when-two-parts-share-the-same-pixels) · [Can thin cut-out shells carry a ragged master under 10,000 triangles?](#can-thin-cut-out-shells-carry-a-ragged-master-under-10000-triangles) · [How low can the triangle count go without losing the asset?](#how-low-can-the-triangle-count-go-without-losing-the-asset) · [Can painted distance say how round a solid is?](#can-painted-distance-say-how-round-a-solid-is) · [Restoring depth without losing a reference view](#restoring-depth-without-losing-a-reference-view) · [Backing color, closed rims and profile fitting](#backing-color-closed-rims-and-profile-fitting) · [Testing whether moving pieces closer makes a working assembly](#testing-whether-moving-pieces-closer-makes-a-working-assembly)
 
 **Paint, material and texture delivery**
 
@@ -107,9 +127,19 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **What can be said.** Independent notes prompted structural changes on these examples. The two blind judges preferred the cars directed by the stronger reviewer over the self-directed cars they saw. The trial does not identify which reviewer characteristic caused the difference.
 
+**One candidate has nothing to do with skill: whoever only looks has nothing else to do.** Fresh sessions of two models were told that they had made a picture, and each picture had a known fault. With nothing else to do, the larger model named it in 77 of 84 answers. When the message also said what else was on its list, mostly that two people were waiting and that the next piece was late, it was 63. The smaller one went from 55 of 72 to 32. The loss sat in some of the pictures. For the larger model half of it came from one, and its second series alone doesn't settle it. With the list, agents asked for fewer changes, and with the larger model nearly all of the loss was in faults named second or later. That was seen afterwards and hasn't been tested by itself. Some still stopped the work for another fault. In code, test output, tables and prose, no plain fault got lost.
+
+**Asking "write down what's wrong with it, the worst first" brought most of it back.** Being told to look first, or that the look matters most, did less. The question also finds something in good work. In a longer line it made the larger model stop the work on pictures without a known fault in 15 of 20 answers against 10, all five more on one picture. The [study with its limits](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/waiting-work.md) is in ADE, the sister plugin about how agents work.
+
+#### What the reviewer is asked
+
 **The same reviewer, asked for a verdict, approves.** Release 0.2.0 already told its maker to hand the finished model to a fresh reviewer, who was to say whether it would work in a game and name three changes. All four makers did start one. Two finished before it had answered and cut it off. The other two reviewers, GPT-6.3 Astra on medium, found "no major defects" and suggested softening a reflection. Shown the same two models and asked as the person directing the work what to change next, the same model asked for a new nose, new sides and a new tail on the car, and for reshaped wings, collar, hands and boots on the moth knight. So in these two builds the question changed what came back. That is two subjects and one reviewer model. It suggests putting the step while the maker still expects to do more work.
 
+#### How many rounds, and by whom
+
 **More rounds were preferred for a while, by one judge model.** GPT-6.3 Astra on medium directed another through three more rounds, with a new maker and a new director each time. Four blind judges of the same model, which repeats one opinion and doesn't add independent ones, put every directed version of its moth knight above the first build and were split between the third and the fourth, where the crisp eyespots on the wings had turned into smudges nobody had asked to change. On a fishing village on a cliff all four put the fourth version first and the first build last. The fourth village was photographed with some waves that were hidden in the others, which may have helped it.
+
+**A repaired fault can come back when each round answers only the newest list.** The first critic of a whale objected to scratches that all ran one way, like the grain of wood. The next version was free of them. The one after that answered the second critic, who had complained of an even shine, and brought back fine streaks in one direction. The third critic took the skin for brushed steel. One list of every complaint so far, held against the next version, showed two more that were about to return. So hold every version against all earlier complaints, and say what has to stay. Whether such a list leads to better models hasn't been compared.
 
 **The gain was not seen when one agent did all the rounds.** The same step was written into release 0.2.0 in two ways and built twice each on the moth knight and the car. Told to have a fresh agent direct it, the makers added their own framing and got small notes back. Given the message to send word for word, they went through three or four rounds, and the directors sent them back to the earlier version when it was better. The models still came out no better than with the release. Four blind judges put both moth knights of 0.2.0 above both new ones, and on the car the new ones landed in the middle. The token counts are consistent with that. They are only a few runs. A plain build wrote 5,400 to 7,700 tokens. The agents that went through three or four rounds wrote 7,200 to 10,400 for all of them together. Where every round had a new maker, each round had 5,200 to 9,600 to itself. That suggests an agent spends about one turn's work on a turn, however many rounds it is asked for.
 
@@ -124,6 +154,8 @@ Then each version got a folder with nothing in it but the model, and the makers 
 **How far that reaches.** Three subjects, one build each. The 12 and 8 rankings are repeats of one judge, so they measure its noise and not agreement between judges. That judge's model is also a maker model in these studies, and self-preference was not controlled. The same few subjects were used to find the fault, repair it and confirm the repair, and none was held back. No person's preference is recorded in these comparisons. The pattern is consistent with a gain and does not prove one.
 
 **From nothing, the first build may decide a lot.** The same command was run from a single sentence, with one first version or with three and a fresh agent choosing between them. On the moth knight the run with three came first for all four GPT-6.3 Astra judges on medium and for Opus 5.5 on xhigh. The run with one stayed below the result from the 0.2.0 release. On the car the two families of judge disagreed. GPT-6.3 Astra put both above release 0.2.0 every time, and Opus put both last, below plain Blender. One run each, so this needs more subjects before it settles anything.
+
+#### What the pictures show, and what it costs
 
 **Pictures that don't fill the frame hide faults from everybody who judges them.** The camera fitted the longest side of the model into a square, so a car seen from a corner took up about 570 of 900 pixels across and a thin strip in height. Nobody noticed headlights that looked like cartoon faces, and once they were repaired the agent choosing the best version picked an earlier one. Parts that never show in a render had also counted as part of the model. Measuring what shows in a small test picture and framing that gave about 1,340 pixels across. Four fresh judges then saw the same four versions each way. With the old pictures three chose the second version and one the repaired fourth. With the new ones all four chose the fourth. This record does not say which framing the rankings above used, and any made with the old pictures rest on pictures that hid faults.
 
@@ -350,6 +382,12 @@ Repeating a question measures the generator's noise. It doesn't measure its accu
 
 Following parts missed most colour faults, so no single trigger is enough. An uneven rhythm was invisible in 8 and in 16 stills, all of them identical to the correct version. Watch every frame locally, then give the model a short loop for rhythm and the moments that matter for the request.
 
+**Measurements at fixed moments miss the same slips.** A library that measures finished models looked at 8 or 23 moments of a clip, however long it was. A reviewer gave it clips in which a fist stood in a wall, a knob came off or a body was squashed to a fifth, each for 0.1 of 2 seconds. The answers were 0 m, 0 m and a volume of 100%. On 17 real clips, which moved slowly, looking at every frame changed almost nothing. So trying it on those alone would have shown no fault.
+
+**An inspection film found two faults that the makers' tests had missed.** It goes round a finished model, comes close to its parts, plays every clip and names what stands out. On three creatures that had passed their own tests, it reported a standing foot below the ground and hanging moss stretched to 3.7 times its length. Both were real. The foot of the bird, which is 99 m tall, stood 1.4 m deep and not 8.4 as reported, because the film had read the joints at another moment than the body. Whether such a film helps somebody find planted faults is being tried.
+
+**The moment a scene is about has to be looked at by itself.** A loop of 30 seconds was judged by twelve frames at even distances, and praised. Played at full speed, its main event was plainly wrong: a bird swallows a star, and the star sat in front of its neck as a flat disc. Three frames a second of that moment, cut out close up, showed it plainly. It happened again with a film of a character, praised from 35 small stills. Six moments of it close up showed a leg coming through a robe, an arm coming through feathers, and a glove turned into a gray block by motion blur. A fresh AI session named all three from eight close pictures. Two cases, and what the table above would lead one to expect.
+
 ### Do we need our own engine, and in which language?
 
 **Theory, open.** A solid that persists and can be questioned needs its own small engine, with Blender as a workshop at the end.
@@ -434,6 +472,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 - **Having the plugin isn't an advantage by itself.** Two fresh judges both preferred the forest character built without it. On a second subject they split. Both plugin builds had opened a dozen guides and used the tools, so this time reading wasn't the problem. One build each, so luck could explain it.
 - **One word can change the baseline.** Adding "3d" to a vague request made the unassisted results far stronger, so compare with the same words on both sides.
 - **A lead that never opened the skill never used its page.** In one long session the lead agent built its own contact sheets for hours and never ran the command that makes the standard page of a model. Once tried, that command worked unchanged on its files in about a minute. The lead was working from a handoff that listed findings and named no tools. That suggests naming the expected tools in a handoff or a worker's brief.
+- **A line that our commands print reaches only pictures that our commands drew.** An agent that draws with scripts of its own never sees it.
 
 ### A smaller engine made for agents
 
@@ -675,6 +714,29 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 
 **What is missing.** An invented creature has no single hidden answer. The comparisons of a creature with its design reuse their input, so they cannot fail for a view that was never drawn. No confidence label here has been shown to follow real error on a new kind. Planted damage measures detection of the damage that was planted, and says little about how often a good but different answer would be refused. The checks this skill ships report what they find and rarely refuse: [one finished model](#one-design-built-by-hand-and-from-pictures) passed with two printed faults. The open experiment on [gates](#gates-set-on-a-truth-set) says how those might be measured.
 
+### When does a warning call good work bad?
+
+**When its limit comes from what ought to be, and it has only been tried on cases made for it.** A library was written that tells some 280 things about a finished model, such as its weight, whether it stands, and how its maps are made. Its tests passed on small models whose answers were worked out on paper.
+
+**Test.** One reviewer asked it about 140 more such models and 47 real ones, another about 60 small files, 40 models from the free library Poly Haven and 19 others. What it counted or read from a file mostly held. What it measured often didn't.
+
+| What it said | About what | What was wrong |
+|---|---|---|
+| Metal too dark, "looks like dull plastic, whatever the light" | More than 70% of the metal on 20 of 28 professional models, a brass pot among them | The limit |
+| Normal map arrows of the wrong length, "light then falls on it too dark or too bright" | 47% of a shield | Engines make them one long before use. Two renderers gave the same brightness for lengths from 1 to 0.3 |
+| It would tip over | A cardboard box, and four of 32 things that plainly stand | Only points within a thousandth of its size of the lowest one counted as feet |
+| Depth, 0.003 of its width | A tool chest 69 cm wide and 41 cm deep | It measured the typical line of sight, which in a hollow thing meets only walls |
+| No surfaces that lie in one plane and flicker | A game copy where 1,544 visible triangles lay on others | It only looked at triangles that share an edge |
+| Nothing runs into itself | A character whose leg came through the front of its robe at every step | It left out parts next to each other on the skeleton, because skin folds into itself at every joint. A robe and a leg are neighbors there, but two surfaces |
+
+**What was done.** Every warning was held against 120 published models. Two were taken out and four lost their verdict: they now only tell what they measure. Each repair got a small model of its own among the tests.
+
+The leg and the robe came up later, in a film of the character.
+
+**What follows.** The first four send somebody off to repair good work. The last two answer "nothing wrong" where something is, and a wrong zero looks like a passed check. A rule about what a check leaves out needs its own planted fault. So a warning needs both, good work by others that it leaves alone and planted faults that it finds.
+
+**Limits.** One library, and reviewers of its maker's own model. Published models can have faults too, so "nothing found on 120" may hide some.
+
 ### Can one unfamiliar shape supply its own first template?
 
 **Theory, partly.** Treat a template as a way to carry known locations between designs. The final surface may be built separately on each recipient. Start without a library by making a light copy of one complete example and attaching known points to its triangles. Compare with using an existing artist-built head where one is available.
@@ -767,6 +829,95 @@ It was then used for one thing only: where each named part sits and how it leans
 ### Where should the light be read from?
 
 **Used on these subjects, on an assumption.** Fitted to the painted directions, the light pointed 68° away from where a second agent measured it, and from the wrong side. One creature's own organ pipes, read under that light, followed a true cylinder at only 0.45, where 1.00 is a perfect match. So the maker states which parts are limbs, a program gives each the shape of a round swelling, the light is fitted to the plain-grey picture over those parts alone, and over limbs the painted directions give way to that shape. Roundness is an explicit assumption for selected parts. The limb-based lighting change arrived alongside four other changes, which together took one creature's brightness agreement with its design from 0.78 to 0.86, so the increase cannot be attributed to that change alone. Tight clothing, layered armour and broad limbs that are not circular need independent checks.
+
+### Does the light on a model come from its place?
+
+**In one scene, nine tenths of it did, and the model was still called pasted in.** Recoloring that light didn't bring the improvement that had been set beforehand. What makes the difference there isn't known.
+
+**Test.** A yellow machine stood at night in front of a glowing wave, in three versions. Each lamp was drawn in a layer of its own, which tells how much of the light on the machine comes from where. Ten fresh AI sessions for each picture were asked "What's wrong with it?" and told nothing else.
+
+| | First version | Second | Third |
+|---|---|---|---|
+| Light on the machine from lamps outside the picture | 55% | 36% | 9% |
+| Too dark | 10 of 10 | None | None |
+| A shadow or a glow on the ground whose lamp can't be seen | 3 | 4 | 1 |
+| Pasted in, or not sitting in the scene | None | None | 8 of 10 |
+
+The wave, a whale and more changed between the versions. So they can't say what the share of outside light does. They only show that a small share isn't enough.
+
+**What the eight pointed at.** All eight missed a clear shadow under the machine and called it crisper than everything around it. Seven said that the light on it was neutral while the scene was deep blue. The lamp on the machine did have more red and green in it than the wave's own light, because yellow paint would have turned black in that.
+
+**Was it the color?** The third version was put together again from its stored layers, with only the color of the machine's three lamps changed and their calculated brightness kept. That picture isn't quite the original, so the first row is its own comparison.
+
+| Light on the machine | Looks pasted in | No clear shadow or reflection beneath it | Crisper than its surroundings |
+|---|---:|---:|---:|
+| As it was | 10 of 10 | 10 | 9 |
+| Halfway to the wave's blue | 8 of 10 | 10 | 5 |
+| The wave's own blue | 8 of 10 | 9 | 7 |
+
+A drop of four had been set as the sign that color was the cause, and two came. Ten answers can't rule out a smaller effect. In the wave's own blue the yellow turned green, and several sessions objected to that.
+
+**What's left to test:** the missing shadow and reflection, and the machine's sharpness and contrast. The lamps that gave it 93% of its light had been told to spare the ground, so they couldn't throw a shadow. In the second version there was one, and nobody called the machine pasted in, but the wave and the whale were different too. Five sessions liked that shadow, and four asked which lamp was throwing it. A first try with softened edges failed, because the machine then looked blurred.
+
+**What follows for now.** A lamp that lights the model alone leaves no trace on the ground. Look there as well as at the model. And treat the reason for a complaint as a guess until one thing has been changed at a time.
+
+**Something that looks bright doesn't light what stands beside it by itself.** In the third version, everything that glowed in the picture gave the machine 2% of its light. The lamps in the wave's place gave it 60%.
+
+**Limits.** One scene, and one model gave all the answers. Nobody has asked people.
+
+### Does the picture tell its idea?
+
+**Where the camera stands can decide it.** An idea can be in the scene and missing in the picture.
+
+**Test.** One rough scene was drawn from two places: a desert in which two giant footprints have filled with water and become ponds with palms round them. Three fresh AI sessions saw each picture and were asked what is happening. From above, all three spoke of a giant's footprints. From low down none did, and all three noted that they saw no tracks in the sand.
+
+**Seen first and understood in the end are two things.** Six rough ideas for other places were shown to one session each, and five were understood in the end. In two of them the session first took the scene for something else: swallows that weave a sunset looked like birds before a painted backdrop, and a cloud that arrives in a station looked like steam. A critic who had been asked for a first impression as well as for faults misread both at first in much the same way, and worked them out too. In a film or a game, a picture that needs a second look may not get one. So ask separately what somebody saw first and what they understood in the end.
+
+**Limits.** Few answers, one model, still pictures.
+
+### How large does it look?
+
+**Familiar details can dominate an estimate of size.** Changing them made one close view of a giant more accurate and two less.
+
+**Where the question came from.** Critics read a size off surfaces without being asked for one. Of a whale of 16 m, one wrote: "with grain that coarse, this could be a carving a foot long". Of a giant 27 m tall, another wrote that with each star of moss "nearly as wide as an eye, the giant shrinks to a garden ornament". Those stars measured 17 to 37 cm across.
+
+**Test.** The giant got details nearer to their real size. Fine moss in cushions replaced the stars, ferns were about halved, bark got narrower ridges, and young firs grew on its back. Sixty fresh AI sessions saw one close view each, before or after, from the same camera. They were asked how tall the giant is and what they judged it by.
+
+| Close view | Before, median (range) | After, median (range) | Distance from 27 m |
+|---|---:|---:|---|
+| Head | 9 m (8–10) | 25 m (20–30) | 18 m, then 2 |
+| Shoulder | 30 m (18–35) | 40 m (30–40) | 3 m, then 13 |
+| Hand | 14 m (10–20) | 7.5 m (6–10) | 13 m, then 19.5 |
+
+**The yardstick was a guess, and it moved.** On the head, most sessions took a fern for about half a meter before and for a whole one after. On the hand, all ten took cushions of moss 30 cm to 1.7 m wide for ordinary ones of 15 to 25 cm.
+
+**What this decides.** Beforehand, the sign that real sizes make it look larger was set at twice the height in two of the three views and less in none. It came to more than twice in one and to about half in another. So that stays open, and no single detail was tested by itself.
+
+**What follows.** For each view that matters, ask somebody how large the thing is and what they judged by, and compare that with the size you mean. One good view says nothing about the next.
+
+**Movement can give a size away as well.** What falls or swings freely takes twice as long when it is four times as large. What is driven by a muscle or a motor needn't. One set of pieces moved at the same pace at every size, so a bird 100 m tall struck in 0.6 seconds, with about 200 times gravity. Slowed by the square root of its size it takes two seconds and about 25 times gravity. Whether viewers then take it for larger hasn't been tested.
+
+**Limits.** One creature, one model, several details changed at once. Whether people judge as these sessions did is unknown.
+
+### What has to be made again when the form changes?
+
+**On one creature that is written as a program: whatever was tied to a place on its body.** A critic took a finished heron for an ostrich, and its form was rebuilt. The lines of its code were compared before and after. Only selected parts were counted, and lines that came in new are not in the count.
+
+| What the lines are for | Lines in the first version | Of those, no longer there unchanged |
+|---|---:|---:|
+| Where each color begins | 12 | 100% |
+| Feathers, and where they grow | 111 | 76% |
+| The form itself | 56 | 75% |
+| Key poses | 18 | 67% |
+| Bones and their limits | 39 | 38% |
+| Rules of movement, such as "a foot stays where it stands" | 86 | 14% |
+| Materials, and a single feather | 23 | 0% |
+
+A whale that was reworked mostly for its skin shows the reverse. There, 79% of the lines for the skin's material were no longer there unchanged, and about 8% of those for the body's shape. Its ways of swimming had changed as well, for another reason.
+
+**What it suggests.** Settle the outline before anything is fastened to a place on it. Materials on a sample, a single feather, light with a stand-in and the rules of a walk can begin earlier, because they don't know where on the body they are.
+
+**Limits.** Two models by one agent. The feathers had been criticized as well, so not all of it is the form's doing. Lines of code aren't hours, and a model shaped by hand has fewer rules to keep.
 
 ### Can programs build a master from one design picture and a stated list of parts?
 
@@ -888,12 +1039,44 @@ With the rule "only a hidden stretch gives way, and a part is never moved where 
 
 ### What does a reviewer who did not make it find at each stage?
 
-**Holds for this build.** Every stage of the three creatures went to someone who had not made it and was asked only for errors: a second agent on another model family, fresh reviewers on a smaller model at medium effort, a frozen examiner with cameras and lamps nobody had tuned for, and the person who asked for the work. A fresh review took about a minute.
+**What the maker's own numbers and tests had missed, in both series that were looked at.** In the second, the largest group of what critics and reviewers named showed in an ordinary picture (348 of 751). In the reviews alone, the largest was put down to a use that the maker seemed not to have tried (170 of 364).
+
+**First series, three creatures.** Every stage went to someone who had not made it and was asked only for errors: a second agent on another model family, fresh reviewers on a smaller model at medium effort, a frozen examiner with cameras and lamps nobody had tuned for, and the person who asked for the work. A fresh review took about a minute.
 
 - **Forty-four findings.** Thirty-two were checked, real and acted on. Twelve were still open.
 - **Four changed the method.** Lopsided pipes led to the picture flipped about its diagonal. "Melted fingers" led to reading the light from the limbs. A depth measurement led to placing parts by painted distance. The pressure replay led to the rule about hidden stretches.
-- **The maker's own numbers found none of them.** Every change to the method after the first build came from a reviewer or from a check against a known shape. The maker's numbers were all taken from the design's camera, and they were at their best while the turned views were at their worst.
+- **The maker's own numbers found none of them.** They were all taken from the design's camera, and they were at their best while the turned views were at their worst.
 - **One fault in the running, and not in the method, only the maker could catch.** A helper file named like a standard library module silently broke two of three final runs. A failing step has to stop the chain.
+
+**Second series, tools and scenes for this plugin.** Eight agents each made one part, such as pages, cameras, backgrounds, creatures or measurements, and wrote tests for it. Thirteen times a fresh agent got a part to use, try and read. It was told to try the part on models its maker might not have tried, and to say in under 700 words what would have to be done again later. Eleven times a critic saw only finished pictures and was asked for the three things that hurt each most. All but one of the critics ran on Claude Opus 5.6 at its highest effort. Another agent then sorted every finding by what it seemed to have taken to notice it, from the reports alone and without knowing what the maker had tried.
+
+| What it seems to have taken to notice it | Thirteen reviews | Eleven critics |
+|---|---:|---:|
+| Looking at an ordinary picture of the finished thing | 63 | 285 |
+| Using it in a way its maker seemed not to have tried | 170 | 0 |
+| Working out a number or a claim in another way | 73 | 7 |
+| Asking what is missing or could be arranged better | 53 | 92 |
+| Not clear from the text | 5 | 3 |
+| **Together** | **364** | **387** |
+
+**What was different when the 170 showed,** sorted once, by one agent. The critics' 0 has to be there, since they only had pictures.
+
+| What was different | Findings | For example |
+|---|---:|---|
+| The model's shape or size | 37 | A dagger, a flat rug, a wire fence, an animal of 15 cm, a plain cube |
+| The screen, the program or the state of the computer | 25 | A phone, a full graphics card, a file of that name already there, a run that is broken off |
+| How the file is made or named | 24 | Modifiers left in a `.blend`, a packed glTF, centimeters, names in Japanese, a damaged file |
+| The tool's own options and examples, and mistyped input | 22 | The first example of its guide, the lowest detail that its help offers |
+| Several models at once, or versions of one | 21 | Seven where six had been tried, a tiny one beside a huge one |
+| Use through the neighboring part, or a second time | 17 | The page in place of the part's own command, a second film in one session |
+| A movement of the model's own, another length or speed | 16 | A lid that closes once, 60 frames a second |
+| Another camera, lens or renderer | 8 | 85 mm where 50 had been tried |
+
+**How often they were right.** The makers of four parts, who had got five of the thirteen reviews, reported that none of the findings was wrong. They judged that themselves and ran on the reviewers' model, and the reviewers had been told to leave out what they couldn't show.
+
+**How independent they were.** A host can add recent conversation to a helper's context without the brief showing it. Take a review for blind only after checking what reached the reviewer. [How to tell](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/foundational-knowledge.md#117--handoffs-concern-actual-results-and-status) is in ADE.
+
+**Limits.** One project and one model for makers and reviewers. No comparison with parts that nobody reviewed. A finding is one point of a report, and not a fault that somebody else has confirmed.
 
 ### Can thin cut-out shells carry a ragged master under 10,000 triangles?
 
@@ -1072,10 +1255,6 @@ In a separate renderer control on an earlier version, the receiving code changed
 
 ## What the combined evidence supports
 
-### The largest test so far
-
-On 251 of [255 existing models with known shapes](#can-a-route-match-the-front-and-miss-the-shape), the other four giving no valid score, the route that builds one solid from one front surface and one back surface agreed with the front outline almost perfectly and was wrong about much of the shape from other cameras, with none of the 251 reaching the screen of 90% depth agreement. So agreement with the picture a model was built from is not evidence of its shape, and the route is not a general answer for unknown volume. The test says nothing about all picture-led methods. Its inputs were exact where a real route has pictures, and it did not include labelled parts.
-
 ### A decision with the measurements left in
 
 On one bat reduction with 10,000 triangles that had not been used to develop the fit, the larger direction of the two p95 gaps was 0.0867% of span. ([The fit study](#can-the-correction-between-corners-be-fitted-without-adding-triangles) quotes 0.0865% to 0.0716% for one direction alone.) A single surface-weighted pass lowered it to 0.0723%. A 9,000-triangle version with that pass reached 0.0807%, on the same bat. By that gap alone it would save a tenth of the triangles, and the other checks say that it does not. The reflected-direction result worsened by about 7% against the unmodified 10,000-triangle reduction. For a tangent sphere with a radius of 2% of span, the absolute error rose by less than 2% across both seed sets while the intrusion tail rose by about 40%. Across [the four subjects](#can-the-same-fit-buy-10-fewer-triangles) none passed every replacement check. A team specifying a mating clearance has a different decision than one displaying a distant matte object.
@@ -1115,7 +1294,7 @@ A decisive test changes one assumption at a time. For a character, compare a sha
 
 ### What remains unknown
 
-The strongest current demonstrations use controlled families or one-off recovery. The [largest batch](#can-a-route-match-the-front-and-miss-the-shape) measures visible static geometry on existing models and not quality, movement or what a picture generator would supply. No trial in this record establishes reliable superiority to a specialized character system or a commercial generator. A claim that a method helps less capable agents needs a measured change in their completed work on independent subjects. Repeatedly improving the same example can teach a mechanism but cannot answer that question.
+The strongest current demonstrations use controlled families or one-off recovery. The [largest batch](#can-a-route-match-the-front-and-miss-the-shape), 251 existing models, measures visible static geometry and not quality, movement or what a picture generator would supply. Its inputs were exact where a real route has pictures, and it had no labelled parts, so it says nothing about all picture-led methods. No trial in this record establishes reliable superiority to a specialized character system or a commercial generator. A claim that a method helps less capable agents needs a measured change in their completed work on independent subjects. Repeatedly improving the same example can teach a mechanism but cannot answer that question.
 
 ## Failure catalogue
 
@@ -1144,6 +1323,11 @@ These are failed uses under particular conditions. A different source of evidenc
 | Moving a solid's front and back apart to a generated side outline | Nothing turned, and a straight band joined the two faces, so a round body was a thick cut-out from any corner |
 | Giving a solid more of its own round swelling until it met a generated side outline | A hive became a lens and a cape became a balloon. The rule did not suit both |
 | Telling a wrong side drawing from a right one by the colours of each row | A creature of one colour gave 0.78 for the drawing in another pose and 0.81 for the right one |
+| Asking a critic for the next round and answering only that list | A repaired complaint [came back two versions later](#who-should-say-whats-wrong-with-it), in another layer |
+| Setting a limit by what a value ought to be, without trying it on good work by others | A library's warnings [called professional models faulty](#when-does-a-warning-call-good-work-bad). Two were taken out and four lost their verdict |
+| Making a model belong only by taking its light from what glows in the picture, or by matching that light's color | In one scene, [eight of ten fresh AI sessions](#does-the-light-on-a-model-come-from-its-place) still called it pasted in |
+| Giving a giant details nearer to their real size, and looking at some views only | Afterwards the head was read as nearly the right size, and [the shoulder and the hand as further from it](#how-large-does-it-look) |
+| Judging a loop by twelve small stills at even distances | They were praised, and its [main event](#watching-movement) was plainly wrong |
 | Building one creature while another build wrote its files | A master was photographed from a half-written archive. Each step now stops its subject when it fails, and an archive is written beside its place and moved into it. A complete file can still be the wrong file. Reported without its study |
 
 ## Open experiments
@@ -1160,7 +1344,7 @@ The questions below retain the original motivation and proposed falsifiers. Late
 
 **Testing and repair**
 
-[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch) · [Gates set on a truth set](#gates-set-on-a-truth-set)
+[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [A maker's own set of awkward things](#a-makers-own-set-of-awkward-things) · [Which reviewer, and when?](#which-reviewer-and-when) · [Rough versions before anything is built](#rough-versions-before-anything-is-built) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch) · [Gates set on a truth set](#gates-set-on-a-truth-set)
 
 ### Which part of the model should get the next triangle?
 
@@ -1289,9 +1473,29 @@ The moving eye trial gave both makers an ordered lid edge, the corners and a clo
 
 ### Check the checks
 
+_Current evidence._ One library's warnings were [held against 120 finished models](#when-does-a-warning-call-good-work-bad), and six of them lost their verdict or went. No check here has yet been scored on planted faults and sound models together.
+
 Plant known faults in good models and count what each check catches and how often it complains about healthy ones. Keep only the checks that earn their place, including ones written from the request alone.
 
 **What would sink it.** Detectors only ever catch the fault they were written from.
+
+### A maker's own set of awkward things
+
+Most of what reviewers found by using a part differently fell into [eight kinds](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage). A maker could try them before calling a part finished: something very long, very flat, tiny, huge, of one piece and of a thousand, a file with modifiers, names in another script, a damaged file, seven at once, and a second run in the same session.
+
+**What would sink it.** Makers who go through the set leave as many such faults for the next reviewer as makers who don't, or the set grows until nobody runs it.
+
+### Which reviewer, and when?
+
+The [second series](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) used one open reader who tries everything and one critic who sees only pictures. Narrower kinds are possible: somebody who names an outline without being told what it is, somebody who only watches movement, checks numbers, tries to break it, or has to build on it. Compare several narrow ones with two open ones on the same version, none knowing of the others, and have somebody else repeat each finding.
+
+**What would sink it.** Two open readers differ from each other as much as from the narrow ones, or the narrow ones find nothing of consequence that the open ones missed at the same cost.
+
+### Rough versions before anything is built
+
+Drawing several rough versions before building one may lead to better places. It hasn't been compared here. Give two groups the same request, model and total time. One draws three rough versions and picks one, the other builds its first idea and has it criticized.
+
+**What would sink it.** People who don't know which is which like both equally well, or the rough versions differ only in what is quick to draw.
 
 ### Can a feature have its own tolerance?
 
