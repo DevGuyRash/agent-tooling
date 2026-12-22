@@ -529,6 +529,8 @@ A worker assigned to reproduce a bug, extract specified fields, or validate a sc
 
 Local scope and system-wide adaptability are separate properties. The problem is not division of labor; it is treating local completion as proof of global adequacy or leaving a consequential finding with no appropriate recipient able to act on it.
 
+Parts can each pass their own checks while the fault lies between them. When fresh readers reviewed a tool that several agents had built in separate files, some of their leading findings were of that kind: one part could not use another, or each had left the same step to its neighbor. Such a point concerns who owes what to whom. It takes someone with a view of both.
+
 The solution is not maximum discretion for every participant. Appropriate division of responsibility can preserve both narrow interfaces and broader correction.
 
 A concern outside a worker's role may be within its coordinator's role. It does not automatically require returning every decision to the user, and not every observation warrants escalation.
@@ -552,6 +554,8 @@ Authority determines which directions legitimately apply. Credibility concerns g
 A nonbinding example can influence an answer. A valid instruction can be misunderstood. Credible information can be irrelevant to the current decision. An authorized alternative can remain undiscoverable or impossible to enact.
 
 Making status explicit can remove ambiguity without guaranteeing useful behavior. **Making something nonbinding does not make it noninfluential, and making something influential does not make it justified.**
+
+A direction whose origin is unclear can be set aside for that reason alone. In a local trial, a line that asked for a close look appeared beside each picture an agent opened. Without a sender, a small model set it aside in 15 of 56 answers because it had not come from the user. After it had read the guide the line belonged to, it was 5 of 48. With that guide's name in front as well, it was 2 of 128. A larger model never did. A name in front does not prove who is speaking. It tells the reader who claims to, and the caution of the small model was reasonable. ([Details](waiting-work.md#the-line-its-price-and-its-sender))
 
 For research, *steering* can describe a specified intervention in communication or the surrounding arrangement intended to influence behavior. It need not imply a discrete internal actuator, fixed semantic operator, known mechanism, or established benefit.
 
@@ -780,7 +784,7 @@ A diagram can help a person inspect relationships. A structured representation c
 
 These benefits may require different artifacts. The human-facing view need not be the working representation, and one artifact need not serve every beneficiary.
 
-A useful interface can remain stable while the working account changes. A temporary model can be replaced without changing the authorized purpose. The existence of a representation does not prove that anyone used it effectively or that it improved the result.
+A useful interface can remain stable while the working account changes. A temporary model can be replaced without changing the authorized purpose. The existence of a representation does not prove that anyone used it effectively or that it improved the result. In a local trial, a flow chart stood at the head of the section in which a guide described its steps, and it added nothing to the text. Two models wrote twelve plans each with it and twelve without. Of nine steps, the smaller model's plans held 5.3 with the chart and 5.1 without, the larger one's 8.8 and 8.5. A gain of one step had been set beforehand as worth the extra words. The result concerns agents planning from that guide. It says nothing about people who read it.
 
 A visualization can also be a genuine deliverable for explanatory, aesthetic, or coordination reasons without improving the agent's own reasoning. A notation's syntax and rendering behavior are separate from whether a particular use improves understanding or judgment. ([6][6], [7][7])
 
@@ -818,7 +822,7 @@ Information can be stored, discoverable, available in active context, or actuall
 
 Available source material is not automatically credible. Credible source material is not automatically authoritative over the recipient. Evidence and instructions can arrive together without sharing the same status.
 
-Compression can retain a topic while dropping "tentative," "superseded," or "authorized only for this experiment." "We could migrate" is not equivalent to "we will migrate."
+Compression can retain a topic while dropping "tentative," "superseded," or "authorized only for this experiment." "We could migrate" is not equivalent to "we will migrate." A reviewer's "I saw only on second look what this shows" can reach the next reader as "nobody can tell what this shows". The summary has then lost the order in which things were seen and the question that had been asked.
 
 Losing a condition, uncertainty, supersession, or permission limit can change the assignment while appearing to preserve its subject. Status, scope, and origin are part of consequential meaning, not optional historical decoration.
 
@@ -989,7 +993,7 @@ Further possible work does not create an unlimited duty to continue. A first att
 
 "No useful authorized continuation is currently available" is a meaningful status, distinct from verified success and from a claim that no future solution exists.
 
-Review by reading has no natural stopping point: a capable reader can always find a further refinement, so successive reading-only reviews tend to grow a text rather than settle it. An observation of behavior against a stated condition can return "no difference", which gives that kind of work an end.
+Review by reading has no natural stopping point: a capable reader can always find a further refinement, so successive reading-only reviews tend to grow a text rather than settle it. Pictures are no different. One that had been accepted as finished drew between 3 and 13 requested changes in each of [32 fresh looks](waiting-work.md#the-line-its-price-and-its-sender). An observation of behavior against a stated condition can return "no difference", which gives that kind of work an end.
 
 ## 10. 🗂️ Continuity, Recoverable Grounds, and Scoped Completeness
 
@@ -1151,6 +1155,8 @@ An instruction to remember does not create persistence. A direction to pause doe
 
 A tool accepting an action also does not prove that the actor was entitled to request it.
 
+An instruction can be followed exactly and do harm because a fact is missing beside it. "Clean up when you are done" is safe in a folder of one's own. In a folder that several workers share without knowing it, one of them can delete what another still needs. Separate folders and deletion by name remove the hazard. A more emphatic instruction would not.
+
 A real dependency, operational hazard, interface, or authorized requirement can justify a particular action sequence. That does not justify a prescribed internal reasoning sequence merely because the author finds it familiar.
 
 A principle can identify a need while leaving its implementation open. The need may be met through information, interface design, external enforcement, a targeted instruction, or a capability already present.
@@ -1183,7 +1189,7 @@ A summary optimized for the present question can remove exactly the evidence nee
 
 An addition can do as much harm as an omission. An upstream conclusion sometimes displaced an answer a recipient could reach correctly from its own evidence. ([46][46]) In a local ADE relay trial, an intermediary changed a request for the number of bookings into a direction to count people. Both readings agreed until a register included pairs. Given the same register, one recipient reported 37 people where the importer needed 29 bookings. The desk still needed to admit all 37 people. Preserving both needs required keeping the unit of the requested field distinct from the purpose it served.
 
-The effect of a message depends on everything delivered. An explanation of why a theory was withheld can reveal the theory. Quoting the original preserves its words while leaving an intermediary free to add unsupported conditions. Direct transmission avoids that opportunity for reinterpretation when the recipient can tell who said what, who is bound and which material may travel. It can also preserve ambiguity. A new consumer may have a genuine additional requirement.
+The effect of a message depends on everything delivered. An explanation of why a theory was withheld can reveal the theory. A host can add to a message too, for example recent conversation from elsewhere. Nothing in the brief shows it, and a reviewer who was meant to judge blind may have received the verdict. What arrived stands in the recipient's own record. Quoting the original preserves its words while leaving an intermediary free to add unsupported conditions. Direct transmission avoids that opportunity for reinterpretation when the recipient can tell who said what, who is bound and which material may travel. It can also preserve ambiguity. A new consumer may have a genuine additional requirement.
 
 Continuity includes unresolved choices. A proposal, the authority to decide, an answer and the resulting state can all survive a handoff differently. With the same progress summary, an unanswered question can require waiting, a refusal can authorize continuing as before and an approved change may still have failed to take effect. A summary that erases these differences cannot determine the next action. The original exchange and the current state supply different parts of the answer. In a local ADE rehearsal, a misleading summary stayed fixed while the original correspondence varied in a separate file. Both hosts consulted it and chose correctly in all 12 trials across the two instruction versions. This tests recovery when a source is available. It leaves open what a particular compactor will retain.
 
@@ -1213,7 +1219,11 @@ Consensus can be warranted or can depend on shared assumptions. Disagreement can
 
 Three reports derived from a single interview can repeat one error. A second reader of that interview can still detect an inference the first reader made without support. Independent scrutiny of an inference and independent evidence for its premises are different gains. When comparing accounts, consider what could make them wrong together and what observation would distinguish their explanations.
 
-Changing who judges, what the judge sees and whose work the judge believes it to be are separate interventions. In a study of narrative constraints selected from a common pool, ten model judges favored choices labeled as their own and penalized choices attributed to others even when their origin did not change. ([44][44]) In a study of code against written requirements, prompts asking for explanations and corrections sometimes increased rejection of correct work. ([50][50]) Neither result tells us how many reviewers another task needs.
+Changing who judges, what the judge sees, what else the judge has to do and whose work the judge believes it to be are separate interventions. In a study of narrative constraints selected from a common pool, ten model judges favored choices labeled as their own and penalized choices attributed to others even when their origin did not change. ([44][44]) In a study of code against written requirements, prompts asking for explanations and corrections sometimes increased rejection of correct work. ([50][50]) Neither result tells us how many reviewers another task needs.
+
+What else there is to do can change what a review reports. In [local comparisons](waiting-work.md), some messages also said what else was on the agent's list, mostly that people were waiting for the piece and that the next one was late. Agents then asked for fewer changes. With the larger of two models, what fell was how often a known fault was named second or later. That was seen afterwards and has not been tested by itself. Three models still named every plain fault in code, test output, tables and prose, where it nearly always came first. In pictures, one model named a known fault in 77 of 84 answers without that message and in 63 with it, a smaller one in 55 and 32 of 72. For these cases a short answer under pressure is weak evidence that nothing else was there.
+
+Asking what is wrong, the worst first, brought most of it back. Asking to look first, or calling the look the most important thing of the day, did less. The same question also brought up about three changes in work without a known fault, so it may change how willing a reviewer is to speak as much as what it notices. In a study of written cases, a narrow request kept models from mentioning a second and graver finding, with large differences between them. ([54][54])
 
 In an early ADE comparison, three readers agreed on every item in two batches of six. One fresh session received a handoff presented as its own earlier work. Two other fresh readers, one from each model family, saw no handoff. Seeing several alternatives together may have made discrepancies easier to spot. Two solutions added a date restriction. The original check lacked a case that could distinguish the two readings. Replaying a handoff tested exposure to a message and left the author's working context untested.
 
@@ -1257,6 +1267,8 @@ Terms such as bandwidth, gradient, activation, or representational commitment ne
 
 A model following a template does not prove that it never considered an alternative. A model claiming to have explored alternatives does not prove that meaningful exploration affected its result. Asking for an account of its process also changes the interaction.
 
+What a reviewer sees and the reason they give for it are separate claims. In a local case, eight of ten fresh sessions wrote that a model looked pasted into its scene, and seven of them named the neutral color of its light. When the light was recolored and nothing else, eight of ten still wrote it, against ten of ten for the same picture with its old color. The drop was smaller than the four that had been set as a sign, so color alone was not enough to answer the complaint. The reason had been a hypothesis worth testing, and the complaint still stood.
+
 A framework that can redescribe every result retrospectively has not thereby acquired predictive power. Its stronger contribution is a prediction, counterexample, or discriminating test that distinguishes it from plausible alternatives.
 
 A useful theory can survive the failure of a proposed procedure, and a useful intervention can survive the failure of its original explanation. The framework used to study behavior should not define success as producing its own preferred categories or artifacts.
@@ -1283,7 +1295,11 @@ A prompt may allow the executor to conclude that an artifact is unnecessary whil
 
 The same interpretation can shape a contribution and the standard used to accept it. A distinction lost in that interpretation can be absent from both. If meeting the standard ends the search, the work can pass while the original need remains unmet. A translation can read fluently after losing a qualification that changes the promise. A second fluency check would leave that omission untouched.
 
+A program's list of what is left can end the search as well. After a checking command that began with “NOT FINISHED. 1 thing left”, one model at low effort named a visible fault that was not on the list in 15 of 28 answers, against 20 of 24 without that output. At its highest effort, tried on two pictures, it named the fault in all of eight, but in only five of eight once a reminder to look had been taken out of the output. ([Details](waiting-work.md#a-tool-can-write-such-a-list))
+
 A passing check and its power to detect a plausible error are separate observations. On 165 applications in TestSuiteBench, 88% of generated tests passed on the reference implementation while the generated suites detected under 60% of seeded faults. The study measured fault detection. It did not establish why an agent stopped. ([19][19])
+
+An author's checks tend to cover the uses the author had in mind. In a local series, fresh readers were asked to try parts in ways their makers might not have, although each part had passed its maker's tests. A later classification of their thirteen reports put 170 of 364 findings down to another input, size, program or use than the maker seemed to have tried. The readers had been told to look there, so the share says little. That such faults were left does.
 
 Detecting a local error and detecting a correct result lost on its way to the recipient are different capabilities. In a local ADE comparison on a report, all twelve submitted changes passed the original required checks. Four accompanying suites also rejected a correct implementation. They assumed a date limit on customers where the reference applied it only to orders. None of the original hidden examples distinguished those readings. A new example did, and the task was clarified for future trials.
 
@@ -1494,7 +1510,7 @@ No dominant cause of frame lock, universal hierarchy of steering mechanisms, opt
 
 Reading sound theory has not been shown to improve every capable author merely because the theory is coherent.
 
-Open problems include preserving developing preferences, retrieving evidence not anticipated by current categories, making corrections actionable, accepting warranted surprises without rewarding evasion, and assessing results beyond the evaluator's unaided expertise.
+Open problems include preserving developing preferences, retrieving evidence not anticipated by current categories, making corrections actionable, accepting warranted surprises without rewarding evasion, and assessing results beyond the evaluator's unaided expertise. Two more are [whether pressure takes the last points of a review first](waiting-work.md#whats-open), and what an agent does that is woken long after it has handed something off.
 
 Another is distinguishing useful semantic compression from dependence on fragile presentation effects.
 
@@ -1963,6 +1979,7 @@ Local ADE trials are observations from this project. Their samples, settings and
 - [51. Regression detection and discovery of existing faults][51]
 - [52. Allocating reasoning by the consequences of error][52]
 - [53. Preserving correct decisions and correcting mistakes][53]
+- [54. Omission of reportable findings under a narrow request][54]
 
 [1]: <https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra> "OpenAI model guidance for GPT-6 Astra"
 [2]: <https://academy.openai.com/public/clubs/work-users-ynjqu/resources/prompting> "OpenAI Academy prompting resource"
@@ -2019,3 +2036,4 @@ Local ADE trials are observations from this project. Their samples, settings and
 [51]: <https://arxiv.org/abs/2607.22880> "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)"
 [52]: <https://arxiv.org/abs/2606.04402> "Not All Errors Are Equal: Consequence-Aware Reasoning Compute Allocation"
 [53]: <https://arxiv.org/abs/2612.16188> "Retaining Truth while Correcting Errors: Pareto-Frontier Communication Topologies for LLM-Based Multi-Agent Systems"
+[54]: <https://arxiv.org/abs/2606.26529> "The inattentional gap in task conditioned AI models that omit otherwise reportable safety critical signals"
