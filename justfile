@@ -75,7 +75,7 @@ test-plugin-port:
 
 # Run live checks; opt into each host with PLUGIN_PORT_CODEX=1 / PLUGIN_PORT_CLAUDE=1
 test-plugin-port-live:
-  PLUGIN_PORT_LIVE=1 python3 -m unittest scripts.tests.test_plugin_port_live scripts.tests.test_plugin_agents_live
+  PLUGIN_PORT_LIVE=1 python3 -m unittest scripts.tests.test_plugin_port_live scripts.tests.test_plugin_agents_live scripts.tests.test_agent_plugins_live
 
 # Reconcile selected agent-tooling plugins in Codex and Claude Code by artifact identity
 install-all *args:
