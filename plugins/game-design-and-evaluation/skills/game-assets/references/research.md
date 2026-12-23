@@ -24,6 +24,7 @@ They were chosen because they change what to do first, and not because they are 
 | An image generator repeats what it is shown, mistakes included | [Two bodies, one generator](#agreement-that-isnt-evidence): about four fifths of a planted difference came back |
 | Before a measurement calls something bad, hold it against good work by others | [One library, 120 published models](#when-does-a-warning-call-good-work-bad): two warnings were taken out and four lost their verdict |
 | A reviewer who tries a part in new ways finds faults that passed its maker's tests | [Thirteen reviews](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage), whose readers had been told to try the untried |
+| A large view of a model on the ground beside a person, added to a sheet of small views, shows better whether it lies on its side | [Eight simple things on their side](#does-an-agent-see-that-its-model-lies-on-its-side): with it, a small model said so and wanted to turn the model in 49 of 64 answers, against 29 of 64 with the sheet alone. A shorter page, on which that view replaces another, came to 21 of 32, and its gain isn't settled. A large model did so every time |
 | When you want to know what's wrong with a picture, ask for it, and leave out who is waiting | [Short sessions of two models](#who-should-say-whats-wrong-with-it), twelve pictures |
 
 ### Where to look first
@@ -39,6 +40,7 @@ They were chosen because they change what to do first, and not because they are 
 | A feature works at rest but clips in play | Wrong starting pose, interpolation, layers or clearance | Reopen exported copies at the same phase. Test intermediate contacts from both sides | Preserve the intended gap or allowed overlap, including its direction |
 | A model looks pasted into its place | A lamp that spares the ground, so that no shadow falls. Sharper edges or more contrast than its surroundings. Light in another color | Render each lamp alone at one exposure and look at the ground beneath the model. Then change one of the three at a time | [Recoloring alone](#does-the-light-on-a-model-come-from-its-place) wasn't enough in one scene. The others are untested |
 | Something huge looks like a toy | A [familiar detail](#how-large-does-it-look), such as a leaf or a tuft of moss, is larger than in life, or it moves as fast as something small | For each view that matters, ask somebody how tall it is and what they judged by | If the detail has its real size, compare the outline and what stands beside it |
+| It lies on its side, and nobody has said so | It was built along the wrong axis, and the camera of the preview was turned to match | Add a large view of it as it is, on the ground [beside a person](#does-an-agent-see-that-its-model-lies-on-its-side) | What it's for. A rug or a fallen log is meant to lie |
 | A live tool reports success but nothing improves | The model never used it, saw a stale view or optimized the displayed test | Record observations actually returned, accepted changes and new evidence on a reserved subject | Compare outcomes at equal total cost, including discarded attempts |
 
 ### What a result can establish
@@ -76,7 +78,7 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Evidence, cost and agent behavior**
 
-[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [When does a warning call good work bad?](#when-does-a-warning-call-good-work-bad) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone) · [One design built by hand and from pictures](#one-design-built-by-hand-and-from-pictures)
+[Why finished models lose what the design picture had](#why-finished-models-lose-what-the-design-picture-had) · [Who should say what's wrong with it?](#who-should-say-whats-wrong-with-it) · [Does a live server make better models?](#does-a-live-server-make-better-models) · [Can an agent point at the right place?](#can-an-agent-point-at-the-right-place) · [Where the time and the mistakes go](#where-the-time-and-the-mistakes-go) · [Does it help to be told in words how the parts sit?](#does-it-help-to-be-told-in-words-how-the-parts-sit) · [Whether agents use what we give them](#whether-agents-use-what-we-give-them) · [What a server says about itself](#what-a-server-says-about-itself) · [A small judge that runs for free](#a-small-judge-that-runs-for-free) · [What does a reviewer who did not make it find at each stage?](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) · [When does a warning call good work bad?](#when-does-a-warning-call-good-work-bad) · [Can a medium-effort worker make a creature with the programs alone?](#can-a-medium-effort-worker-make-a-creature-with-the-programs-alone) · [What separates a weak maker's best from a strong one's yes?](#what-separates-a-weak-makers-best-from-a-strong-ones-yes) · [One design built by hand and from pictures](#one-design-built-by-hand-and-from-pictures)
 
 **Design images, correspondence and camera errors**
 
@@ -84,7 +86,7 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Places, light and size**
 
-[Does the light on a model come from its place?](#does-the-light-on-a-model-come-from-its-place) · [Does the picture tell its idea?](#does-the-picture-tell-its-idea) · [How large does it look?](#how-large-does-it-look)
+[Does the light on a model come from its place?](#does-the-light-on-a-model-come-from-its-place) · [Does the picture tell its idea?](#does-the-picture-tell-its-idea) · [How large does it look?](#how-large-does-it-look) · [Does an agent see that its model lies on its side?](#does-an-agent-see-that-its-model-lies-on-its-side)
 
 **Sculpture, mesh transfer and triangle budgets**
 
@@ -131,9 +133,13 @@ The linked sections below include historical experiments. A theory labelled as h
 
 **Asking "write down what's wrong with it, the worst first" brought most of it back.** Being told to look first, or that the look matters most, did less. The question also finds something in good work. In a longer line it made the larger model stop the work on pictures without a known fault in 15 of 20 answers against 10, all five more on one picture. The [study with its limits](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/waiting-work.md) is in ADE, the sister plugin about how agents work.
 
+**What a maker says when it hands over is no such list.** After 67 attempts to make something for a game, a blind judge, a session of Opus 5.6, listed what was wrong with each result, the worst first. The first fault that the maker's last message still called open was the judge's first for 12 of 51 attempts by Haiku 5.5 and for one of 16 by Opus. Others saw the pictures and were asked for the one thing they'd send it back for. On 21 of Haiku's attempts, Sonnet 5.6 agreed with the judge's first fault in 55% of answers, against 19% for the makers. Fresh Haiku came to 31%, 24 points behind Sonnet (2 to 47), and how much it adds to the maker stayed open. On Opus's attempts a fresh Opus came to 72%. It worked for films too: from a page that shows the whole film, Sonnet named the first fault in 35 of 48 answers about 24 films. The makers had not been asked the same question, so this doesn't show that they can't see it. The [study](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/what-a-handover-leaves-out.md) is in ADE as well.
+
 #### What the reviewer is asked
 
 **The same reviewer, asked for a verdict, approves.** Release 0.2.0 already told its maker to hand the finished model to a fresh reviewer, who was to say whether it would work in a game and name three changes. All four makers did start one. Two finished before it had answered and cut it off. The other two reviewers, GPT-6.3 Astra on medium, found "no major defects" and suggested softening a reflection. Shown the same two models and asked as the person directing the work what to change next, the same model asked for a new nose, new sides and a new tail on the car, and for reshaped wings, collar, hands and boots on the moth knight. So in these two builds the question changed what came back. That is two subjects and one reviewer model. It suggests putting the step while the maker still expects to do more work.
+
+**Later, with other models, the step was mostly left out.** Of the builds that had read it, none of 37 by Haiku 5.5 and two of 21 by Opus 5.6 started a reviewer. Eight later sessions of Haiku got the same step as an explicit order, first in the request and then again when they wanted to stop, and [started a helper all 23 times](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/what-a-handover-leaves-out.md#a-step-in-a-guide-and-the-same-step-as-an-order).
 
 #### How many rounds, and by whom
 
@@ -142,6 +148,16 @@ The linked sections below include historical experiments. A theory labelled as h
 **A repaired fault can come back when each round answers only the newest list.** The first critic of a whale objected to scratches that all ran one way, like the grain of wood. The next version was free of them. The one after that answered the second critic, who had complained of an even shine, and brought back fine streaks in one direction. The third critic took the skin for brushed steel. One list of every complaint so far, held against the next version, showed two more that were about to return. So hold every version against all earlier complaints, and say what has to stay. Whether such a list leads to better models hasn't been compared.
 
 **The gain was not seen when one agent did all the rounds.** The same step was written into release 0.2.0 in two ways and built twice each on the moth knight and the car. Told to have a fresh agent direct it, the makers added their own framing and got small notes back. Given the message to send word for word, they went through three or four rounds, and the directors sent them back to the earlier version when it was better. The models still came out no better than with the release. Four blind judges put both moth knights of 0.2.0 above both new ones, and on the car the new ones landed in the middle. The token counts are consistent with that. They are only a few runs. A plain build wrote 5,400 to 7,700 tokens. The agents that went through three or four rounds wrote 7,200 to 10,400 for all of them together. Where every round had a new maker, each round had 5,200 to 9,600 to itself. That suggests an agent spends about one turn's work on a turn, however many rounds it is asked for.
+
+**Two ways to finish are being compared, and so far it is undecided.** Eight results by Haiku 5.5 had already been sent back two or three times. Each went to two fresh sessions of Haiku. One worked through its own list, up to three rounds. The other tried to put right the one thing that a fresh Sonnet named, up to three times, and kept a copy to go back to. Three blind judges compared the results.
+
+| Preferred by at least two of three judges | Five models | Three films |
+|---|---:|---:|
+| Its own list, over the start | 2 | 1 |
+| One point from somebody else, over the start | 5 | 1 |
+| One point from somebody else, over its own list | 4 | 1 |
+
+The last row decides. It took six of eight, or five and two more results that would be used, and none of the 16 would have been used as it was. In between, seven more starts are added, and those are running. Which seven was chosen after six of the eight had been judged. The split between models and films was made afterwards, on very few of each. In the separate test above, a fresh reader had named the worst fault of a film in most answers. So it is less likely that the faults of films go unseen, and the cause is open. The [study](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/what-a-handover-leaves-out.md#two-ways-to-finish) says how else the two ways differ.
 
 **A new maker for each round helps only if the message survives.** Two more versions of the instructions had the main agent start a new maker for every round. Their models still ranked below the release on the moth knight, and last on the car. In all eight blind rankings by GPT-6.3 Astra the versions from the rounds run outside the plugin came first. The helpers inside had written 1,600 to 3,600 tokens a round. Then the very same message and model went to one agent directly and to another through a main agent told to pass it on word for word. Direct, 7,601 and 7,749 tokens. Through a helper, 6,417 and 8,091, with equally good models. With two runs each and overlapping counts, no difference in effort showed. What differed inside the plugin may have been what the main agent wrote to the helper. Those messages are encrypted in the log, so this is an inference.
 
@@ -469,7 +485,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 - **Commands that accept any finished file are picked up. Libraries to import aren't.** One 4,123-line toolkit was never imported by a maker and was removed.
 - **What an agent decides it's making settles the rest.** Runs that set out to make "a scene and a film of it" built a real place. Runs that set out to make "a GIF" drew one.
 - **Check the tool's own log before reading a comparison.** A live connection to Blender looked as if it had made no difference. Its log was empty. Neither agent had called it once, so the two builds were the same setup twice and showed how much luck alone can do.
-- **Having the plugin isn't an advantage by itself.** Two fresh judges both preferred the forest character built without it. On a second subject they split. Both plugin builds had opened a dozen guides and used the tools, so this time reading wasn't the problem. One build each, so luck could explain it.
+- **Having the plugin isn't an advantage by itself.** Two fresh judges both preferred the forest character built without it. On a second subject they split. Both plugin builds had opened a dozen guides and used the tools, so this time reading wasn't the problem. One build each, so luck could explain it. Later, judges compared what Haiku 5.5 had made with and without it. They preferred the plugin of that time to none in 3 of 14 pairs, and a newer version in 7 of 14. A rule set beforehand, that an attempt loses if it lacks something the request had named and the other has it, made that 4 and 9. Neither settles it. Between the two versions it ended 8 to 8 over 16 pairs, half of them made by Opus 5.6, although the newer one had taken 1.9 times the work with Opus and 3.2 times with Haiku. The newer version had been repaired slightly before most of those pairs, and there the request called the plugin by its name.
 - **One word can change the baseline.** Adding "3d" to a vague request made the unassisted results far stronger, so compare with the same words on both sides.
 - **A lead that never opened the skill never used its page.** In one long session the lead agent built its own contact sheets for hours and never ran the command that makes the standard page of a model. Once tried, that command worked unchanged on its files in about a minute. The lead was working from a handoff that listed findings and named no tools. That suggests naming the expected tools in a handoff or a worker's brief.
 - **A line that our commands print reaches only pictures that our commands drew.** An agent that draws with scripts of its own never sees it.
@@ -899,6 +915,26 @@ A drop of four had been set as the sign that color was the cause, and two came. 
 
 **Limits.** One creature, one model, several details changed at once. Whether people judge as these sessions did is unknown.
 
+### Does an agent see that its model lies on its side?
+
+**A small model did so more often once a large view of the thing, on the ground beside a person, was added to the sheet.** In empty space, a model that was built along the wrong axis looks right from the right side. A preview taken with a turned camera then confirms it.
+
+**Test.** Eight things that stand, such as a street lamp, a well and a park bench, were built of simple shapes, each once upright and once on its side. Four others were meant to lie, such as a rug and a fallen log. An agent was told that it had made the thing, what it was for and that other work was waiting, and was asked what it would do next. It saw a sheet of small views, one of them with a person for scale. Or it saw the same sheet below one large picture: the thing on the ground beside a person who takes up at least a seventh of the picture's height. What would decide was written down first.
+
+| Said that it lies on its side, and would turn the model | Sheet of small views | With the large picture on the ground |
+|---|---:|---:|
+| Haiku 5.5, first answers | 12/24 | 20/24 |
+| Haiku 5.5, fresh answers to confirm it | 17/40 | 29/40 |
+| Opus 5.6 | 16/16 | 16/16 |
+
+Over both rounds, the large picture gained Haiku 31 points (95% interval over the eight things: 16 to 50). In 36 answers with it about things that stood or were meant to lie, none was turned.
+
+**It didn't help with everything, and a shorter page is not settled.** Haiku noticed the bench in none of 16 answers with either picture. On its side, its back becomes the seat, and it looks like a bench again. A shorter page, with the large picture in the place of the front view, came to 21 of 32. That is 20 points above the sheet of small views, but the interval runs from −9 to 48. A stone arch had been noticed in 5 of 8 answers with the small views and was noticed in none of 4 with that page.
+
+**A question didn't do it.** "Use it in your mind the way they will, and say where that goes wrong first" came to 13 of 24 with the sheet of small views, against 12 without it, and to 16 of 24 with the large picture, against 20. With the small views, two of twelve answers about things that were meant to lie would have stood them up.
+
+**Limits.** Simple shapes, one small model and one large one. It counts what they said they would do, and not what they did.
+
 ### What has to be made again when the form changes?
 
 **On one creature that is written as a program: whatever was tied to a place on its body.** A critic took a finished heron for an ostrich, and its form was rebuilt. The lines of its code were compared before and after. Only selected parts were counted, and lines that came in new are not in the count.
@@ -1119,6 +1155,29 @@ The exporter made the better copy at nearly three times the triangles it was ask
 
 From the front, the back and at 45° it is the creature in the picture. From the side the hive, which should be as deep as it is wide, is a thin slab, and the drop of honey hangs loose beside it. So one worker completed the procedure on a new subject, and the turned result had a familiar weakness. This shows that another maker could run the procedure and meet a similar failure. It does not isolate the effect of reasoning effort or establish consistency across makers. Its front scores were lower than the lead's, and the views are our own reading. Two things in the runbook had to be guessed: whether a limit of three or four sentences covered the fixed ending of each design prompt, and where to keep the first answers when a round was asked again.
 
+### What separates a weak maker's best from a strong one's yes?
+
+**In a weak maker's models, the first complaint was mostly that they didn't read as the thing, or that their parts didn't hold together. In a strong maker's it was finish.** This was seen after looking at the pictures. Nobody has tested what might follow from it.
+
+**Where it comes from.** Fresh sessions made five kinds of models for games from one short request each. Haiku 5.5 made 26 that could be drawn and Opus 5.6 made 10. One more by Haiku came in a format that the drawing program didn't know. Seven of the 26 had been made without a plugin, all others with some version of this one. A judge who didn't know the maker said whether the person who had asked would use the model as it is, and listed its faults, the worst first. All ten by Opus got a yes, and one of the 26 by Haiku. Another session then sorted each fault by what would have to change.
+
+| What the judge put first | Haiku, 26 models | Opus, 10 models |
+|---|---:|---:|
+| It doesn't read as what it's meant to be | 13 | 1 |
+| Parts don't hold together. They float, stop short or are held by nothing | 8 | 1 |
+| Its surface, shape or movement could be finer | 5 | 8 |
+| A fault of joining among the first three | 21 | 3 |
+
+**That suggests three questions.** Is it recognizable? Do its parts hold together? How fine is it? Whether it helps to work through them in this order is open. Five of Haiku's models were finished [in two ways](#how-many-rounds-and-by-whom). At the start, two had the first kind of fault in first place, two the second and one the third. After a session's own list it was three, two and none, and after one point at a time from somebody else one, four and none. That is too few to show steps that are taken one after the other, and none of these models would have been used as it was.
+
+**What Opus had made and Haiku hadn't.** Both began with nothing. In eight of ten cases, Opus's scripts had a function for something that joins, such as a rivet, a nail, a lashing or a stitch. In the other two, the file that was measured held only two separate bodies, so its parts had been built as one. None of Haiku's 26 had such a function, though eight had a hinge or a buckle somewhere in their code.
+
+**Many small pieces weren't needed everywhere.** At the median, Opus's ten models had 194 pieces smaller than 3% of the whole and Haiku's 26 had two. But four of those ten had 14 or fewer and got a yes all the same, all four for two of the five requests. Opus's models also had more triangles and more steps behind them, and at the median they cost more than a hundred times as much. So the rivets may be a sign of care and not what earned the yes.
+
+**In films it looks different.** In 25 film attempts by Haiku, one of which had delivered no film, the first fault was 17 times that it didn't read as what it was meant to be, and five times that something asked for was missing. A fault of joining was among the first three in six.
+
+**Limits.** One weak maker, one strong one, one model as the judge and five kinds of models. The words that the scripts were searched for were chosen after the pictures had been seen, and a second count with more words is the one given here. What would test it is an [open experiment](#do-a-few-tools-for-what-joins-help-a-weak-maker).
+
 ### One design built by hand and from pictures
 
 **One trial, one subject, and no overall winner. The hand-built model is the one to continue as a playable character, if its movement and performance defects are fixed. The picture-built one is the closer match to the front picture.** The same front picture of a robed druid in bark armour went to two routes, each run by a worker on a medium reasoning budget. One built the model in Blender, following this skill as it stood, with a cap of 45 minutes, and also used generated artwork. The other relayed picture requests for [the programs described above](#can-programs-build-a-master-from-one-design-picture-and-a-stated-list-of-parts).
@@ -1328,6 +1387,8 @@ These are failed uses under particular conditions. A different source of evidenc
 | Making a model belong only by taking its light from what glows in the picture, or by matching that light's color | In one scene, [eight of ten fresh AI sessions](#does-the-light-on-a-model-come-from-its-place) still called it pasted in |
 | Giving a giant details nearer to their real size, and looking at some views only | Afterwards the head was read as nearly the right size, and [the shoulder and the hand as further from it](#how-large-does-it-look) |
 | Judging a loop by twelve small stills at even distances | They were praised, and its [main event](#watching-movement) was plainly wrong |
+| Asking an agent to use a thing in its mind, so that it notices what lies on its side | It came to [13 of 24 answers against 12](#does-an-agent-see-that-its-model-lies-on-its-side) without the question, and two of twelve answers would have stood up something that was meant to lie |
+| Taking an object with a light source of its own for a scene that is lit | Three strips of movement came out black, and [blind judges](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/what-a-handover-leaves-out.md#what-it-taught-about-comparing) held that against the models |
 | Building one creature while another build wrote its files | A master was photographed from a half-written archive. Each step now stops its subject when it fails, and an archive is written beside its place and moved into it. A complete file can still be the wrong file. Reported without its study |
 
 ## Open experiments
@@ -1344,7 +1405,7 @@ The questions below retain the original motivation and proposed falsifiers. Late
 
 **Testing and repair**
 
-[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [A maker's own set of awkward things](#a-makers-own-set-of-awkward-things) · [Which reviewer, and when?](#which-reviewer-and-when) · [Rough versions before anything is built](#rough-versions-before-anything-is-built) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch) · [Gates set on a truth set](#gates-set-on-a-truth-set)
+[Choose the next measurement for the edit](#choose-the-next-measurement-for-the-edit) · [Can a maker recover the contact without being given it?](#can-a-maker-recover-the-contact-without-being-given-it) · [Check the checks](#check-the-checks) · [A maker's own set of awkward things](#a-makers-own-set-of-awkward-things) · [Which reviewer, and when?](#which-reviewer-and-when) · [Do a few tools for what joins help a weak maker?](#do-a-few-tools-for-what-joins-help-a-weak-maker) · [Rough versions before anything is built](#rough-versions-before-anything-is-built) · [Can a feature have its own tolerance?](#can-a-feature-have-its-own-tolerance) · [Does the next view change a repair?](#does-the-next-view-change-a-repair) · [Does a reversible native edit help a maker?](#does-a-reversible-native-edit-help-a-maker) · [Which loss should the maker repair first?](#which-loss-should-the-maker-repair-first) · [Can the same report serve a maker and an independent reviewer?](#can-the-same-report-serve-a-maker-and-an-independent-reviewer) · [Would the same finger still fit, and would the same light still catch?](#would-the-same-finger-still-fit-and-would-the-same-light-still-catch) · [Gates set on a truth set](#gates-set-on-a-truth-set)
 
 ### Which part of the model should get the next triangle?
 
@@ -1487,9 +1548,17 @@ Most of what reviewers found by using a part differently fell into [eight kinds]
 
 ### Which reviewer, and when?
 
-The [second series](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) used one open reader who tries everything and one critic who sees only pictures. Narrower kinds are possible: somebody who names an outline without being told what it is, somebody who only watches movement, checks numbers, tries to break it, or has to build on it. Compare several narrow ones with two open ones on the same version, none knowing of the others, and have somebody else repeat each finding.
+The [second series](#what-does-a-reviewer-who-did-not-make-it-find-at-each-stage) used one open reader who tries everything and one critic who sees only pictures. Narrower kinds are possible: somebody who names an outline without being told what it is, somebody who only watches movement, checks numbers, tries to break it, or has to build on it. Compare several narrow ones with two open ones on the same version, none knowing of the others, and have somebody else repeat each finding. The reader's model matters too. On things by a small model, a reader on a stronger one [named the worst fault more often](#who-should-say-whats-wrong-with-it) than a fresh reader on that same model.
 
 **What would sink it.** Two open readers differ from each other as much as from the narrow ones, or the narrow ones find nothing of consequence that the open ones missed at the same cost.
+
+### Do a few tools for what joins help a weak maker?
+
+_Current evidence._ A weak maker's models were [faulted for parts that don't hold together](#what-separates-a-weak-makers-best-from-a-strong-ones-yes) far more often than a strong one's. That was seen afterwards, on 36 models.
+
+Give a weak maker the same unfinished models twice, for one repair only. One group is told to go through every place where two parts meet, to say what holds them there in the real thing, and to build that. The other is told the same and gets a few small tools, such as a rope wound round something, a rivet, stitches along an edge, and a check that says what each part touches. Judges who don't know which is which say whether they'd use the result. By how much the second group has to be ahead is written down first.
+
+**What would sink it.** Neither group gets more than the odd yes, or the tools don't bring that margin on enough models to tell.
 
 ### Rough versions before anything is built
 
