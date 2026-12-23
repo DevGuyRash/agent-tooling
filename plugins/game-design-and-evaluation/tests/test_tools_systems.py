@@ -1,0 +1,168 @@
+"""Uses show.py on this computer the way its owner would, whatever system it runs: packed into one file, from a folder whose name has a space and an umlaut in it, with Blender wherever its installer
+has put it. GitHub runs this on Linux, on a Mac and on Windows. Nothing in here may need any one of them, and what the page shows is for the other tests."""
+
+import os
+from pathlib import Path
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zlib
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "game-assets" / "scripts"
+WINDOWS = os.name == "nt"
+SMALL = "--quality", "draft", "--wide", "480"
+CUBE = """mtllib Grüner Würfel.mtl
+v -0.5 0 0.5\nv 0.5 0 0.5\nv 0.5 0 -0.5\nv -0.5 0 -0.5\nv -0.5 1 0.5\nv 0.5 1 0.5\nv 0.5 1 -0.5\nv -0.5 1 -0.5
+usemtl grün
+f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8
+"""
+# Somebody at a keyboard of their own: waits until there's a Blender, and then presses Ctrl-C. On Windows that reaches everything in a window, so it has to happen in a window of its own.
+IMPATIENT = """
+import os, signal, subprocess, sys, time
+sign, *command = sys.argv[1:]
+signal.signal(signal.SIGINT, lambda *_: None)
+running = subprocess.Popen(command, stdout=open(sign + ".said", "wb"), stderr=subprocess.STDOUT)
+while running.poll() is None and not os.path.exists(sign):
+    time.sleep(0.1)
+os.kill(0, signal.CTRL_C_EVENT)
+sys.exit(running.wait(60))
+"""
+
+
+def programs():
+    """Everything that runs on this computer, as {its number: how it was started}."""
+    command = ["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"] if WINDOWS else ["ps", "-Ao", "pid=,args="]
+    lines = subprocess.run(command, capture_output=True, text=True, errors="replace").stdout.splitlines()
+    return {number: rest for number, _, rest in (line.strip().partition(" ") for line in lines) if number.isdigit()}
+
+
+def shown(picture):
+    """How many dots wide and tall a PNG is, and how many different bytes its dots are made of."""
+    data, at, body = picture.read_bytes(), 8, b""
+    while at < len(data):
+        long, kind = struct.unpack(">I4s", data[at : at + 8])
+        body += data[at + 8 : at + 8 + long] if kind == b"IDAT" else b""
+        at += 12 + long
+    return *struct.unpack(">II", data[16:24]), len(set(zlib.decompress(body)))
+
+
+class Anywhere(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        room = tempfile.TemporaryDirectory(prefix="show-test-")
+        cls.addClassCleanup(room.cleanup)
+        cls.home, cls.scratch = Path(room.name, "Größen & Würfel"), Path(room.name, "scratch")
+        cls.home.mkdir(), cls.scratch.mkdir()
+        cls.env = dict(os.environ, TMPDIR=str(cls.scratch), TEMP=str(cls.scratch), TMP=str(cls.scratch))
+        (cls.home / "Grüner Würfel.obj").write_text(CUBE, encoding="utf-8")
+        (cls.home / "Grüner Würfel.mtl").write_text("newmtl grün\nKd 0.1 0.8 0.2\n", encoding="utf-8")
+        done = subprocess.run([sys.executable, SCRIPTS / "show.py", "--pack", cls.home / "show anywhere.py"], capture_output=True, text=True, encoding="utf-8", timeout=300)
+        if done.returncode:
+            raise AssertionError(done.stdout + done.stderr)
+
+    def show(self, *args, by=(sys.executable,), ok=True):
+        command = [*by, *(["show anywhere.py"] if by == (sys.executable,) else []), *args]
+        try:
+            done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", cwd=self.home, env=self.env, timeout=900)
+        except subprocess.TimeoutExpired as late:
+            self.fail(f"it's still at it after a quarter of an hour: {(late.stdout or b'')[-3000:]!r}")
+        told = done.stdout
+        self.assertEqual(done.returncode == 0, ok, told)
+        self.assertNotIn("Traceback", told)
+        self.assertEqual(self.left(), [], f"something stays behind in the folder for what's only needed for a while. {told}")
+        return told
+
+    def left(self):
+        """What lies in the folder for what's only needed for a while, and beside the pages. A virus scanner may hold on to something for a moment."""
+        for _ in range(20):
+            left = [str(path) for path in (*self.scratch.iterdir(), *self.home.glob(".show-*"))]
+            if not left:
+                break
+            time.sleep(0.5)
+        return left
+
+    def test_it_finds_blender_and_says_what_there_is(self):
+        self.assertIn("sand-sea", self.show("--list", "worlds"))
+        told = self.show("--check", "Grüner Würfel.obj")
+        self.assertRegex(told, r"(?m)^Blender: \d+\.\d+\.\d+ at ")
+        self.assertRegex(told, r"(?m)^ready$")
+
+    def test_a_page_as_a_picture_and_for_a_browser(self):
+        self.show("Grüner Würfel.obj", "-o", "Meine Seite.png", "Meine Seite.html", "--parts", "cover", "around", "numbers", *SMALL)
+        wide, tall, many = shown(self.home / "Meine Seite.png")
+        self.assertEqual(wide, 480)
+        self.assertGreater(tall, 480)
+        self.assertGreater(many, 100, "the page is empty")
+        page = (self.home / "Meine Seite.html").read_text(encoding="utf-8")
+        self.assertIn("<title>grüner würfel</title>", page.lower())
+
+    def test_a_film(self):
+        self.show("Grüner Würfel.obj", "-o", "Mein Film.mp4", "--seconds", "0.5", "--fps", "6", "--quality", "draft", "--wide", "240")
+        film = (self.home / "Mein Film.mp4").read_bytes()
+        self.assertEqual(film[4:8], b"ftyp")
+        self.assertGreater(len(film), 2000)
+
+    def test_blender_runs_it_where_there_is_no_python(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import look
+
+        self.show("-b", "-P", str(self.home / "show anywhere.py"), "--", "Grüner Würfel.obj", "-o", "Ohne Python.png", "--parts", "cover", *SMALL, by=(look.find_blender(),))
+        self.assertEqual(shown(self.home / "Ohne Python.png")[0], 480)
+        self.assertIn("sand-sea", self.show("-b", "-P", str(SCRIPTS / "show.py"), "--", "--list", "worlds", by=(look.find_blender(),)))
+
+    def test_a_page_is_made_again_while_somebody_has_the_old_one_open(self):
+        """Windows doesn't let anything take the place of a file that's open. Then the old page stays, and it's said why."""
+        asked = "Grüner Würfel.obj", "-o", "Offen.png", "--parts", "cover", *SMALL
+        self.show(*asked)
+        before = (self.home / "Offen.png").stat().st_mtime_ns
+        with open(self.home / "Offen.png", "rb"):
+            told = self.show(*asked, "--look", "ember", ok=not WINDOWS)
+        if WINDOWS:
+            self.assertRegex(told, r"Offen\.png.*open")
+        self.assertEqual((self.home / "Offen.png").stat().st_mtime_ns == before, WINDOWS)
+
+    def test_names_that_differ_only_in_their_capitals(self):
+        """On most Macs and on Windows they're one and the same file, and elsewhere they aren't. A page whose name nobody asked for may not take the place of the other's."""
+        for folder, name in ("eins", "Zwilling.obj"), ("zwei", "zwilling.obj"):
+            (self.home / folder).mkdir()
+            (self.home / folder / name).write_text(CUBE.replace("mtllib Grüner Würfel.mtl\n", ""), encoding="utf-8")
+        self.show("eins/Zwilling.obj", "--parts", "cover", *SMALL)
+        first = (self.home / "Zwilling.png").read_bytes()
+        self.show("zwei/zwilling.obj", "--parts", "cover", *SMALL)
+        self.assertEqual((self.home / "Zwilling.png").read_bytes(), first)
+        self.assertEqual(sum(path.name.lower().startswith("zwilling") for path in self.home.glob("*.png")), 2)
+
+    def test_stopping_halfway_leaves_nothing_running(self):
+        sign, command = self.home / "jetzt", [sys.executable, "show anywhere.py", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"]
+        mine = lambda: [how for how in programs().values() if str(self.scratch) in how and "worker.py" in how]
+        if WINDOWS:
+            running = subprocess.Popen([sys.executable, "-c", IMPATIENT, str(sign), *command], cwd=self.home, env=self.env, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        else:
+            self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))  # what runs in the background may have been told to ignore it, and would pass that on
+            with open(f"{sign}.said", "wb") as said:
+                running = subprocess.Popen(command, cwd=self.home, env=self.env, stdout=said, stderr=subprocess.STDOUT)
+        for _ in range(600):
+            if mine() or running.poll() is not None:
+                break
+            time.sleep(0.2)
+        self.assertTrue(mine(), "there never was a Blender")
+        time.sleep(3)
+        sign.touch() if WINDOWS else running.send_signal(signal.SIGINT)
+        try:
+            running.wait(90)
+        except subprocess.TimeoutExpired:
+            self.fail("it goes on working, a minute and a half after somebody stopped it")
+        said = Path(f"{sign}.said").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("stopped", said)
+        self.assertNotIn("Traceback", said)
+        self.assertEqual(mine(), [])
+        self.assertEqual(self.left(), [])
+        self.assertFalse((self.home / "Halb.png").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

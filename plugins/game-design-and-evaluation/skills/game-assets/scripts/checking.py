@@ -36,14 +36,15 @@ def check(files, tell):
         return 1
     with tempfile.TemporaryDirectory(prefix="show-") as scratch, Works(Path(scratch), Path(scratch), "draft", "auto", tell=lambda text: None) as works:
         told = {}
-        faults = works.together([dict(kind="about", engine="auto")], lambda said, job: told.update(said) if said["kind"] == "about" else None)
-        if faults:
+        faults = works.together([dict(kind="about", engine="auto", once=True)], lambda said, job: told.update(said) if said["kind"] == "about" else None)
+        if "version" not in told:
             tell(f"Blender: {blender} doesn't run: {faults[0]['why']}")
             return 1
         version = tuple(told["version"])
+        slow = "the processor, which takes minutes where a graphics card takes seconds. --quality draft is quicker"
         tell(f"Blender: {'.'.join(map(str, version))} at {blender}. " + {
-            "gpu": f"It draws with {told['card'] or 'the graphics card'}", "quick": "It draws the way a game does, on the graphics card",
-            "cpu": "It draws with the processor, which takes minutes where a graphics card takes seconds. --quality draft is quicker"}[told["engine"]])
+            "gpu": f"It draws with {told.get('card') or 'the graphics card'}", "quick": "It draws the way a game does, on the graphics card", "cpu": f"It draws with {slow}",
+            "": f"It couldn't say what it draws with ({' '.join(faults[0]['why'].split())[:160] if faults else ''}), so it's most likely {slow}"}[told.get("engine", "")])
         if version[:2] < LEAST:
             lacks.append(f"Blender {'.'.join(map(str, LEAST))} or newer. Yours is {'.'.join(map(str, version))}")
         if files:

@@ -35,6 +35,19 @@ class Rules(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.work = Path(tmp.name).resolve()
 
+    def test_what_is_open_elsewhere_stays_and_it_is_said_why(self):
+        """Only Windows holds on to a file like that, and it says the same where somebody just may not write there. Elsewhere it's never that."""
+        import signing
+
+        page = self.work / "fox.png"
+        signing.note("show.py 0123456789abcdef 1", page)
+        for system, says in ("win32", r"fox\.png stays as it was \(Access is denied\)\. Most likely it's open in another program.* -o$"), ("linux", r"^\[Errno 13\] Access is denied"):
+            with mock.patch.object(signing.os, "replace", side_effect=PermissionError(13, "Access is denied")), mock.patch.object(signing.sys, "platform", system):
+                with self.assertRaisesRegex((RuntimeError, OSError), says):
+                    signing.note("show.py 0123456789abcdef 2", page)
+            self.assertEqual([path.name for path in self.work.iterdir()], ["fox.png"])
+            self.assertTrue(page.read_text().endswith(" 1"))
+
     def test_only_what_lies_in_a_models_own_folder_is_its_own(self):
         import belongings
 

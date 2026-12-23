@@ -9,7 +9,7 @@ from gde import look
 import rigs
 import studio
 
-from . import chance
+from . import chance, say
 from .drawing import drawn
 from .skins import Wardrobe
 
@@ -17,7 +17,7 @@ from .skins import Wardrobe
 QUALITY = {"draft": (12, 4, 0.5), "good": (56, 14, 1.0), "best": (256, 48, 1.0)}
 
 
-ASKED = "auto"  # what somebody asked for to draw with. Each job brings it
+ASKED = "auto"  # what somebody asked for to draw with. Each job brings it, and brings "gpu" in its place once it's known that this Blender can't draw the way a game does
 
 
 def renderer(wanted="auto"):
@@ -28,9 +28,15 @@ def renderer(wanted="auto"):
     if wanted in ("auto", "gpu"):
         if look.device() != "CPU":
             return "gpu"
-        if wanted == "auto" and studio.auto_engine(Path(bpy.app.tempdir)) == "eevee":
+        if wanted == "auto" and ASKED != "gpu" and like_a_game():
             return "quick"
     return "quick" if wanted == "quick" else "cpu"
+
+
+def like_a_game():
+    """Whether this Blender can draw the way a game does. Some end over that question, so it's said before it's asked."""
+    say("asks")
+    return studio.auto_engine(Path(bpy.app.tempdir)) == "eevee"
 
 
 class Room:

@@ -88,3 +88,31 @@ jobs:
         run: |
           (cd plugins/game-design-and-evaluation/tests && PYTHONDONTWRITEBYTECODE=1 python3 part.py ${{ matrix.tests }})
           date > passed
+
+  systems:
+    name: Used on ${{ matrix.system }}
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60      # none of these has a graphics card either
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - name: Install the newest Blender where its installer puts it
+        shell: bash
+        run: |
+          case ${{ runner.os }} in
+            Linux) sudo snap install blender --classic ;;
+            macOS) brew install --quiet --cask blender ;;
+            Windows) choco install blender --yes --no-progress ;;
+          esac
+      - name: Use the page the way somebody there would
+        working-directory: plugins/game-design-and-evaluation/tests
+        env:
+          PYTHONDONTWRITEBYTECODE: 1
+        run: python -m unittest -v test_tools_systems

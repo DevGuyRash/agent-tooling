@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import sys
 import tempfile
 import zlib
 
@@ -127,7 +128,12 @@ def _whole(out):
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".show-", dir=out.parent) as beside:
         yield Path(beside, out.name)
-        os.replace(Path(beside, out.name), out)
+        try:
+            os.replace(Path(beside, out.name), out)
+        except PermissionError as error:  # under Windows nothing takes the place of a file that's open
+            if sys.platform != "win32" or not out.is_file():
+                raise
+            raise RuntimeError(f"{near(out)} stays as it was ({error.strerror}). Most likely it's open in another program. Close it there and do this again, or give the new one another name with -o") from None
 
 
 def folder(path, sign):

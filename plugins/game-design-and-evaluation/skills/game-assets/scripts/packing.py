@@ -18,10 +18,14 @@ NOT = "subset.py", "lettering.py"  # these made the fonts, once, and need more t
 START = "show.py", "photo/worker.py"  # what's run
 
 FIRST = '''#!/usr/bin/env python3
-"""Shows 3D models at their best, on one page: python3 {name} model.glb
+r"""Shows 3D models at their best, on one page: python3 {name} model.glb
 
-This one file is all of it. It needs Blender (https://www.blender.org/download/), on PATH or named in BLENDER, and nothing else. Without a Python of your own,
-Blender runs it too: blender -b -P {name} -- model.glb
+Under Windows it's py instead of python3. This one file is all of it. It needs Blender (https://www.blender.org/download/), where its installer puts it, on PATH or named in BLENDER, and
+nothing else. Without a Python of your own, Blender runs it too, by its whole path where it isn't on PATH:
+
+    blender -b -P {name} -- model.glb
+    & "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe" -b -P {name} -- model.glb        in the PowerShell of Windows
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P {name} -- model.glb                      on a Mac
 
 {name} --help says what it can do, --list what there is to choose from, and --check whether everything is here. It unpacks itself for as long as it runs and
 leaves nothing behind. The fonts in it are under the SIL Open Font License 1.1 and the GUST Font License, whose texts are in it, and the rest is under the license that begins the packed part.
