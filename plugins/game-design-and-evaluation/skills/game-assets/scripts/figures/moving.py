@@ -4,7 +4,8 @@ import math
 from photo import coats, landed
 
 from .dressed import Glass, Seen, Tiles, by_model, figure, several
-from .kit import Box, Drawing, Gap, Stack, Words, heading, spread_over
+from .kit import Box, Gap, Stack, Words, heading, spread_over
+from .numbers import across, cut
 
 HELD = ("photo.stages:skeleton",)
 STIFF = "it has no skeleton"
@@ -139,27 +140,32 @@ class Path(Box):
         self.seen = [Seen(ask, model, "own", clip=clip["name"], at=share, fade=0.2 + 0.5 * i / len(moments), shade=False) for i, share in enumerate(moments)]
         self.last = Seen(ask, model, "own", clip=clip["name"], at=clip["most"])
         self.ways = [(way["name"], colour, landed(way["points"], self.last.around, self.last.up, self.last.far)) for way, colour in zip(model.told["paths"][clip["name"]], coats.apart(6))]
+        across, high = zip(*[spot for _, _, way in self.ways for spot in way])  # an end can be farther out between two of the moments that all of it was measured at
+        self.left, self.foot, self.right, self.top = min(self.last.left, *across), min(self.last.foot, 0, *high), max(self.last.right, *across), max(self.last.top, *high)
 
     def unit(self, wide):
-        return min(wide * 0.86 / self.last.wide, self.most / (self.last.top - min(self.last.foot, 0)))
+        return min(wide * 0.86 / (self.right - self.left), self.most / (self.top - self.foot))
 
-    def names(self):
-        def draw(page, x, y, wide, tall):
-            for name, colour, _ in self.ways:
-                page.disc(x + 7, y + 17, 14, colour)
-                x += 24 + page.words(name, x + 22, y + 24, "note", "ink") + 22
-
-        return Drawing(34, draw)
+    def names(self, page, wide):
+        """What each way is called, as (how far along, how far down, the name, its colour), on as many lines as that takes."""
+        out, x, down = [], 0.0, 0
+        for name, colour, _ in self.ways:
+            long = 22 + across(page, name, "note")
+            if x and x + long > wide:
+                x, down = 0.0, down + 34
+            out.append((x, down, name, colour))
+            x += long + 24
+        return out
 
     def tall(self, page, wide):
-        return 34 + (self.last.top - min(self.last.foot, 0)) * self.unit(wide) + 20 + 34
+        return 34 + (self.top - self.foot) * self.unit(wide) + 20 + self.names(page, wide)[-1][1] + 34
 
     def put(self, page, x, y, wide):
         seconds = f"{self.clip['seconds']:.2g} s" if self.clip["seconds"] < 10 else f"{self.clip['seconds']:.0f} s"
-        across = page.words((f"{self.model.name}: " if self.named else "") + self.clip["name"], x, y + 22, "label")
-        page.words(seconds, x + across + 14, y + 22, "note")
+        name = cut(page, (f"{self.model.name}: " if self.named else "") + self.clip["name"], "label", wide - across(page, seconds, "note") - 14)
+        page.words(seconds, x + page.words(name, x, y + 22, "label") + 14, y + 22, "note")
         unit = self.unit(wide)
-        middle, floor = x + wide / 2 - (self.last.left + self.last.right) / 2 * unit, y + 34 + self.last.top * unit
+        middle, floor = x + wide / 2 - (self.left + self.right) / 2 * unit, y + 34 + self.top * unit
         for i, one in enumerate(self.seen):
             one.stand(page, middle, floor, unit, z=0.6 + i * 0.05)
         self.last.stand(page, middle, floor, unit)
@@ -168,4 +174,6 @@ class Path(Box):
             page.line(spots, 3, colour, z=1.5)
             for spot in spots:
                 page.disc(*spot, 8, colour, z=1.6)
-        self.names().put(page, x, floor - min(self.last.foot, 0) * unit + 20, wide)
+        for along, down, name, colour in self.names(page, wide):
+            page.disc(x + along + 7, floor - self.foot * unit + 37 + down, 14, colour)
+            page.words(name, x + along + 22, floor - self.foot * unit + 44 + down, "note", "ink")

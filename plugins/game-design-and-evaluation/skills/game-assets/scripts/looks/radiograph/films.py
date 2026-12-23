@@ -217,6 +217,7 @@ class Large(Box):
         self.frame = middle - self.columns * across / 2, low, middle + self.columns * across / 2, low + self.rows * over
         size, half = lead(ask.title, 0.6 * self.columns * across, 0.045 * self.rows * over)
         edge = 0.022 * self.columns * across
+        self.name = self.frame[0] + edge, self.frame[3] - edge, self.frame[0] + edge + 2 * half, self.frame[3] - edge - size  # left, top, right and foot of it, in metres
         self.shown = ask.film = Film(model, self.around, self.up, self.frame, self.far, name=ask.title, size=round(size, 6), spot=(round(self.frame[0] + edge, 6), round(self.frame[3] - edge - size, 6)))
 
     def tall(self, page, wide):
@@ -240,8 +241,7 @@ class Large(Box):
                 if luck.random() < 0.55:
                     a = x + (i + luck.uniform(0.3, 0.7)) * wide / self.columns
                     page.shape([[(a - 34 + luck.uniform(-3, 3), b - 11), (a + 34, b - 11 + luck.uniform(-3, 3)), (a + 34 + luck.uniform(-3, 3), b + 11), (a - 34, b + 11 + luck.uniform(-3, 3))]], "#dfe8dc", fade=0.62, z=1.55)
-        ruler(page, model, x + wide - 26, at(0, foot)[1], unit, top if self.up < 60 else top - foot)
-        self.written(page, at, unit, min(1.0, max(0.55, wide / 1300)))
+        ruler(page, model, x + wide - 26, at(0, foot)[1], unit, top if self.up < 60 else top - foot, self.written(page, at, unit, min(1.0, max(0.55, wide / 1300))))
         high, _ = KNOWN["person"]
         if model.size[2] > 0.95 and high * unit < 0.94 * tall and self.up < 40:  # somebody stands before the box, where the films are tall enough for them
             rings, across = outline("person")
@@ -260,30 +260,39 @@ class Large(Box):
         return f"Taken on {many} films, each {across} by {over}." if many > 1 else f"Taken on one film, {across} by {over}."
 
     def written(self, page, at, unit, large):
-        """What a doctor would ring and point at, in grease pencil. large: how large they write."""
+        """What a doctor would ring and point at, in grease pencil. large: how large they write. Gives back where the words are, as (left, top, right, foot)."""
         left, foot, right, top = self.bounds
         known = {number["name"]: number for number in self.model.numbers if number["state"] == "known"}
         tall = (top - foot) * unit
         x, y = at((left + right) / 2, top)
         said, which = reaches(self.model)
         said += " long" * (which == "long")  # a ruler beside it says already that it's how tall it is
-        wide = letters.width(said, "hand", 46 * large)
-        a = at(right, 0)[0] + 12 - (wide if at(right, 0)[0] + 140 > at(self.frame[2], 0)[0] - 120 else 0)
-        wax(page, said, self.within(at, a, wide), max(y + 30, at(0, self.frame[3])[1] + 130 * large), 46 * large)
+        size, high = 46 * large, 36 * large  # of the letters, and of their capitals
+        wide = letters.width(said, "hand", size)
+        a = self.within(at, at(right, 0)[0] + 12 - (wide if at(right, 0)[0] + 140 > at(self.frame[2], 0)[0] - 120 else 0), wide)
+        b = max(y + 30, at(0, self.frame[3])[1] + 130 * large)
+        wax(page, said, a, b, size)
+        taken = [(a, b - high, a + wide, b + 0.3 * high)]
         bones = known.get("bones")
         if bones and bones["said"] not in ("none", "0"):
             said = f"{bones['said']} bones"
-            wide = letters.width(said, "hand", 46 * large)
+            wide = letters.width(said, "hand", size)
             a, b = at(left + 0.27 * (right - left), top)
             a = self.within(at, max(a, at(self.frame[0], 0)[0] + 330 * large) - wide / 2, wide)
             b = max(b - 0.03 * tall, at(0, self.frame[3])[1] + 74 * large)  # over all of it, where there's room for that
-            wax(page, said, a, b, 46 * large)
+            ends, low = at(*self.name[2:])
+            if a < ends + 12 and b - high < low + 10:  # and under its name, where that's long
+                b = low + 10 + high
+            wax(page, said, a, b, size)
+            taken.append((a, b - high, a + wide, b + 0.3 * high))
             arrow(page, (a + 0.70 * wide, b + 18), at((left + right) / 2 - 0.03 * (right - left), foot + 0.56 * (top - foot)))
         under = known.get("goes_into_the_ground")
         if under and under["value"] and under["value"] > 0.004 * self.model.reach:
             a, b = at((left + right) / 2, foot)
             loop(page, a, b, min(0.30 * (right - left) * unit, 300), 34, chance(self.model.name, "loop"))
-            wax(page, f"{under['said']} into the ground", a, b - 46, 40 * large, align="middle")
+            wide = wax(page, f"{under['said']} into the ground", a, b - 46, 40 * large, align="middle")
+            taken.append((a - wide / 2, b - 46 - high, a + wide / 2, b - 46 + 0.3 * high))
+        return taken
 
     def within(self, at, begins, wide):
         """Where words begin when they keep to one film, as far as they fit on one, and don't run across the light between two."""
@@ -322,12 +331,14 @@ def arrow(page, a, b):
         page.line([b, (b[0] - 30 * math.cos(along + side), b[1] - 30 * math.sin(along + side))], 5, WAX, fade=0.92, z=2.55)
 
 
-def ruler(page, model, x, floor, unit, top):
-    """Marks of lead up the edge of a film. What stands near a tube looks larger than it is, so they lie where they tell the true height of the model at its top, and not at the film."""
+def ruler(page, model, x, floor, unit, top, taken=()):
+    """Marks of lead up the edge of a film. What stands near a tube looks larger than it is, so they lie where they tell the true height of the model at its top, and not at the film. taken: where something
+    else is written, as (left, top, right, foot)."""
     high = model.size[2]
     if high * unit < 60:  # it lies flat, so there's nothing to measure
         return
-    unit, step = unit * top / high, nice(high / 7)
+    unit = unit * top / high
+    step = nice(max(high / 7, 38 / unit))  # with room for a word from mark to mark
     many = int(high / step + 0.03)
     page.line([(x, floor), (x, floor - many * step * unit)], 2, BURNT, fade=0.9)
     for i in range(5 * many + 1):
@@ -335,7 +346,11 @@ def ruler(page, model, x, floor, unit, top):
         y = floor - i * step / 5 * unit
         page.line([(x - (18 if whole else 9), y), (x, y)], 2 if whole else 1.4, BURNT, fade=0.9)
         if whole and i:
-            page.words(distance(i // 5 * step, model.imperial), x - 28, y + 7, "note", BURNT, size=19, align="right")
+            text = distance(i // 5 * step, model.imperial)
+            begins = x - 28 - letters.width(text, page.style("note").face, 19)
+            if not any(begins < right and x - 28 > left and y - 12 < foot and y + 12 > top_ for left, top_, right, foot in taken):
+                page.panel(begins - 6, y - 12, x - 22 - begins, 24, FILM, corner=4, fade=0.78, z=1.9)  # over the model, and over the light that comes through between two films
+                page.words(text, x - 28, y + 7, "note", BURNT, size=19, align="right")
 
 
 @figure("outside", "From outside", "a photograph of the finished thing, so that nobody has to guess, with what was asked for, how large the films are that it took, and the first few numbers", look="radiograph",
@@ -422,10 +437,12 @@ def projections(model, several):
     edge = 0.09 * max(max(right - left, top - foot) for *_, left, foot, right, top in films)
 
     def row(some):
-        """All of a row are equally tall, and all of them at one scale."""
+        """All of a row are equally tall, and all of them at one scale. None is much taller than the row is wide, so whatever is slim has some dark beside it."""
         tall = max(top - foot for *_, foot, _, top in some) + 2.6 * edge
+        spare = max(0.0, 0.94 * tall - sum(right - left + 2 * edge for *_, left, _, right, _ in some)) / len(some) / 2
         out = []
         for says, turn, up, left, foot, right, top in some:
+            left, right = left - spare, right + spare
             low = (foot + top - tall - 0.4 * edge) / 2 if up else max(foot - edge - 0.3 * (tall - (top - foot) - 2.6 * edge), (foot + top - tall) / 2)
             out.append(Film(model, turn, up, (left - edge, low, right + edge, low + tall), says=f" {says.lower()}", burnt=(f"{model.name}. " if several else "") + says))
         return Hung(out)
@@ -441,7 +458,7 @@ def projections(model, several):
             return two if scale(two) > 1.7 * scale(one) else one
 
         def box(self, wide):
-            return Stack(*[Lit(some) for some in self.rows(wide)], gap=40)
+            return Stack(*[Lit(some) for some in self.rows(wide)], gap=OVER)  # so that the light of one doesn't reach the next, and a long page can be cut there
 
         def tall(self, page, wide):
             return self.box(wide).tall(page, wide)
@@ -655,6 +672,6 @@ def wedge(number):
             at = left + (0.03 + 0.94 * number["load"]) * 0.52 * wide
             page.shape([[(at, y + 58), (at - 11, y + 80), (at + 11, y + 80)]], WAX if number["wrong"] or number["load"] > 2 / 3 else "#ffffff", z=2)
         elif number["wrong"]:
-            loop(page, x + letters.width(number["said"], "lead", 40, -0.01) / 2, y + 32, letters.width(number["said"], "lead", 40, -0.01) / 2 + 22, 32, chance(number["name"]))
+            loop(page, x + letters.width(number["said"], "lead", 40, -0.01) / 2, y + 30, letters.width(number["said"], "lead", 40, -0.01) / 2 + 22, 24, chance(number["name"]))
 
     return Drawing(96, draw)

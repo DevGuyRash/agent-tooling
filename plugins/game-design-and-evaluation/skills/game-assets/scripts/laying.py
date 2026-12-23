@@ -11,7 +11,7 @@ from figures.kit import HERO, feel
 import joined
 import looks
 from paper import Box, Page, Words
-from photo import Art, Scene, Shade, Shot, bounds
+from photo import Art, Scene, Shade, Shot, bounds, coats
 import rigs
 
 FOOT, NEAR = 96, 60
@@ -68,7 +68,7 @@ def reads(ask, some=None):
     if some is None:
         names = {name for asked in ask.parts for name in (*looks.known().get(ask.look, {}).get("parts", ()) * (asked == "page"), *PAGES.get(asked, (asked,)))}
         some = [figure for name, figure in every(ask.look).items() if name in names or not figure.alone and set(figure.stages) & set(ask.stages)]
-    return sorted({one for figure in some for one in figure.reads})
+    return sorted({one for figure in some for one in figure.reads} | {"photo.stages:pieces" for skin in ask.skins if coats.parted(skin)[0] == "apart"})
 
 
 def left_out(ask):
@@ -184,17 +184,25 @@ def elsewhere(ask):
 
 def sheets(page, most):
     """Where to cut a page so that no piece of it is taller than most, in units: between things and never through one. Gives the pieces from top to foot."""
-    lying = sorted(mark.box()[1::2] for mark in page.marks if mark.kind != "ground" and mark.z not in (0, -10) or mark.kind == "ground" and mark.y > 0)
-    open_, foot, heads = [], 0.0, [mark.box()[3] for mark in page.marks if mark.kind == "words" and mark.tag.startswith("h")]
-    for top, low in lying:  # the stretches where nothing lies, and whether that's right under a heading
-        if top > foot:
-            open_.append((foot, top, any(foot - NEAR < head <= foot + 1 for head in heads)))
-        foot = max(foot, low)
-    cuts = [0.0]
+    heads = [mark.box()[3] for mark in page.marks if mark.kind == "words" and mark.tag.startswith("h")]
+    words, pictures = ([mark.box() for mark in page.marks if mark.kind == kind] for kind in ("words", "picture"))
+    under = [box[1] for box in words if any(0 <= box[1] - other[3] < NEAR and other[0] < (box[0] + box[2]) / 2 < other[2] for other in pictures)]  # where what's written under a picture begins
+
+    def free(grounds):
+        """The stretches where nothing lies, and whether that's right under a heading or between a picture and its words. grounds: whether a sheet with a ground of its own is one thing, from its top to its foot."""
+        out, foot = [], 0.0
+        for top, low in sorted(mark.box()[1::2] for mark in page.marks if (mark.kind != "ground" and mark.z not in (0, -10)) or (grounds and mark.kind == "ground" and mark.y > 0)):
+            if top > foot:
+                out.append((foot, top, any(foot - NEAR < head <= foot + 1 for head in heads) or any(abs(top - begins) < 1 for begins in under)))
+            foot = max(foot, low)
+        return out
+
+    between, within, cuts = free(True), free(False), [0.0]
     while page.tall - cuts[-1] > most:
         last = cuts[-1] + most
-        fits = [(top, min(low, last), headed) for top, low, headed in open_ if top < last and min(low, last) > cuts[-1] + most * 0.35]
-        fits = [one for one in fits if not one[2]] or fits  # a heading stays with what it's over, if there's any other place
+        tries = (between, 0.35), (within, 0.35), (between, 0.02), (within, 0.02)  # rather inside a sheet of its own than a short piece, and rather that than through a picture
+        fits = next(filter(None, ([(top, min(low, last), headed) for top, low, headed in some if cuts[-1] < top < last and min(low, last) > cuts[-1] + most * least] for some, least in tries)), [])
+        fits = [one for one in fits if not one[2]] or fits  # a heading stays with what it's over, and a picture with its words, if there's any other place
         # A wide gap is a better place than a narrow one, and the last of the wide ones leaves the fewest pieces.
         widest = max((low - top for top, low, _ in fits), default=0)
         wide = [(top + low) / 2 for top, low, _ in fits if low - top >= 0.6 * widest]

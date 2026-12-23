@@ -1,4 +1,4 @@
-"""Says which strong colours a page shows, how much of the page each covers, and how far across and down the page there's most of it."""
+"""Says which strong colours a page shows, how much of the page each covers, and how far across and down the page there's most of it. And how much of it is white."""
 
 import sys
 
@@ -17,3 +17,4 @@ for hue, there in strong.items():
         columns = there.sum(0) >= 0.8 * there.sum(0).max()
         rows = there[:, columns].sum(1)
         print("SEEN", hue, round(float(there.mean()), 5), *(round(float(np.flatnonzero(lines).mean()) / len(lines), 3) for lines in (columns, rows >= 0.8 * rows.max())))
+print("WHITE", round(float((page.min(-1) > 0.6).mean()), 5))

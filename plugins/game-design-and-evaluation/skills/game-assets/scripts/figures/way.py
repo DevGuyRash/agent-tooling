@@ -73,7 +73,22 @@ class Swept(Box):
             beside = 210 if wide > 900 else 34 + max(self.long(f"{i}  {name}", wide) for i, (name, _) in enumerate(steps(self.ask, self.model, True), 1))
             return min((wide - 2 * beside) / self.whole.wide, (900 if wide > 900 else 700) / tall), 0
         unit = min(wide * 0.94 / self.whole.wide, 760 / tall)
-        return unit, math.ceil(150 * many / (self.whole.wide * unit))
+        rows, names = math.ceil(150 * many / (self.whole.wide * unit)), [(self.named(first, last)[0] * unit, self.long(f"{i}  {name}", 1000)) for i, name, first, last in self.strips(wide)]
+        while rows < many and any(at + long / 2 + 8 > other - more / 2 for k in range(rows) for (at, long), (other, more) in zip(names[k::rows], names[k + rows :: rows])):
+            rows += 1  # a thin end has narrow strips, and some letters are wide
+        return unit, rows
+
+    def strips(self, wide):
+        """The strips from the first to the last, as (which one it is, its name, from where, to where). The outer ones go on for ever, but are named as if they were as wide as the next."""
+        shown = steps(self.ask, self.model, wide < 900)
+        cuts = self.cuts(len(shown))
+        return [(i, name, max(first, cuts[1] - (cuts[2] - cuts[1])), min(last, cuts[-2] + (cuts[-2] - cuts[-3]))) for i, ((name, _), first, last) in enumerate(zip(shown, cuts, cuts[1:]), 1)]
+
+    def named(self, first, last, below=False):
+        """The spot on the edge of the model that the name of a strip points to, in metres. below: at the other end of the strip."""
+        middle = (first + last) / 2
+        ends = self.ends(middle)
+        return ends[0 if below else 1] if ends else (0, middle) if self.upright else (middle, self.whole.top)
 
     def long(self, text, wide):
         """How long a name comes out, which is set smaller on a phone's page to leave the model some room."""
@@ -122,8 +137,8 @@ class Swept(Box):
         self.whole.shadow(page, middle, floor, unit)
         for place in cuts[1:-1]:
             self.edge(page, at, place)
-        for i, ((name, _), first, last) in enumerate(zip(shown, cuts, cuts[1:]), 1):
-            self.name(page, at, x, y + 36 * ((i - 1) % rows) if rows else y, wide, f"{i} {name}", max(first, cuts[1] - (cuts[2] - cuts[1])), min(last, cuts[-2] + (cuts[-2] - cuts[-3])))
+        for i, name, first, last in self.strips(wide):
+            self.name(page, at, x, y + 36 * ((i - 1) % rows) if rows else y, wide, i, f"{i}  {name}", first, last)
 
     def ends(self, place):
         """Where a cut enters the model and leaves it, in metres."""
@@ -143,24 +158,19 @@ class Swept(Box):
             grow = 0.018 * max(self.whole.wide, self.whole.top - self.whole.foot) / max(long, 1e-9)
             page.line([at(a - (c - a) * grow, b - (d - b) * grow), at(c + (c - a) * grow, d + (d - b) * grow)], 2.2, "ink", z=1.4)
 
-    def name(self, page, at, x, y, wide, text, first, last):
+    def name(self, page, at, x, y, wide, number, text, first, last):
         """A strip's name: beside it on one side and the other in turn, or over it."""
-        middle = (first + last) / 2
-        number, _, word = text.partition(" ")
-        ends = self.ends(middle)
         if self.upright:
-            left = int(number) % 2 == 1
-            a, b = (ends[0] if left else ends[1]) if ends else (0, middle)
-            spot = at(a, b)
+            left = number % 2 == 1
+            spot = at(*self.named(first, last, left))
             least, out = (40, 190) if wide > 900 else (22, self.long(text, wide) + 12)
             edge = min(x + out, spot[0] - least) if left else max(x + wide - out, spot[0] + least)
             page.line([(edge, spot[1]), (spot[0] + (-10 if left else 10), spot[1])], 1.4, "soft", fade=0.8, z=1.4)
-            page.words(f"{number}  {word}", edge + (-12 if left else 12), spot[1] + 8, self.style(wide), "ink", align="right" if left else "left")
+            page.words(text, edge + (-12 if left else 12), spot[1] + 8, self.style(wide), "ink", align="right" if left else "left")
         else:
-            a, b = ends[1] if ends else (middle, self.whole.top)
-            spot = at(a, b)
+            spot = at(*self.named(first, last))
             page.line([(spot[0], y + 36), (spot[0], spot[1] - 8)], 1.4, "soft", fade=0.8, z=1.4)
-            page.words(f"{number}  {word}", spot[0], y + 24, "label", align="middle")
+            page.words(text, spot[0], y + 24, "label", align="middle")
 
 
 def kept(shape, side):

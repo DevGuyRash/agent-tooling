@@ -1,7 +1,9 @@
 """Small models of a known size, colour and movement."""
 
+import json
 import math
 from pathlib import Path
+import struct
 import sys
 
 import bpy
@@ -54,6 +56,59 @@ box("Other", (0.8, 1.2, 1.5), "green", "yellow")
 save("Other")
 box("Hopper", (0.8, 1.2, 1.5), Hop=0.5, Jump=0.1)
 save("Hopper")
+
+# A post with an arm that's bound pointing sideways. The file has it pointing up by itself, and the whole of it a metre higher, as when somebody saves a character in the middle of the work.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.object.armature_add(enter_editmode=True)
+rig = bpy.context.object
+post = rig.data.edit_bones[0]
+post.name, post.tail = "Post", (0, 0, 1)
+arm = rig.data.edit_bones.new("Arm")
+arm.head, arm.tail, arm.parent = (0, 0, 1), (1, 0, 1), post
+bpy.ops.object.mode_set(mode="OBJECT")
+for bone, hue, size, at in ("Post", "blue", (0.3, 0.3, 1), (0, 0, 0.5)), ("Arm", "red", (1, 0.25, 0.25), (0.5, 0, 1)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=at)
+    ob = bpy.context.object
+    ob.name, ob.scale = f"{bone} skin", size
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=True)
+    ob.data.materials.append(paint(hue))
+    ob.vertex_groups.new(name=bone).add(range(8), 1, "REPLACE")
+    ob.modifiers.new("Rig", "ARMATURE").object = rig
+    ob.parent = rig
+moves = rig.animation_data_create()
+rig.pose.bones["Post"].rotation_mode = "XYZ"
+for frame, turn in (1, 0), (12, 0.5), (24, 0):  # it only turns round, so that its arm has to stay as the file has it
+    rig.pose.bones["Post"].rotation_euler.y = turn
+    rig.pose.bones["Post"].keyframe_insert("rotation_euler", frame=frame)
+moves.action.name = "Turn"
+bpy.context.scene.frame_set(1)
+save("Waving")
+file = out / "Waving.glb"
+data = file.read_bytes()
+size = struct.unpack("<I", data[12:16])[0]
+told, rest = json.loads(data[20 : 20 + size]), data[20 + size :]
+for node in told["nodes"]:
+    if node["name"] == "Arm":  # a quarter turn, from its parent's right to straight on
+        node["rotation"] = [0, 0, 0, 1]
+    elif node["name"] == "Post":
+        node["translation"] = [0, 1, 0]
+told["animations"][0]["channels"] = [one for one in told["animations"][0]["channels"] if told["nodes"][one["target"]["node"]]["name"] == "Post" and one["target"]["path"] == "rotation"]
+head = json.dumps(told).encode()
+head += b" " * (-len(head) % 4)
+file.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(head) + len(rest)) + struct.pack("<I4s", len(head), b"JSON") + head + rest)
+
+# A tray, four metres either way, with a keel under its middle that's no deeper than a hand is long, and red at its lower half.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for hue, size, low in ("blue", (4, 4, 0.1), 0.2), ("blue", (1.2, 0.04, 0.1), 0.1), ("red", (1.2, 0.04, 0.1), 0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, low + size[2] / 2))
+    bpy.context.object.scale = size
+    bpy.context.object.data.materials.append(paint(hue))
+save("Tray")
+
+# One in a kind of file that says nothing of what it's made of.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+bpy.ops.wm.stl_export(filepath=str(out / "Bare.stl"))
 
 # A cube that wears another colour on each side, so that a picture tells where it was taken from.
 bpy.ops.wm.read_factory_settings(use_empty=True)

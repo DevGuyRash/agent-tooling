@@ -101,18 +101,29 @@ class Line(Box):
         unit = min(unit, self.most / max(max(place.top - min(place.foot, 0) for place in self.places), 1e-9))
         return unit, max(place.top for place in self.places) * unit
 
+    def middles(self, wide):
+        """How far along the middle of each lies."""
+        unit = self.fit(wide)[0]
+        widths = [(place.right - place.left) * unit for place in self.places]
+        spare = (wide - sum(widths) - self.gap * (len(widths) - 1)) / len(widths)  # shared out, so that they stand evenly across the page
+        return [sum(widths[:i]) + (spare + self.gap) * i + (spare + across) / 2 for i, across in enumerate(widths)], widths, spare
+
+    def readable(self, page, wide):
+        """Whether what's written under each has room there, beside what's written under the next."""
+        style = page.style(self.style)
+        edges = [(middle - long / 2, middle + long / 2) for middle, place in zip(self.middles(wide)[0], self.places) for long in [letters.width(place.words or "", style.face, style.size, style.spread)]]
+        return edges[0][0] >= -1 and edges[-1][1] <= wide + 1 and all(one[1] + 6 <= other[0] for one, other in zip(edges, edges[1:]))
+
     def tall(self, page, wide):
         unit, over = self.fit(wide)
         return over + max(-min(place.foot for place in self.places) * unit, 0) + self.under
 
     def put(self, page, x, y, wide):
         unit, over = self.fit(wide)
-        widths = [(place.right - place.left) * unit for place in self.places]
-        spare = (wide - sum(widths) - self.gap * (len(widths) - 1)) / len(widths)  # shared out, so that they stand evenly across the page
+        middles, widths, spare = self.middles(wide)
         floor = y + over
         lowest = floor + max(-min(place.foot for place in self.places) * unit, 0)
-        for place, across in zip(self.places, widths):
-            middle = x + spare / 2 + across / 2
+        for place, across, middle in zip(self.places, widths, [x + middle for middle in middles]):
             live = self.keys and Turned(self.keys, (x - self.gap / 2, y - self.gap, x + spare + across + self.gap / 2, lowest + self.under + 2 * self.gap), lowest + 0.6 * self.under)
             stand(page, place.model, x + spare / 2 - place.left * unit, floor - place.lift * unit, unit * place.unit, place.around, place.up, place.far, place.skin, place.clip, place.at, live=live)
             if place.words:

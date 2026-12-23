@@ -5,13 +5,13 @@ from looks.drawing import chance
 
 
 def settled(page, sea, taken, coasts, ask, view):
-    """Finds room in the sea and draws there. sea: (left, top, right, foot). taken: boxes that have to stay free. coasts: places on land."""
+    """Finds room in the sea and draws there. sea: (left, top, right, foot). taken: boxes that have to stay free. coasts: places on land. Gives back the box that no other words may lie in then, in a list."""
     large = 74 if page.wide > 1000 else 44
-    spot = free(sea, taken, coasts, large + 34)
-    if spot:
-        lines(page, spot, sea)
-        compass(page, *spot, large, "Up" if view[1] < 60 else "Far side")
-        taken = [*taken, (spot[0] - 2.4 * large, spot[1] - 2.4 * large, spot[0] + 2.4 * large, spot[1] + 2.4 * large)]
+    rose = free(sea, taken, coasts, large + 34)
+    if rose:
+        lines(page, rose, sea)
+        compass(page, *rose, large, "Up" if view[1] < 60 else "Far side")
+        taken = [*taken, (rose[0] - 2.4 * large, rose[1] - 2.4 * large, rose[0] + 2.4 * large, rose[1] + 2.4 * large)]
     if ask.hidden:
         lair = free(sea, taken, coasts, 0.98 * large)
         if lair:
@@ -25,6 +25,7 @@ def settled(page, sea, taken, coasts, ask, view):
             boat(page, *spot, large / 74 * (1.05, 0.85, 0.95)[k], 1 if near[0] > spot[0] else -1)
             taken = [*taken, (spot[0] - 3.4 * large, spot[1] - 1.6 * large, spot[0] + 3.4 * large, spot[1] + 1.6 * large)]
     waves(page, sea, taken, coasts, large / 74)
+    return [(rose[0] - large - 12, rose[1] - large - 40, rose[0] + large + 12, rose[1] + large + 12)] if rose else []
 
 
 def free(sea, taken, coasts, room):

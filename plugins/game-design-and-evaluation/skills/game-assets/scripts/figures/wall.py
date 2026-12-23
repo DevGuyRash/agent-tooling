@@ -10,6 +10,8 @@ from .kit import Drawing, Grid
 @figure("wall", "", "every model on a small cover in its own colours, for a collection of any size", alone=True, numbers=())
 def wall(ask, models):
     across = ask.columns or min(len(models), 2 if len(models) == 4 else 3 if len(models) < 10 else 4 if len(models) < 25 else 6)
+    if ask.wide < 1000:  # on a phone, where a name on one of six across would be a few dots high
+        across = min(across, 2 if len(models) < 25 else 3)
     room = {1: 1.3, 2: 0.9}.get(across, 0.79)
     tiles = []
     for model in models:

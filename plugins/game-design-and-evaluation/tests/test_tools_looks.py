@@ -291,6 +291,18 @@ class Pages(unittest.TestCase):
                 self.assertEqual(laid.faults(page), ([], []))
                 self.assertEqual([line[4] for line in laid.lines(page) if line[0] < 62 or line[2] > wide - 62], [])  # which is where the paper ends and the frame round the sea
 
+    def test_what_stands_under_the_numbers_of_two_keeps_to_its_column(self):
+        """In whatever letters a look writes it."""
+        pair = [made.model(f"Engine / {way}", size) for way, size in (("Before", (4.67, 3.74, 4.32)), ("After", (0.745, 0.951, 0.875)))]
+        for model, size, wide, memory in zip(pair, ("4.32 m", "87.5 cm"), ("4.67 m wide, 3.74 m deep", "74.5 cm wide, 95.1 cm deep"), (("none", 0, "Plain colours only"), ("16.8 MB", 16.8, "12 pictures, the largest 4,096 px"))):
+            model.numbers[0].update(said=size, note=wide)
+            model.numbers.append(dict(made.number("memory", "Texture memory", *memory[:2]), note=memory[2]))
+        for look in "kit", "radiograph", "night", "dusk":  # the others draw their numbers in a way of their own
+            for wide, page, words in self.laid(look, pair, parts=["numbers"]):
+                with self.subTest(look=look, wide=wide):
+                    self.assertIn("Plain colours", words)
+                    self.assertEqual(laid.faults(page), ([], []))
+
     def test_what_lies_flat_is_told_by_how_long_it_is(self):
         """As nobody learns anything about a rug from how tall it is, and a map of one has no contours."""
         for look in DRAWN:

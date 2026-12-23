@@ -311,6 +311,9 @@ class Films(unittest.TestCase):
         most, mostly = found["and back"]
         self.assertLess(most, 3 * mostly)
 
+    def test_what_sticks_out_is_found_in_strips_as_it_is_all_at_once(self):
+        self.assertEqual(ask("outermost"), [True, True, True])
+
     def test_a_plan_tells_every_view_before_anything_is_there(self):
         found = ask("planned")
         self.assertTrue(found["same"])

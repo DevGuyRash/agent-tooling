@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import time
 
+import bmesh
 import bpy
 from mathutils import Vector
 import numpy as np
@@ -16,10 +17,12 @@ import record
 import rigs
 import scene
 from gde import door
+from rigs.reading import farthest
 
 from . import upright
 
-WAYS = 260  # how many directions the outline of a model is kept for. Seen from anywhere, it comes out within half a percent
+WAYS = 260  # how many directions the outline of a model is kept for
+SPARE = 0.005  # how far anything may stick out of that outline, as a share of how large the model is. Pictures have a little more room than that round it
 POSES = 24  # how many moments of a movement are looked at
 
 
@@ -89,17 +92,47 @@ def seen(graph):
             yield item
 
 
-def ways():
-    """Directions spread evenly all round."""
-    i = np.arange(WAYS) + 0.5
-    up, turn = 1 - 2 * i / WAYS, np.pi * (1 + 5**0.5) * i
-    flat = np.sqrt(1 - up * up)
-    return np.stack([flat * np.cos(turn), flat * np.sin(turn), up], 1)
-
-
 def outermost(points):
-    """The few points that no other lies beyond, in some direction or other."""
-    return points[np.unique((points @ ways().T).argmax(0))]
+    """The few points that everything else lies between, so that what holds these in a picture holds all of it, from whichever side that's taken."""
+    return points[outer(points)]
+
+
+def outer(points):
+    """Which ones those are, by number: the farthest in so many directions, and whatever sticks out between two of those. What hangs from the middle of something wide does, however many
+    directions there are."""
+    kept, left = np.unique(farthest(points, WAYS)), np.arange(len(points))
+    least = SPARE * float(np.linalg.norm(np.ptp(points[kept], axis=0)))
+    for _ in range(8):
+        ways, far = sides(points[kept])
+        if not len(ways):
+            break
+        each, over, which, stay = np.arange(len(ways)), np.full(len(ways), least), np.full(len(ways), -1), []
+        for start in range(0, len(left), 8192):
+            some = left[start : start + 8192]
+            out = points[some] @ ways.T - far
+            stay.append(some[out.max(1) > least])
+            at = out.argmax(0)
+            more = out[at, each] > over
+            over[more], which[more] = out[at, each][more], some[at[more]]
+        left = np.concatenate(stay)
+        if not len(left):
+            break
+        kept = np.union1d(kept, which[which >= 0])
+    return kept
+
+
+def sides(points):
+    """The sides of the smallest thing without a dent that holds these points, as (which way each faces, how far out it lies)."""
+    form = bmesh.new()
+    for point in points:
+        form.verts.new(point)
+    bmesh.ops.convex_hull(form, input=form.verts)
+    form.normal_update()
+    ways, at = (np.array(some, float).reshape(-1, 3) for some in ([face.normal for face in form.faces], [face.verts[0].co for face in form.faces]))
+    form.free()
+    far = (ways * at).sum(1)
+    outward = np.where(ways @ points.mean(0) > far, -1.0, 1.0)
+    return ways * outward[:, None], far * outward
 
 
 def rounded(points):
@@ -111,18 +144,19 @@ def movement(model, clip):
     takes up no room."""
     start, end = model.clips.span(clip)
     shares = np.linspace(0, 1, POSES + 1)
-    poses, far = [], []
+    still = model.points()
+    rim, poses, far = outer(still), [], []
     for share in shares:
         model.pose(clip, float(share))
         points = model.points()
-        far.append(outermost(points))
+        far.append(points[np.union1d(rim, farthest(points, WAYS)) if len(points) == len(still) else outer(points)])  # what sticks out when it stands still does so when it moves, mostly
         poses.append(points[:: max(1, len(points) // 4000)])
     model.pose()
     alike = len({len(pose) for pose in poses}) == 1
     steps = np.array([np.linalg.norm(b - a, axis=1).mean() for a, b in zip(poses, poses[1:])]) if alike else np.ones(POSES)
     away = np.concatenate([[0], np.cumsum(steps)])
     closes = bool(alike and np.linalg.norm(poses[-1] - poses[0], axis=1).mean() < 0.02 * max(away[-1], 1e-9) + 1e-4 * model.reach)
-    rest = model.points()[:: max(1, len(model.points()) // 4000)] if alike else None
+    rest = still[:: max(1, len(still) // 4000)] if alike else None
     apart = [float(np.linalg.norm(pose - rest, axis=1).mean()) for pose in poses] if alike and len(rest) == len(poses[0]) else [0.0] * len(poses)
     return dict(
         name=clip,

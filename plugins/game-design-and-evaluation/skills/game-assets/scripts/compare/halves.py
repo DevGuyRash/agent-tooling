@@ -35,8 +35,9 @@ class Halves(Box):
     def __init__(self, ask, models):
         self.ask, self.models, self.view, self.window = ask, models, seen_from(ask), ask.window
         first, second = models
-        self.far, moved = feel(first), compare.laid_over(first, second)[1]
-        boxes = [bounds(model.outline, *self.view, self.far) for model in models]
+        self.far, self.times = feel(first), (1.0, compare.grown(first, second))  # how many times as large as it is each is shown
+        moved = compare.laid_over(first, second, self.times[1])[1]
+        boxes = [tuple(value * much for value in bounds(model.outline, *self.view, self.far / much)) for model, much in zip(models, self.times)]
         (dx, dy), = landed([moved], *self.view)
         boxes[1] = tuple(value + (dy if i % 2 else dx) for i, value in enumerate(boxes[1]))
         self.off = (0.0, 0.0), (dx, dy)
@@ -58,7 +59,13 @@ class Halves(Box):
 
     def names(self, page, width):
         """How much room both names take under the models. On a wide page they stand beside them."""
-        return 0 if width > 1000 else max(named(model).tall(page, width / 2 - 20) for model in self.models) + 20
+        return 0 if width > 1000 else max(self.named(i).tall(page, width / 2 - 20) for i in (0, 1)) + 20
+
+    def named(self, i, align="left"):
+        """What stands beside one of them, or under it on a phone."""
+        model, first = self.models[i], self.models[0]
+        sized = f"{model.tall} tall, and shown as large as {first.name}, which is {first.tall}" if self.times[i] != 1 else ""
+        return Stack(Words(model.name, "figure", align=align, even=True, most=3), Gap(4), *[Words(text, "note", align=align, even=True) for text in (model.credit, sized) if text])
 
     def keys_at(self, page, width):
         unit, over, low, _ = self.shared(page, width)
@@ -77,20 +84,16 @@ class Halves(Box):
         title(page, self.models[0], x, y, width, self.ask.title, *self.view, self.far, unit, middle, floor, most=0.20 if keys and width > 1000 else 0.30)
         under, at = lowest + low, y + self.keys_at(page, width)
         live, before = Turned(at, (0, y, page.wide, at + keys), under) if keys else None, page.within
-        for model, off, (left, right) in zip(self.models, self.off, ((0, cut), (cut, page.wide))):
+        for model, much, off, (left, right) in zip(self.models, self.times, self.off, ((0, cut), (cut, page.wide))):
             page.within = left, y - 200, right - left, self.tall(page, width) + 400, 0
-            stand(page, model, middle + off[0] * unit, floor - off[1] * unit, unit, *self.view, self.far, live=live)
+            stand(page, model, middle + off[0] * unit, floor - off[1] * unit, unit * much, *self.view, self.far / much, live=live)
         page.within = before
         page.line([(cut, floor - self.top * unit - 34), (cut, lowest + min(34, low + 8))], 2.5, "ink", z=3)
         room = min((width - (self.right - self.left) * unit) / 2 - 50, width * 0.24) if width > 1000 else width / 2 - 20
-        for model, left, align in (self.models[0], x, "left"), (self.models[1], x + width - room, "right"):
-            name = named(model, align)
+        for i, left, align in (0, x, "left"), (1, x + width - room, "right"):
+            name = self.named(i, align)
             name.put(page, left, lowest - name.tall(page, room) if width > 1000 else under, room)
         self.known.put(page, x, y + self.tall(page, width) - self.known.tall(page, width), width)
-
-
-def named(model, align="left"):
-    return Stack(Words(model.name, "figure", align=align, even=True, most=3), Gap(4), model.credit and Words(model.credit, "note", align=align, even=True))
 
 
 def changes(models, many=4):

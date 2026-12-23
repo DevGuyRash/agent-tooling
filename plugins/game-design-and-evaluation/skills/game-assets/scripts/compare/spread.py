@@ -47,11 +47,15 @@ def spread(ask, models):
         for at, up, k in sorted(some, key=lambda one: -one[1]):
             little(page, models[k], view, x + spare + (at + 0.5) * size, floor - up * size - size * 0.04, size * 0.94, size * 0.92)
         page.line([(x, floor + 4), (x + wide, floor + 4)], 1.5)
+        ends = x - 100
         for value in ticks(pairs[0][0], pairs[-1][0]):
             at = x + place(value) * wide
             page.line([(at, floor + 4), (at, floor + 12)], 1.5)
             text = short(value)
-            page.words(text, min(max(at, x + across(page, text, "note") / 2), x + wide - across(page, text, "note") / 2), floor + 38, "note", align="middle")
+            half = across(page, text, "note") / 2
+            middle = min(max(at, x + half), x + wide - half)
+            if middle - half > ends + 10:  # a mark without a number is better than two numbers in one
+                ends = page.words(text, middle, floor + 38, "note", align="middle") / 2 + middle
         marks = [pairs[0][0], *(min(max(edge, pairs[0][0]), pairs[-1][0]) for edge in edges), pairs[-1][0]] if edges else []
         for (start, stop), colour in zip(zip(marks, marks[1:]), (grade(0.2), grade(0.5), grade(0.9))):
             begin, long = x + place(start) * wide, (place(stop) - place(start)) * wide

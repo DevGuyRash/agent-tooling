@@ -76,11 +76,18 @@ class Show(unittest.TestCase):
         wide = (self.work / page).read_text(encoding="utf-8").split('<svg class="page p1"')[0]
         return [html.unescape(told) for told in re.findall(r'<use [^>]*aria-label="([^"]*)"', wide)]
 
-    def seen(self, page):
-        """{a strong colour: how much of the page it covers, how far across there's most of it, and how far down}"""
+    def looked(self, page):
         done = subprocess.run([sys.executable, KIT / "run.py", HERE / "seen.py", self.work / page], text=True, capture_output=True, timeout=600)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        return {hue: tuple(map(float, rest)) for hue, *rest in (line.split()[1:] for line in done.stdout.splitlines() if line.startswith("SEEN"))}
+        return done.stdout.splitlines()
+
+    def seen(self, page):
+        """{a strong colour: how much of the page it covers, how far across there's most of it, and how far down}"""
+        return {hue: tuple(map(float, rest)) for hue, *rest in (line.split()[1:] for line in self.looked(page) if line.startswith("SEEN"))}
+
+    def white(self, page):
+        """How much of a page is white."""
+        return next(float(line.split()[1]) for line in self.looked(page) if line.startswith("WHITE"))
 
     def size(self, page):
         head = (self.work / page).read_bytes()[:24]
@@ -268,6 +275,37 @@ class Show(unittest.TestCase):
         self.assertIn("<title>2 live, 0 still | 0 live, 2 still | 2 live, 0 still</title>", dom)
         self.assertEqual(re.findall(r"<button[^>]*>([^<]*)</button>", dom), ["Finished", "Clay", "Triangles", "Hop", "Jump"])
 
+    def test_a_picture_holds_what_hangs_under_the_middle_of_something_wide(self):
+        """It sticks out in so few directions that none of those a model was measured in need be one of them."""
+        self.show("Tray.glb", "-o", "tray.png", "--parts", "cover", "--view", "0,0", "--look", "white", *QUICK)
+        self.assertGreater(self.seen("tray.png").get("red", (0,))[0], 0.002)  # its lowest quarter, in the shade
+
+    @unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")
+    def test_a_character_stands_and_moves_as_its_file_has_it(self):
+        """Not as its skin was bound: this one was bound with its arm out, and saved with the arm up. That's what every engine shows, and a browser too."""
+        self.show("Waving.glb", "-o", "waving.html", "--parts", "cover", "--look", "white", *QUICK)
+        self.show("Waving.glb", "-o", "moves.png", "--parts", "moves", "--set", "moves.many=1", "--look", "white", *QUICK)
+        for name in "still", "live":
+            self.browsed("waving.html", picture=self.work / f"{name}.png", still=name == "still")
+        still, live, moves = (self.seen(f"{name}.png") for name in ("still", "live", "moves"))
+        for name, seen in ("still", still), ("live", live), ("moves", moves):
+            with self.subTest(name):
+                self.assertAlmostEqual(seen["red"][1], seen["blue"][1], delta=0.01)  # one right over the other
+                self.assertLess(seen["red"][2], seen["blue"][2])
+        for hue in "red", "blue":
+            for i in 1, 2:
+                self.assertAlmostEqual(still[hue][i], live[hue][i], delta=0.02)
+
+    @unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")
+    def test_what_is_made_of_nothing_stays_as_white_as_in_its_picture(self):
+        """A browser would take it for metal, which is what these files mean where they don't say."""
+        self.show("Bare.stl", "-o", "bare.html", "--parts", "cover", "--look", "cobalt", *QUICK)
+        for name in "still", "live":
+            self.browsed("bare.html", picture=self.work / f"{name}.png", still=name == "still")
+        still, live = (self.white(f"{name}.png") for name in ("still", "live"))
+        self.assertGreater(still, 0.02)
+        self.assertAlmostEqual(live / still, 1, delta=0.3)
+
     @unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")
     def test_a_model_in_the_middle_of_the_work_turns_as_its_picture_shows_it(self):
         """With modifiers, colours that nodes mix, a mirrored copy, a shape of its own and things that nodes strew."""
@@ -430,6 +468,10 @@ class Show(unittest.TestCase):
         told = self.show("Crate.glb", "-o", "lit.mp4", "--light", "catalogue", "--seconds", "1", "--fps", "6", "--wide", "160", "--quality", "draft")
         self.assertRegex(told, r"filming 6 pictures for 1 s")
         self.assertIn("lit.mp4: 160 x 90, a loop of 1 s", told)
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "lifted.py", self.work / "lit.mp4", self.work / "lifted.png"], text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.size("lifted.png"), (160, 90))
+        self.assertGreater(self.white("lifted.png"), 0.6)  # the light backdrop of a catalogue goes to every edge, and isn't a small picture in a black frame
 
     def test_mistakes_are_named(self):
         for args, says in (

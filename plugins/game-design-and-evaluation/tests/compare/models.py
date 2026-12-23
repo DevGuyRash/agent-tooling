@@ -44,6 +44,7 @@ save("Plain", whole)
 save("Knob", whole, ((0.16, 0.16, 0.16), (0.58, 0.1, 0.75), "green"))  # on its own left side, three quarters up
 save("Painted", ((1, 1, 1), (0, 0, 0.5), "red", "yellow"))
 save("Moved", ((1, 1, 1), (3, 2, 1.5), "red", "blue"))
+save("Shrunk", ((0.3, 0.3, 0.3), (0, 0, 0.15), "red", "blue"), ((0.048, 0.048, 0.048), (0.174, 0.03, 0.225), "green"))  # the one with the knob, at a scale that went wrong
 
 shop = ((3, 1, 2), (0, 0, 1), "red", None), ((0.8, 0.1, 1.4), (0.8, -0.5, 0.7), "blue", None), ((3.2, 1.2, 0.2), (0, 0, 2.1), "yellow", None)
 save("Shop", *shop)

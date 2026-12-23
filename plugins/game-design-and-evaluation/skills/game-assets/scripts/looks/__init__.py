@@ -174,7 +174,10 @@ def look(ground, type, letters="serif", lit=None, colours=None):
 
 def named(name, letters=None):
     told = known()[name]
-    return look(told["ground"], told["type"], letters or told.get("letters", "serif"), told.get("lit"), told.get("colours"))
+    own = told.get("letters", "serif")
+    if letters and not isinstance(own, str):  # one that draws its pages has words of kinds that no voice knows
+        letters = {**own, **VOICES[letters]}
+    return look(told["ground"], told["type"], letters or own, told.get("lit"), told.get("colours"))
 
 
 def is_colour(text):

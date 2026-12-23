@@ -22,10 +22,10 @@ NOTICED = 0.05  # how far apart two colours lie before somebody sees it at a gla
 NOISE = 0.022  # and how far apart they come out where nothing has changed
 
 
-def places(files, moved, views, side=340, many=4, engine="auto"):
+def places(files, moved, times, views, side=340, many=4, engine="auto"):
     """Where the later ones look different from the first.
 
-    moved: for each file how far the middle of its floor lies from the first one's, in metres, once they're laid over each other. views: where to look from, as (degrees round,
+    moved: for each file how far the middle of its floor lies from the first one's, in metres, once they're laid over each other. times: and how many times as large it is held against that. views: where to look from, as (degrees round,
     degrees up, (left, foot, right, top) in metres from the middle of the first one's floor). Gives back share, how much of what can be seen differs for each of the later ones, and
     spots, the places that differ most: from which view, where in it and how large, the same place as a point in metres, from which of the views that can be seen, how much of it is
     there in only one of two versions (edges), and how much differs there without any colours (bare) and with them (own)."""
@@ -33,11 +33,11 @@ def places(files, moved, views, side=340, many=4, engine="auto"):
     energy, outline, form = ([0.0] * len(views) for _ in range(3))
     halves = [[max(8, round(side / 2 * part / max(right - left, top - foot))) for part in (right - left, top - foot)] for _, _, (left, foot, right, top) in views]
     with tempfile.TemporaryDirectory(prefix="differ-") as scratch:
-        for file, off in zip(files, moved):
+        for file, off, large in zip(files, moved, times):
             model = Opened(file)
             taken = Set(model, "good", engine)
-            seen = [picture(taken, file, view, off, [2 * much for much in half], scratch) for view, half in zip(views, halves)]
-            plain = [picture(taken, file, view, off, half, scratch, "bare") for view, half in zip(views, halves)]
+            seen = [picture(taken, file, view, off, [2 * much for much in half], scratch, times=large) for view, half in zip(views, halves)]
+            plain = [picture(taken, file, view, off, half, scratch, "bare", large) for view, half in zip(views, halves)]
             if first is None:
                 first, bare = seen, plain
                 continue
@@ -48,17 +48,18 @@ def places(files, moved, views, side=340, many=4, engine="auto"):
                 energy[i] = energy[i] + np.maximum(one - NOISE, 0)
                 outline[i] = outline[i] + np.abs(first[i][..., 3] - seen[i][..., 3])
                 form[i] = form[i] + np.repeat(np.repeat(np.maximum(difference(bare[i], plain[i]) - NOISE, 0), 2, 0), 2, 1)
-        spots = strongest(energy, outline, form, views, Surface(model, moved[-1]), many)
+        spots = strongest(energy, outline, form, views, Surface(model, moved[-1], times[-1]), many)
     return dict(share=share, spots=spots)
 
 
-def picture(taken, file, view, off, dots, scratch, skin="own"):
-    """What's to be seen of a model from there, that many dots across and down, as rows of colours that are weighted by how much of each dot they cover."""
+def picture(taken, file, view, off, dots, scratch, skin="own", times=1.0):
+    """What's to be seen of a model from there, that many dots across and down, as rows of colours that are weighted by how much of each dot they cover. times: how many times as large as it is it's shown,
+    which is the same as holding that much less in the picture."""
     around, up, frame = view
     (dx, dy), = landed([off], around, up)
     left, foot, right, top = frame
     path = Path(scratch, "seen.png")
-    taken.take(Shot(file, around, up, (left - dx, foot - dy, right - dx, top - dy), 0.0, skin, floor=""), dots, path)
+    taken.take(Shot(file, around, up, tuple(value / times for value in (left - dx, foot - dy, right - dx, top - dy)), 0.0, skin, floor=""), dots, path)
     return load(path)
 
 
@@ -97,9 +98,9 @@ def difference(a, b):
 class Surface:
     """The model that's open, to ask what lies behind a dot."""
 
-    def __init__(self, model, off):
-        self.scale, self.foot, self.off = model.scale, Vector(model.foot), Vector(off)
-        self.far = model.reach * 4
+    def __init__(self, model, off, times=1.0):
+        self.scale, self.foot, self.off = model.scale / times, Vector(model.foot) * times, Vector(off)  # as if it were so many times as large
+        self.far = model.reach * times * 4
         self.graph = bpy.context.evaluated_depsgraph_get()
 
     def behind(self, view, across, high):
@@ -199,12 +200,12 @@ def soft(dots, much):
 # --- to see it ---------------------------------------------------------------------------------------------------------------------------
 
 
-def lit(opened, path, dots, quality, engine, first, stamp, moved, around, up, frame, dim, glow):
+def lit(opened, path, dots, quality, engine, first, stamp, moved, times, around, up, frame, dim, glow):
     """The later model in grey, lit up where it looks different from the first one. stamp: a mark for the first one's file, so that this is drawn anew once that has changed.
     dim, glow: the colour of what's the same, and those of the rest, from what has hardly changed to what has changed most."""
     with tempfile.TemporaryDirectory(prefix="differ-") as scratch:
         view = around, up, frame
-        after = picture(Set(opened, quality, engine), str(opened.path), view, moved, dots, scratch)
+        after = picture(Set(opened, quality, engine), str(opened.path), view, moved, dots, scratch, times=times)
         before = picture(Set(Opened(first), quality, engine), first, view, (0, 0, 0), dots, scratch)
     apart = np.clip((soft(difference(before, after), max(1, max(dots) // 400)) - NOISE) / 0.16, 0, 1)
     cover = np.maximum(after[..., 3], np.where(apart > 0.25, before[..., 3], 0))  # what's gone shows where it was

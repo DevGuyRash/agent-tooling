@@ -6,6 +6,7 @@ from photo import bounds, landed, outer
 
 from . import figure
 from .kit import HERO, Drawing, Gap, Row, Stack, Turned, Words, feel, fitted, letters, stand
+from .numbers import cut
 
 SEEN = 0.84  # how much of the name has to stay in sight, and
 LEAST = 0.45  # how much of each of its letters
@@ -56,10 +57,11 @@ def alone(ask, model):
         return min(across, most / tall), over, 0.03 * width, keys
 
     def beside(width):
-        """Whether what's written fits to the left and right of the model, or has to go under it. A long request in a narrow column would stand there like a wall."""
+        """Whether what's written fits to the left and right of the model, or has to go under it. A long request in a narrow column would stand there like a wall, and many numbers would reach up into the name."""
         unit = shared(width)[0]
         free = (width - wide * unit) / 2
-        return free > width * (0.235 if ask.window else 0.27) and words.tall(ask.paper, min(free - 70, width * 0.29)) < 0.7 * tall * unit
+        across = min(free - 70, width * 0.29)
+        return free > width * (0.235 if ask.window else 0.27) and words.tall(ask.paper, across) < 0.7 * tall * unit and facts.tall(ask.paper, across * 0.86) < tall * unit
 
     def height(width):
         unit, over, low, keys = shared(width)
@@ -102,11 +104,12 @@ def small(ask, model, name="", under=""):
         unit = min(width * 0.80 / (box[2] - box[0]), room * 0.62 / (box[3] - box[1]))
         floor = y + room - max(room * 0.075, width * 0.05) + min(box[1], 0) * unit
         middle = x + width / 2 - (box[0] + box[2]) / 2 * unit
+        large = page.wide > 1000  # on a phone everything comes out half as large
         title(page, model, x, y, width, name or model.name, around, up, far, unit, middle, floor)
         stand(page, model, middle, floor, unit, around, up, far)
         if under:
-            size = min(22, width * 0.05)
-            line = Words(under, "note", most=1).lines(page, width * 0.9)[0][0]
+            size = max(min(22, width * 0.05), 11 if large else 16)
+            line = cut(page, under, "note", width * 0.9, size)
             page.words(line, x + width / 2, y + tall - width * 0.055, "note", "soft", size=size, align="middle")
 
     return draw
@@ -115,6 +118,7 @@ def small(ask, model, name="", under=""):
 def title(page, model, x, y, width, name, around, up, far, unit, middle, floor, clear=False, most=0.30):
     """The name, as wide as the page and behind the model, as low as it can lie without the model hiding too much of it. clear: whether the model may hide none of it. most: how large
     its letters may get, as a share of the width."""
+    name = cut(page, name, "name", width, 13 if page.wide > 1000 else 20)  # as much of it as can be written large enough to be read
     size = fitted(name, "name", width * 1.02, width * most, page)
     wears = page.style("name")
     face = letters.face(wears.face)

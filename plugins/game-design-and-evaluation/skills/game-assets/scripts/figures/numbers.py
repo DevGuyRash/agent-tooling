@@ -108,6 +108,12 @@ def across(page, text, style):
     return letters.width(text, wears.face, wears.size, wears.spread)
 
 
+def wrapped(page, text, style, room, most):
+    """A text in lines that fit a width, in the letters that this page writes it with."""
+    wears = page.style(style)
+    return letters.lines(text, wears.face, wears.size, room, wears.spread, most)
+
+
 def cut(page, text, style, room, size=None):
     """The beginning of a text, as much of it as there's room for on one line."""
     return Words(text, style, most=1, size=size).lines(page, room)[0][0]
@@ -183,7 +189,7 @@ def beside(wide):
 def named(page, number, x, y, wide):
     """What a number is called and what it means, to the left of it or over it. y: where its line begins."""
     page.line([(x, y), (x + wide, y)], 1.5)
-    title = page.words(number["title"], x, y + 42, "label")
+    title = page.words(number["title"], x, y + 42, "label", size=fitting(page, [number["title"]], "label", NAMES - 20 if beside(wide) else wide))
     if beside(wide):
         Words(number["means"], "note", most=3, even=True).put(page, x, y + 56, NAMES - 44)
     else:
@@ -372,7 +378,7 @@ class Same(Box):
             if len(HUE.findall(number["said"])) > 1:
                 strip(page, number["said"], at, down - 18, self.HUES, 20)
             else:
-                page.words(number["said"], at, down, "label", worded(number) if number["state"] == "known" else "soft")
+                page.words(cut(page, number["said"], "label", x + wide - at), at, down, "label", worded(number) if number["state"] == "known" else "soft")
 
 
 # --- a column for each -------------------------------------------------------------------------------------------------------------------
@@ -441,12 +447,12 @@ class Wide(Box):
     def under(self, number, page, room):
         """What stands under a number, in lines: how heavy it is, or what else there is to know. Of a number that's all words it's these."""
         said = number["said"] if self.long(page, room) else number["word"] or (number["note"] if len({one["note"] for one in self.row}) > 1 else "")  # a note that's the same for all tells nobody apart
-        return letters.lines(said, "text", 22, room, most=3) if said and number["state"] == "known" else []
+        return wrapped(page, said, "note", room, 3) if said and number["state"] == "known" else []
 
     def tall(self, page, wide):
         room = self.columns.room(wide)
         words = max(len(self.under(number, page, room)) for number in self.row) * self.LINE
-        means = 80 + 31 * len(letters.lines(self.row[0]["means"], "text", 22, NAMES - 44, most=3)) if beside(wide) else 0
+        means = 80 + 31 * len(wrapped(page, self.row[0]["means"], "note", NAMES - 44, 3)) if beside(wide) else 0
         return max(means, (0 if beside(wide) else self.OVER) + (0 if self.long(page, room) else 60 + (22 if self.most else 6)) + words + 24)
 
     def put(self, page, x, y, wide):

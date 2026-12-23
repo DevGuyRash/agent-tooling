@@ -74,12 +74,12 @@ def staged(model, film, frames, folder, quality, engine, done):
 def cut(folder, many, fps, wide, tall, out):
     """The pictures as one video, with the encoder that Blender brings."""
     scene = bpy.data.scenes.new("cut")
-    strip = scene.sequence_editor_create().strips.new_image("film", str(Path(folder) / "00000.png"), 1, 1)
+    render = scene.render
+    render.resolution_x, render.resolution_y, render.resolution_percentage = wide, tall, 100
+    strip = scene.sequence_editor_create().strips.new_image("film", str(Path(folder) / "00000.png"), 1, 1, fit_method="FIT")  # those of a draft are half as large
     for i in range(1, many):
         strip.elements.append(f"{i:05d}.png")
-    render = scene.render
     scene.frame_start, scene.frame_end, render.fps = 1, many, fps
-    render.resolution_x, render.resolution_y, render.resolution_percentage = wide, tall, 100
     scene.view_settings.view_transform = "Standard"
     if hasattr(render.image_settings, "media_type"):  # new in Blender 5
         render.image_settings.media_type = "VIDEO"

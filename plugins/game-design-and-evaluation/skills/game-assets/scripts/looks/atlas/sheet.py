@@ -198,7 +198,7 @@ class Sheet(Box):
     def plan(self, wide):
         """Where the islands lie, as Spots, how high the name is, and how far down the sea goes."""
         inner, narrow, some = wide - 2 * (EDGE + FRAME), wide < 1000, self.islands
-        name = min(inner * 0.80 / max(letters.line(self.ask.title.upper(), "map", 0.10)[1], 1e-6), inner * (0.12 if narrow else 0.066))
+        name = min(inner * 0.80 / max(letters.line(self.head(wide), "map", 0.10)[1], 1e-6), inner * (0.12 if narrow else 0.066))
         down, out = 62 + name * 1.05 + 74, []
         if len(some) == 1:
             unit = some[0].fills.fit(inner * 0.84, inner * 0.86)
@@ -221,6 +221,13 @@ class Sheet(Box):
                 left += some
             down += tallest + (218 if self.same else 280)
         return out, name, down + 10
+
+    def head(self, wide):
+        """The name of the map, or as much of it as can be written large enough to be read."""
+        name = self.ask.title.upper()
+        while letters.line(name, "map", 0.10)[1] * (16 if wide > 1000 else 26) > 0.80 * (wide - 2 * (EDGE + FRAME)):
+            name = name[:-2].rstrip() + "…"
+        return name
 
     def said(self):
         """What was asked for, how large the island is, and who made it."""
@@ -247,15 +254,15 @@ class Sheet(Box):
         first, unit = lands[0].one, lands[0].unit if self.same and all(abs(spot.unit - lands[0].unit) < 1e-9 for spot in lands) else None
         lies = (left + spots[0].across, top + spots[0].down) if len(spots) == 1 else None
         self.graticule(page, left, top, inner, tall - 2 * (EDGE + FRAME), unit, lies)
-        page.words(self.ask.title.upper(), left + inner / 2 + 0.05 * name, top + 62 + letters.face("map").capital * name, "name", size=name, align="middle", z=2, tag="h1")
-        over = letters.line(self.ask.title.upper(), "map", 0.10)[1] * name / 2
+        page.words(self.head(wide), left + inner / 2 + 0.05 * name, top + 62 + letters.face("map").capital * name, "name", size=name, align="middle", z=2, tag="h1")
+        over = letters.line(self.head(wide), "map", 0.10)[1] * name / 2
         seas = left + 24, top + 24, left + inner - 24, top + foot - 24
         taken = [(left + inner / 2 - over, top + 40, left + inner / 2 + over, top + 70 + name * 0.95)]
         shore = [place for spot in spots for place in spot.one.coast(left + spot.across, top + spot.down, spot.unit)]
-        scale = self.grid(page, left, top, inner, foot, unit, *lies, first, shore) if lies else []
+        scale = self.grid(page, left, top, inner, foot, unit, *lies, first, shore, taken) if lies else []
         taken += scale
         if len(spots) > 1:
-            taken += [(left + spot.middle - 230, top + spot.down + 30, left + spot.middle + 230, top + spot.down + 140) for spot in spots]
+            taken += [(left + spot.middle - 230, top + spot.down + 30, left + spot.middle + 230, top + spot.down + 180) for spot in spots]
         for thing, some in self.groups(spots):
             at, over = left + (some[0].middle + some[-1].middle) / 2, letters.width(thing, "mapitalic", 58) / 2 + 20
             high = top + min(spot.down - spot.one.tall * spot.unit for spot in some) - 52
@@ -264,12 +271,12 @@ class Sheet(Box):
         if not self.said().boxes:  # then half of the key is sea as well
             seas = (*seas[:3], top + tall - 2 * (EDGE + FRAME) - 24)
             taken += [(left, top + foot - 8, left + inner * (1 if wide < 1000 else 0.54), seas[3] + 24), (left, top + foot - 8, left + inner, top + foot + 8)]
-        waters.settled(page, seas, taken, shore, self.ask, first.view)
+        rose = waters.settled(page, seas, taken, shore, self.ask, first.view)
         self.ferry(page, left, top, spots)
         for spot in spots:
             which = lands.index(spot) if spot in lands else None
             spot.one.draw(page, left + spot.across, top + spot.down, spot.unit, 104 if len(spots) == 1 else 44, dict(kind="height", which=which))  # its water may not wash over the next one
-            self.places(page, spot.one, spot.unit, (left, left + inner), scale)
+            self.places(page, spot.one, spot.unit, (left, left + inner), (scale if lies else taken) + rose)
             if len(spots) > 1:
                 self.named(page, spot, left + spot.middle, top + spot.down + (74 if not spot.thing else 60), unit is not None)
         self.legend(page, left, top + foot, inner, self.key(wide), first, unit)
@@ -281,14 +288,14 @@ class Sheet(Box):
         return [(thing, [spot for spot in spots if spot.thing == thing]) for thing in dict.fromkeys(spot.thing for spot in spots) if thing]
 
     @staticmethod
-    def grid(page, x, y, wide, tall, unit, left, foot, one, shore):
+    def grid(page, x, y, wide, tall, unit, left, foot, one, shore, title):
         """What degrees are on another map: how far it is along the island, and how high up, in round metres. Gives back the boxes its words lie in. shore: places where there's land, which
-        would hide them."""
+        would hide them. title: the boxes that the name of the map lies in."""
         step, taken, up = nice(max(one.wide, one.tall) / 7), [], " up" if one.view[1] < 60 else ""
 
         def written(text, at, down):
             box = at - 6, down - 21, at + letters.width(text, page.style("body").face, 19, page.style("body").spread) + 6, down + 7
-            if box[2] < x + wide and not any(box[0] < a < box[2] and box[1] < b < box[3] for a, b in shore):
+            if box[2] < x + wide and not any(box[0] < a < box[2] and box[1] < b < box[3] for a, b in shore) and not any(box[0] < o[2] and box[2] > o[0] and box[1] < o[3] and box[3] > o[1] for o in title):
                 page.words(text, at, down, "body", "type", size=19, z=0.6)
                 taken.append(box)
 
@@ -467,19 +474,21 @@ class Insets(Box):
 
     def put(self, page, x, y, wide):
         if self.name:
-            page.words(self.name, x, y + 36, "title", size=44)
+            page.words(self.name, x, y + 36, "title", size=min(44, fitting(page, [self.name], "title", wide)))
             y += 60
         for row, unit in self.rows(wide):
             tall, a = self.high(row, unit), x
             spare = (wide - 22 * (len(row) - 1) - sum(one.wide * unit for _, one in row)) / len(row)
+            more = max(0.0, 340 - row[0][1].wide * unit - spare) if row[0] is self.some[0] and len(row) > 1 else 0.0  # what the colours of the heights stand for needs so much
             for says, one in row:
-                each, heights = one.wide * unit + spare, one is self.some[0][1]
+                heights = one is self.some[0][1]
+                each = one.wide * unit + spare + (more if heights else -more / (len(row) - 1 or 1))
                 page.ground(a + 9, y + 9, each - 18, tall - 18, SEA, z=0.1)
                 for less, thick in (0, 1.2), (9, 2.2):
                     page.line([(a + less, y + less), (a + each - less, y + less), (a + each - less, y + tall - less), (a + less, y + tall - less)], thick, "land", closed=True, z=2)
                 middle = (max(two.tall for _, two in row) - one.tall) * unit / 2
-                one.draw(page, a + spare / 2, y + tall - 100 - middle, unit, 42, heights=heights)
-                page.words(says, a + each / 2, y + tall - (54 if heights else 26), "note", "type", size=min(24, 0.9 * each / max(letters.width(says, "mapitalic", 1), 1e-6)), align="middle", z=3)
+                one.draw(page, a + (each - one.wide * unit) / 2, y + tall - 100 - middle, unit, 42, heights=heights)
+                page.words(says, a + each / 2, y + tall - (54 if heights else 26), "note", "type", size=min(24, (each - 40) / max(letters.width(says, "mapitalic", 1), 1e-6)), align="middle", z=3)
                 if heights:
                     self.band(page, a + each / 2, y + tall - 40, min(each - 210, 300), one)
                 a += each + 22

@@ -668,8 +668,8 @@ class Act:
         ring = (self.comes if self.goes else self.acts)(page, corners, back, left, right, corners[0][1], corners[2][1])
         frame(page, corners)
         seconds = f"{self.clip['seconds']:.1f}".removesuffix(".0")
-        caption(page, (f"{self.model.name}: " if self.several else "") + f"{seconds} second{'s' * (seconds != '1')}, " + ("and round it goes." if self.clip["closes"] else "and that's that."),
-                corners[3][0] + 18, corners[2][1] - 66, 0.7 * (right - left))
+        says = (f"{self.model.name}: " if self.several else "") + f"{seconds} second{'s' * (seconds != '1')}, " + ("and round it goes." if self.clip["closes"] else "and that's that.")
+        caption(page, says, corners[3][0] + 18, min(corners[2][1], corners[3][1]) - 10 - boxed(page, says, 0.7 * (right - left))[-1], 0.7 * (right - left))
         self.sounds(page, corners, ring, back)
 
     def comes(self, page, corners, back, left, right, top, foot):
@@ -867,43 +867,61 @@ class LineUp(Box):
         self.apart = 0.10 * sum(widths) / len(widths) + 0.05 * self.top
         self.whole = sum(widths) + self.apart * (len(widths) + 1)
 
+    @staticmethod
+    def sides(wide):
+        """How much of the wall is left free for the heights on it, on its left and on its right, so that nobody stands before them."""
+        return 104, 104 if wide > 900 else 0
+
     def unit(self, wide):
-        return min(wide / self.whole, 0.42 * wide / self.top)
+        return min((wide - sum(self.sides(wide))) / self.whole, 0.42 * wide / self.top)
+
+    def begins(self, wide):
+        """How far along the first of them stands."""
+        left, right = self.sides(wide)
+        return left + (wide - left - right - self.whole * self.unit(wide)) / 2 + self.apart * self.unit(wide)
+
+    def boards(self, page, wide):
+        """What each is given to hold, as (the words, how far along it begins and how far under the floor, how wide it may get), and how much room that takes. One that would lie on another hangs lower."""
+        unit, out, ends, deep, at = self.unit(wide), [], [], [], self.begins(wide)
+        named = [(self.mate.says, self.mate.wide, 230)] + [(f"{model.name}, {model.tall}", box.wide, max((box.wide + self.apart) * unit, 190)) for model, box in zip(self.models, self.boxes)]
+        for says, across, room in named:
+            *_, long, tall = boxed(page, says, min(room, 420), "note")
+            left = min(max(at + across * unit / 2 - long / 2, 10), wide - long - 10)
+            row = next((k for k, end in enumerate(ends) if end + 10 < left), len(ends))
+            ends[row : row + 1], deep[row : row + 1] = [left + long], [max([tall, *deep[row : row + 1]])]
+            out.append((says, left, row, min(room, 420)))
+            at += (across + self.apart) * unit
+        return [(says, left, 38 + sum(deep[:row]) + 12 * row, room) for says, left, row, room in out], max(148, 38 + sum(deep) + 12 * len(deep) + 14)
 
     def tall(self, page, wide):
-        return self.top * self.unit(wide) + 128 + 148
+        return self.top * self.unit(wide) + 128 + self.boards(page, wide)[1]
 
     def put(self, page, x, y, wide):
         unit, tall = self.unit(wide), self.tall(page, wide)
-        floor, corners = y + tall - 148, [(x, y), (x + wide, y), (x + wide, y + tall), (x, y + tall)]
+        boards, under = self.boards(page, wide)
+        floor, corners = y + tall - under, [(x, y), (x + wide, y), (x + wide, y + tall), (x, y + tall)]
         panel(page, corners, "#c9d6df")
-        step = nice(self.top / 7)
+        step = nice(max(self.top / 7, 44 / unit))  # with room for a word from line to line
         for k in range(int((floor - y) / unit / step) + 1):
             up = floor - k * step * unit
             if k % 2:
                 page.shape([[(x, up), (x + wide, up), (x + wide, max(y, up - step * unit)), (x, max(y, up - step * unit))]], "#dde7ed", z=0.52)
             page.line([(x, up), (x + wide, up)], 3 if k % 2 else 5, "#7d909e", z=0.54)
             if k and up > y + 40:
-                for at, align in ((x + 14, "left"), (x + wide - 14, "right")):
+                for at, align in ((x + 14, "left"), (x + wide - 14, "right"))[: 2 if self.sides(wide)[1] else 1]:
                     page.words(distance(k * step, self.models[0].imperial), at, up - 8, "note", "#4a5b68", align=align, z=0.6)
         page.shape([[(x, floor), (x + wide, floor), (x + wide, y + tall), (x, y + tall)]], "#8396a3", z=0.56)
-        at = x + (wide - self.whole * unit) / 2 + self.apart * unit
+        at = x + self.begins(wide)
         self.mate.put(page, at, floor + 12, unit)
-        self.board(page, at + self.mate.wide * unit / 2, floor, self.mate.says)
         at += (self.mate.wide + self.apart) * unit
         for model, view, box in zip(self.models, self.views, self.boxes):
             across = (box[2] - box[0]) * unit
             pool(page, model.outline, *view, 0.0, model.reach, at - box[0] * unit, floor + 12, unit, chance(model.name), z=1.1)
             inked(page, model, at - box[0] * unit, floor + 12, unit, *view, z=1.6, line=1.1, back="#c9d6df")
-            self.board(page, at + across / 2, floor, f"{model.name}, {model.tall}", max(across + self.apart * unit, 190))
             at += across + self.apart * unit
+        for says, along, down, room in boards:
+            caption(page, says, x + along, floor + down, room, "note", "balloon")
         frame(page, corners)
-
-    @staticmethod
-    def board(page, x, floor, text, room=230):
-        """The board that a suspect is given to hold."""
-        *_, long, _ = boxed(page, text, min(room, 420), "note")
-        caption(page, text, x - long / 2, floor + 38, min(room, 420), "note", "balloon")
 
 
 class Beside(Box):

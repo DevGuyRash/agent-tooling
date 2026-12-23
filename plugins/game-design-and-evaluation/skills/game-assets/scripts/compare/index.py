@@ -86,7 +86,7 @@ class Wall(Box):
                     page.words(cut(page, made, "note", inner + 1, size), at, under + size * 1.3 * bool(self.long), "note", size=size)
                 if self.long and number["amount"] is not None:
                     said = f"{number['said']} {number['title'].lower()}"
-                    said = number["said"] if letters.width(said, "text", size) > inner else said
+                    said = number["said"] if letters.width(said, page.style("note").face, size) > inner else said
                     page.words(cut(page, said, "note", inner + 1, size), at, under, "note", size=size)
                 left += room
             y += tall

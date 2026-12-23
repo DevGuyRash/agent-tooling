@@ -108,7 +108,8 @@ def load(path, empty=True):
                 addon = bpy.context.preferences.addons.get("io_scene_gltf2")
                 if addon and hasattr(addon.preferences, "animation_ui") and not addon.preferences.animation_ui:
                     addon.preferences.animation_ui = True
-                result = import_gltf(name, disable_bone_shape=True)
+                # A character stands as its file has it, which can be another pose than the one its skin was bound in.
+                result = import_gltf(name, disable_bone_shape=True, guess_original_bind_pose=False)
             elif extension.startswith(".usd"):
                 result = bpy.ops.wm.usd_import(filepath=name, import_textures_mode="IMPORT_PACK")
             elif extension == ".fbx" and "fbx_import" not in dir(bpy.ops.wm):

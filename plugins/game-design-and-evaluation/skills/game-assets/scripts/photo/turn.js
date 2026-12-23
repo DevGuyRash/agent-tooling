@@ -207,7 +207,8 @@
     build() {
       const { file, numbers, pictures } = this.model, gl = this.gl;
       const shown = (file.textures || []).map((t) => this.texture(pictures[t.extensions?.EXT_texture_webp?.source ?? t.source], (file.samplers || [])[t.sampler]));
-      this.materials = [...(file.materials || []), {}].map((m) => {
+      const bare = { doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0, roughnessFactor: 0.5 } }; // what Blender shows in its pictures where nothing is said
+      this.materials = [...(file.materials || []), bare].map((m) => {
         const p = m.pbrMetallicRoughness || {}, more = m.extensions || {}, bright = more.KHR_materials_emissive_strength?.emissiveStrength ?? 1, glass = more.KHR_materials_transmission?.transmissionFactor ?? 0;
         const ior = more.KHR_materials_ior?.ior ?? 1.5, polish = more.KHR_materials_specular || {}, wears = [p.baseColorTexture, p.metallicRoughnessTexture, m.normalTexture, m.emissiveTexture, m.occlusionTexture];
         return {

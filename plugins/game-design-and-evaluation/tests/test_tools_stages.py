@@ -53,7 +53,7 @@ def model(name, size, **more):
         screens=["AgX", "ACES 2.0", "Standard"], blocks=[1, 3, 4, 6, 8, 10, 12, 14, 16], lamps=[], faces=dict(names=["Blink", "Smile", "Frown"], at=[0, -deep / 2, tall * 0.9], reach=tall * 0.1),
         shares={"time_in_each_stage": dict(said="1 h 10 min", each=[["blocking", 600, "10 min"], ["sculpting", 3000, "50 min"], ["ambient_occlusion", 5, "5 s"], ["uv", 595, "10 min"]]),
                 "what_fills_it": dict(said="10 MB", each=[["pictures", 9.0, "9 MB"], ["shape", 1.0, "1 MB"]])},
-        skeleton=joints, paths={"Walk": [dict(name=f"joint {i}", points=[[wide / 3, 0.1 * math.cos(k / 4), tall * i / 9] for k in range(25)]) for i in (3, 6)]},
+        skeleton=joints, paths={"Walk": [dict(name=f"joint {i}", points=[[wide / 3, 0.4 * deep * math.cos(k / 4), tall * i / 9] for k in range(25)]) for i in (3, 6)]},
     )
     one = asking.Model(told["file"], name)
     one.meet({**told, **more})
@@ -79,11 +79,27 @@ class Laid(unittest.TestCase):
                     if part == "way" and len(names) > 1:
                         continue
                     with self.subTest(part=part, wide=wide, models=names):
-                        self.assertEqual(laid.faults(laying.lay(asking.Page(models, parts=[part], wide=wide))), ([], []))
+                        page = laying.lay(asking.Page(models, parts=[part], wide=wide))
+                        self.assertEqual((laid.faults(page), laid.crossed(page)), (([], []), []))
+
+    def test_no_look_writes_wider_than_a_part_has_room_for(self):
+        """Or lets anything run through its words. Some write by hand and some with a typewriter, and programs give the joints of a model names that nobody would."""
+        joints = [dict(joint, name=f"mixamorig:LeftHandMiddle{i}") for i, joint in enumerate(model("Train", SIZES["Train"]).told["skeleton"])]
+        ways = [dict(way, name=f"mixamorig:LeftHandPinky{i}") for i, way in enumerate(model("Train", SIZES["Train"]).told["paths"]["Walk"] * 3)]
+        some = [model(f"{name} of the night market 01 2k", size, skeleton=joints, paths={"Walk": ways}) for name, size in {**SIZES, "Needle": (0.004, 0.004, 0.6)}.items()]
+        usual = every()
+        for look in "comic", "kit", "radiograph":
+            for part in [name for name, figure in every(look).items() if name in (*PARTS, "layers", "around", "size", "moves") and figure is usual[name]]:
+                for wide, few in (asking.WIDE, some[1:2]), (asking.WIDE, some), (NARROW, some[1:2]), (NARROW, some[:2]), (NARROW, some):
+                    with self.subTest(look=look, part=part, wide=wide, many=len(few)):
+                        page = laying.lay(asking.Page(few, parts=[part], look=look, wide=wide))
+                        self.assertEqual((laid.faults(page), laid.crossed(page)), (([], []), []))
+                        self.assertGreater(min(mark.size for mark in page.marks if mark.kind == "words"), 9)
 
     def test_whatever_stands_in_a_place_can_be_seen_there(self):
-        """Versions of one thing share a place. A coin beside a train would be lost in one."""
+        """Versions of one thing share a place. A coin beside a train would be lost in one. And each has its name under it, however long that is."""
         coin, train, other = (model(name, SIZES[size]) for name, size in (("Coin", "Coin"), ("Train", "Train"), ("Another train", "Train")))
+        train.name = "The night train that stops nowhere 01 2k"
         for world in joined.backgrounds():
             for wide in asking.WIDE, NARROW:
                 with self.subTest(world=world, wide=wide):
@@ -100,6 +116,45 @@ class Laid(unittest.TestCase):
             page = laying.lay(asking.Page([coin, train, other], parts=parts, light="hero"))
             held = {Path(mark.source.model).stem: {Path(file).stem for file in mark.source.among} for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Scene)}
             self.assertEqual(held, {"Coin": set(), "Train": {"Train", "Another train"}, "Another train": {"Train", "Another train"}}, parts)
+
+    def test_whatever_a_coat_goes_by_is_read_first(self):
+        """Its pieces are only looked for where something shows them, and any part that shows coats can be told to pull them apart."""
+        for skin, wanted in ("apart clay", ["photo.stages:pieces"]), ("clay", []):
+            self.assertEqual(laying.reads(asking.Page([model("Crate", SIZES["Crate"])], parts=["layers"], skins=["own", skin])), wanted)
+
+    def test_many_numbers_beside_a_small_model_stay_clear_of_its_name(self):
+        numbers = [dict(name=name, title="A number", means="", stage="export", wrong=False, value=i, amount=i, said=f"{i} m", note="", load=None, word="", state="known", each=None)
+                   for i, name in enumerate(("size", "triangles", "memory", "draws", "bones", "clips"))]
+        for name in "above", "behind":
+            settings = {("cover", "share"): 0.5, ("cover", "name"): name, ("cover", "numbers"): 6}
+            page = laying.lay(asking.Page([model("Tower", (0.9, 0.6, 1.0), facts=numbers)], parts=["cover"], settings=settings, names=[one["name"] for one in numbers]))
+            title = next(mark for mark in page.marks if mark.kind == "words" and mark.tag == "h1")
+            said = [mark for mark in page.marks if mark.kind == "words" and mark.text.endswith(" m")]
+            self.assertEqual(len(said), 6)
+            self.assertGreater(min(mark.y - mark.size for mark in said), title.y, name)
+
+    def test_a_wall_can_be_read_on_a_phone(self):
+        for many in 1, 3, 12, 40:
+            page = laying.lay(asking.Page([model(f"Tower {i}", SIZES["Tower"]) for i in range(many)], parts=["wall"], wide=NARROW))
+            self.assertGreater(min(mark.size for mark in page.marks if mark.kind == "words"), 14 if many < 25 else 9, many)
+
+    def test_something_slim_among_others_keeps_its_name_in_one_piece(self):
+        """And the scale under it, which had less than no room, letters that are larger than nothing."""
+        some = [model("Needle", (0.004, 0.004, 0.6)), *(model(name, SIZES[name]) for name in ("Crate", "Coin", "Train", "Tower"))]
+        for wide in asking.WIDE, NARROW:
+            page = laying.lay(asking.Page(some, parts=["layers"], wide=wide))
+            words = [mark for mark in page.marks if mark.kind == "words"]
+            self.assertEqual(sum(mark.text == "Needle" for mark in words), 4, wide)
+            self.assertGreater(min(mark.size for mark in words), 12, wide)
+            self.assertEqual(laid.faults(page), ([], []))
+
+    def test_a_movement_with_a_long_name_keeps_its_line_on_the_page(self):
+        """Programs that make models call them such things."""
+        clip = dict(model("Train", SIZES["Train"]).clips[0], name="Two_handed_ranged_weapon_reload_while_walking_backwards_in_place")
+        for some in ["Train"], ["Train", "The night train that stops nowhere 01 2k"]:
+            page = laying.lay(asking.Page([model(name, SIZES["Train"], clips=[clip]) for name in some], parts=["moves"], wide=NARROW))
+            self.assertEqual(laid.faults(page), ([], []))
+            self.assertIn("1.4 s, loops", [mark.text for mark in page.marks if mark.kind == "words"])
 
     def test_no_title_is_cut_short(self):
         for wide in asking.WIDE, NARROW:
@@ -218,15 +273,32 @@ class Laid(unittest.TestCase):
         self.assertNotIn("Colour", [name for name, _ in way.steps(asking.Page([cartoon]), cartoon)])  # that's what it looks like when it's finished
 
     def test_a_long_page_is_never_cut_between_a_picture_and_its_words(self):
-        page = laying.lay(asking.Page([model("Tower", SIZES["Tower"])], stages=["lighting", "material", "uv"]))
-        named = [mark for mark in page.marks if mark.kind == "words" and mark.text in ("1", "5", "Noon", "Moonlight", "Its patches", "In the open")]
-        self.assertGreaterEqual(len(named), 6)
-        pictures = [mark for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Shot)]
-        for most in range(700, 1500, 40):
-            for cut, _ in laying.sheets(page, most)[1:]:
-                for words in named:
-                    over = max((mark for mark in pictures if mark.y + mark.tall < words.y and mark.x <= words.x + words.wide / 2 <= mark.x + mark.wide), key=lambda mark: mark.y, default=None)
-                    self.assertFalse(over and over.y + over.tall <= cut <= words.y - words.size, (most, cut, words.text))
+        """Also where the words about a stage run on beside it, so that there's hardly a gap anywhere."""
+        facts = [dict(name=f"fact_{i}", title=f"Fact {i}", means="what that says about a model, in so many words that it takes three lines beside the pictures", stage="sculpting", wrong=False, value=i, amount=i, said=str(i),
+                      note="", load=None, word="", state="known", each=None) for i in range(24)]
+        for stages, facts, texts in (["lighting", "material", "uv"], [], ("1", "5", "Noon", "Moonlight", "Its patches", "In the open")), \
+                                    (["sculpting", "baking"], facts, ("Large forms", "Middle forms", "All that\u2019s built", "The shape alone")):
+            page = laying.lay(asking.Page([model("Tower", SIZES["Tower"], facts=facts)], stages=stages, names=[number["name"] for number in facts]))
+            named = [mark for mark in page.marks if mark.kind == "words" and mark.text in texts]
+            self.assertGreaterEqual(len(named), len(texts))
+            pictures = [mark for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Shot)]
+            for most in range(700, 2100, 20):
+                for cut, _ in laying.sheets(page, most)[1:]:
+                    for words in named:
+                        over = max((mark for mark in pictures if mark.y + mark.tall < words.y and mark.x <= words.x + words.wide / 2 <= mark.x + mark.wide), key=lambda mark: mark.y, default=None)
+                        self.assertFalse(over and over.y + over.tall <= cut <= words.y - words.size, (most, cut, words.text))
+
+    def test_a_long_page_is_never_cut_through_words(self):
+        """Not even where a sheet of numbers is taller than a piece of the page may be, and all of it lies on one ground."""
+        facts = [dict(name=f"fact_{i}", title=f"Fact {i}", means="what that says about a model, in so many words that it takes three lines beside its value", stage="export", wrong=False, value=i, amount=i, said=str(i),
+                      note="", load=None, word="", state="known", each=None) for i in range(24)]
+        some = [model(name, SIZES[name], facts=[dict(fact, value=fact["value"] + k, amount=fact["amount"] + k, said=str(fact["value"] + k)) for fact in facts]) for k, name in enumerate(("Tower", "Train", "Crate"))]
+        for many in 1, 3:
+            page = laying.lay(asking.Page(some[:many], parts=["size", "numbers"], names=[number["name"] for number in facts]))
+            words = [mark.box() for mark in page.marks if mark.kind == "words" and mark.z != -1]
+            for most in range(700, 2100, 20):
+                for cut, _ in laying.sheets(page, most)[1:]:
+                    self.assertFalse([box for box in words if box[1] + 4 < cut < box[3] - 4], (many, most, cut))
 
     def test_somebody_can_have_it_otherwise(self):
         one, asked = model("Tower", SIZES["Tower"]), {("blocks", "few"): 3, ("unwrap", "gone"): 0.8, ("lenses", "near"): 0.5, ("page", "far"): 8.0}

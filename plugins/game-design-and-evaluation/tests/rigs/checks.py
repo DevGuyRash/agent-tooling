@@ -1045,6 +1045,17 @@ def left():
     return found
 
 
+def outermost():
+    """Whether the points that stick out farthest are found in strips of any size as they are among all of them at once, also where several lie at the same place."""
+    from rigs import reading
+
+    dice = np.random.default_rng(5)
+    points = np.round(dice.normal(size=(20000, 3)) * (1, 0.6, 2), 3)
+    points = np.concatenate([points, points[dice.integers(0, len(points), 9000)]])
+    plain = (points @ reading.around(260).T).argmax(0)
+    return [bool(np.array_equal(plain, reading.farthest(points, 260, strip))) for strip in (8192, 1000, 10**6)]
+
+
 def outlined():
     """How much of a picture is black in the outline set-up, how much is white, and how much of it a ball should fill, by where the camera stands."""
     scene = models.fresh()

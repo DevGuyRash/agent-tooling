@@ -5,6 +5,8 @@ from photo import coats
 
 from .dressed import figure
 from .kit import Box, Gap, Stack, heading
+from .numbers import across as width
+from .numbers import cut
 
 READ = ("photo.stages:shares",)
 
@@ -57,7 +59,7 @@ class Bars(Box):
 
     def put(self, page, x, y, wide):
         for model, said, shown, lines, under, tall in self.heights(page, wide):
-            page.words(model or said, x, y + 26, "label")
+            page.words(cut(page, model, "label", wide - width(page, said, "note") - 20) if model else said, x, y + 26, "label")
             if model:
                 page.words(said, x + wide, y + 26, "note", align="right")
             for at, across, tint, name, words in shown:

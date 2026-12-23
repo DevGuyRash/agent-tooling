@@ -1,6 +1,7 @@
 """Movements, as the poses they go through."""
 from . import figure
 from .kit import HERO, Drawing, Gap, Line, Place, Stack, Words, heading, spread_over
+from .numbers import across, cut
 
 
 @figure("moves", "How it moves", "each movement as a row of poses, chosen where it changes most", stages=("animation",), numbers=(),
@@ -27,10 +28,10 @@ def row(ask, model, clip):
 
 def told(model, clip, named):
     seconds = f"{clip['seconds']:.2g} s" if clip["seconds"] < 10 else f"{clip['seconds']:.0f} s"
-    ends = "loops" if clip["closes"] else "plays once"
+    long = f"{seconds}, {'loops' if clip['closes'] else 'plays once'}"
 
     def draw(page, x, y, wide, tall):
-        across = page.words((f"{model.name}: " if named else "") + clip["name"], x, y + 28, "label")
-        page.words(f"{seconds}, {ends}", x + across + 16, y + 28, "note")
+        name = cut(page, (f"{model.name}: " if named else "") + clip["name"], "label", wide - across(page, long, "note") - 16)
+        page.words(long, x + page.words(name, x, y + 28, "label") + 16, y + 28, "note")
 
     return draw

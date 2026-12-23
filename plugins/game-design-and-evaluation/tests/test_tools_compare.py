@@ -210,6 +210,38 @@ class WhichPage(unittest.TestCase):
     def parts(self, models):
         return [figure.name for figure, _ in laying.parts(invented.page(models, ["page"]))]
 
+    def test_no_ring_round_a_place_that_changed_runs_through_words(self):
+        """However near the edge of its picture that lies, in two versions and in more."""
+        first = invented.model(1)
+        foot, top, side = 0.0, first.size[2], max(first.size)
+        spots = [dict(view=0, at=[0, high], reach=0.2 * side, edges=0.1, bare=0.1, own=0.2, much=0.1, point=[0, 0, high], seen=[True] * 11) for high in (foot, 0.5 * top, top)]
+        for many in 2, 3:
+            for wide in WIDE, PHONE:
+                ask = invented.page([first] + [invented.model(1, name=f"Later {i}") for i in range(many - 1)], ["changed"], wide)
+                views = [(turn, 9, (-side, foot - 0.05 * side, side, top + 0.05 * side)) for turn in range(11)]
+                ask.changed = dict(share=[0.4] * (many - 1), spots=spots, moved=[(0, 0, 0)] * many, times=[1.0] * many, views=views, prints=[""] * many)
+                page = laying.lay(ask)
+                self.assertEqual((laid.crossed(page), laid.faults(page)), ([], ([], [])), (many, wide))
+                self.assertEqual(sum(mark.kind == "shape" and mark.form[0] == "line" and len(mark.form[1]) == 64 for mark in page.marks), 3 * (2 if many == 2 else 1))
+
+    def test_a_version_in_another_size_is_one_all_the_same(self):
+        """Where its name says that it's a version. A scale that's a hundred times too small is a common slip."""
+        first = invented.model(1, name="Before")
+        small = lambda times, **more: invented.model(1, size=tuple(value * times for value in first.size), outline=[tuple(value * times for value in point) for point in first.outline], **more)
+        for times in 0.01, 0.37, 2.0, 40.0:
+            both = [first, small(times, name="After")]
+            self.assertTrue(compare.versions(both), times)
+            self.assertAlmostEqual(compare.grown(*both), 1 / times)
+            for wide in WIDE, PHONE:
+                page = laying.lay(invented.page(both, ["halves"], wide))
+                large = [mark.wide for mark in page.marks if isinstance(getattr(mark, "source", None), Shot) and not mark.source.floor.startswith("only")]
+                self.assertAlmostEqual(large[0], large[1], delta=0.01 * large[0])
+                self.assertIn("shown as large as Before", " ".join(mark.text for mark in page.marks if mark.kind == "words"))
+        self.assertEqual(compare.grown(first, small(1.04, name="After")), 1.0)  # nobody would call that another size
+        self.assertFalse(compare.versions([first, small(0.01, name="Ferret")]))
+        other = invented.model(2, name="After")
+        self.assertEqual(compare.grown(first, other), 1.0)
+
     def test_versions_of_one_thing_are_held_against_each_other(self):
         same = invented.model(1)
         lighter = invented.model(1, triangles=same.told["triangles"] // 9, name="Its light copy")
@@ -598,6 +630,16 @@ class WithBlender(unittest.TestCase):
         self.assertLess(found["spots"][0]["point"][1], -0.3)  # the front was painted
         self.assertIn("Its colours", words)
         self.assertFalse(any(word.startswith("Its outline") or "form" in word for word in words), words)
+
+    def test_one_that_came_out_in_another_size_is_held_against_the_first_at_the_same_size(self):
+        """Or everything would be somewhere else, and nobody could see what changed."""
+        words, pictures, found = self.changed("Plain", "Shrunk")
+        self.assertIn("After is 30.0 cm tall and Before 1.00 m. At the same size it looks different on", " ".join(words))
+        first = found["spots"][0]
+        self.assertAlmostEqual(found["share"][0], 0.05, delta=0.04)
+        self.assertLess(max(abs(a - b) for a, b in zip(first["point"], (0.58, 0.1, 0.75))), 0.16, first)  # where the knob is on the first one, in its metres
+        self.assertGreater(first["edges"], 0.05)
+        self.assertEqual(sum(told == "After, close up" for told in pictures), len(found["spots"]))
 
     def test_a_version_is_held_against_the_first_one(self):
         """How far it strays from it and how far apart their colours are can only be told beside it."""

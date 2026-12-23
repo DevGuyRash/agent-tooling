@@ -17,18 +17,19 @@ BARE = 0.3  # and how much of a difference has to be left without any colours be
 def first(ask, models, works, prints):
     """Has them held against each other, and leaves what came out on the page."""
     models = models[: compare.FEW]
-    moved = [(0.0, 0.0, 0.0)] + [compare.laid_over(models[0], model)[1] for model in models[1:]]
+    times = [1.0] + [compare.grown(models[0], model) for model in models[1:]]
+    moved = [(0.0, 0.0, 0.0)] + [compare.laid_over(models[0], model, much)[1] for model, much in zip(models[1:], times[1:])]
     around, up = seen_from(ask)  # that side comes first, then all the way round and from above, and last what the first one hides
-    views = [(*view, framed(models, moved, *view)) for view in ((around, up), *((turn, 9) for turn in range(0, 360, 45)), (around, 55), (around + 180, up))]
-    ask.changed = dict(works.call("compare._differ:places", [model.file for model in models], dict(moved=moved, views=views, engine=works.engine)),
-                       moved=moved, views=views, prints=[prints[model.file] for model in models])
+    views = [(*view, framed(models, moved, times, *view)) for view in ((around, up), *((turn, 9) for turn in range(0, 360, 45)), (around, 55), (around + 180, up))]
+    ask.changed = dict(works.call("compare._differ:places", [model.file for model in models], dict(moved=moved, times=times, views=views, engine=works.engine)),
+                       moved=moved, times=times, views=views, prints=[prints[model.file] for model in models])
 
 
-def framed(models, moved, around, up, room=0.02):
+def framed(models, moved, times, around, up, room=0.02):
     """What a picture has to hold so that every version is in it, in metres from the middle of the first one's floor."""
     boxes = []
-    for model, off in zip(models, moved):
-        (dx, dy), (left, foot, right, top) = landed([off], around, up)[0], bounds(model.outline, around, up)
+    for model, off, much in zip(models, moved, times):
+        (dx, dy), (left, foot, right, top) = landed([off], around, up)[0], (value * much for value in bounds(model.outline, around, up))
         boxes.append((left + dx, foot + dy, right + dx, top + dy))
     left, foot, right, top = (edge(sides) for edge, sides in zip((min, min, max, max), zip(*boxes)))
     room *= max(right - left, top - foot)
@@ -41,13 +42,17 @@ def changed(ask, models):
     told, spots = ask.changed, ask.changed["spots"]
     says = lambda share: "looks the same" if share < SAME else f"looks different on {'less than 1%' if share < 0.01 else f'{share:.0%}'} of what you see"
     if len(models) == 2:
-        shown = [Stack(Lit(ask, models, 1, view, spots), Gap(12), Words(f"{models[1].name}, {seen_as(told['views'][view])}", "label", align="middle")) for view in (0, -1)]
+        shown = [Stack(Lit(ask, models, 1, view, spots, (0, -1)), Gap(12), Words(f"{models[1].name}, {seen_as(told['views'][view])}", "label", align="middle")) for view in (0, -1)]
         whole = Row(*shown, gap=30)
         near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, spot) for k in (0, 1)], gap=22), gap=8) for i, spot in enumerate(spots)]
         sentence = f"{models[1].name} {says(told['share'][0])}."
-        return Stack(heading("What changed", sentence), OnPhone(Words(sentence, "note")), Gap(24), whole, spots and Gap(46), Grid(near, least=560, gap=56, below=48))
-    row = Row(Lit(ask, models, 0, 0, spots), *[Stack(Lit(ask, models, k, 0, [])) for k in range(1, len(models))], gap=26)
-    names = Row(*[Stack(Words(model.name, "label"), Words("the one the others are held against" if not k else says(told["share"][k - 1]), "note", most=4)) for k, model in enumerate(models)], gap=26)
+        begins = heading("What changed", sentence), OnPhone(Words(sentence, "note"))
+        if told["times"][1] != 1:  # which has to be said, and is too long to stand beside the heading
+            begins = heading("What changed"), Words(f"{models[1].name} is {models[1].tall} tall and {models[0].name} {models[0].tall}. At the same size it {says(told['share'][0])}.", "note")
+        return Stack(*begins, Gap(24), whole, spots and Gap(46), Grid(near, least=560, gap=56, below=48))
+    row = Row(Lit(ask, models, 0, 0, spots, (0,)), *[Stack(Lit(ask, models, k, 0, [], (0,))) for k in range(1, len(models))], gap=26)
+    sized = lambda k: says(told["share"][k - 1]) + (f" at the same size. It's {models[k].tall} tall" if told["times"][k] != 1 else "")
+    names = Row(*[Stack(Words(model.name, "label"), Words(sized(k) if k else "the one the others are held against", "note", most=4)) for k, model in enumerate(models)], gap=26)
     near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, spot, named=False) for k in range(len(models))], gap=26), gap=8) for i, spot in enumerate(spots)]
     sentence = f"Lit up where they look different from {models[0].name}."
     return Stack(heading("What changed", sentence), OnPhone(Words(sentence, "note")), Gap(24), row, Gap(14), names, spots and Gap(40), *[box for one in near for box in (one, Gap(36))][:-1])
@@ -84,39 +89,60 @@ def mark(page, x, y, i):
 
 
 class Lit(Drawing):
-    """A version from one side: the first as it is, and any other in grey, lit up where it looks different from the first. Rings show where the close-ups are."""
+    """A version from one side: the first as it is, and any other in grey, lit up where it looks different from the first. Rings show where the close-ups are. beside: the views of the pictures in its row,
+    which all leave as much room as the rings of any of them need over it and under it, so that none runs through words."""
 
-    def __init__(self, ask, models, k, view, spots):
-        told = ask.changed
-        self.spots = spots
+    MOST, LEAST = 620, 24  # units: how tall a picture gets, and how far a ring reaches at least
+
+    def __init__(self, ask, models, k, view, spots, beside=()):
+        told = self.told = ask.changed
+        self.beside = beside
         around, up, (left, foot, right, top) = told["views"][view]
         if k:
-            source = Art("compare._differ:lit", models[k].file, dict(first=models[0].file, moved=told["moved"][k], around=around, up=up, frame=(left, foot, right, top), dim="#d3d7dd", glow=GLOW, stamp=told["prints"][0]))
+            source = Art("compare._differ:lit", models[k].file, dict(first=models[0].file, moved=told["moved"][k], times=told["times"][k], around=around, up=up, frame=(left, foot, right, top), dim="#d3d7dd",
+                                                                    glow=GLOW, stamp=told["prints"][0]))
         else:
             source = Shot(models[0].file, around, up, (left, foot, right, top), floor="")
-        shape = (right - left) / (top - foot)
 
         def draw(page, x, y, wide, tall):
-            across = tall * shape
-            begin = x + (wide - across) / 2
-            page.picture(source, begin, y, across, tall, says=f"{models[k].name}, " + (f"lit up where it looks different from {models[0].name}" if k else "as it is"))
-            for i, spot in enumerate(self.spots):
-                if spot["seen"][view]:
-                    (at, high), = landed([tuple(spot["point"])], around, up)
-                    px, py = begin + (at - left) / (right - left) * across, y + (top - high) / (top - foot) * tall
-                    size = max(24, spot["reach"] / (right - left) * across)
-                    page.line([(px + size * math.cos(turn / 32 * math.pi), py + size * math.sin(turn / 32 * math.pi)) for turn in range(64)], 2.5, "ink", closed=True, z=3)
-                    mark(page, px + size * 0.72, py - size * 0.72, i)
+            unit = self.unit(view, wide)
+            y += self.room(wide)[0]
+            begin = x + (wide - (right - left) * unit) / 2
+            page.picture(source, begin, y, (right - left) * unit, (top - foot) * unit, says=f"{models[k].name}, " + (f"lit up where it looks different from {models[0].name}" if k else "as it is"))
+            for i, (at, high, size) in self.rings(spots, view, unit):
+                px, py = begin + (at - left) * unit, y + (top - high) * unit
+                page.line([(px + size * math.cos(turn / 32 * math.pi), py + size * math.sin(turn / 32 * math.pi)) for turn in range(64)], 2.5, "ink", closed=True, z=3)
+                mark(page, px + size * 0.72, py - size * 0.72, i)
 
-        super().__init__(lambda wide: min(wide / shape, 620), draw)
+        super().__init__(lambda wide: (top - foot) * self.unit(view, wide) + sum(self.room(wide)), draw)
+
+    def unit(self, view, wide):
+        """How many units a metre gets."""
+        left, foot, right, top = self.told["views"][view][2]
+        return min(wide / (right - left), self.MOST / (top - foot))
+
+    def rings(self, spots, view, unit):
+        """Those of these places that can be seen from there, as (which it is, (how far along and how far up its ring lies in metres, how far that reaches in units))."""
+        for i, spot in enumerate(spots):
+            if spot["seen"][view]:
+                yield i, (*landed([tuple(spot["point"])], *self.told["views"][view][:2])[0], max(self.LEAST, spot["reach"] * unit))
+
+    def room(self, wide):
+        """How far the rings of this row reach over their pictures, with their numbers, and under them."""
+        over = under = 0.0
+        for view in self.beside:
+            (_, foot, _, top), unit = self.told["views"][view][2], self.unit(view, wide)
+            for _, (_, high, size) in self.rings(self.told["spots"], view, unit):
+                over, under = max(over, max(size, 0.72 * size + 18) - (top - high) * unit), max(under, size - (high - foot) * unit)
+        return over, under
 
 
 def near_(ask, models, k, spot, named=True):
     """A place close up in one version, as through a magnifying glass."""
     around, up, _ = ask.changed["views"][spot["view"]]
     (dx, dy), = landed([ask.changed["moved"][k]], around, up)
-    (x_, y_), reach = spot["at"], spot["reach"]
-    shot = Shot(models[k].file, around, up, tuple(round(value, 6) for value in (x_ - reach - dx, y_ - reach - dy, x_ + reach - dx, y_ + reach - dy)), floor="")
+    (x_, y_), reach, times = spot["at"], spot["reach"], ask.changed["times"][k]
+    shot = Shot(models[k].file, around, up, tuple(round(value / times, 6) for value in (x_ - reach - dx, y_ - reach - dy, x_ + reach - dx, y_ + reach - dy)), floor="")
 
     def draw(page, x, y, wide, tall):
         size = min(wide, 330)

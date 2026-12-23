@@ -371,7 +371,7 @@ def _followed(objects, grip, points, normals, held):
                 continue
             corners, mine = _points(mesh, world), np.flatnonzero(grip.item == number)
             if number not in held:
-                held[number] = np.unique(np.append(_farthest(corners, 240), np.arange(0, len(corners), max(1, len(corners) // 4000))))
+                held[number] = np.unique(np.append(farthest(corners, 240), np.arange(0, len(corners), max(1, len(corners) // 4000))))
             tips.append(corners[held[number][held[number] < len(corners)]])
             if len(mine) and grip.corners[mine].max() < len(corners):
                 corners = corners[grip.corners[mine]]
@@ -418,16 +418,18 @@ def inside_out(objects):
 
 def outermost(points, ways=240):
     """The points that stick out farthest in so many directions. A frame that holds these holds them all."""
-    return np.asarray(points if len(points) <= ways else points[np.unique(_farthest(points, ways))], float)
+    return np.asarray(points if len(points) <= ways else points[np.unique(farthest(points, ways))], float)
 
 
-def _farthest(points, ways):
-    toward = around(ways).T
+def farthest(points, ways, strip=8192):
+    """Which point sticks out farthest in each of so many directions, by its number. A strip of them at a time, since a master can have millions, and of a size that stays close to the processor, which is
+    several times as fast."""
+    toward, each = around(ways), np.arange(ways)
     best, far = np.zeros(ways, int), np.full(ways, -np.inf)
-    for start in range(0, len(points), 65536):  # a strip at a time, for a master can have millions
-        reach = points[start : start + 65536] @ toward
-        at = reach.argmax(0)
-        reach = reach[at, np.arange(ways)]
+    for start in range(0, len(points), strip):
+        reach = toward @ points[start : start + strip].T
+        at = reach.argmax(1)
+        reach = reach[each, at]
         best, far = np.where(reach > far, at + start, best), np.maximum(far, reach)
     return best
 

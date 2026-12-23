@@ -4,7 +4,7 @@ from functools import partial
 import math
 
 from looks import deep
-from paper import Box, Drawing, Gap, Stack, Words
+from paper import Box, Gap, Stack, Words
 from paper import type as letters
 from photo import Shot, bounds, coats, landed
 from photo import shade as shade_of
@@ -79,6 +79,8 @@ class Strip(Box):
     """Pictures on one floor and at one scale, in one row or in as many as it takes for each to be large enough to see. most: how tall the tallest may get. least: how wide each has to be,
     with what's written under it. below: how much farther down that begins, where a lamp behind the model throws its shadow this way."""
 
+    WORDS = 130  # units that what's written under one has at least
+
     def __init__(self, seen, most=400, least=150, gap=30, style="label", below=0):
         self.seen, self.most, self.least, self.gap, self.style, self.below = [one for one in seen if one], most, least, gap, style, below
         for one in self.seen if below else ():
@@ -91,10 +93,21 @@ class Strip(Box):
             across = math.ceil(len(self.seen) / many)
             rows = [self.seen[at : at + across] for at in range(0, len(self.seen), across)]
             room = wide - self.gap * (across - 1)
-            unit = min(min(room / sum(one.wide for one in row) for row in rows if len(row) == across), self.most / max(one.top - min(one.foot, 0) for one in self.seen))
+            unit = min(min(self.unit(row, wide - self.gap * (len(row) - 1)) for row in rows), self.most / max(one.top - min(one.foot, 0) for one in self.seen))
             seen = max(large.wide, large.top - large.foot) * unit
             if across == 1 or room / across >= self.least and seen >= 0.7 * self.most:
                 return across, unit
+
+    def unit(self, row, room):
+        """How many units a metre can get so that a row fits, where even something as slim as a needle has room for its name."""
+        slim, least = [], min(self.WORDS, room / len(row))
+        while True:
+            broad = [one for one in row if one not in slim]
+            unit = (room - least * len(slim)) / sum(one.wide for one in broad)
+            more = [one for one in broad if one.wide * unit < least - 1e-9]
+            if not more or len(more) == len(broad):
+                return unit
+            slim += more
 
     def rows(self, wide):
         across, unit = self.fit(wide)
@@ -110,7 +123,7 @@ class Strip(Box):
                 left, places = left - one.wide * unit, places - 1
             return left / max(places, 1)
 
-        each = min(even(self.seen[:across]), even(row))
+        each = max(min(even(self.seen[:across]), even(row)), min(self.WORDS, (wide - self.gap * (across - 1)) / across))
         return [max(one.wide * unit, each) for one in row]
 
     def height(self, page, row, unit, wide, across):
@@ -191,23 +204,31 @@ def caption(one, style="label"):
     """What's under a picture: its name, what to see in it, and what its colours stand for."""
     _, coat = coats.parted(one.skin)
     told = coats.COATS.get(coat)
-    return Stack(one.words and Words(one.words, style, "ink", align="middle", most=3), one.note and Words(one.note, "note", align="middle", most=5), told and told.ends and Gap(8), told and told.ends and scale(told))
+    return Stack(one.words and Words(one.words, style, "ink", align="middle", most=3), one.note and Words(one.note, "note", align="middle", most=5), told and told.ends and Gap(8), told and told.ends and Scale(told))
 
 
-def scale(told, thick=8, to=230):
-    """The colours of a coat from one end to the other, and what the ends stand for."""
-    colours = coats.SCALES[told.scale]
+class Scale(Box):
+    """The colours of a coat from one end to the other, and what the ends stand for: beside each other, or one under the other where there's no room for that."""
 
-    def draw(page, x, y, wide, tall):
-        across = min(wide, to)
+    def __init__(self, told, thick=8, to=230):
+        self.colours, self.ends, self.thick, self.to = coats.SCALES[told.scale], told.ends, thick, to
+
+    def fit(self, page, wide):
+        """How wide it gets, how large its words are and how far the second of them is moved down."""
+        across, style = min(wide, self.to), page.style("note")
+        size = style.size * 0.82
+        longs = [letters.width(text, style.face, size, style.spread) for text in self.ends]
+        return across, size * min(1.0, across / max(longs)), size + 4 if sum(longs) + 8 > across else 0
+
+    def tall(self, page, wide):
+        return 4 + self.thick + 28 + self.fit(page, wide)[2]
+
+    def put(self, page, x, y, wide):
+        across, size, down = self.fit(page, wide)
         left = x + (wide - across) / 2
-        page.panel(left, y + 4, across, thick, corner=thick / 2, blend=[(i / (len(colours) - 1), one) for i, one in enumerate(colours)])
-        size = page.style("note").size * 0.82
-        size *= min(1.0, (across - 8) / sum(letters.width(text, page.style("note").face, size) for text in told.ends))
-        for text, at, align in zip(told.ends, (left, left + across), ("left", "right")):
-            page.words(text, at, y + 4 + thick + size + 3, "note", size=size, align=align)
-
-    return Drawing(4 + thick + 28, draw)
+        page.panel(left, y + 4, across, self.thick, corner=self.thick / 2, blend=[(i / (len(self.colours) - 1), one) for i, one in enumerate(self.colours)])
+        for text, at, align, lower in zip(self.ends, (left, left + across), ("left", "right"), (0, down)):
+            page.words(text, at, y + 4 + self.thick + size + 3 + lower, "note", size=size, align=align)
 
 
 class Glass:
