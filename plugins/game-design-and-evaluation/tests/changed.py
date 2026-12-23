@@ -3,20 +3,19 @@
     python3 tests/changed.py                every test that could come out otherwise than when it last passed on this computer
     python3 tests/changed.py --say          only says which those are, and why
     python3 tests/changed.py show looks     only those in test_tools_show.py and test_tools_looks.py
-    python3 tests/changed.py --near         without those that only ask for a list or a table in which something is new or different
     python3 tests/changed.py --minutes 10   begins nothing more once that time is up
-    python3 tests/changed.py --all          every one, as GitHub does it for a release
+    python3 tests/changed.py --all          every one, whatever it goes through
 
-While a test runs, reach/sitecustomize.py notes the functions it goes through, in Blender too, and the files and folders it reads. All of that is kept with what it was like then, so nobody has to say what
-belongs to what. A test is run again if
+While a test runs, reach/sitecustomize.py notes which files of ours are taken in, in Blender too, which of their functions the test goes through, and what else it reads. A test is run again if
 
-  - a function that it went through is different now, or gone
-  - a value, a class or an import is different whose name is used in one of those functions
-  - something new has a name that one of them uses, such as a method that takes the place of an inherited one
+  - what a function does is different now, and the test went through it
+  - anything else is different in a file that was taken in: a value, an import, a class, something new, or how a function is called and what stands over it
   - a file that it read is different, or a folder that it looked into holds other files
-  - it never passed here, or not with this Python and this Blender
+  - something of ours has the name now of something that was asked for and came from elsewhere, or from nowhere
+  - one of the programs that it started didn't say what it went through
+  - it never passed here, or not with this Python, this Blender and this browser
 
-Comments and what functions say about themselves don't count. Names are only compared as words, so this rather runs too much than too little.
+So only a change to what a function does is told from the rest of its file. Everything else counts for all that take the file in, which is often too much and shouldn't be too little.
 """
 import argparse
 import ast
@@ -31,7 +30,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import NamedTuple
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -40,95 +38,60 @@ SCRIPTS = "skills/game-assets/scripts/"
 CACHE = os.environ.get("LOCALAPPDATA") if os.name == "nt" else Path.home() / "Library" / "Caches" if sys.platform == "darwin" else os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
 KEPT = Path(os.environ.get("REACH_KEPT") or Path(CACHE, "game-design-and-evaluation-tests"))
 TIMES = 6  # how many times a test passed are kept, for those who go back and forth between versions
-# Who reads a file only for one thing in it, and who only to tell whether it has changed or to take it along.
-ONLY = {"told.py::about": "ABOUT", "work.py::written": "", "packing.py::imported": "", "packing.py::pack": "", "packing.py::needed": "", "packing.py::<listcomp>": ""}
+ALONG = {"work.py::written", "packing.py::imported", "packing.py::pack", "packing.py::needed", "packing.py::<listcomp>"}  # who reads a file only to tell whether it has changed, or to take it along
+SAYS = {"told.py::about"}  # who reads one of ours only for a value in it, and that counts like taking it in
+RUNS = {"tests/changed.py", "tests/reach/sitecustomize.py", "tests/reach/blender/startup/reach.py"}  # what does the running and the noting
+ASKS = "THROWN", "BROWSER"  # settings that make another test of one
 
 
-class Unit(NamedTuple):
-    """One piece of a file. does: a function. holds: a value, a class or an import, by its name. entry: one of many in a table or a list. rest: what's done when the file is taken in."""
+def pieces(text):
+    """What a file of ours is made of, as (a mark for everything in it but what its functions do, {each function: (a mark for what it does, its first line, its last)})."""
+    tree, found = ast.parse(text), {}
+    mark = lambda *nodes: hashlib.sha256("".join(map(ast.dump, nodes)).encode()).hexdigest()[:16]
 
-    kind: str
-    mark: str  # tells it from another version of itself
-    bound: str  # the name that others use it by
-    names: list  # every word in it that could be the name of something
-    first: int
-    last: int
-
-
-def units(text):
-    """What a file is made of, as {a name for each piece: the Unit}."""
-    found = {}
-
-    def add(name, kind, bound, whole, *nodes):
-        """whole: what it takes up in the file. nodes: what counts of that."""
-        said = "".join(ast.dump(node) for node in nodes)
-        names = {getattr(one, "id", "") or getattr(one, "attr", "") or (one.value if isinstance(getattr(one, "value", None), str) and one.value.isidentifier() else "") for node in nodes for one in ast.walk(node)}
-        lines = [getattr(whole, "lineno", 0), getattr(whole, "end_lineno", 0), *(by.lineno for by in getattr(whole, "decorator_list", ()))]
-        if name in found:  # it's said twice, as a property and what sets it
-            said, names, lines = found[name].mark + said, names | set(found[name].names), [*lines, found[name].first, found[name].last]
-        found[name] = Unit(kind, hashlib.sha256(said.encode()).hexdigest()[:16], bound, sorted(names - {""}), min(lines), max(lines))
+    def yields(node):
+        """Whether whoever calls it gets one thing after the other, so that it does nothing yet."""
+        return isinstance(node, (ast.Yield, ast.YieldFrom)) or not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) and any(map(yields, ast.iter_child_nodes(node)))
 
     def take(body, inside=""):
         for one in body:
-            if isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                says = ast.get_docstring(one, clean=False) is not None
-                add(inside + one.name, "does", one.name, one, *one.decorator_list, one.args, *one.body[says:])
-                for by in one.decorator_list:  # which may put it on a list, with what's said of it there
-                    if isinstance(by, ast.Call):
-                        add(f"@{inside}{one.name}", "entry", getattr(by.func, "id", getattr(by.func, "attr", "")), None, by)
-            elif isinstance(one, ast.ClassDef):
-                add(inside + one.name, "holds", one.name, None, *one.decorator_list, *one.bases, *one.keywords, ast.Name(one.name))
-                take(one.body[ast.get_docstring(one, clean=False) is not None :], inside + one.name + ".")
-            elif isinstance(one, (ast.Import, ast.ImportFrom)):
-                for alias in one.names:
-                    bound = alias.asname or alias.name.partition(".")[0]
-                    words = [ast.Name(word) for word in (alias.name + "." + (getattr(one, "module", "") or "")).split(".")]
-                    add(f"import {inside}{bound}", "holds", bound, None, *words, ast.Constant(getattr(one, "level", 0)))
-            elif isinstance(one, (ast.Assign, ast.AnnAssign)) and all(isinstance(to, (ast.Name, ast.Tuple)) for to in getattr(one, "targets", [getattr(one, "target", None)])):
-                for to in [name for target in getattr(one, "targets", [getattr(one, "target", None)]) for name in ast.walk(target) if isinstance(name, ast.Name)]:
-                    if isinstance(one.value, ast.Dict) and len(one.value.keys) > 1 and all(isinstance(key, ast.Constant) for key in one.value.keys):
-                        for key, value in zip(one.value.keys, one.value.values):
-                            add(f"{inside}{to.id}[{key.value}]", "entry", to.id, value, value)
-                    else:
-                        add(inside + to.id, "holds", to.id, one, one)
-            elif not isinstance(one, ast.Pass) and not (isinstance(one, ast.Expr) and isinstance(one.value, ast.Constant)):
-                add(inside + "rest", "rest", "", None, one)
+            if isinstance(one, ast.ClassDef):
+                take(one.body, f"{inside}{one.name}.")
+            elif isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                name = inside + one.name
+                while name in found:  # as a property and what sets it
+                    name += "'"
+                found[name] = mark(*one.body), min([one.lineno, *(by.lineno for by in one.decorator_list)]), one.end_lineno
+                one.body = [ast.Constant(any(map(yields, one.body)))]  # what's left is how it's called and what stands over it
 
-    tree = ast.parse(text)
-    if (says := ast.get_docstring(tree, clean=False)) is not None:
-        add("__doc__", "holds", "__doc__", None, ast.Constant(says))
     take(tree.body)
-    return found
+    return mark(tree), found
 
 
 class Files:
-    """What our files are like now, and what those were like that a test once went through."""
+    """What everything in our folder is like now. Each is looked at once, so a change made while this runs counts the next time."""
 
     def __init__(self):
-        self.marks, self.known, self.text = {}, {}, {}
+        self.marks, self.text, self.made = {}, {}, {}
 
     def mark(self, name):
-        """What tells a file or what's in a folder from another version of it, or nothing where there's none. It's looked at once, so a change made while this runs counts the next time."""
+        """What tells a file or what's in a folder from another version of it, or nothing where there's none."""
         if name not in self.marks:
             path = HOME / name
-            inside = path.is_dir() and "\n".join(sorted(one.name for one in path.iterdir() if one.name != "__pycache__" and not one.name.startswith(".")))
-            self.text[name] = inside.encode() if path.is_dir() else path.read_bytes() if path.is_file() else b""
-            self.marks[name] = hashlib.sha256(self.text[name]).hexdigest()[:24] if path.exists() else ""
+            if path.is_dir():
+                data = "\n".join(sorted(one.name for one in path.iterdir() if one.name != "__pycache__" and not one.name.startswith("."))).encode()
+            else:
+                data = path.read_bytes() if path.is_file() else None
+            self.marks[name] = "" if data is None else hashlib.sha256(data).hexdigest()[:24]
+            if name.endswith(".py"):
+                self.text[name] = data
         return self.marks[name]
 
-    def units(self, name, mark=None):
-        """What a file is made of now, or was made of when it had that mark. Nobody can say it of one that was never written down."""
-        mark = self.mark(name) if mark is None else mark
-        if mark not in self.known:
-            kept = KEPT / "files" / f"{mark}.json"
-            if kept.is_file():
-                self.known[mark] = {name: Unit(*one) for name, one in json.loads(kept.read_text(encoding="utf-8")).items()}
-            elif mark and mark == self.mark(name):
-                self.known[mark] = units(self.text[name])
-                keep(kept, self.known[mark])
-            else:
-                self.known[mark] = {}
-        return self.known[mark]
+    def pieces(self, name):
+        """What it's made of, as it was when its mark was taken."""
+        if name not in self.made:
+            self.made[name] = pieces(self.text[name]) if self.mark(name) else ("", {})
+        return self.made[name]
 
 
 def keep(file, what):
@@ -139,43 +102,24 @@ def keep(file, what):
     rough.replace(file)
 
 
-def why(test, record, files):
-    """Why a test could come out otherwise than when that was written down, as (whether it's near, what's different), or nothing if it can't."""
-    far = None
-    for name, (mark, only) in record["read"].items():
+def why(record, files):
+    """Why a test could come out otherwise than when that was written down, or nothing if it can't."""
+    for name, mark in record["read"].items():
         if files.mark(name) != mark:
-            if only and (one := files.units(name).get(only)) and (old := files.units(name, mark).get(only)) and one.mark == old.mark:
-                continue
-            if not (HOME / name).is_dir():
-                return True, f"reads {short(name)}"
-            far = far or (False, f"asks what there is in {short(name)}")
-    different = [name for name, mark in record["files"].items() if files.mark(name) != mark]
-    if not different:
-        return far
-    ran, then = {name: set(some) for name, some in record["ran"].items()}, {name: files.units(name, mark) for name, mark in record["files"].items()}
-    puts = {one.bound for some in then.values() for name, one in some.items() if name[0] == "@"}  # what puts functions on a list, by standing over them, which happens for everybody
-    words = {word for name in ran for one in ran[name] - puts if one in then[name] for word in then[name][one].names}
-    held = [one for some in then.values() for one in some.values() if one.kind in ("holds", "entry")]
-    while more := {word for one in held if one.bound in words for word in one.names} - words:  # what goes into a value counts as well
-        words |= more
-    for name in different:
-        old, new = then[name], files.units(name)
-        for one in sorted(old.keys() | new.keys()):
-            was, now = old.get(one), new.get(one)
-            if was and now and was.mark == now.mark:
-                continue
-            what, went = now or was, one in ran.get(name, ())
-            if what.kind == "rest" or went or what.kind == "does" and not was and what.bound in words:
-                return True, f"{'loads' if what.kind == 'rest' else 'goes through' if went else 'could now go through'} {short(name)}" + f": {one}" * (what.kind != "rest")
-            if what.kind == "holds" and what.bound in words and (one != "__doc__" or any("__doc__" in old[by].names for by in ran.get(name, ()) if by in old)):
-                return True, f"uses {short(name)}: {one}"
-            lists = {what.bound} if one[0] != "@" else {word for some in then.values() if what.bound in some for word in some[what.bound].names if word in some}
-            if what.kind == "entry" and lists & words:
-                its = one.strip("@]").replace("[", ".").rpartition(".")[2].lower().replace("-", "_")
-                far = (True, f"is about {short(name)}: {one}") if its and its in test.lower() else far or (False, f"asks for a list with {short(name)}: {one}")
-                if far[0]:
-                    return far
-    return far
+            return f"looks into {short(name)}"
+    for name, (mark, rest, ran) in record["files"].items():
+        if files.mark(name) == mark:
+            continue
+        now, does = files.pieces(name)
+        if now != rest:
+            return f"takes in {short(name)}"
+        for function, mark in ran.items():
+            if does[function][0] != mark:
+                return f"goes through {short(name)}: {function}"
+    for file in (home + name.replace(".", "/") + end for home in record["homes"] for name in record["wants"] for end in (".py", "/__init__.py")):
+        if file not in record["files"] and files.mark(file):
+            return f"could now take in {short(file)}"
+    return ""
 
 
 def short(name):
@@ -219,55 +163,60 @@ def one(names):
     """Runs some tests of one class. That's done in a program of its own, so that what's only done once belongs to nobody but them."""
     began, tests = time.monotonic(), unittest.defaultTestLoader.loadTestsFromNames(names)
     result = unittest.TextTestRunner(verbosity=0, resultclass=Told).run(tests)
-    Path(os.environ["REACH"], "went.json").write_text(json.dumps([result.went, time.monotonic() - began, result.wrong()]), encoding="utf-8")
+    Path(os.environ["REACH"], "went.json").write_text(json.dumps([result.went, time.monotonic() - began]), encoding="utf-8")
     return 0 if result.wasSuccessful() else 1
 
 
-def run(names, files, seen):
-    """The same from outside. Gives back [(test, how it went, seconds)] and what was said, and keeps what each went through that passed. seen: gets every function that one of them went through."""
+def run(names, files):
+    """The same from outside. Gives back [(test, how it went, seconds)] and what was said, and keeps what each went through that passed. If anything at all went wrong, nothing is kept of any of them."""
     with tempfile.TemporaryDirectory(prefix="reach-") as folder:
         Path(folder, "now").write_text("class", encoding="utf-8")
         env = dict(os.environ, REACH=folder, REACH_HOME=str(HOME), BLENDER_SYSTEM_SCRIPTS=str(HERE / "reach" / "blender"), PYTHONDONTWRITEBYTECODE="1")
         env["PYTHONPATH"] = os.pathsep.join([str(HERE / "reach"), *filter(None, [os.environ.get("PYTHONPATH")])])
         done = subprocess.run([sys.executable, "-X", "faulthandler", __file__, "--one", *names], cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         told = Path(folder, "went.json")
-        went, whole, wrong = json.loads(told.read_text(encoding="utf-8")) if told.exists() else ([], 0, 1)
+        went, whole = json.loads(told.read_text(encoding="utf-8")) if told.exists() else ([], 0)
+        went = [tuple(one) for one in went]
+        if done.returncode:
+            if not any(how == "failed" for _, how, _ in went):  # something round the tests, such as what a class clears up at its end
+                went.append((names[0].rpartition(".")[0], "failed", 0.0))
+            return went, done.stdout + f"it ended with {done.returncode} before it was done\n" * (not told.exists())
         shared, now = whole - sum(seconds for *_, seconds in went), Files()
         for k, (test, how, seconds) in enumerate(went):
-            record = gathered([*Path(folder).glob("class.*"), *Path(folder).glob(f"{k}.*")], files)
-            seen.update((name, unit) for name, some in record["ran"].items() for unit in some)
-            if how == "passed" and record.pop("blind"):
+            if how != "passed":
+                continue
+            record, unseen = gathered([*Path(folder).glob("class.*"), *Path(folder).glob(f"{k}.*")], files)
+            if unseen:
                 went[k] = test, "passed unseen", seconds
-            elif how == "passed" and any(now.mark(name) != files.mark(name) for name in (*record["files"], *record["read"])):
+            elif any(now.mark(name) != files.mark(name) for name in (*record["files"], *record["read"])):
                 went[k] = test, "passed meanwhile", seconds
-            elif how == "passed":
+            else:
                 keep_record(test, dict(record, seconds=seconds, shared=shared, **{"with": about(record["blender"])}))
-    missing = [(name, "failed", 0.0) for name in names if name not in {test for test, *_ in went}] if wrong else []
-    return [tuple(one) for one in went] + missing, done.stdout + f"it ended with {done.returncode} before it was done\n" * (not told.exists())
+    return went, done.stdout
 
 
 def gathered(notes, files):
-    """What all those notes say, in the way it's kept."""
-    ran, read, starts, inside, blind = {}, {}, 0, 0, False
-    for note in notes:
-        for line in note.read_text(encoding="utf-8").splitlines():
-            what, *more = line.split("\t")
-            if what == "ran":
-                lines = ran.setdefault(more[0], set())
-                lines |= {int(more[1])} - {0}
-            elif what in ("read", "listed") and ONLY.get(more[1], more[1]) != "":
-                only = ONLY.get(more[1], "")
-                read[more[0]] = "" if only != read.get(more[0], only) else only
-            starts, inside, blind = starts + (what == "starts"), inside + (what == "inside"), blind or what == "blind"
-    units = {name: {unit for line in lines for unit, one in files.units(name).items() if one.kind != "rest" and one.first <= line <= one.last} for name, lines in ran.items() if files.mark(name)}
-    return dict(files={name: files.mark(name) for name in units}, ran={name: sorted(some) for name, some in units.items()}, read={name: (files.mark(name), only) for name, only in read.items()},
-                blender=starts > 0, blind=blind or starts > inside)
+    """What all those notes say, in the way it's kept, and whether one of the programs didn't say what it went through."""
+    said = [line.split("\t") for note in notes for line in note.read_text(encoding="utf-8").splitlines()]
+    all_ = lambda *whats: [more for what, *more in said if what in whats]
+    ran = {}
+    for name, line in all_("ran"):
+        ran.setdefault(name, set()).add(int(line))
+    loaded = {name for name, *_ in all_("loaded")} | {name for name, by in all_("read") if by in SAYS} | ran.keys()
+    read = {name: files.mark(name) for name, by in all_("read") if by not in SAYS | ALONG}
+    there = {number for _, number, _ in all_("began")}
+    unseen = bool(all_("blind")) or sum(by in there for *_, by in all_("began")) < len(all_("starts"))
+    made = {}
+    for name in sorted(loaded - RUNS):
+        rest, does = files.pieces(name)
+        made[name] = files.mark(name), rest, {function: mark for function, (mark, first, last) in does.items() if any(first <= line <= last for line in ran.get(name, ()))}
+    return dict(files=made, read=read, **{f"{what}s": sorted({name for name, in all_(what)}) for what in ("want", "home")}, blender=any(kind == "blender" for kind, *_ in all_("began", "starts"))), unseen
 
 
 @functools.lru_cache(maxsize=None)
 def about(blender):
     """What it ran with, which it has to pass with again when that's another."""
-    known = dict(python=sys.version.split()[0], system=sys.platform)
+    known = dict(python=sys.version, system=sys.platform, **{name: os.environ.get(name, "") for name in ASKS})
     if blender:
         sys.path.insert(0, str(HOME / SCRIPTS))
         import look
@@ -279,8 +228,8 @@ def about(blender):
 
 def keep_record(test, record):
     file = KEPT / "tests" / f"{test}.json"
-    old = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
-    keep(file, [record, *(one for one in old if (one["files"], one["read"]) != (record["files"], json.loads(json.dumps(record["read"]))))][:TIMES])
+    old, new = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else [], json.loads(json.dumps(record))
+    keep(file, [new, *(one for one in old if any(one[what] != new[what] for what in ("files", "read", "with")))][:TIMES])
 
 
 def every(names=()):
@@ -300,7 +249,6 @@ def main(argv):
     p.add_argument("files", nargs="*", metavar="NAME", help="only the tests in these files, as show for test_tools_show.py, or in test_tools_show.Show")
     p.add_argument("--say", action="store_true", help="only say what would be run, and why")
     p.add_argument("--all", action="store_true", help="run every one, whatever it goes through")
-    p.add_argument("--near", action="store_true", help="leave out those that only ask for a list or a table in which something is new or different")
     p.add_argument("--minutes", type=float, default=1e9, metavar="M", help="begin nothing more after so many minutes")
     p.add_argument("--blenders", type=int, default=2, metavar="N", help="how many tests that need Blender run at a time (default 2, each of which takes a few GB of memory)")
     args = p.parse_args(argv)
@@ -308,16 +256,11 @@ def main(argv):
     for path in HOME.rglob("*"):  # all of it now, since somebody may go on working while the tests run
         if "__pycache__" not in path.parts:
             files.mark(path.relative_to(HOME).as_posix())
-    kept = {test: json.loads(file.read_text(encoding="utf-8")) if (file := KEPT / "tests" / f"{test}.json").is_file() else [] for test in tests}
-    fresh = {(name, unit) for name in ours() for unit, one in files.units(name).items() if one.kind == "does" and not name.startswith("tests/")} - known(kept, files)
-    todo, far = {}, []
-    for test, records in kept.items():
-        now = [why(test, one, files) for one in records if one["with"] == about(one["blender"])]
-        reason = (True, "is new here" if not records else "never passed with this Python and this Blender") if not now else None if None in now else min(now, key=lambda one: one[0])
-        if args.all or reason and (reason[0] or not args.near):
-            todo[test] = reason[1] if reason else "all of them are asked for"
-        elif reason:
-            far.append(test)
+    kept, todo = {test: records(test) for test in tests}, {}
+    for test, known in kept.items():
+        now = [why(one, files) for one in known if one["with"] == about(one["blender"])]
+        if args.all or not now or all(now):
+            todo[test] = "all of them are asked for" if args.all else now[0] if now else "never passed with this Python, this Blender and this browser" if known else "is new here"
     takes = lambda test: kept[test][0]["seconds"] if kept[test] else 5.0
     print(f"{len(todo)} of {len(tests)} tests can come out otherwise than when they passed" + (f". In turn they take about {clock(sum(map(takes, todo)))}" if todo else ""), flush=True)
     reasons = {}
@@ -333,43 +276,50 @@ def main(argv):
         chunks.setdefault((test.rpartition(".")[0], not kept[test] or kept[test][0]["blender"]), []).append(test)
     shared = lambda some: max((kept[test][0]["shared"] for test in some if kept[test]), default=0)
     order = sorted(chunks.items(), key=lambda pair: shared(pair[1]) + sum(map(takes, pair[1])))
-    went, late, seen = [], [], set()
+    went, late = [], []
 
     def do(some):
         if time.monotonic() - began > args.minutes * 60:
             late.extend(some)
             return
-        out, said = run(sorted(some, key=takes), files, seen)
+        out, said = run(sorted(some, key=takes), files)
         went.extend(out)
-        bad = [test for test, how, _ in out if how == "failed"]
-        print(f"{'FAILED' if bad else 'passed'}  {some[0].rpartition('.')[0].removeprefix('test_tools_')}: {len(out)} in {clock(sum(seconds for *_, seconds in out))}" + (f"\n{said}" if bad else ""), flush=True)
+        bad = any(how == "failed" for _, how, _ in out)
+        print(f"{'FAILED' if bad else 'passed'}  {some[0].rpartition('.')[0].removeprefix('test_tools_')}: {len(some)} in {clock(sum(seconds for *_, seconds in out))}" + (f"\n{said}" if bad else ""), flush=True)
 
     with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as plain, ThreadPoolExecutor(args.blenders) as heavy:
         for job in [(heavy if blender else plain).submit(do, some) for (_, blender), some in order]:
             job.result()
     bad = sorted(test for test, how, _ in went if how == "failed")
+    many = lambda what: sum(how == what for _, how, _ in went)
     print(f"\n{sum(how != 'failed' for _, how, _ in went)} passed and {len(bad)} failed in {clock(time.monotonic() - began)}")
-    for text, some in (("left out, since all they go through is as it was when they passed", len(tests) - len(todo) - len(far)), ("left out, since they only ask for a list with something else in it", len(far)),
-                       ("left out, since the time was up", len(late)), ("that skipped themselves run again the next time", sum(how == "skipped" for _, how, _ in went)),
-                       ("that passed run again the next time, since their Blender is older than Python 3.12 and can't say what it goes through", sum(how == "passed unseen" for _, how, _ in went)),
-                       ("that passed run again the next time, since a file that they go through was changed meanwhile", sum(how == "passed meanwhile" for _, how, _ in went))):
+    for text, some in (("left out, since all they go through is as it was when they passed", len(tests) - len(todo)), ("left out, since the time was up", len(late)),
+                       ("that skipped themselves run again the next time", many("skipped")), ("that passed left something at work and run again the next time", many("left something at work")),
+                       ("that passed run again the next time, since a program that they started can't say what it goes through, as Blender 4.5", many("passed unseen")),
+                       ("that passed run again the next time, since a file that they go through was changed meanwhile", many("passed meanwhile"))):
         if some:
             print(f"{some} {text}")
-    if unseen := sorted(fresh - seen) if not (args.files or late or args.near) else []:
-        print(f"no test goes through these {len(unseen)}, which are new or different: " + ", ".join(f"{short(name)}: {unit}" for name, unit in unseen[:20]) + ", ..." * (len(unseen) > 20))
+    if not (args.files or late):
+        untested(files, tests)
     print("\n".join(f"FAILED {test}" for test in bad))
     return 1 if bad else 0
 
 
-def ours():
-    """Every file of ours with functions in it."""
-    return sorted(path.relative_to(HOME).as_posix() for path in HOME.rglob("*.py") if "__pycache__" not in path.parts)
+def records(test):
+    """What was kept of the last few times that it passed."""
+    file = KEPT / "tests" / f"{test}.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
 
 
-def known(kept, files):
-    """Every function that a test went through as it is now."""
-    return {(name, unit) for records in kept.values() for one in records for name, some in one["ran"].items() if (now := files.units(name)) and (old := files.units(name, one["files"][name]))
-            for unit in some if unit in now and unit in old and now[unit].mark == old[unit].mark}
+def untested(files, tests):
+    """Names the functions that are new or do something else since the last time that all was run, and that no test goes through. Then all of them are known."""
+    now = {f"{name}: {function}": mark for name in list(files.text) if name.startswith(SCRIPTS) for function, (mark, *_) in files.pieces(name)[1].items()}
+    place = KEPT / "known.json"
+    known = json.loads(place.read_text(encoding="utf-8")) if place.is_file() else now
+    seen = {f"{name}: {function}" for test in tests for one in records(test)[:1] for name, (*_, ran) in one["files"].items() for function in ran}
+    if new := sorted(short(one) for one, mark in now.items() if known.get(one) != mark and one not in seen):
+        print(f"no test goes through these {len(new)}, which are new or different: " + ", ".join(new[:20]) + ", ..." * (len(new) > 20))
+    keep(place, now)
 
 
 def clock(seconds):
@@ -377,4 +327,7 @@ def clock(seconds):
 
 
 if __name__ == "__main__":
-    sys.exit(one(sys.argv[2:]) if sys.argv[1:2] == ["--one"] else main(sys.argv[1:]))
+    if sys.argv[1:2] == ["--one"]:
+        sys.path.insert(0, str(HERE))
+        sys.exit(one(sys.argv[2:]))
+    sys.exit(main(sys.argv[1:]))

@@ -44,9 +44,11 @@ def without(text, one):
 def going_through(name, unit):
     """The tests that went through a function when they passed last, those that take least first, each as (how many seconds it takes, its name)."""
     files, found = changed.Files(), []
+    rest, does = files.pieces(name)
     for file in (changed.KEPT / "tests").glob("*.json"):
-        record = changed.json.loads(file.read_text(encoding="utf-8"))[0]
-        if unit in record["ran"].get(name, ()) and record["files"].get(name) == files.mark(name):
+        record = changed.records(file.stem)[0]
+        _, was, ran = record["files"].get(name, ("", "", {}))
+        if was == rest and unit in ran and ran[unit] == does[unit][0]:
             found.append((record["seconds"], file.stem))
     return sorted(found)
 
