@@ -107,7 +107,7 @@ On the twelve pictures, 36 answers for each row and model:
 
 **It has to say whose work it means.** Shown a design that somebody had sent as the thing to build, all 12 answers with the line picked the design apart. Begun with "if you made this", none did.
 
-**It works where it stands.** Read in a guide just before, it reached 33 of 36, against 30 of 36 for that guide without it. As a hook that adds it whenever a picture is opened, 34 of 36. A line that a tool prints reaches only what that tool makes.
+**It works where it stands.** With Opus at low, read in a guide just before, it reached 33 of 36, against 30 of 36 for that guide without it. As a hook that adds it whenever a picture is opened, 34 of 36. Haiku named the fault in 25 of 36 answers with the line at the end of a helper's brief, in 62 of 96 with it beside the picture and in 7 of 36 with the guide alone. A line that a tool prints reaches only what that tool makes.
 
 ## A tool can write such a list
 
@@ -158,4 +158,4 @@ Each part of the second series and everything outside pictures had its own rule,
 - Whether faults go missing in long real work, in any material.
 - What an agent does whose turn ends while it waits and that is woken by a message, perhaps with several jobs running.
 - Whether other model families lose faults in pictures.
-- Whether such a line leads to better finished work.
+- Whether such a line leads to better finished work. Judges preferred what Haiku had made with it beside every picture in two of seven pairs, and a rule about missing parts made that three. Only four of those seven sessions had opened the plugin that carries it. A [larger package that contained it](what-a-handover-leaves-out.md#the-comparison-as-a-whole) won 8 of 16 pairs. Neither settles it.
