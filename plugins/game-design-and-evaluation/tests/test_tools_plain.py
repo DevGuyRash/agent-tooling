@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -208,7 +209,7 @@ class Again(unittest.TestCase):
             leave = staticmethod(lambda: None)
 
         works = work.Works.__new__(work.Works)
-        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), **more)
+        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), can=None, over=False, **more)
         works.hand = lambda: works.hands.append(Blender()) or works.hands[-1]
         return works
 
@@ -247,6 +248,52 @@ class Again(unittest.TestCase):
                     if kind == "take":
                         self.assertEqual([names for _, names in asked], [["one.png", "two.png"], ["two.png"]][: len(asked)])
                     asked.clear()
+
+    def test_whoever_stops_it_does_not_wait_for_what_was_left_to_do(self):
+        """A Blender that's stopped isn't one that went down, so no other goes on with its work."""
+        begun, stopped = [], threading.Event()
+
+        def does(job, heard):
+            begun.append(job["frames"])
+            if job["frames"] == [0]:  # which is somebody at the keyboard, once the other is at work
+                while len(begun) < 2:
+                    time.sleep(0.01)
+                raise KeyboardInterrupt
+            self.assertTrue(stopped.wait(20))
+            return False
+
+        works = self.works("auto", does)
+        works.at_once = 2
+        with mock.patch.object(work.Works, "__exit__", lambda *_: stopped.set()), self.assertRaises(KeyboardInterrupt):
+            works.together([dict(kind="film", frames=[0]), dict(kind="film", frames=[1])], lambda *_: None)
+        self.assertEqual(begun, [[0], [1]])
+
+    def test_whether_it_can_draw_as_a_game_does_is_asked_once(self):
+        """A Blender that ends over it has answered as well. No other is asked after it, whatever it's to draw, and none is kept from a card that Cycles can use."""
+        asked = []
+
+        def does(answer):
+            def one(job, heard):
+                asked.append((job["kind"], job["asked"]))
+                if job["asked"] == "gpu":  # it looks for a card, and doesn't ask
+                    return True
+                heard(dict(kind="asks"))
+                if answer is None:
+                    return False
+                heard(dict(kind="quick", quick=answer))
+                return True
+
+            return one
+
+        for answer in True, False, None:
+            works = self.works("auto", does(answer))
+            self.assertEqual([works.quick(), works.quick()], [bool(answer)] * 2)
+            self.assertEqual(works.together([dict(kind="film", frames=[0]), dict(kind="film", frames=[1])], lambda *_: None), [])
+            self.assertEqual(asked, [("quick", "auto")] + [("film", "auto" if answer else "gpu")] * 2)
+            asked.clear()
+        works = self.works("auto", does(None))
+        self.assertEqual(works.together([dict(kind="take", models=[]), dict(kind="take", models=[])], lambda *_: None), [])
+        self.assertEqual(asked, [("take", "auto"), ("take", "gpu"), ("take", "gpu")])
 
     def test_the_last_try_of_a_blender_that_goes_down_is_without_the_graphics_card(self):
         """Without a word that anybody knows, since a Blender that a card takes down may say anything or nothing."""

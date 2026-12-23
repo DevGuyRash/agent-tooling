@@ -13,6 +13,13 @@ from . import coats, drawing
 SAID = "::"  # what the lines begin with that a Blender at work means for whoever started it
 
 
+def say(kind, **what):
+    """Such a line."""
+    print("\n" + SAID + json.dumps(dict(kind=kind, **what)), flush=True)  # by itself, since Blender may have left one open
+
+
+
+
 class Shot(NamedTuple):
     """One picture of one model. How many dots it has is settled by the page it's for, which never asks for more than it shows."""
 

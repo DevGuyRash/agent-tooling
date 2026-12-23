@@ -152,6 +152,8 @@ class Works:
         self.noted = set()  # what was said already about how pictures were made
         self.slow = set()  # films that the processor draws, since the way a game draws gave up on them
         self.taken = set()  # the pictures that were taken since this began, which --fresh needn't take again
+        self.over = False  # somebody stopped it, so no Blender begins any more
+        self.can = None  # whether this computer can draw the way a game does, once a Blender has been asked. One that ended over it can't
 
     def __enter__(self):
         return self
@@ -166,6 +168,8 @@ class Works:
     def hand(self):
         """A Blender that has nothing to do."""
         with self.lock:
+            if self.over:
+                raise InterruptedError("it was stopped")
             free = next((hand for hand in self.hands if not hand.busy), None)
             if free is None:
                 free = Hand(self.blender, self.scratch, self.trace)
@@ -174,23 +178,30 @@ class Works:
         return free
 
     def together(self, jobs, heard):
-        """Has jobs done, a few at once. heard: gets each thing that's said about one, and the job. Whatever goes wrong with one is said once all have had their turn."""
+        """Has jobs done, a few at once. heard: gets each thing that's said about one, and the job. Whatever goes wrong with one is said once all have had their turn. A job that says "once" is a
+        question, and a Blender that ends over it has answered."""
         faults = []
 
         def one(job, tries=1, done=(), before=(), asked=self.engine):
             """before: what went wrong with it where a graphics card had given up. asked: what somebody asked for to draw with, or "cpu" once the cards have had their tries."""
-            said, done, hand = [], set(done), self.hand()
+            said, done, hand, last = [], set(done), self.hand(), ""
             free = self.engine == "auto" and job.get("engine", "auto") == "auto"
 
             def listen(told):
-                if told["kind"] == "failed":
+                nonlocal last
+                last = told["kind"]
+                if last == "failed":
                     said.append(told)
                 elif "done" in told:
                     done.add(told["done"])
                 with self.lock:
                     heard(told, job)
 
-            there = hand.do(dict(job, seed=self.seed, up=self.up, asked=asked), listen, self.tell)
+            there = hand.do(dict(job, seed=self.seed, up=self.up, asked="gpu" if asked == "auto" and self.can is False else asked), listen, self.tell)
+            if self.over:  # that Blender didn't go down, it was sent home
+                return
+            if not there and last == "asks":
+                self.can = False
             lost = tries < 3 and free and any(LOST in told["why"] for told in said)
             with self.lock:
                 gone = (not there or hand.worn or lost) and hand in self.hands
@@ -206,7 +217,7 @@ class Works:
                 for told in said:
                     began = first.get(told["file"], told["why"])
                     faults.append(told if began == told["why"] else dict(told, why=f"{told['why']}\nBefore that: {began}"))
-            elif tries == 3:
+            elif tries == 3 or job.get("once"):
                 faults.append(dict(kind="failed", file=job.get("model", ""), why="Blender stopped before it was done:\n" + "\n".join(hand.tail)))
             else:
                 # Other programs that fill the graphics card, such as a game, can take a Blender down with everything it was doing. A fresh one goes on from there, with no other beside it
@@ -218,7 +229,9 @@ class Works:
         try:
             for done in [pool.submit(one, job) for job in jobs]:
                 done.result()
-        except BaseException:  # whoever stops this stops every Blender at work, and none begins any more
+        except BaseException:  # whoever stops this stops every Blender at work
+            with self.lock:
+                self.over = True
             pool.shutdown(wait=False, cancel_futures=True)
             self.__exit__()
             raise
@@ -485,10 +498,12 @@ class Works:
         return [str(place if self.steady(file) else self.aside(place)) for place, file in zip(places, files)]
 
     def quick(self):
-        """Whether this computer can draw the way a game does."""
-        told = {}
-        self.together([dict(kind="about", engine="quick")], lambda said, job: told.update(said) if said["kind"] == "about" else None)
-        return bool(told.get("quick"))
+        """Whether this computer can draw the way a game does. It's asked once."""
+        if self.can is None:
+            told = {}
+            self.together([dict(kind="quick", once=True)], lambda said, job: told.update(said))
+            self.can = bool(told.get("quick"))
+        return self.can
 
     # --- the page ------------------------------------------------------------------------------------------------------------------------
 

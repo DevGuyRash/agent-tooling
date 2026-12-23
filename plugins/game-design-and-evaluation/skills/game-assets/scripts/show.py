@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Show 3D models at their best: a page of pictures, sides and numbers, for one model or for any number side by side.
 
+Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py lantern.glb. Without a Python of your own, Blender does: blender -b -P show.py -- lantern.glb
+
   show.py lantern.glb                              lantern.png: the thing itself, every side, what's under its colours, how big it is, how it moves, its numbers
   show.py lantern.glb -o lantern.html              the same page for a browser, in one file that anybody can open. The model in it can be turned
   show.py lantern.glb -o lantern.mp4               a film that loops: the model turns in front of its name and moves if it can. --light and --world film it there
@@ -22,7 +24,7 @@
   show.py --pack show-anywhere.py                  all of this in one file, for somebody who only has Blender
 
 Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
-them or one for each. Needs Blender, on PATH or named in BLENDER.
+them or one for each. Needs Blender, where its installer puts it, on PATH or named in BLENDER.
 """
 import argparse
 import os
@@ -30,6 +32,8 @@ from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
+if str(Path(__file__).resolve().parent) not in sys.path:  # Blender starts this without saying where it lies
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import asking  # noqa: E402
 import facts.limits as limits  # noqa: E402

@@ -73,6 +73,8 @@ Beside a model you make with these commands lies a small file with its name, suc
 python3 skills/game-assets/scripts/show.py goblin.glb
 ```
 
+Under Windows it's `py` instead of `python3`, here and in every other example.
+
 That writes `goblin.png`. The goblin stands large in front of its own name, on a page whose colours are made to go with it. Below are every side of it, what it looks like in grey clay and as bare triangles, how big it is beside a person, how it moves, and what it asks of a machine, each number on a scale from light to heavy. Parts that have nothing to show are left out, and the last lines say what they would take.
 
 - **For a browser.** `-o goblin.html` makes the same page as one file that anybody can open, on a phone too. The model in it is the real one, whatever kind of file it came from. Take hold of it and turn it, look at it in clay or as triangles, and play its movements. Up to eight turn together, and between two versions of one thing there's a cut that you can move. Whoever gets the page gets the model with it, so only pass it on where you'd pass on the file.
@@ -102,7 +104,7 @@ To give it to somebody who has nothing but Blender, `--pack show-anywhere.py` pu
 python3 show-anywhere.py goblin.glb
 ```
 
-A computer without a Python can use the one inside Blender: `blender -b -P show-anywhere.py -- goblin.glb`.
+A computer without a Python can use the one inside Blender: `blender -b -P show-anywhere.py -- goblin.glb`. Where Blender isn't on `PATH`, call it by its whole path. In the PowerShell of Windows that's `& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"`, and on a Mac `/Applications/Blender.app/Contents/MacOS/Blender`.
 
 ## What you need
 

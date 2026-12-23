@@ -64,6 +64,29 @@ NAMED = """if True:
             except TypeError:
                 pass
 """
+# Has no card that Cycles could use, and ends as soon as it's asked whether it can draw the way a game does.
+ENDS = """if True:
+    import os, sys
+    sys.path.insert(0, os.environ["KIT"])
+    from gde import look
+    import studio
+    print("Blender", file=open(os.environ["STARTED"], "a"))
+    look.device = lambda *kinds: "CPU"
+    studio.auto_engine = lambda work: os.abort()
+"""
+# Two cards that Cycles is offered, of which one is only imitated, and that one by itself. Says for whoever chooses cards here which ones it takes.
+CARDS = """
+from types import SimpleNamespace as Some
+import bpy
+from gde import look
+import worlds.draw
+for names in ("Apple M3 Max", "Apple Paravirtual device"), ("Apple Paravirtual device",):
+    for choose in look.device, worlds.draw._card:
+        cards = [Some(name=name, type="METAL", use=False) for name in names] + [Some(name="Apple M3 Max", type="CPU", use=True)]
+        some = Some(devices=cards, get_devices=lambda: None, compute_device_type="")
+        look.bpy = worlds.draw.bpy = Some(context=Some(scene=bpy.context.scene, preferences=Some(addons={"cycles": Some(preferences=some)})))
+        print("TAKES", choose() not in ("CPU", False), [card.name for card in cards if card.use and card.type != "CPU"])
+"""
 # And a card that draws as many pictures as AFTER says and gives up on the next, as one does that other programs fill meanwhile. Blender sets a card up for as long as the preferences name it, also where
 # the processor is to draw. Nobody has listed its words, since Blender has some twenty for that and the makers of the cards have theirs.
 GIVES_UP = NAMED + """
@@ -213,13 +236,35 @@ class Show(unittest.TestCase):
         done = subprocess.run([sys.executable, KIT / "look.py", "Staged.blend", "--facts"], text=True, capture_output=True, cwd=self.work, timeout=600)
         self.assertRegex(done.stdout, r"12 triangles")
 
-    def giving_up(self, after=0):
-        """What has the command draw with a Blender whose graphics card gives up after so many pictures."""
+    def blender(self, first, **env):
+        """What has the command work with a Blender in which something else happens first."""
         blender = self.work / "blender"
-        blender.write_text(f"#!{sys.executable}\nimport os, sys\nat = sys.argv.index('-P')\nos.execvp({BLENDER!r}, ['blender', *sys.argv[1:at], '--python-expr', {GIVES_UP!r}, *sys.argv[at:]])\n",
-                           encoding="utf-8")
+        blender.write_text(f"#!{sys.executable}\nimport os, sys\nat = sys.argv.index('-P')\nos.execvp({BLENDER!r}, ['blender', *sys.argv[1:at], '--python-expr', {first!r}, *sys.argv[at:]])\n", encoding="utf-8")
         blender.chmod(0o755)
-        return {**os.environ, "BLENDER": str(blender), "KIT": str(KIT), "AFTER": str(after)}
+        return {**os.environ, "BLENDER": str(blender), "KIT": str(KIT), **env}
+
+    def giving_up(self, after=0):
+        """One whose graphics card gives up after so many pictures."""
+        return self.blender(GIVES_UP, AFTER=str(after))
+
+    def test_a_blender_that_ends_when_it_is_asked_for_graphics_draws_all_the_same(self):
+        """As it does under Windows without a graphics card. What it has said of itself until then holds, and it's asked only once, since each time costs another Blender."""
+        started, small = self.work / "started.txt", ("--quality", "draft", "--wide", "160", "--jobs", "1")
+        env = self.blender(ENDS, STARTED=str(started))
+        for asked in ("--check", "Dice.glb"), ("Dice.glb", "-o", "dice.mp4", "--seconds", "0.5", "--fps", "4", *small), ("Dice.glb", "-o", "dice.png", "--parts", "cover", *small):
+            with self.subTest(asked[-1]):
+                told = self.show(*asked, env=env)
+                self.assertEqual(len(started.read_text().split()), 2)  # the one that ends, and another that goes on without asking
+                started.unlink()
+                if asked[0] == "--check":
+                    self.assertIn("ready", told.splitlines())
+                    self.assertRegex(told, r"(?m)^Blender: \d+\.\d+\.\d+ at .*couldn't say what it draws with")
+
+    def test_a_card_that_is_only_imitated_is_left_alone(self):
+        """As a Mac inside another computer has one, which Cycles waits for without end."""
+        (self.work / "cards.py").write_text(CARDS, encoding="utf-8")
+        done = subprocess.run([sys.executable, KIT / "run.py", self.work / "cards.py"], text=True, capture_output=True, timeout=600)
+        self.assertEqual([line for line in done.stdout.splitlines() if line.startswith("TAKES")], ["TAKES True ['Apple M3 Max']"] * 2 + ["TAKES False []"] * 2, done.stdout + done.stderr)
 
     def test_a_picture_that_the_graphics_card_gives_up_on_is_drawn_by_the_processor(self):
         for after in 0, 1:

@@ -40,7 +40,7 @@ SHEETS = (2, 768, 512), (4, 384, 1024), (2, 512, 512)  # how many side by side, 
 
 
 def auto_engine(work):
-    """Don't even start a graphics context on Linux hosts without device access, or without the library that Blender opens one with. It would end there and then."""
+    """Don't even start a graphics context on Linux hosts without device access, or without the library that Blender opens one with, or under Windows without a card. It would end there and then."""
     if sys.platform.startswith("linux") and not (
         any(
             os.access(node, os.R_OK | os.W_OK)
@@ -49,6 +49,8 @@ def auto_engine(work):
         )
         and _is_there("libEGL.so.1")
     ):
+        return "cpu"
+    if sys.platform == "win32" and not _has_card():
         return "cpu"
     # EEVEE needs this context anyway. A device node alone can still give software graphics.
     marker = work / "gpu"
@@ -63,6 +65,20 @@ def auto_engine(work):
         pass
     marker.unlink()
     return "cpu"
+
+
+def _has_card():
+    """Whether Windows knows of a graphics card. Whatever it shows pictures with where there's none is called Microsoft's."""
+
+    class Device(ctypes.Structure):
+        _fields_ = [("cb", ctypes.c_uint32), ("name", ctypes.c_wchar * 32), ("called", ctypes.c_wchar * 128), ("state", ctypes.c_uint32), ("id", ctypes.c_wchar * 128), ("key", ctypes.c_wchar * 128)]
+
+    device, k = Device(cb=ctypes.sizeof(Device)), 0
+    while ctypes.windll.user32.EnumDisplayDevicesW(None, k, ctypes.byref(device), 0):
+        if device.called and not device.called.startswith("Microsoft"):
+            return True
+        k += 1
+    return False
 
 
 def _is_there(library):

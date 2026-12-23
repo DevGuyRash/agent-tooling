@@ -11,12 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import bpy  # noqa: E402
 
-from photo import SAID, chance, taking, upright  # noqa: E402
+from photo import chance, say, taking, upright  # noqa: E402
 import scene  # noqa: E402
-
-
-def say(kind, **what):
-    print("\n" + SAID + json.dumps(dict(kind=kind, **what)), flush=True)  # on a line of its own, since Blender may have left one open
 
 
 def why(error):
@@ -163,14 +159,18 @@ def call(job):
 
 
 def about(job):
-    """What this Blender is and what it draws with."""
+    """What this Blender is, and then what it draws with, since some end over that question."""
     from photo.taking import renderer
 
-    import studio
-
-    engine = renderer("auto" if job["engine"] == "quick" else job["engine"])
+    say("about", version=list(bpy.app.version))
+    engine = renderer(job["engine"])
     cards = [one.name for one in bpy.context.preferences.addons["cycles"].preferences.devices if one.use] if engine == "gpu" else []
-    say("about", version=list(bpy.app.version), engine=engine, card=", ".join(dict.fromkeys(cards)), quick=studio.auto_engine(Path(bpy.app.tempdir)) == "eevee")
+    say("about", engine=engine, card=", ".join(dict.fromkeys(cards)))
+
+
+def quick(job):
+    """Whether it can draw the way a game does."""
+    say("quick", quick=taking.like_a_game())
 
 
 def hand(job):
@@ -198,7 +198,7 @@ def memory():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 
 
-JOBS = {"read": read, "outside": outside, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about}
+JOBS = {"read": read, "outside": outside, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about, "quick": quick}
 
 if __name__ == "__main__":
     for line in sys.stdin:

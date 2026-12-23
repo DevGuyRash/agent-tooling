@@ -95,19 +95,7 @@ def _cycles(place, samples, fine, card):
 
 def _card():
     """Whether a graphics card can do the counting. OptiX comes first because these places are made of many copies, which its ray tracing goes through several times as fast."""
-    preferences = bpy.context.preferences.addons["cycles"].preferences
-    for kind in ("OPTIX", "METAL", "HIP", "ONEAPI", "CUDA"):
-        try:
-            preferences.compute_device_type = kind
-        except TypeError:
-            continue  # this Blender was built without it
-        preferences.get_devices()
-        found = [one for one in preferences.devices if one.type == kind]
-        if found:
-            for one in preferences.devices:
-                one.use = one.type == kind
-            return True
-    return False
+    return look.device(("OPTIX", "METAL", "HIP", "ONEAPI", "CUDA")) != "CPU"
 
 
 def picture(path, width, height):
