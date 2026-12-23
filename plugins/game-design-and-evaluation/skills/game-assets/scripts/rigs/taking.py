@@ -1,13 +1,15 @@
 """Takes a picture, and sees to it that one came of it with everything in it.
 
 When a graphics card has no room left, the renderer that follows rays writes a line about it, hands over a black or a grainy picture and goes on as if
-nothing had happened. So this listens to what is written while a picture is made, and tries again on the processor. The renderer that draws as games do
-doesn't even write a line. It leaves out what found no room, a trunk or a whole head, and the next picture may be right again. So there a small second
-look has to show the same. Where nothing helps this refuses and says why.
+nothing had happened. So this listens to what is written while a picture is made, and tries again on the processor. Or it stops with an error. Blender
+has some twenty messages for that and the makers of the cards have theirs, so this doesn't try to know them: whatever goes wrong while a card draws, the
+processor tries before anybody gives up, and a fault that isn't the card's it finds as well. The renderer that draws as games do doesn't even write a
+line. It leaves out what found no room, a trunk or a whole head, and the next picture may be right again. So there a small second look has to show the
+same. Where nothing helps this refuses and says why.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import ctypes
 import os
 from pathlib import Path
@@ -23,30 +25,37 @@ import numpy as np
 
 BLOCKS = 48  # across a picture, to compare two of them by
 ROOM = "Make room on the graphics card, or ask for a smaller picture"
-FULL = re.compile(  # how the renderers and the denoiser say that a graphics card is full
+FULL = re.compile(  # how the renderers and the denoiser say in a line that a graphics card is full
     r"out of (?:gpu|device|video|graphics)?[ _]?(?:and [a-z ]+)?memory|OUT_OF_(?:DEVICE_|HOST_)?MEMORY|failed to (?:build|create) (?:optix|cuda|hip|metal|oneapi)|error running denoiser",
     re.IGNORECASE,
 )
+UNSAVED = "cannot save"  # what Blender says of a picture that it has drawn and can't put into its file, which no other renderer can either
 
 
-def take(work=None, sure=True):
+def take(work=None, sure=True, few=None):
     """Render what is set up, and give what somebody should know about how the picture was made, or nothing. work: what renders, unless it's to be
-    bpy.ops.render.render(write_still=True). sure: whether to look again, small, where the renderer doesn't say what it left out. Whatever is wrong with a
-    picture that didn't come out is raised as a RuntimeError."""
+    bpy.ops.render.render(write_still=True). sure: whether to look again, small, where the renderer doesn't say what it left out. few: how often to look at
+    each dot where the processor has to draw instead of a graphics card, which takes it many times as long. Whatever is wrong with a picture that didn't
+    come out is raised as a RuntimeError."""
     scene, begun = bpy.context.scene, time.time()
     work = work or (lambda: bpy.ops.render.render(write_still=True))
     scene.update_tag()  # Blender doesn't notice when a script changes a setting of Cycles, and where it keeps its data it would go on with the old one
     trouble, cycles = _tried(work), scene.cycles
     if trouble and scene.render.engine == "CYCLES":  # what is changed here stays for the pictures that follow, or each would fail first
-        full = f"the graphics card had no room for it ({trouble}), so the processor "
+        gave_up = f"the graphics card gave up on it ({trouble}), so the processor "
         if re.search("denois|oidn", trouble, re.IGNORECASE) and cycles.denoising_use_gpu:
             cycles.denoising_use_gpu = False
             if not (trouble := _tried_anew(work)):
-                return full + "took the grain out of it"
+                return gave_up + "took the grain out of it"
         if trouble and cycles.device != "CPU":
-            cycles.device, cycles.denoising_use_gpu = "CPU", False
-            if not (trouble := _tried_anew(work)):
-                return full + "drew it, which takes longer"
+            cycles.device, cycles.denoising_use_gpu, cycles.samples = "CPU", False, min(few or cycles.samples, cycles.samples)
+            try:
+                trouble = _tried_anew(work)
+            except RuntimeError as error:
+                begins = "" if UNSAVED in str(error) else "the picture did not come out: "  # after which somebody may try again
+                raise RuntimeError(f"{begins}{_words(error)}. Before that the graphics card gave up on it: {trouble}") from error
+            if not trouble:
+                return gave_up + "drew it, which takes longer"
     if trouble:
         raise RuntimeError(f"the picture did not come out: {trouble}. {ROOM}, for fewer samples or for the processor")
     path = _written()
@@ -71,9 +80,8 @@ def _all_there(work, path):
 
 
 def _again_small():
-    with small(4 * BLOCKS, 4) as path, _nothing_kept():
-        bpy.ops.render.render(write_still=True)
-        return _blocks(path)
+    with small(4 * BLOCKS, 4) as path:
+        return None if _tried_anew(lambda: bpy.ops.render.render(write_still=True)) else _blocks(path)
 
 
 def _same(one, other):
@@ -145,18 +153,25 @@ def _tried_anew(work):
 
 
 def _tried(work):
-    """Do it, and give what went wrong with the graphics card meanwhile, if anything did."""
-    with _overheard() as said:
+    """Do it, and give what went wrong meanwhile, if it may be the graphics card's doing. Where a card draws any error may be, but for one about saving. Where the processor draws an error is
+    raised, unless it's about a full card all the same."""
+    failed = ""
+    with _overheard() as said, nullcontext() if _by_card() else _put_away():
         try:
             work()
         except RuntimeError as error:
-            if not FULL.search(str(error)):
+            if UNSAVED in str(error) or not (_by_card() or FULL.search(str(error))):
                 raise
-            said.append(str(error))
-    lines = [line.strip().rpartition("Error: ")[2] for text in said for line in text.splitlines() if FULL.search(line)]
+            failed = _words(error) or "it didn't say why"
+    lines = [_words(line) for text in (failed, *said) for line in text.splitlines() if FULL.search(line)]
     if lines:
         return next((line for line in lines if "memory" in line.lower()), lines[0])
-    return _spoilt()
+    return failed or _spoilt()
+
+
+def _words(error):
+    """What an error says, once and without what Blender puts before it. As an error it comes twice."""
+    return re.split(r"Error: |\| ERROR ", str(error).strip())[-1]
 
 
 def broken(path):
@@ -189,11 +204,28 @@ def _written():
     return path if render.image_settings.file_format in ("PNG", "JPEG", "OPEN_EXR", "WEBP", "TIFF") else None
 
 
+def _by_card():
+    """Whether a graphics card is to draw. Only the renderer that follows rays can do without."""
+    scene = bpy.context.scene
+    return scene.render.engine != "CYCLES" or scene.cycles.device != "CPU"
+
+
+@contextmanager
+def _put_away():
+    """Meanwhile Blender's preferences name no graphics card. It sets up the one they name even where the processor is to draw, and where that card is full this fails too. They belong to whoever
+    uses this Blender, who may save them at any time, so right afterwards they're as they were."""
+    cards = bpy.context.preferences.addons["cycles"].preferences
+    named, cards.compute_device_type = cards.compute_device_type, "NONE"
+    try:
+        yield
+    finally:
+        cards.compute_device_type = named
+
+
 def _spoilt():
     """What is wrong with the picture that was just written, where the graphics card drew one."""
-    scene, path = bpy.context.scene, _written()
-    drawn = scene.render.engine != "CYCLES" or scene.cycles.device != "CPU"
-    return broken(path) if drawn and path else ""
+    path = _written()
+    return broken(path) if path and _by_card() else ""
 
 
 

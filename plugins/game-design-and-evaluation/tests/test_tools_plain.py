@@ -199,48 +199,102 @@ class Asked(unittest.TestCase):
 
 
 class Again(unittest.TestCase):
+    def works(self, engine, does, **more):
+        """Works that somebody asked to draw with that engine, whose Blenders do what this says. It's given the job and what to tell with, and gives back whether it's still there."""
+        class Blender:
+            worn = busy = False
+            tail = ["Bye"]
+            do = staticmethod(lambda job, heard, tell: does(job, heard))
+            leave = staticmethod(lambda: None)
+
+        works = work.Works.__new__(work.Works)
+        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), **more)
+        works.hand = lambda: works.hands.append(Blender()) or works.hands[-1]
+        return works
+
     def test_a_job_that_stopped_goes_on_where_it_was(self):
         """What's done is what Blender has said is done, and not what lies there, which may be older."""
         with tempfile.TemporaryDirectory() as folder:
             done, left, shade = (str(Path(folder, name)) for name in ("done.png", "left.png", "shade.png"))
             Path(left).touch()
             shots = [dict(path=done), dict(path=done, shade=shade), dict(path=left)]
-            job = work.rest(dict(kind="take", engine="auto", models=[dict(model="a", shots=shots), dict(model="b", shots=shots[:1])]), {done}, "cpu")
-            self.assertEqual((job["models"], job["engine"]), ([dict(model="a", shots=shots[1:])], "cpu"))
-            job = work.rest(dict(kind="film", engine="gpu", folder=folder, frames=[0, 1, 2]), {1}, "cpu")
-            self.assertEqual((job["frames"], job["engine"]), ([0, 2], "gpu"))  # what somebody asked for by name stays
+            job = work.rest(dict(kind="take", models=[dict(model="a", shots=shots), dict(model="b", shots=shots[:1])]), {done})
+            self.assertEqual(job["models"], [dict(model="a", shots=shots[1:])])
+            self.assertEqual(work.rest(dict(kind="film", folder=folder, frames=[0, 1, 2]), {1})["frames"], [0, 2])
             job = work.rest(dict(kind="read", models=[dict(file="a", out=done), dict(file="b", out=left)]), {done})
             self.assertEqual([one["file"] for one in job["models"]], ["b"])
 
-    def test_what_a_full_graphics_card_loses_is_drawn_by_the_processor(self):
+    def test_what_a_graphics_card_gives_up_on_is_drawn_by_the_processor_unless_somebody_wants_that_card(self):
+        """Pictures and the pictures of a film, which say what draws them, and what a function of somebody's own draws or measures while a model is read, which doesn't."""
         asked = []
 
-        class Blender:
-            """One whose graphics card has room for the first picture and for no other."""
-            worn = busy = False
+        def does(job, heard):
+            asked.append((job["asked"], [Path(one["path"]).name for some in job.get("models", ()) for one in some.get("shots", ())]))
+            if job["asked"] == "cpu":
+                return True
+            for some in job.get("models", ()):  # its card has room for the first picture and for no other
+                heard(dict(kind="took", done=some["shots"][0]["path"])) if "shots" in some else None
+            heard(dict(kind="failed", file="a", why=f"RuntimeError: {work.LOST}: out of memory"))
+            return True
 
-            def do(self, job, heard, tell):
-                paths = [one["path"] for some in job["models"] for one in some["shots"]]
-                asked.append((job["engine"], [Path(path).name for path in paths]))
-                for path in paths[: None if job["engine"] == "cpu" else 1]:
-                    heard(dict(kind="took", done=path))
-                if job["engine"] != "cpu":
-                    heard(dict(kind="failed", file="a", why=f"RuntimeError: {work.LOST}: out of memory"))
+        shots = [dict(path=f"/nowhere/{name}.png") for name in ("one", "two")]
+        jobs = dict(take=dict(kind="take", models=[dict(model="a", shots=shots)]), film=dict(kind="film", frames=[0]))
+        for kind, told in {**jobs, "call": dict(kind="call", kept=dict(engine="auto")), "read": dict(kind="read", models=[])}.items():
+            for engine in "auto", "gpu":
+                with self.subTest(kind=kind, engine=engine):
+                    faults = self.works(engine, does).together([dict(told, engine=engine) if kind in jobs else told], lambda said, job: None)
+                    self.assertEqual((len(faults), [by for by, _ in asked]), (0, ["auto", "cpu"]) if engine == "auto" else (1, ["gpu"]))
+                    if kind == "take":
+                        self.assertEqual([names for _, names in asked], [["one.png", "two.png"], ["two.png"]][: len(asked)])
+                    asked.clear()
+
+    def test_the_last_try_of_a_blender_that_goes_down_is_without_the_graphics_card(self):
+        """Without a word that anybody knows, since a Blender that a card takes down may say anything or nothing."""
+        for engine, faults, tries in ("auto", 0, ["auto", "auto", "cpu"]), ("gpu", 1, ["gpu"] * 3):  # what somebody asked for by name stays
+            asked = []
+            works = self.works(engine, lambda job, heard: asked.append(job["asked"]) or job["asked"] == "cpu")
+            self.assertEqual(len(works.together([dict(kind="film", engine=engine, frames=[0])], lambda told, job: None)), faults)
+            self.assertEqual(asked, tries)
+
+    def test_what_neither_can_draw_is_said_as_the_processor_said_it_last_and_as_it_began(self):
+        first = f"{work.LOST}: no camera. Before that the graphics card gave up on it: Bye"
+        for last, says in ("the disk is full", f"the disk is full\nBefore that: {first}"), (first, first):
+            def does(job, heard):
+                for file in ("a", "came out after all") if job["asked"] == "auto" else ("a",):
+                    heard(dict(kind="failed", file=file, why=first if job["asked"] == "auto" else last))
                 return True
 
-            def leave(self):
-                asked.append("left")
+            faults = self.works("auto", does).together([dict(kind="take", engine="auto", models=[])], lambda told, job: None)
+            self.assertEqual([(told["file"], told["why"]) for told in faults], [("a", says)])
+
+    def test_a_film_that_the_graphics_give_up_on_is_drawn_anew_from_its_beginning(self):
+        """Where nobody asked for the way a game draws. What it has drawn so far looks different from what the processor draws, so none of it may stay, and nor may it be mixed later on."""
+        drew = []
+
+        def together(jobs, heard):
+            for job in jobs:
+                drew.append((job["engine"], job["frames"]))
+                for i in job["frames"][: 2 if job["engine"] == "quick" else None]:
+                    Path(job["folder"], f"{i:05d}.png").write_bytes(job["engine"].encode())
+                    heard(dict(kind="took", done=i), job)
+            return [dict(kind="failed", file="a", why="gone")] if jobs[0]["engine"] == "quick" else []
 
         with tempfile.TemporaryDirectory() as folder:
-            works = work.Works.__new__(work.Works)
-            works.__dict__.update(at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=print)
-            works.hand = lambda: works.hands.append(Blender()) or works.hands[-1]
-            shots = [dict(path=str(Path(folder, name))) for name in ("one.png", "two.png", "three.png")]
-            for engine, faults in ("auto", 0), ("gpu", 1):
-                self.assertEqual(len(works.together([dict(kind="take", engine=engine, models=[dict(model="a", shots=shots)])], lambda told, job: None)), faults)
-                self.assertEqual(asked, [("auto", ["one.png", "two.png", "three.png"]), "left", ("cpu", ["two.png", "three.png"])] if engine == "auto" else [("gpu", ["one.png", "two.png", "three.png"])])
-                asked.clear()
-
+            works = self.works("auto", None, shelf=work.Shelf(Path(folder, "kept"), "0" * 16, folder), identity=lambda file: "a", quick=lambda: True, steady=lambda file: True, together=together)
+            told = dict(model="a", frames=4, seconds=1)
+            made = works.frames(told, [3])
+            self.assertEqual(works.frames(told), made)
+            self.assertEqual(drew, [("quick", [3]), ("cpu", [3]), ("cpu", [0, 1, 2])])
+            works.slow.clear()
+            (made / "00002.png").unlink()
+            works.frames(told)
+            self.assertEqual(drew[3:], [("quick", [2]), ("cpu", [0, 1, 2, 3])])
+            self.assertEqual({path.read_bytes() for path in made.iterdir()}, {b"cpu"})
+            works.engine = "quick"  # and this is what somebody asked for
+            (made / "00002.png").unlink()
+            works.fresh, works.taken = True, set()
+            with self.assertRaises(work.Trouble):
+                works.frames(told)
 
     def test_a_film_that_is_put_aside_twice_is_whole_the_second_time(self):
         """An inspection takes some pictures of a film first and then all of them, and none are kept where somebody saves the model meanwhile."""

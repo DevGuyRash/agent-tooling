@@ -134,6 +134,9 @@ class Film(unittest.TestCase):
             self.run_kit("film.py", "Ball.glb", "--clip", "Dance", "-o", old)
         self.assertEqual(old.read_bytes(), b"the film from before")
 
+    def test_a_second_try_goes_over_what_the_first_one_left(self):
+        self.assertIn("FILMED TWICE", self.run_kit("run.py", HERE / "twice.py", "Ball.glb"))
+
 
 if __name__ == "__main__":
     unittest.main()

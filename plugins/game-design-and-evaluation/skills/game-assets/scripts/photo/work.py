@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import signal
 import subprocess
@@ -24,7 +23,7 @@ from .shelf import Shelf
 
 HERE = Path(__file__).resolve().parent
 QUALITIES = "draft", "good", "best"
-LOST = "the picture did not come out"  # what the rigs say where a graphics card has no room for one
+LOST = "the picture did not come out"  # what the rigs say where a graphics card gave up on one, and the processor after it
 
 
 def digest(*parts):
@@ -122,9 +121,9 @@ class Hand:
         shutil.rmtree(self.home, ignore_errors=True)
 
 
-def rest(job, done, engine=""):
+def rest(job, done):
     """What's left of a job that stopped on the way. done: what Blender has said is done, files by their paths and pictures of a film by their numbers. What lies there without that may be older, or
-    half of something. engine: what is to draw it now, where nobody asked for one."""
+    half of something."""
     if job["kind"] == "take":
         lacks = lambda one: any(one.get(name) and one[name] not in done for name in ("path", "shade"))
         job = dict(job, models=[dict(some, shots=left) for some in job["models"] if (left := [one for one in some["shots"] if lacks(one)])])
@@ -132,7 +131,7 @@ def rest(job, done, engine=""):
         job = dict(job, frames=[i for i in job["frames"] if i not in done])
     elif job["kind"] in ("read", "rig"):
         job = dict(job, models=[one for one in job["models"] if one["out"] not in done])
-    return dict(job, engine=engine) if engine and job.get("engine") == "auto" else job
+    return job
 
 
 class Works:
@@ -151,6 +150,7 @@ class Works:
         self.made = {}  # what each of them is made of, by its name from there, and when it was last seen to be so, as {its file: (names, on time.time())}
         self.restless = set()  # models that somebody saved again while their pictures were taken, and was told so
         self.noted = set()  # what was said already about how pictures were made
+        self.slow = set()  # films that the processor draws, since the way a game draws gave up on them
         self.taken = set()  # the pictures that were taken since this began, which --fresh needn't take again
 
     def __enter__(self):
@@ -177,8 +177,10 @@ class Works:
         """Has jobs done, a few at once. heard: gets each thing that's said about one, and the job. Whatever goes wrong with one is said once all have had their turn."""
         faults = []
 
-        def one(job, tries=1, done=()):
+        def one(job, tries=1, done=(), before=(), asked=self.engine):
+            """before: what went wrong with it where a graphics card had given up. asked: what somebody asked for to draw with, or "cpu" once the cards have had their tries."""
             said, done, hand = [], set(done), self.hand()
+            free = self.engine == "auto" and job.get("engine", "auto") == "auto"
 
             def listen(told):
                 if told["kind"] == "failed":
@@ -188,8 +190,8 @@ class Works:
                 with self.lock:
                     heard(told, job)
 
-            there = hand.do(dict(job, seed=self.seed, up=self.up), listen, self.tell)
-            lost = tries < 3 and job.get("engine") == "auto" and any(LOST in told["why"] for told in said)
+            there = hand.do(dict(job, seed=self.seed, up=self.up, asked=asked), listen, self.tell)
+            lost = tries < 3 and free and any(LOST in told["why"] for told in said)
             with self.lock:
                 gone = (not there or hand.worn or lost) and hand in self.hands
                 if gone:
@@ -197,18 +199,20 @@ class Works:
                 hand.busy = False
             if gone:
                 hand.leave()
-            if lost:  # the graphics card had no room for a picture, and this Blender couldn't go over to the processor either, which a fresh one can
-                one(rest(job, done, "cpu"), 3, done)
+            if lost:  # the graphics card gave up on a picture, and this Blender couldn't go over to the processor either, which a fresh one can
+                one(rest(job, done), 3, done, said, "cpu")
             elif there or said:
-                faults.extend(said)
+                first = {told["file"]: told["why"] for told in before}
+                for told in said:
+                    began = first.get(told["file"], told["why"])
+                    faults.append(told if began == told["why"] else dict(told, why=f"{told['why']}\nBefore that: {began}"))
             elif tries == 3:
                 faults.append(dict(kind="failed", file=job.get("model", ""), why="Blender stopped before it was done:\n" + "\n".join(hand.tail)))
             else:
                 # Other programs that fill the graphics card, such as a game, can take a Blender down with everything it was doing. A fresh one goes on from there, with no other beside it
-                # that has had to begin again, and at last without that card.
-                full = tries == 2 and re.search("out of (gpu )?memory|cuda|hip error|optix", " ".join(hand.tail), re.I)
+                # that has had to begin again, and at last without that card, whatever the Blender said when it went.
                 with self.again if tries == 1 else nullcontext():
-                    one(rest(job, done, "cpu" if full else ""), tries + 1, done)
+                    one(rest(job, done), tries + 1, done, before, "cpu" if free and tries == 2 else asked)
 
         pool = ThreadPoolExecutor(self.at_once)
         try:
@@ -443,6 +447,10 @@ class Works:
             here = len(some) - len(left)
             self.tell(f"taking {len(left)} pictures out of a film" if which is not None else f"filming {len(left)} pictures for {told['seconds']:.3g} s" + (f", {here} here already" if here else ""))
         each = 400  # pictures, after which a fresh Blender goes on, since this one's memory fills up
+
+        def drawn(frames, engine):
+            return self.together([dict(kind="film", model=told["model"], film=told, frames=frames[at : at + each], folder=str(rough), quality=self.quality, engine=engine) for at in range(0, len(frames), each)], heard)
+
         count = Count(len(left), self.tell)
 
         def heard(said, job):
@@ -452,9 +460,15 @@ class Works:
 
         # A film moves, which hides what a slower way of drawing would make better, and it needs hundreds of pictures. So it's drawn the way a game does where that's possible. A background
         # is not: it lives from its light and its shadows, of which a game's way shows few. That takes about twice as long.
-        engine = "quick" if left and self.engine == "auto" and self.quality != "best" and not told.get("world") and self.quick() else self.engine
-        faults = self.together([dict(kind="film", model=told["model"], film=told, frames=left[at : at + each], folder=str(rough), quality=self.quality, engine=engine)
-                                for at in range(0, len(left), each)], heard)
+        engine = "cpu" if folder in self.slow else self.engine
+        if left and engine == "auto" and self.quality != "best" and not told.get("world") and self.quick():
+            engine = "quick"
+        faults = drawn(left, engine)
+        if faults and engine == "quick" != self.engine:  # nobody asked for that, and its pictures look different, so all of them are taken anew
+            self.tell("the graphics here gave up on it, so the processor draws all of it, which takes much longer")
+            self.slow.add(folder)
+            count = Count(len(some), self.tell)
+            faults = drawn(list(some), "cpu")
         if faults:
             raise Trouble("\n".join(dict.fromkeys(f"{os.path.basename(one['file']) or 'Blender'}: {one['why']}" for one in faults)))
         calm = self.steady(told["model"]) and not (told.get("among") and self.restless)  # the others it's held against have been looked at by then: see rigged()

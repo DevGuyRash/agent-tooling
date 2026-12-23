@@ -43,7 +43,7 @@ class Staged(Room):
     def place(self, name, box, views, samples, hidden=True, seconds=None, fps=24, fine=True):
         """Builds a background round whatever stands at the middle of the scene, for these views of it, and has it drawn the way that suits it."""
         place = library("worlds").build(name, *box, views=views, loop=seconds, fps=fps, hidden=hidden, seed=chance.SEED)
-        importlib.import_module("worlds.draw").ready(place, samples, {"gpu": None, "quick": "eevee", "cpu": "cycles"}[self.engine], fine=fine)
+        importlib.import_module("worlds.draw").ready(place, samples, {"gpu": None, "quick": "eevee", "cpu": "cpu"}[self.engine], fine=fine)
         return place
 
     def plan(self, film):

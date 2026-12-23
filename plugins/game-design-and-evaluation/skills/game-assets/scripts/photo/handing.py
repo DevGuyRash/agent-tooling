@@ -298,8 +298,8 @@ def printed(obs, kind):
     whats += ["alpha"] * any(one["Alpha"].links or one["Alpha"].default_value < 1 for one in inputs)
     whats += ["normal"] * any(one["Normal"].links for one in inputs)
     unwrapped(worn)
-    renderer("gpu")
     scene = bpy.context.scene
+    scene.cycles.device = "GPU" if renderer("gpu") == "gpu" else "CPU"
     scene.render.engine, scene.cycles.samples, scene.cycles.use_denoising = "CYCLES", 4, False
     print_of = [as_one(worn, mixed)] if len(worn) > SINGLY else worn
     sheets = {what: sheet(print_of, kind, what) for what in whats}

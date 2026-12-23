@@ -18,6 +18,8 @@ import unittest
 HERE = Path(__file__).resolve().parent / "show"
 KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
 QUICK = "--quality", "draft", "--wide", "800"
+SIX = "--parts", "around", "--sides", "front", "left", "back", "right", "above", "below", "--look", "white", *QUICK  # of a die, each in a strong colour of its own
+PLACE = "--parts", "photo", "--world", "sand-sea", "--quality", "draft", "--wide", "240"
 # A look that draws its own page: a green square with one half cut off it by a shape that's larger than it, and a number that it has read out of the model itself.
 STAMP = """
 from figures import figure
@@ -50,6 +52,43 @@ def square(opened, path, dots, quality, engine, hue):
     image.filepath_raw, image.file_format = path, "PNG"
     image.save()
 """
+# Has Blender's preferences name a graphics card, whether there is one or not: the first kind that this Blender was built for.
+NAMED = """if True:
+    import bpy
+    def named():
+        cards = bpy.context.preferences.addons["cycles"].preferences
+        for kind in "CUDA", "METAL", "HIP", "ONEAPI":
+            try:
+                cards.compute_device_type = kind
+                return kind
+            except TypeError:
+                pass
+"""
+# And a card that draws as many pictures as AFTER says and gives up on the next, as one does that other programs fill meanwhile. Blender sets a card up for as long as the preferences name it, also where
+# the processor is to draw. Nobody has listed its words, since Blender has some twenty for that and the makers of the cards have theirs.
+GIVES_UP = NAMED + """
+    import os, sys
+    sys.path.insert(0, os.environ["KIT"])
+    import cycles
+    from gde import look
+    from joined import library
+    library("worlds")
+    import worlds.draw
+    look.device = worlds.draw._card = lambda: print("WANTED") or named()
+    left = [int(os.environ["AFTER"])]
+    def until(does):
+        def do(engine, *told):
+            print("LOOKS", told[0].scene_eval.cycles.samples)
+            if bpy.context.preferences.addons["cycles"].preferences.compute_device_type != "NONE":
+                left[0] -= 1
+                if left[0] < 0:
+                    engine.report({"ERROR"}, "Gone for a walk (Unknown error)")
+                    return engine.error_set("Gone for a walk (Unknown error)")
+            return does(engine, *told)
+        return do
+    cycles.engine.render, cycles.engine.bake = until(cycles.engine.render), until(cycles.engine.bake)
+"""
+BLENDER = os.environ.get("BLENDER", "blender")
 BROWSER = os.environ.get("BROWSER") or next(filter(None, map(shutil.which, ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge"))), None)
 
 
@@ -84,6 +123,12 @@ class Show(unittest.TestCase):
     def seen(self, page):
         """{a strong colour: how much of the page it covers, how far across there's most of it, and how far down}"""
         return {hue: tuple(map(float, rest)) for hue, *rest in (line.split()[1:] for line in self.looked(page) if line.startswith("SEEN"))}
+
+    def six(self, page):
+        """The colours of a die's sides on such a page, in the order they stand in."""
+        seen = self.seen(page)
+        halfway = sum(down for _, _, down in seen.values()) / len(seen)  # six of them stand in two rows
+        return sorted(seen, key=lambda hue: (seen[hue][2] > halfway, seen[hue][1]))
 
     def white(self, page):
         """How much of a page is white."""
@@ -127,10 +172,8 @@ class Show(unittest.TestCase):
         self.assertLess(mean, 0.05)
 
     def test_each_side_is_where_it_says_it_is(self):
-        self.show("Dice.glb", "-o", "dice.png", "--parts", "around", "--sides", "front", "left", "back", "right", "above", "below", "--look", "white", *QUICK)
-        seen = self.seen("dice.png")
-        halfway = sum(down for _, _, down in seen.values()) / len(seen)  # six of them stand in two rows
-        self.assertEqual(sorted(seen, key=lambda hue: (seen[hue][2] > halfway, seen[hue][1])), ["blue", "green", "red", "yellow", "cyan", "magenta"])
+        self.show("Dice.glb", "-o", "dice.png", *SIX)
+        self.assertEqual(self.six("dice.png"), ["blue", "green", "red", "yellow", "cyan", "magenta"])
 
     def test_several_models_are_seen_from_the_same_places_and_measured_alike(self):
         self.show("First=Crate.glb", "Second=Other.glb", "Dice.glb", "-o", "three.html", "--by", "Ada", "--took", "2 min", "3 min", "4 min", *QUICK)
@@ -169,6 +212,77 @@ class Show(unittest.TestCase):
         self.assertIn("1.00 m", self.words("staged.html"))
         done = subprocess.run([sys.executable, KIT / "look.py", "Staged.blend", "--facts"], text=True, capture_output=True, cwd=self.work, timeout=600)
         self.assertRegex(done.stdout, r"12 triangles")
+
+    def giving_up(self, after=0):
+        """What has the command draw with a Blender whose graphics card gives up after so many pictures."""
+        blender = self.work / "blender"
+        blender.write_text(f"#!{sys.executable}\nimport os, sys\nat = sys.argv.index('-P')\nos.execvp({BLENDER!r}, ['blender', *sys.argv[1:at], '--python-expr', {GIVES_UP!r}, *sys.argv[at:]])\n",
+                           encoding="utf-8")
+        blender.chmod(0o755)
+        return {**os.environ, "BLENDER": str(blender), "KIT": str(KIT), "AFTER": str(after)}
+
+    def test_a_picture_that_the_graphics_card_gives_up_on_is_drawn_by_the_processor(self):
+        for after in 0, 1:
+            with self.subTest(after=after):
+                told = self.show("Dice.glb", "-o", "walk.png", *SIX, env=self.giving_up(after))
+                self.assertIn("(Gone for a walk (Unknown error)), so the processor drew it", told)
+                self.assertEqual(self.six("walk.png"), ["blue", "green", "red", "yellow", "cyan", "magenta"])
+
+    def test_so_is_a_picture_in_a_place(self):
+        told = self.show("Dice.glb", "-o", "far.png", *PLACE, "--trace", env=self.giving_up())
+        self.assertIn("Gone for a walk", told)
+        self.assertTrue(self.seen("far.png"))
+
+    def test_a_picture_of_noise_has_as_much_of_it_as_it_says_whatever_draws_it(self):
+        """The processor looks at each dot less often than a graphics card does, but not where that's what a picture shows."""
+        told = self.show("Dice.glb", "-o", "noise.png", "--parts", "noise", "around", *QUICK, "--trace", env=self.giving_up())
+        looks = list(map(int, re.findall(r"^LOOKS (\d+)", told, re.M)))
+        self.assertLessEqual({1, 4, 16, 64}, set(looks))
+        ordinary = [look for look in looks if look not in (1, 16, 64)]
+        self.assertGreater(len(ordinary), 12)
+        self.assertLessEqual(ordinary.count(max(ordinary)), 2, looks)  # the first of each Blender's, which the card was still asked for
+
+    def test_whoever_asks_for_the_processor_gets_nothing_else(self):
+        """Nobody even asks whether there is a card: for a place and what a model wears that has to be printed before a browser can turn it, for the survey of a map, and for the plan of a film."""
+        env, small = self.giving_up(), ("--quality", "draft", "--wide", "240", "--engine", "cpu", "--trace")
+        for name, *asked in (["slow.html", "Toy.blend", "--parts", "cover", "scene", "--world", "sand-sea"], ["slow.png", "Dice.glb", "--parts", "cover", "--look", "atlas"],
+                             ["slow.mp4", "Dice.glb", "--light", "catalogue", "--seconds", "0.5", "--fps", "4"]):
+            with self.subTest(name=name):
+                told = self.show(*asked, "-o", name, *small, env=env)
+                self.assertIn("LOOKS", told)
+                self.assertNotIn("WANTED", told)
+        self.assertIn('data-model="m0"', (self.work / "slow.html").read_text(encoding="utf-8"))
+
+    def test_a_graphics_card_that_is_taken_away_for_real_is_done_without(self):
+        """What a stand-in can't tell is how Blender itself goes on after that. The card is only taken away from this one."""
+        if sys.platform != "linux" or not shutil.which("cc"):
+            self.skipTest("it takes Linux and a C compiler")
+        taker, asked = self.work / "retain.so", self.work / "asked"
+        subprocess.run(["cc", "-shared", "-fPIC", "-o", taker, HERE / "retain.c", "-ldl"], check=True, capture_output=True, timeout=600)
+        for given in 0, 1:  # to neither of two Blenders, or to one
+            with self.subTest(given=given):
+                asked.unlink(missing_ok=True)
+                told = self.show("Crate.glb", "Dice.glb", "-o", "taken.png", *SIX, "--jobs", "2", env={**os.environ, "LD_PRELOAD": str(taker), "RETAINED": str(asked), "GIVEN": str(given)})
+                if not asked.exists():
+                    self.skipTest("Blender finds no graphics card here that it uses through CUDA")
+                self.assertGreater(asked.stat().st_size, given)
+                self.assertIn("so the processor drew it", told)
+                self.assertLessEqual({"blue", "green", "red", "yellow", "cyan", "magenta"}, set(self.seen("taken.png")))
+
+    def test_nobody_finds_their_graphics_card_put_away(self):
+        """Where it runs inside somebody's own Blender, with preferences that name a card, those are the same afterwards. Blender may save them by itself when it's closed."""
+        own = self.work / "own"
+        (own / "config").mkdir(parents=True)  # or Blender would read those of whoever runs this
+        env = {**self.giving_up(), "BLENDER_USER_RESOURCES": str(own)}
+        subprocess.run([BLENDER, "-b", "--factory-startup", "--python-expr", NAMED + "    print(named(), bpy.ops.wm.save_userpref())"], env=env, check=True, capture_output=True, timeout=600)
+        kept = lambda: {path.relative_to(own): (path.read_bytes(), path.stat().st_mtime_ns) for path in own.rglob("*") if path.is_file()}
+        before = kept()
+        self.assertIn(Path("config", "userpref.blend"), before)
+        self.show("--pack", "anywhere.py")
+        done = subprocess.run([BLENDER, "-b", "-P", self.work / "anywhere.py", "--", "Dice.glb", "-o", "own.png", *SIX], text=True, capture_output=True, cwd=self.work, env=env, timeout=1500)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("so the processor drew it", done.stdout + done.stderr)
+        self.assertEqual(kept(), before)
 
     def test_a_missing_picture_is_said(self):
         self.assertRegex(self.show("Torn.blend", "-o", "torn.png", "--parts", "cover", *QUICK), r"Torn: 1 of its pictures can't be found.*Bark.png")

@@ -172,7 +172,7 @@ def film(work, ask):
     grow = max(1, round(ask["size"][0] / w)) if ask["pixels"] else 1
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - .47
     if ask["kind"] == ".mp4":
-        os.makedirs(os.path.join(work, "all"))
+        os.makedirs(os.path.join(work, "all"), exist_ok=True)      # a try before this one may have left it
     for i in range(len(frames)):
         a = shoot(i)
         if ask["pixels"]:
