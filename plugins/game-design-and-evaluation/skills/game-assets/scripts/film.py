@@ -19,6 +19,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import record
 import run
 
 
@@ -136,7 +137,7 @@ def main():
         sys.exit(a.scene + ": no such file")
     out = os.path.abspath(a.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="film-") as work:
+    with record.timed(a.scene, "rendering", "film.py", file=out, begin=False), tempfile.TemporaryDirectory(prefix="film-") as work:
         made = os.path.join(work, "film" + kind)
         ask = dict(out=made, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
                    fps=a.fps or (12 if a.pixels else 20))

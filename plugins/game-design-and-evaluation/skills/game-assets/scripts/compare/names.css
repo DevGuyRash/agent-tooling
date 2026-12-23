@@ -1,0 +1,5 @@
+.names-tip{position:fixed;left:0;top:0;z-index:6;max-width:280px;padding:7px 11px;border-radius:9px;background:var(--card-ink,#111);color:var(--card-ground,#fff);font:14px/1.35 show-text,system-ui,sans-serif;pointer-events:none;opacity:0}
+.names-tip.there{opacity:1}
+.names-tip b{display:block;font:500 14px/1.35 show-strong,system-ui,sans-serif}
+@media print{.names-tip{display:none}}
+.names-known svg.page{cursor:pointer}

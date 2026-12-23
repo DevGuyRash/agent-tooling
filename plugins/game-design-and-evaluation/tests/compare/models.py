@@ -1,0 +1,66 @@
+"""Small models whose differences are known, because they were made here."""
+
+import math
+from pathlib import Path
+import sys
+
+import bpy
+from mathutils import Matrix
+
+out = Path(sys.argv[-1])
+HUES = dict(red=(0.8, 0.02, 0.02), blue=(0.02, 0.05, 0.9), green=(0.02, 0.6, 0.05), yellow=(0.9, 0.7, 0.02), white=(0.8, 0.8, 0.8))
+
+
+def paint(hue):
+    """A plain material. hue: one of HUES, or red, green and blue as shares of the light."""
+    m = bpy.data.materials.new(str(hue))
+    m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*HUES.get(hue, hue), 1)
+    return m
+
+
+def box(size, place, hue, front=None):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=place)
+    ob = bpy.context.object
+    ob.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    for one in filter(None, (hue, front)):
+        ob.data.materials.append(paint(one))
+    for face in ob.data.polygons:
+        face.material_index = int(bool(front) and face.normal.y < -0.5)
+    return ob
+
+
+def save(name, *boxes):
+    """One file with these boxes in it, each (size, place, hue, front)."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for one in boxes:
+        box(*one)
+    bpy.ops.export_scene.gltf(filepath=str(out / f"{name}.glb"), export_format="GLB")
+
+
+whole = (1, 1, 1), (0, 0, 0.5), "red", "blue"
+save("Plain", whole)
+save("Knob", whole, ((0.16, 0.16, 0.16), (0.58, 0.1, 0.75), "green"))  # on its own left side, three quarters up
+save("Painted", ((1, 1, 1), (0, 0, 0.5), "red", "yellow"))
+save("Moved", ((1, 1, 1), (3, 2, 1.5), "red", "blue"))
+save("Shrunk", ((0.3, 0.3, 0.3), (0, 0, 0.15), "red", "blue"), ((0.048, 0.048, 0.048), (0.174, 0.03, 0.225), "green"))  # the one with the knob, at a scale that went wrong
+
+shop = ((3, 1, 2), (0, 0, 1), "red", None), ((0.8, 0.1, 1.4), (0.8, -0.5, 0.7), "blue", None), ((3.2, 1.2, 0.2), (0, 0, 2.1), "yellow", None)
+save("Shop", *shop)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for one in shop:
+    box(*one)
+bpy.context.view_layer.update()
+for one in bpy.context.scene.objects:  # by hand, since Blender 4.5 and 5 rotate the same request opposite ways
+    one.matrix_world = Matrix.Rotation(math.radians(90), 4, "Z") @ one.matrix_world
+bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="GLB")
+
+(out / "many").mkdir()
+for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ob = box((0.2 * 1.3**i, 0.3, 0.1 + 0.1 * (i % 5)), (0, 0, 0), tuple(0.5 + 0.45 * math.cos(i + k * 2.1) for k in range(3)))
+    for _ in range(i // 3):
+        more = ob.modifiers.new("more", "SUBSURF")
+        more.subdivision_type = "SIMPLE"
+    bpy.ops.export_scene.gltf(filepath=str(out / "many" / f"Thing {i:02}.glb"), export_format="GLB", export_apply=True)

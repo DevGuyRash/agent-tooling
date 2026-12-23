@@ -32,7 +32,6 @@ Requires Python 3.9+ and Blender on PATH or set BLENDER to its executable.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -44,8 +43,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 
+import record
+from record import fingerprint  # noqa: F401, for whoever asks here
+from signing import sign, signed, untouched
 import wants
 from wants import MEANT
 
@@ -56,7 +59,6 @@ PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 STYLES = ("color", "clay", "flat", "night", "wire", "checker", "facing")
 WIDTHS = (800, 1200, 1760)
 TAG = b"tEXtlook.camera.v1\0"
-OURS = b"tEXtSoftware\0game-assets"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -69,36 +71,19 @@ def embed(png, camera):
     )
 
 
-def sign(png):
-    """Say at the end of a picture that these commands drew it, so that nobody takes it for a design."""
-    data = png.read_bytes()
-    said = OURS + b" %08x" % zlib.crc32(data[:-12])
-    png.write_bytes(data[:-12] + struct.pack(">I", len(said) - 4) + said + struct.pack(">I", zlib.crc32(said)) + data[-12:])
-
-
-def signed(picture):
-    """Whether these commands drew it."""
-    with picture.open("rb") as file:
-        file.seek(-min(64, picture.stat().st_size), os.SEEK_END)
-        return OURS in file.read()
-
-
-def untouched(picture):
-    """Whether these commands drew it and nobody has painted on it since."""
-    data = picture.read_bytes()
-    at = data.rfind(OURS)
-    return at > 0 and data[at + len(OURS) :][:9] == b" %08x" % zlib.crc32(data[: at - 4])
-
-
 def named(name, after):
     """Whether something is called after something else, as 'Fox side' and 'Fox-HD' are after 'Fox'."""
     return re.match(re.escape(after) + r"(?![a-z])", name, re.I) is not None
 
 
+def others(model):
+    """What the other models that lie with one are called, but for those called after it or that it's called after, which are the same thing at another time."""
+    return [path.stem for path in model.absolute().parent.iterdir() if path.suffix.lower() in FORMATS.split() and not named(path.stem, model.stem) and not named(model.stem, path.stem)]
+
+
 def drawings(model):
     """The pictures that lie with a model and weren't made by these commands or called after another model there, oldest first, and none where there are many, as among a game's own textures."""
-    beside = model.absolute().parent
-    others = [path.stem for path in beside.iterdir() if path.suffix.lower() in FORMATS.split() and not named(path.stem, model.stem) and not named(model.stem, path.stem)]
+    beside, strange = model.absolute().parent, others(model)
     folders = [beside, beside / "source"] + [beside.parent] * (beside / "before-after.png").is_file()  # game.py puts its copy in a folder of its own
     found = [
         path
@@ -106,7 +91,7 @@ def drawings(model):
         if folder.is_dir()
         for path in folder.iterdir()
         if path.suffix.lower() in PICTURES and path.stem not in ("before-after", "paint", "painted") and path.is_file() and not signed(path)
-        and (named(path.stem, model.stem) or not any(named(path.stem, other) for other in others))
+        and (named(path.stem, model.stem) or not any(named(path.stem, other) for other in strange))
     ]
     return sorted(found, key=lambda path: path.stat().st_mtime) if len(found) <= 12 else []
 
@@ -368,6 +353,35 @@ def parse(argv):
     return args
 
 
+# Each Blender gets a group of its own, so that it can be stopped with all that it started, and with what started it: one out of a package, such as Ubuntu's, is often begun by a script.
+ALONE = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
+
+
+def stop(blender):
+    """Ends a Blender and all that belongs to it, and comes back once it's gone."""
+    if os.name == "nt":
+        blender.kill()
+    for _ in range(200) if os.name != "nt" else ():
+        try:
+            os.killpg(blender.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):  # none of them is left
+            break
+        blender.poll()
+        time.sleep(0.02)
+    blender.wait()
+
+
+def unwind():
+    """Has a command that's asked to stop, or whose terminal is closed, end what's running first, so that Blender stops too and no folder stays behind."""
+
+    def stopped(number, _):
+        raise SystemExit(128 + number)
+
+    for name in "SIGTERM", "SIGHUP":  # Windows has no such thing as the second
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stopped)
+
+
 def find_blender():
     named = os.environ.get("BLENDER")
     found = shutil.which(named or "blender")
@@ -417,7 +431,12 @@ def run_blender(args, scratch, script):
     with (scratch / "blender.log").open("w+b") as log:
         for attempt in range(2):
             (scratch / "request.json").write_text(json.dumps(vars(args)), encoding="utf-8")
-            done = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, check=False)
+            done = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, **ALONE)
+            try:
+                done.wait()
+            except BaseException:
+                stop(done)
+                raise
             if not done.returncode or getattr(args, "engine", None) != "auto" or not (scratch / "gpu").exists():
                 break
             # Even creating a graphics context can terminate Blender on some hosts.
@@ -434,19 +453,12 @@ def run_blender(args, scratch, script):
     return text
 
 
-def fingerprint(path):
-    """Tells one version of a file from the next."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        for block in iter(lambda: file.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def unharmed(read, written):
-    """Stop before anything is written over a file that was read."""
+    """Stop before anything is written over a file that was read, or through a link, which can come along with somebody else's model and lead to anything."""
     read = [f for f in read if os.path.exists(f)]
     for new in written:
+        if os.path.islink(new):
+            raise RuntimeError(f"{new} is a link, and nothing is written through one. Take it away, or give the result another name or folder")
         if os.path.exists(new) and any(os.path.samefile(new, old) for old in read):
             raise RuntimeError(f"{new} is a file this reads, and it stays as it is. Give the result another name or folder")
 
@@ -518,10 +530,11 @@ def main(argv):
                 print(wants.SIDES.format(art=art.name, folder=wants.typed(art.absolute().parent)))
             return 0
         args = parse(argv)
-        with tempfile.TemporaryDirectory(prefix="look-") as work:
-            text = inspect(args, Path(work))
-        if wants.PHOTO in text and len(args.files) == 1 and not args.facts:
-            text = photographed(args, text)
+        with record.timed(args.files, "texturing" if args.to_paint else "testing", "look.py", begin=False):
+            with tempfile.TemporaryDirectory(prefix="look-") as work:
+                text = inspect(args, Path(work))
+            if wants.PHOTO in text and len(args.files) == 1 and not args.facts:
+                text = photographed(args, text)
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -533,12 +546,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-
-    def terminate(number, frame):
-        # Unwind subprocess.run and the private temporary directory on cancellation.
-        raise SystemExit(128 + number)
-
-    signal.signal(signal.SIGTERM, terminate)
+    unwind()
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="replace")

@@ -1,0 +1,106 @@
+{
+  "says": "scanned forest floors, ferns and sorrel, which make the wood of the old one richer",
+  "source": "Poly Haven",
+  "licence": "CC0, free for any use",
+  "page": "https://polyhaven.com",
+  "things": {
+    "materials/forest_ground_04": {
+      "diffuse": "materials/forest_ground_04/forest_ground_04_diffuse.jpg",
+      "rough": "materials/forest_ground_04/forest_ground_04_rough.jpg",
+      "displacement": "materials/forest_ground_04/forest_ground_04_displacement.jpg"
+    },
+    "materials/brown_mud_leaves_01": {
+      "diffuse": "materials/brown_mud_leaves_01/brown_mud_leaves_01_diffuse.jpg",
+      "rough": "materials/brown_mud_leaves_01/brown_mud_leaves_01_rough.jpg",
+      "displacement": "materials/brown_mud_leaves_01/brown_mud_leaves_01_displacement.jpg"
+    },
+    "models/fern_02": {
+      "model": "models/fern_02/fern_02.gltf"
+    },
+    "models/shrub_sorrel_01": {
+      "model": "models/shrub_sorrel_01/shrub_sorrel_01.gltf"
+    }
+  },
+  "files": {
+    "materials/forest_ground_04/forest_ground_04_diffuse.jpg": {
+      "bytes": 4529321,
+      "sha256": "24b8aaf4c8547305d80b0e029ec365219ab1b90748d4ca5651bdc9e75bfde5e6",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_diff_2k.jpg"
+    },
+    "materials/forest_ground_04/forest_ground_04_rough.jpg": {
+      "bytes": 2509805,
+      "sha256": "24194662948424c323c75e0918461ad9d38bc0a275022000144f248b3efb4119",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_rough_2k.jpg"
+    },
+    "materials/forest_ground_04/forest_ground_04_displacement.jpg": {
+      "bytes": 696276,
+      "sha256": "2ab943aedc87e4f258db43365c65d9cb834923c85817bc8fc8262397014a35a5",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_disp_2k.jpg"
+    },
+    "materials/brown_mud_leaves_01/brown_mud_leaves_01_diffuse.jpg": {
+      "bytes": 4539452,
+      "sha256": "29c997d77f56e4ea16d3e998a306be0c17fddb28ab4822657c7cd8249040ffda",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_leaves_01/brown_mud_leaves_01_diff_2k.jpg"
+    },
+    "materials/brown_mud_leaves_01/brown_mud_leaves_01_rough.jpg": {
+      "bytes": 2421908,
+      "sha256": "9556215f5fef905c37cdf19c77aef7822f124890f8fb7dcce65d57c5eafc0ca5",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_leaves_01/brown_mud_leaves_01_rough_2k.jpg"
+    },
+    "materials/brown_mud_leaves_01/brown_mud_leaves_01_displacement.jpg": {
+      "bytes": 1788400,
+      "sha256": "3688c1acc705f604ffdaf956064c898658bcd2d8b0258e437e671390c896abb8",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_leaves_01/brown_mud_leaves_01_disp_2k.jpg"
+    },
+    "models/fern_02/fern_02.gltf": {
+      "bytes": 6899,
+      "sha256": "50540d37531f93fd693d5340d5b3095c9d6d2834fa05c74bea797d54f290cb6a",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/fern_02/fern_02_2k.gltf"
+    },
+    "models/fern_02/fern_02.bin": {
+      "bytes": 176176,
+      "sha256": "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fern_02/fern_02.bin"
+    },
+    "models/fern_02/textures/fern_02_diff_2k.jpg": {
+      "bytes": 993703,
+      "sha256": "9ee18172170728050871772e2cd6d8d37b52f9138e61b49b04486623f9caf84b",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_diff_2k.jpg"
+    },
+    "models/fern_02/textures/fern_02_arm_2k.jpg": {
+      "bytes": 850856,
+      "sha256": "1eaf9bd29e2d83a77ca5d89bdddebcd9216b8b4ba244644580fe5b89bbe713f1",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_arm_2k.jpg"
+    },
+    "models/fern_02/textures/fern_02_nor_gl_2k.jpg": {
+      "bytes": 1365615,
+      "sha256": "dfe1ac4a428d21f7c134411500177d66b8dd800c8fec6f0040c50f44414a777b",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_nor_gl_2k.jpg"
+    },
+    "models/shrub_sorrel_01/shrub_sorrel_01.gltf": {
+      "bytes": 17428,
+      "sha256": "803e54269cd9cd787eef44a797b399e6d7c433e897013602dd3569bf45ceb164",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/shrub_sorrel_01/shrub_sorrel_01_2k.gltf"
+    },
+    "models/shrub_sorrel_01/shrub_sorrel_01.bin": {
+      "bytes": 110936,
+      "sha256": "725f46bf6d330486bf22d4b897fa1d8ef01cdc77a72f1400a3939f86740b4e5d",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/shrub_sorrel_01/shrub_sorrel_01.bin"
+    },
+    "models/shrub_sorrel_01/textures/shrub_sorrel_01_diff_2k.jpg": {
+      "bytes": 1208902,
+      "sha256": "956ea2f96f3d8a1156233b773293fdef8d255ff0e076e69ddb05ff66695e7d4c",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_diff_2k.jpg"
+    },
+    "models/shrub_sorrel_01/textures/shrub_sorrel_01_arm_2k.jpg": {
+      "bytes": 613088,
+      "sha256": "376e8d768a156b6f498df7d639df83056607b5c4c0334b2079a6a8838d52dd2f",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_arm_2k.jpg"
+    },
+    "models/shrub_sorrel_01/textures/shrub_sorrel_01_nor_gl_2k.jpg": {
+      "bytes": 1751781,
+      "sha256": "de0374dcb0c346d1fc9ac4a9babb60b9aa70fc8f55db991f89683dbc949e98a1",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_sorrel_01/shrub_sorrel_01_nor_gl_2k.jpg"
+    }
+  }
+}

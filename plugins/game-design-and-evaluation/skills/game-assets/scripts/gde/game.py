@@ -16,19 +16,23 @@ import struct
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from belongings import drawn_on, mark, near
+from facts import limits, raw
 import measure
 import scene
-import stats
 import wants
-from look import fingerprint, unharmed
+from look import unharmed
 from .unfold import _loops
 from . import coat, door, look, parts, proof, shapes, unfold
+
+PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
 
 def tris(ob):
@@ -1281,7 +1285,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 if _drift(_shape(_posed(g["hi"], bends), _tris(g["hi"])), _posed(lo, bends), _tris(lo)) > max(drift, pixel) * 1.5:      # even loops are worth nothing where they eat a hem or a fingertip
                     lo.data = plain
     # A few small copies are cheaper melted into the rest, many big ones as one mesh placed many times. Each is one more thing to draw, which pays in a place, where most are out of sight
-    role = stats.guess(dict(extent=np.ptp(np.concatenate([parts.points(o) for o in masters]), 0), bones=len(arm.data.bones) if arm else 0))
+    role = limits.guess(np.ptp(np.concatenate([parts.points(o) for o in masters]), 0), len(arm.data.bones) if arm else 0)
     most = 4000 if role == "place" else 100000
     for g, lo in zip(groups, lows):
         g["many"] = len(g["at"]) > 3 and count(lo) * len(g["at"]) > most and not arm and not any(g["movers"]) and not g["shaped"]
@@ -1482,7 +1486,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
         kept = max((2 ** int(math.log2(max(size))) for size in heavy["images"] if min(size)), default=0)
         tex = asked or max(room_for(dense), min(kept, room_for([np.full_like(d, 1.4 / pixel) for d in dense])))
         pictures = 3 + any(_glows(m, flat) for m in mats)
-        while not asked and tex > 1024 and pictures * tex ** 2 * 4 / 3e6 > max(heavy["memory"], stats.LIMITS["pc"][role][0]["memory"][0]):       # a sheet heavier than the original's, or than is light for such a thing, shows nothing more
+        while not asked and tex > 1024 and pictures * tex ** 2 * 4 / 3e6 > max(heavy["memory"], limits.LIMITS["pc"][role][0]["memory"][0]):       # a sheet heavier than the original's, or than is light for such a thing, shows nothing more
             tex //= 2
         used = spread(tex, dense)
         stage("gave each part as much of a sheet of %d pixels as it needs" % tex)
@@ -1856,7 +1860,7 @@ def _carriers(obs):
                     e.parent_type, e.parent_bone = o.parent_type, o.parent_bone
                 e.matrix_parent_inverse = o.matrix_parent_inverse
             e.rotation_mode = o.rotation_mode
-            for k in ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_scale"):
+            for k in PLACE:
                 setattr(e, k, getattr(o, k))
             if _moves(o):
                 shapes.replay(o, e)
@@ -1913,16 +1917,32 @@ def _as_played(owners):
 
 
 def _made_from(folder, asked):
-    """What a copy in this folder comes from, for telling later whether it's still true: the model, every file that holds some of it, each with its fingerprint, and what was asked for."""
-    def seen(path):     # from the folder, so that both can move together and nobody's own folders are named
-        return os.path.relpath(path, folder) if os.path.splitdrive(os.path.abspath(path))[0] == os.path.splitdrive(os.path.abspath(folder))[0] else path
-    used = [door.opened] + [bpy.path.abspath(x.filepath, library=x.library) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath and not getattr(x, "packed_file", None)]
-    return dict(model=seen(door.opened), files={seen(p): fingerprint(p) for p in used if os.path.isfile(p)}, asked=sorted(k for k, v in asked.items() if v))
+    """What a copy in this folder comes from, for telling later whether it's still true: the model, every file that holds some of it, each with its fingerprint, and what was asked for.
+    They're named from the folder, so that all of it can move together and nobody's own folders are named."""
+    files = {near(p, folder): mark(p) for p, opens in {door.opened: True, **drawn_on(door.opened)}.items() if opens}
+    return dict(model=near(door.opened, folder), files={p: known for p, known in files.items() if known}, asked=sorted(k for k, v in asked.items() if v))
 
 
-def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=()):
+def _credits(by, licence):
+    """Who made it and what it may be used for, the way a game file says that: what the game file it's made from says of itself, and what somebody told. Nothing, where nobody said."""
+    about = raw.File(Path(door.opened)).told.get("asset", {}) if door.opened.lower().endswith(door.GLTF) else {}
+    more = about["extras"] if isinstance(about.get("extras"), dict) else {}
+    said = {k: v for k, v in dict(more, copyright=about.get("copyright")).items() if v and isinstance(v, str)}
+    under = said.get("license") or said.get("licence")
+    if licence and under and licence != under:
+        raise SystemExit("error: %s says it's under %s, and that stays with whatever is made of it. Leave out --licence, or change it in that file if it's wrong" % (os.path.basename(door.opened), under))
+    who = said.get("author", "").split(", ") + [by]         # whoever made what this comes from stays its maker too
+    said.update(author=", ".join(dict.fromkeys(filter(None, who))), license=under or licence)
+    line = said.get("copyright") or ", ".join(filter(None, (said["author"], said["license"])))
+    if not line:
+        return {}
+    print("goes into every file: " + line)
+    return dict(copyright=line, extras={k: said[k] for k in ("author", "license", "source", "title") if said.get(k)})
+
+
+def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(), by=None, licence=None):
     """ship() for a file somebody else built: finds the model, its skeleton and whatever moves by itself. paint: pictures to take surfaces from, and "#rrggbb=x,y,width,height"
-    where the search for a colour goes wrong, or "#rrggbb=none" to leave it plain. writes: every file this may write."""
+    where the search for a colour goes wrong, or "#rrggbb=none" to leave it plain. writes: every file this may write. by, licence: who made it and what it may be used for."""
     try:
         unharmed([bpy.path.abspath(x.filepath, library=x.library) for x in (*bpy.data.images, *bpy.data.libraries) if x.filepath], writes)        # packed or not, it may be the only one they have
     except RuntimeError as error:
@@ -1936,6 +1956,7 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
         obs = [o for o in obs if door.named(o, only)]
     if not obs:
         raise SystemExit("nothing to make a game file from%s. It holds: %s" % (" among " + ", ".join(only) if only else "", ", ".join(o.name for o in bpy.data.objects)[:600]))
+    credits = _credits(by, licence)
     arms = {}
     for o in obs:
         a = next((m.object for m in o.modifiers if m.type == "ARMATURE" and m.object), None) or (o.parent if o.parent and o.parent.type == "ARMATURE" else None)
@@ -1956,6 +1977,9 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
         movers = _carriers(obs)
         stood, obs = _grown(obs, movers)
         report, todo, hidden = ship(folder, name, tris=tris, tex=tex, obs=obs, arm=next(iter(arms), None), movers=movers, paint=(pictures, said) if pictures else None, stood=stood)
+        for made in writes:
+            if credits and made.endswith(".glb"):
+                _retell(made, lambda told: told["asset"].update(credits))
         if moving:
             saw = proof.played(original, os.path.join(folder, name + ".glb"), {o.name for o in obs} - hidden)
             if saw.gone and not only:
@@ -2119,6 +2143,25 @@ def _one_sided(m):
     return undo
 
 
+def _standing(obs):
+    """The way back to how these stand now. To save a game file Blender plays every clip they have, one after another. Afterwards whatever no clip in use holds is as the last one left it, such as a number that a
+    smile follows or a flash that has gone out, and a part that hangs on another moving part is put where it was while that one still stood at the end of its own clip. Every file would be further off than the one before."""
+    s = bpy.context.scene
+    frame, subframe = s.frame_current, s.frame_subframe
+    things = [x for o in obs for x in (o, *(o.pose.bones if o.pose else ()))]
+    held = [(x, k, tuple(getattr(x, k))) for x in things for k in PLACE if hasattr(x, k)] + [(o, k, getattr(o, k)) for o in obs for k in ("hide_viewport", "hide_render")]
+    held += [(k, "value", k.value) for o in obs if getattr(o.data, "shape_keys", None) for k in o.data.shape_keys.key_blocks]
+    own = [(x, k, v) for x in things for k, v in x.items() if isinstance(v, (int, float))]
+
+    def back():
+        for x, k, v in held:
+            setattr(x, k, v)
+        for x, k, v in own:
+            x[k] = v
+        s.frame_set(frame, subframe=subframe)
+    return back
+
+
 def _export(path, obs, clips=True, shrink=1, colors="NONE"):
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs:
@@ -2129,9 +2172,7 @@ def _export(path, obs, clips=True, shrink=1, colors="NONE"):
         small = [(im, _smaller(im, shrink, os.path.join(work, str(i)))) for i, im in enumerate(ims) if shrink > 1 and min(im.size) >= 64 * shrink]      # a smaller one weighs nothing, and its colours would run together
         for im, c in small:
             im.user_remap(c)
-        # Sampling clips can leave Blender at the last key. Each detail level needs the same starting pose.
-        s = bpy.context.scene
-        frame, subframe = s.frame_current, s.frame_subframe
+        back = _standing(obs)
         try:
             bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False, export_yup=True, export_tangents=False,
                                       export_animations=clips, export_animation_mode="ACTIONS", export_current_frame=True, export_anim_slide_to_zero=True, export_skins=True, export_influence_nb=4, export_vertex_color=colors,
@@ -2140,8 +2181,7 @@ def _export(path, obs, clips=True, shrink=1, colors="NONE"):
             for im, c in small:
                 c.user_remap(im)
                 bpy.data.images.remove(c)
-            if (s.frame_current, s.frame_subframe) != (frame, subframe):
-                s.frame_set(frame, subframe=subframe)
+            back()
     tracks = [(strip.action.name, t.name) for o in obs for block in (o, getattr(o.data, "shape_keys", None)) if block and block.animation_data
               for t in block.animation_data.nla_tracks for strip in t.strips if strip.action and len(t.strips) == 1 and not re.match(r"\[Action Stash\]|NlaTrack", t.name)]
     told = {action: name for action, name in tracks if len({n for a, n in tracks if a == action}) == 1}

@@ -1,6 +1,7 @@
 """Temporary studio and a labelled PNG assembled from Blender renders."""
 
 import colorsys
+import ctypes
 import json
 import math
 import os
@@ -11,7 +12,7 @@ import bpy
 from mathutils import Euler, Vector
 import numpy as np
 
-import looks
+from looks.colour import in_light
 import measure
 from measure import Problem
 import picture
@@ -39,11 +40,14 @@ SHEETS = (2, 768, 512), (4, 384, 1024), (2, 512, 512)  # how many side by side, 
 
 
 def auto_engine(work):
-    """Don't even start a graphics context on Linux hosts without device access."""
-    if sys.platform.startswith("linux") and not any(
-        os.access(node, os.R_OK | os.W_OK)
-        for pattern in ("dri/renderD*", "nvidia[0-9]*")
-        for node in Path("/dev").glob(pattern)
+    """Don't even start a graphics context on Linux hosts without device access, or without the library that Blender opens one with. It would end there and then."""
+    if sys.platform.startswith("linux") and not (
+        any(
+            os.access(node, os.R_OK | os.W_OK)
+            for pattern in ("dri/renderD*", "nvidia[0-9]*")
+            for node in Path("/dev").glob(pattern)
+        )
+        and _is_there("libEGL.so.1")
     ):
         return "cpu"
     # EEVEE needs this context anyway. A device node alone can still give software graphics.
@@ -59,6 +63,14 @@ def auto_engine(work):
         pass
     marker.unlink()
     return "cpu"
+
+
+def _is_there(library):
+    try:
+        ctypes.CDLL(library)
+    except OSError:
+        return False
+    return True
 
 
 def graphics(scene, samples):
@@ -171,7 +183,7 @@ class Studio:
                 if material.node_tree and material.use_backface_culling:
                     hide_backs(material)
         if style == "depth":
-            near, far = ((*looks.in_light(c), 1) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
+            near, far = ((*in_light(c), 1) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
             for material in bpy.data.materials:
                 if material.node_tree and FAR in material.node_tree.nodes:
                     self.far.append(material.node_tree.nodes[FAR])
@@ -496,6 +508,40 @@ def hide_backs(material):
     link(mix.outputs[0], output.inputs["Surface"])
 
 
+def as_a_game(subject=None):
+    """Leaves out what a game leaves out, before a picture is taken: the backs of one-sided surfaces, and the shade of an ink outline that's drawn as a shell around the
+    model. Without this, a cartoon in its outline comes out black. Everything that takes pictures of a model calls it once, whatever is around the model by then.
+    subject: the scene.Subject that's open, or nothing for whatever the scene holds now."""
+    one_sided = [material for material in bpy.data.materials if material.users and material.node_tree and material.use_backface_culling]
+    if not one_sided:
+        return
+    parts = subject.parts if subject else measure.collect()
+    low, high = measure.bounds(parts)
+    surface = subject.surface if subject else measure.Surface(parts, float(np.linalg.norm(high - low)))
+    shells = set()
+    for i, part in enumerate(parts):
+        mine = surface.origin == i
+        if mine.any() and surface.ink[mine].any():
+            shells |= {material for material in part.materials if material and material.use_backface_culling}
+    for material in one_sided:
+        hide_backs(material)
+        if material in shells:
+            _let_light_by(material)
+
+
+def _let_light_by(material):
+    """A game lets its lamps shine through an outline that's drawn as a shell, a ray would stop at it."""
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    output = surface_output(material)
+    if output is None or not output.inputs["Surface"].is_linked:
+        return
+    mix = nodes.new("ShaderNodeMixShader")
+    link(nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], mix.inputs[0])
+    link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+    link(output.inputs["Surface"].links[0].from_socket, mix.inputs[2])
+    link(mix.outputs[0], output.inputs["Surface"])
+
+
 def keep_glow_in(material):
     """In a game, what glows doesn't light what's around it. Show black to the rays that would carry its light."""
     output = surface_output(material) if material.node_tree else None
@@ -568,7 +614,7 @@ def make_person(studio):
             (side + "ankle", side + "toe"),
         ]
     names = list(joints)
-    shown = looks.in_light(studio.person_colour) if studio.person_colour else (0.10, 0.15, 0.21)
+    shown = in_light(studio.person_colour) if studio.person_colour else (0.10, 0.15, 0.21)
     figure = studio.extra("look person", [], [], shown)
     figure.data.from_pydata(
         [joints[name][:3] for name in names], [(names.index(a), names.index(b)) for a, b in bones], []

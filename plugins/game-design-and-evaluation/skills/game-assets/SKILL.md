@@ -25,11 +25,12 @@ These commands in [scripts](scripts) do what eyes and hands can't. All but the f
     python3 scripts/move.py Fox.blend moves.json                          pivots, poses and contacts baked into Fox-motion.blend
     python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   your image tool's paint on the model, in a light game copy
     python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
-    python3 scripts/show.py game/Fox.glb -o Fox.png --words "their words"   the page to show them, with a portrait, every side and the numbers
-    python3 scripts/show.py design.png game/Fox.glb -o match.png --photo --big "" front   their picture beside your model from the same side
-    python3 scripts/show.py game/Fox.glb -o Fox.png --look ember           the same page in another of seven looks, which --help lists
-    python3 scripts/show.py game/Fox.glb -o Fox.png --shots front "its paint alone" "its outline"   only the small pictures you name, of twenty-three
+    python3 scripts/show.py game/Fox.glb --words "their words" --match design.png --photo   the page to show them, with their picture beside your model, and the finished picture by itself. Your viewer shrinks a page made for a person until you can't read it, so to check it run this again with --eyes agent -o Fox-to-read.png at the end
+    python3 scripts/show.py Before=theirs.glb After=game/Fox.glb          any number of models side by side, from the same places and on the same scales
+    python3 scripts/show.py Fox.blend --inspect                           all round it and up close, on numbered sheets that stay beside the file, so everybody you hand part of this to sees the same
+    python3 scripts/show.py Fox.blend --stage uv texturing                the stages you are working on, each with its pictures and numbers, in sizes you can read. --list stages names all of them
     python3 scripts/run.py build.py                                       a Blender script of your own, run the way these run theirs, with its error last
+    python3 scripts/facts Fox.blend --log sculpting by="who you are"      a note beside the model that you begin this stage now, so that the page can show how long each one took
 
 Whoever you hand part of this to starts without this page. Name this skill in what you send them, with the lines above that their part needs. Otherwise they do by hand what a command does, and nothing tells you until the result is poor.
 
@@ -55,7 +56,7 @@ Without an image tool, work the design out on the model itself, in rough shapes 
 
 ## Build it in layers
 
-You judge pictures well and measure them badly, so point at things and let the tools work out the numbers. Rough in the whole scene first, then finish the layers in order, because none of them puts back what an earlier one lacks. Open each layer's skill when you reach it.
+You judge pictures well and measure them badly, so point at things and let the tools work out the numbers. Rough in the whole scene first, then finish the layers in order, because none of them puts back what an earlier one lacks. Open each layer's skill when you reach it, and note with `facts --log` that you begin it.
 
 1. **Measure.** If you're working from a picture, mark what you recognise in the design and its other sides, and `sight.py` finds where each was seen from and where in space those points really are.
 2. **Shape**, with [Game Asset Shape](../game-asset-shape/SKILL.md). Build onto those points. While it's still rough, do with it what they'll do. Sit on it, swing it, walk behind it. A design that can't work shows it now, when it costs nothing to change. Then build the features too, eyeballs in their sockets with lids over them, lips, ears, fingers, folds, seams and buckles. Go on when the grey model is already the design.
@@ -74,7 +75,7 @@ When they want many, such as a forest, a crowd or a box of loot, do that with on
 
 ## Hand it over
 
-What you built can be as heavy as it likes. `game.py` makes the file their game loads from it, in one to five minutes, and `show.py` has it made if you show something heavy. It joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
+What you built can be as heavy as it likes. `game.py` makes the file their game loads from it, in one to five minutes. It joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
 
 Open that file with `look.py`, not the one you built, and go on until it no longer says NOT FINISHED. Then do with it what they'll do. Walk the route through it, open the lid, go from the walk into the attack. It stands at its true size, facing forward, on the ground.
 
@@ -82,4 +83,4 @@ Give the file, the design and the person's own words to another agent that start
 
 For a scene, reopen the `.blend` you're handing over. Move the camera well to one side and play it. What comes into view behind things? What passes in front of what? Move a lamp. Do the shadows and reflections follow? Restore the view and light and film every frame from that file. If anything needs drawing over the film, it's still missing from the scene.
 
-Give them the game file, the editable `.blend` it came from and the page `show.py` makes of it. For a scene, add the picture or film you took. If they had a model already, put theirs beside yours on that page. If they sent a picture, also put it beside your model seen from the same side, so they see at once whether it's the thing in their picture. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.
+Give them the game file, the editable `.blend` it came from, and the page and the finished picture `show.py` makes of it. For a scene, add the picture or film you took. If they had a model already, put theirs beside yours on that page. If they sent a picture, give it with `--match`, so they see at once whether it's the thing in their picture. The page turns the model the way it was drawn. Where it picks the wrong side, name the right one with `--match-view`. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.
