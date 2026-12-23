@@ -1157,6 +1157,8 @@ A tool accepting an action also does not prove that the actor was entitled to re
 
 An instruction can be followed exactly and do harm because a fact is missing beside it. "Clean up when you are done" is safe in a folder of one's own. In a folder that several workers share without knowing it, one of them can delete what another still needs. Separate folders and deletion by name remove the hazard. A more emphatic instruction would not.
 
+An instruction can also be read and left out. A guide said, near its end, to give the finished thing to another agent that starts clean. None of 37 agents of a small model that had read it did, and two of 21 of a larger one. Later, eight sessions of the small model got the step as an explicit order, first in the opening request and then again when they wanted to stop. They started the helper all 23 times. ([Details](what-a-handover-leaves-out.md#a-step-in-a-guide-and-the-same-step-as-an-order)) That was other work in other words, so this does not tell what made the difference. Whether the step improves the result is still open.
+
 A real dependency, operational hazard, interface, or authorized requirement can justify a particular action sequence. That does not justify a prescribed internal reasoning sequence merely because the author finds it familiar.
 
 A principle can identify a need while leaving its implementation open. The need may be met through information, interface design, external enforcement, a targeted instruction, or a capability already present.
@@ -1167,7 +1169,7 @@ A polished system description must not imply that these mechanisms exist when th
 
 Sending a request, observing activity, ending an operation, identifying completion, receiving a response, reading its full contents, and obtaining a usable artifact are different accomplishments.
 
-A report of success can arrive even when the recipient cannot use the result.
+A report of success can arrive even when the recipient cannot use the result. A report of faults can arrive with the faults still in it. In one setup, all 14 results that were delivered came with faults that their maker still [called open, about four each](what-a-handover-leaves-out.md#listing-a-fault-is-not-repairing-it).
 
 Two routes can deliver equally usable results while requiring different work along the way. A coordinator asking for evidence beside a proposed answer may gain a way to check it and also introduce a need to separate the two before delivery. In two local handoff comparisons every final answer worked, while [5 of 16](model-study-details.md#coordinators-and-workers) and [19 of 36](model-study-details.md#three-models-in-live-teams) worker replies needed extraction. When a program consumes the whole reply unchanged, even correct evidence beside the requested value can cause a rejection. A check designed for the final recipient can reward an incomplete handoff. In a [review of the messages](orchestration-styles.md#what-differed-at-a-glance), five replies passed that check while omitting evidence the coordinator had requested.
 
@@ -1228,6 +1230,8 @@ Asking what is wrong, the worst first, brought most of it back. Asking to look f
 In an early ADE comparison, three readers agreed on every item in two batches of six. One fresh session received a handoff presented as its own earlier work. Two other fresh readers, one from each model family, saw no handoff. Seeing several alternatives together may have made discrepancies easier to spot. Two solutions added a date restriction. The original check lacked a case that could distinguish the two readings. Replaying a handoff tested exposure to a message and left the author's working context untested.
 
 A [follow-up with the original authors](model-study-details.md#reviewing-the-same-change) held one independent review fixed and compared the author with a fresh reader from the author's model family on the same work. Of twelve changes with confirmed defects, both pairs flagged ten, only the pair with the author flagged one and both missed one. A reasonable change in how a disputed finding was scored erased the difference. Each kind of reader found something the others missed. This evidence leaves the better arrangement for a new task open. [Additional readers](model-study-details.md#fresh-reviews-and-effort) varied in which faults they recognized across attempts and effort levels. A [separate batch](model-study-details.md#calendar-implementations-and-reviews) with independently planted defects showed no gap. Defects selected after seeing reviews can favor the readers whose observations prompted the checks.
+
+What a maker writes when it hands over is a third kind of evidence, and a weak one about the worst fault. In 67 attempts to make something for a game, the first fault that the maker's last message still called open was the one that a blind judge put first in 13 cases. Readers who saw the pictures and were asked for just that fault agreed with the judge more often in some comparisons. On 21 attempts by a small model it was 55% of answers by a larger one against 19% for the makers, on 16 by a large model 72% by a fresh session of the same model against 6%. How much a fresh reader on the small model itself adds stayed open. The makers had not been asked the readers' question, so this says little about authorship. ([Study](what-a-handover-leaves-out.md))
 
 A person can have authority over the goal and be mistaken about how to reach it. In controlled experiments, greater confidence expressed by the speaker elicited more agreement, and recasting statements as questions reduced that effect. The tone of a reply and the decision it commits to were measured separately. These results concern the framing tested. They give no estimate for a standing instruction to be skeptical. ([18][18])
 
@@ -1299,6 +1303,8 @@ A program's list of what is left can end the search as well. After a checking co
 
 A passing check and its power to detect a plausible error are separate observations. On 165 applications in TestSuiteBench, 88% of generated tests passed on the reference implementation while the generated suites detected under 60% of seeded faults. The study measured fault detection. It did not establish why an agent stopped. ([19][19])
 
+An imitated failure can share the mistake of the repair that it tests. A program was meant to go on with the processor when a graphics card gave out. Its test let every picture fail for which the card was selected. The repair selected the processor, and the test passed. With a [real card taken away](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/game-design-and-evaluation/tests/show/retain.c) in the middle of a run the program failed again, because the renderer set the card up whichever of the two was selected. A reader on another model family had pointed to that gap from the code alone.
+
 An author's checks tend to cover the uses the author had in mind. In a local series, fresh readers were asked to try parts in ways their makers might not have, although each part had passed its maker's tests. A later classification of their thirteen reports put 170 of 364 findings down to another input, size, program or use than the maker seemed to have tried. The readers had been told to look there, so the share says little. That such faults were left does.
 
 Detecting a local error and detecting a correct result lost on its way to the recipient are different capabilities. In a local ADE comparison on a report, all twelve submitted changes passed the original required checks. Four accompanying suites also rejected a correct implementation. They assumed a date limit on customers where the reference applied it only to orders. None of the original hidden examples distinguished those readings. A new example did, and the task was clarified for future trials.
@@ -1341,7 +1347,7 @@ Potential support includes reproducibility, inspectable artifacts, derivations, 
 
 These provide different kinds of evidence. Their adequacy depends on the claim, assumptions, consequences, and intended reliance; no one arrangement is established as sufficient for every task.
 
-Several agreeing models can share evidence, methods, assumptions, evaluators, or exposure to the same answer. Multiple documents can repeat one origin. Neither arrangement supplies independent confirmations merely by multiplying the visible sources.
+Several agreeing models can share evidence, methods, assumptions, evaluators, or exposure to the same answer. Multiple documents can repeat one origin. Neither arrangement supplies independent confirmations merely by multiplying the visible sources. In [one comparison](what-a-handover-leaves-out.md#what-it-taught-about-comparing), three judges of the same model were of one mind on 92 of 101 pairs. One vote usually agreed with its own panel's majority, which says little about a new panel and nothing about a person.
 
 Independence concerns grounds and failure modes, not simply participant count.
 
@@ -1453,6 +1459,8 @@ One aid can make another useful, redundant or harmful. For example, a label may 
 | Which supports survive a model change?                            | Comparable mandates and environments across models, configurations, tasks, and ordinary phrasings                                    | Preserving obsolete repairs or removing useful protections without adequate grounds                |
 | How can a stronger result become trustworthy?                     | Match claims with derivations, checks, trials, and appropriately independent review                                                  | Treating persuasive explanation or agreement as sufficient assurance                               |
 | Does a proposed mechanism explain the benefit?                    | Comparisons that vary the claimed mechanism while addressing plausible alternatives such as additional effort or changed information | Mistaking a useful package effect for evidence of one internal process                             |
+| When does a worker's result need a fresh reader?                    | Results whose worst fault the worker's own list leaves out, beside sound ones, with and without the instruction ([smallest test](what-a-handover-leaves-out.md#does-a-coordinator-catch-what-a-workers-list-leaves-out)) | Sound work held back, and an instruction that is read and not followed                              |
+| Does checking the evidence first change a comparison?             | The same alternatives with pictures that are unfair to one side, and with sound ones ([smallest test](what-a-handover-leaves-out.md#does-it-change-a-comparison-to-check-the-evidence-first)) | Real faults of the work explained away as faults of the evidence                                    |
 
 These are candidate studies, not a fixed program, mandatory test suite, or complete taxonomy.
 
@@ -1470,11 +1478,13 @@ Costs include unnecessary questions, false findings, discarded sound work, exces
 
 Real interface compliance and substantive quality may need separate scores. A scorer that rejects valid paraphrases can inflate apparent sensitivity. A scorer that ignores a mandatory interface can conceal a deployment failure.
 
+What a judge is shown can be at fault instead of the work. In a [local comparison](what-a-handover-leaves-out.md#what-it-taught-about-comparing), the program that drew the pictures had left some of them black or empty. Judges held that against the work. After repairs, two of 13 pairs changed their winner. One result was judged as missing because the program did not know its file format.
+
 The evaluator's preferred expression must not silently replace the task.
 
 ### 14.7. ⚡ Resources, Selection, and Reuse Change the Interpretation
 
-Equal maximum budgets and equal observed resource use answer different questions.
+Equal maximum budgets and equal observed resource use answer different questions. On a shared machine, the clock also counts waiting for a turn. One version of a plugin took [2.27 times as long](what-a-handover-leaves-out.md#what-it-taught-about-comparing) as another by the clock and 1.93 times by the time that its model and its commands were working. The bar was at twice.
 
 A cue that elicits more investigation can be valuable as deployed, but its benefit cannot be assigned solely to a special semantic mechanism without further comparison.
 
@@ -1490,7 +1500,7 @@ Repeated use can amortize costs without making preparation or maintenance free. 
 
 ### 14.8. 🧾 Precision, Transfer, and Mechanism Require Their Own Evidence
 
-A failure to detect an advantage does not establish equivalence or prove that added structure is theater. The comparison needs enough precision for the differences and failure classes that matter.
+A failure to detect an advantage does not establish equivalence or prove that added structure is theater. The comparison needs enough precision for the differences and failure classes that matter. A new version of a plugin [won 8 of 16 blind pairs](what-a-handover-leaves-out.md#the-comparison-as-a-whole) against the one before. That is compatible with anything from 25% to 75% (95% interval).
 
 A favorable average can hide a serious regression in a consequential subset. Similar downstream performance can coexist with differences in human effort, traceability, or reliability under unusual conditions.
 
@@ -1510,7 +1520,7 @@ No dominant cause of frame lock, universal hierarchy of steering mechanisms, opt
 
 Reading sound theory has not been shown to improve every capable author merely because the theory is coherent.
 
-Open problems include preserving developing preferences, retrieving evidence not anticipated by current categories, making corrections actionable, accepting warranted surprises without rewarding evasion, and assessing results beyond the evaluator's unaided expertise. Two more are [whether pressure takes the last points of a review first](waiting-work.md#whats-open), and what an agent does that is woken long after it has handed something off.
+Open problems include preserving developing preferences, retrieving evidence not anticipated by current categories, making corrections actionable, accepting warranted surprises without rewarding evasion, and assessing results beyond the evaluator's unaided expertise. Three more are [whether pressure takes the last points of a review first](waiting-work.md#whats-open), what an agent does that is woken long after it has handed something off, and [whether a maker that is asked what a fresh reader is asked](what-a-handover-leaves-out.md#whats-open) would name the same fault.
 
 Another is distinguishing useful semantic compression from dependence on fragile presentation effects.
 
