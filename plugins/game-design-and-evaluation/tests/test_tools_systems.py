@@ -21,10 +21,12 @@ v -0.5 0 0.5\nv 0.5 0 0.5\nv 0.5 0 -0.5\nv -0.5 0 -0.5\nv -0.5 1 0.5\nv 0.5 1 0.
 usemtl grün
 f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8
 """
-# Somebody at a keyboard of their own: waits until there's a Blender, and then presses Ctrl-C. On Windows that reaches everything in a window, so it has to happen in a window of its own.
+# Somebody at a keyboard of their own: waits until there's a Blender, and then presses Ctrl-C. On Windows that reaches everything in a window, so it has to happen in a window of its own. And whoever runs
+# this may have been started without a Ctrl-C, as a shell does with what runs in the background, and would pass that on. So it's switched on first.
 IMPATIENT = """
-import os, signal, subprocess, sys, time
+import ctypes, os, signal, subprocess, sys, time
 sign, *command = sys.argv[1:]
+ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
 signal.signal(signal.SIGINT, lambda *_: None)
 running = subprocess.Popen(command, stdout=open(sign + ".said", "wb"), stderr=subprocess.STDOUT)
 while running.poll() is None and not os.path.exists(sign):
