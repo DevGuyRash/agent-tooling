@@ -134,7 +134,7 @@ def parser():
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Takes no pictures")
     does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing. Given a file of your own that ends in .py, or a name out of --list worlds, looks, parts or numbers: whether that fulfils all it has to")
     does.add_argument("--new", choices=own.KINDS, help="make one of your own: say what it has to have and what there is to make it with, or, given the name of a file that ends in .py, write a beginning there that works")
-    does.add_argument("--with", dest="own", nargs="+", default=[], metavar="FILE.py", help="a background, a look, a part or a number of your own, which then stands in every list beside those that come with this. "
+    does.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="a background, a look, a part or a number of your own, which then stands in every list beside those that come with this. "
                       "Such a file is a program, so only name one whose maker you trust. --new makes one")
     does.add_argument("--packs", action="store_true", help="the packs of extra things for backgrounds: how large, where from, and which are here")
     does.add_argument("--get", metavar="PACK", help="fetch a pack. It says how large it is and where it's from, and does nothing without --yes")
@@ -151,10 +151,12 @@ def main(argv):
     args = parser().parse_args(argv)
     tell = lambda text: print(text, flush=True)
     try:
-        files = [Path(one) for one in args.files if args.check and one.endswith(".py")]  # which are named to be checked, so they may be run
+        args.own, others = own.told_from(args.own)
+        args.files += others
+        files = [one for one in args.files if args.check and one.endswith(".py")]  # which are named to be checked, so they may be run
+        args.files = [one for one in args.files if one not in files]
         with own.brought([*args.own, *files]) as there:
-            names = {file: name for name, (_, file) in there.items()}
-            args.files = [names.get(Path(one).absolute(), one) for one in args.files]
+            args.things = [name for name, (_, file) in there.items() if str(file) in {os.path.abspath(one) for one in files}]
             return done(args, tell)
     except (Trouble, laying.Cannot, ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -183,7 +185,7 @@ def done(args, tell):
     elif args.check:
         import checking
 
-        return checking.check(args.files, tell)
+        return checking.check(args.files, args.things, tell)
     else:
         making.make(args, tell)
     return 0

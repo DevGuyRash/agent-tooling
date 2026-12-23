@@ -16,9 +16,9 @@ import importlib.util
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 import tempfile
+import traceback
 from typing import NamedTuple
 
 from belongings import near
@@ -43,6 +43,7 @@ KINDS = {
     "number": Kind("numbers", "facts", "a function under @fact", ("facts/model.py",), "facts/fact.py", ("facts:STAGES", "facts.say:UNITS", "facts.fact:HOW")),
 }
 ROOT = Path(__file__).resolve().parent
+COMMAND = os.environ.get("SHOW_CALLED", "show.py")  # what these commands were called by, which is another name in the packed file
 MISSED = "One of your own is only there with --with and its file"  # for whoever asks for something that isn't here, as with a page that was made with it
 
 
@@ -57,13 +58,18 @@ def home():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "show-own"
 
 
+def text_of(file):
+    """What stands in it, without the mark that some editors under Windows begin a text with."""
+    return file.read_text(encoding="utf-8-sig")
+
+
 def kind_of(file):
     """What such a file holds, by one of KINDS. It's read and not run."""
     try:
-        tree = ast.parse(file.read_text(encoding="utf-8"), file.name)
+        tree = ast.parse(text_of(file), file.name)
     except (SyntaxError, UnicodeDecodeError) as error:
         raise ValueError(f"{file.name}{f', line {error.lineno}' if getattr(error, 'lineno', None) else ''}: this isn't Python: {getattr(error, 'msg', error)}") from None
-    names = {target.id for line in tree.body if isinstance(line, ast.Assign) for target in line.targets if isinstance(target, ast.Name)}
+    names = {target.id for line in tree.body if isinstance(line, (ast.Assign, ast.AnnAssign)) for target in getattr(line, "targets", None) or [line.target] if isinstance(target, ast.Name)}
     makes = {line.name: [getattr(one.func, "id", getattr(one.func, "attr", "")) for one in line.decorator_list if isinstance(one, ast.Call)] for line in tree.body if isinstance(line, ast.FunctionDef)}
     if "ABOUT" in names and "build" in makes:
         return "place"
@@ -93,40 +99,55 @@ def free(file, kind, others=()):
     return name, module
 
 
+def told_from(given):
+    """What was given after --with, as (the files of one's own, whatever else came after them and was meant for the command)."""
+    if given and not given[0].endswith(".py"):
+        raise ValueError(f"--with takes files that end in .py, and not {given[0]}")
+    return [one for one in given if one.endswith(".py")], [one for one in given if not one.endswith(".py")]
+
+
 @contextmanager
 def brought(files):
-    """Has these files, and those in home(), stand beside ours for as long as this lasts. Copies are taken, so what's read, what's run and what a picture goes by are the same."""
-    before, files = os.environ.pop(HERE, None), [Path(file).absolute() for file in files]
+    """Has these files, and those in home(), stand beside ours for as long as this lasts. Copies are taken, so what's read, what's run and what a picture goes by are the same. One that's named takes the
+    place of an older copy in home(), and one in there that can't be used is left out, with a word on why. Gives {the name of each: (its kind, its file)}."""
+    before, files = os.environ.pop(HERE, None), list(dict.fromkeys(Path(os.path.abspath(file)) for file in files))
     for file in files:
-        if file.suffix != ".py" or not file.is_file():
-            raise ValueError(f"--with {file.name}: there's no such file" if not file.is_file() else f"--with takes files that end in .py, and not {file.name}")
-    files += [file for file in sorted(home().glob("*.py")) if file.is_file() and not any(file.samefile(one) for one in files)]
-    with tempfile.TemporaryDirectory(prefix="show-") if files else nullcontext() as folder:
+        if not file.is_file():
+            raise ValueError(f"--with {file.name}: there's no such file")
+    every_time = [file for file in sorted(home().glob("*.py")) if file.is_file() and file.stem.replace("-", "_") not in {one.stem.replace("-", "_") for one in files}]
+    with tempfile.TemporaryDirectory(prefix="show-") if files or every_time else nullcontext() as folder:
         try:
-            yield _laid(files, folder) if files else {}
+            there = {}
+            for file in files:
+                _lay(file, folder, there)
+            for file in every_time:
+                try:
+                    _lay(file, folder, there)
+                except ValueError as error:
+                    print(f"left out: {error}. It lies in {home()}, from where it's there every time", file=sys.stderr)
+            yield there
         finally:
-            if files:
+            if folder:
                 leave(folder)
             if before is not None:
                 os.environ[HERE] = before
 
 
-def _laid(files, folder):
-    """Copies them into a folder that's laid out as this one is, and has them found there. Gives back {the name of each: (its kind, its file)}."""
-    there = {}
-    for file in files:
-        try:
-            name, module = free(file, kind := kind_of(file), there)
-            copy = Path(folder, *KINDS[kind].package.split("."), module + ".py")
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(file, copy)
-            there[name] = (kind, file)
-            os.environ[HERE] = folder
-            _found(folder)
-            _tried(name, kind, file)
-        except ValueError as error:
-            raise ValueError(f"{error}" + f" (it lies in {home()}, from where it's there every time)" * (file.parent == home())) from error
-    return there
+def _lay(file, folder, there):
+    """Copies one into a folder that's laid out as this one is, and has it found there. there: those that are in there already, and this one afterwards."""
+    name, module = free(file, kind := kind_of(file), there)
+    copy = Path(folder, *KINDS[kind].package.split("."), module + ".py")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_text(text_of(file), encoding="utf-8")
+    os.environ[HERE] = folder
+    _found(folder)
+    try:
+        _tried(name, kind, file)
+    except ValueError:
+        copy.unlink()
+        _found(folder)  # without it
+        raise
+    there[name] = kind, file
 
 
 def join():
@@ -154,6 +175,27 @@ def leave(folder):
         paths[:] = [path for path in paths if not path.startswith(folder)]
 
 
+class Wrong(ValueError):
+    """Something in a file that can't be. word, value: what it's called there and what it's set to, for the line that it stands in."""
+
+    def __init__(self, file, word, value, says):
+        super().__init__(says)
+        tree = ast.parse(text_of(file))
+        given = [(node.value, node) for node in ast.walk(tree) if isinstance(node, ast.keyword) and node.arg == word]
+        given += [(value_, key) for node in ast.walk(tree) if isinstance(node, ast.Dict) for key, value_ in zip(node.keys, node.values) if getattr(key, "value", None) == word]
+        self.line = min([node.lineno for value_, node in given if getattr(value_, "value", None) == value] or [node.lineno for _, node in given] or [line.lineno for line in tree.body if "LOOK" in ast.unparse(line)] or [1])
+
+
+def _worn(file, told):
+    """Whether a look can be worn, told word by word."""
+    looks = importlib.import_module("looks")
+    for word in "ground", "type":
+        if not looks.is_colour(str(told.get(word, ""))):
+            raise Wrong(file, word, told.get(word), f"LOOK has {word}={told[word]!r}, and that takes a colour, such as '#24403f'" if word in told else f"LOOK lacks {word}, which takes a colour, such as '#24403f'")
+    if isinstance(voice := told.get("letters", "serif"), str) and voice not in looks.VOICES:
+        raise Wrong(file, "letters", voice, f"LOOK has letters={voice!r}, and there's no such voice. There are {', '.join(looks.VOICES)}, or a voice(...) of its own")
+
+
 def _tried(name, kind, file):
     """Whether it can be used at all, said the way whoever wrote it can act on it."""
     package, module = KINDS[kind].package, file.stem.replace("-", "_")
@@ -162,16 +204,36 @@ def _tried(name, kind, file):
             importlib.import_module("worlds").about(name)
         else:
             importlib.import_module(f"{package}.{module}")
+        if kind == "look":
+            _worn(file, importlib.import_module(f"{package}.{module}").LOOK)
+            importlib.import_module("looks").named(name)
+        for figure in [one for drawn in importlib.import_module("figures").FIGURES.values() for one in drawn.values() if one.draw.__module__ == f"{package}.{module}"] if kind in ("look", "part") else ():
+            if figure.look and figure.look not in (known := importlib.import_module("looks").known()):
+                raise Wrong(file, "look", figure.look, f"@figure has look={figure.look!r} for {figure.name}, and there's no such look, so nobody would ever see it. There are {', '.join(known)}")
         if kind == "part" and name not in importlib.import_module(package).FIGURES:
             raise ValueError(f"@figure has to give it the name of its file, which is {name!r}")
         if kind == "number" and name not in importlib.import_module(package).FACTS:
             raise ValueError(f"the function under @fact has to have the name of its file, which is {name!r}")
-    except Exception as error:
+    except Wrong as error:
+        raise ValueError(f"{file.name}, line {error.line}: {error}") from None
+    except (Exception, SystemExit) as error:
         inside, line = error.__traceback__, ""
         while inside:
             line = f", line {inside.tb_lineno}" if Path(inside.tb_frame.f_code.co_filename).name == module + ".py" else line
             inside = inside.tb_next
         raise ValueError(f"{file.name}{line}: {type(error).__name__}: {error}") from error
+
+
+def theirs(file):
+    """Whether a file is one that was brought."""
+    folder = os.environ.get(HERE)
+    return bool(folder) and str(file).startswith(folder)
+
+
+def line_in(error):
+    """Where an error comes out of a file that was brought, as "yard.py, line 12", or nothing where it doesn't."""
+    steps = [step for step in traceback.extract_tb(error.__traceback__) if theirs(step.filename)]
+    return f"{Path(steps[-1].filename).name}, line {steps[-1].lineno}" if steps else ""
 
 
 def numbers(first=False):
@@ -196,8 +258,9 @@ def begun(kind, file):
     name, _ = free(file, kind)
     if file.exists():
         raise ValueError(f"{near(file)} is there already, and stays as it is")
-    text = (ROOT / "begin" / f"{kind}.py").read_text(encoding="utf-8")
-    file.write_text(text.replace("NAME", name).replace("FILE", near(file)), encoding="utf-8")
+    typed = lambda way: (f'"{way}"' if " " in way else way).replace("\\", "\\\\").replace('"', '\\"')  # as it stands in a command, and in a text of Python
+    text = (ROOT / "begin" / f"{kind}.py").read_text(encoding="utf-8").replace("show.py", typed(COMMAND))
+    file.write_text(text.replace("NAME", name).replace("FILE", typed(near(file).replace(os.sep, "/"))), encoding="utf-8")  # Windows takes / as well
     return "\n".join([f"{near(file)}: a {kind} that works as it stands. Its first lines say how to look at it and how to have it checked.",
                       f"--new {kind} says what may stand in it. A copy in {home()} is there every time, without --with"])
 
@@ -224,7 +287,7 @@ def guide(kind):
                 if isinstance(line, ast.FunctionDef) and line.name[0] != "_" and (says := ast.get_docstring(line)):
                     plain = any(ast.unparse(by) in ("once", "property", "cached_property") for by in line.decorator_list)  # it's asked for without brackets
                     lines += [f"    {before}{line.name}{'' if plain else taken(line)}", f"        {' '.join(says.split())}"]
-    return "\n".join(lines)
+    return "\n".join(lines).replace("show.py", COMMAND)
 
 
 def taken(what):

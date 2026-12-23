@@ -33,11 +33,12 @@ def said(one):
 
 
 def worked_out(one, seen):
-    """The rest, by what came of it, as checks._counted has it: {a model: [its value, its state, what it says with it]}."""
-    out = [f"{says}: {note or 'it has none and says nothing of why'}" for model, says in FILES.items() for value, state, note in [seen[model]]
+    """The rest, by what came of it, as checks._counted has it: {a model: [its value, its state, what it says with it, what's different in the scene afterwards]}."""
+    yield "it leaves the model as it was", list(dict.fromkeys(f"{FILES[model]}: {one}. Whatever comes after it, the picture too, gets the model like that" for model in FILES for one in seen[model][3]))[:4]
+    out = [f"{says}: {note or 'it has none and says nothing of why'}" for model, says in FILES.items() for value, state, note, _ in [seen[model]]
            if "couldn't be worked out" in note or (value is None if state == "known" else not note)]
     yield "it comes out for a model with everything and for one with next to nothing, or says what they lack", out
-    value, state, _ = seen["toy"]
+    value, state, *_ = seen["toy"]
     if out or state != "known":
         return
     much = LARGER.get(one.unit, 1)
@@ -50,6 +51,8 @@ def worked_out(one, seen):
 
 def differs(one, value, other, much, says):
     """What's wrong where a number comes out otherwise than it should. much: how many times as large it has to be."""
+    if isinstance(value, list) and isinstance(other, list) and len(value) != len(other):
+        return [f"it's a list of {len(value)}, and of {len(other)} {says}"]
     for a, b in zip(value, other) if isinstance(value, list) and isinstance(other, list) else [(value, other)]:
         if isinstance(a, (int, float)) and not (isinstance(b, (int, float)) and abs(b - a * much) <= max(0.02 * abs(a * much), 0.005 if one.unit == "share" else 1e-6)):
             return [f"it's {a:g} {one.unit}, and {b if b is None else f'{b:g}'} where it should be {a * much:g}: {says}"]

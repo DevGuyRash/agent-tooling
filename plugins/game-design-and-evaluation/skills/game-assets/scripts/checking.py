@@ -15,10 +15,11 @@ LEAST = (4, 5)  # the oldest Blender these commands are meant for
 FACES = "serif", "black", "bold", "text", "strong"
 
 
-def check(files, tell):
-    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without. files: models, or names of what there is to choose from."""
-    things = [one for one in files if checks.kinds(one) and not Path(one).exists()]
-    files = [one for one in files if one not in things]
+def check(files, things, tell):
+    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without. files: models, or names of what there is to choose from. things: more
+    such names, of somebody's own."""
+    ours = [one for one in files if checks.kinds(one) and not Path(one).exists()]
+    things, files = [*ours, *things], [one for one in files if one not in ours]
     lacks = []
     for name in FACES:
         try:

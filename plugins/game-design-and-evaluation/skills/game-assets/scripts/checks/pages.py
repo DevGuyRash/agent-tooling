@@ -4,11 +4,12 @@ import re
 import sys
 
 import asking
-from figures import every
+from figures import FIGURES, every
 import joined
 import laying
 import looks
 from looks import colour
+import own
 from paper import type as letters
 from photo.work import Trouble
 
@@ -81,6 +82,8 @@ def part(name, works):
     yield "each of its settings changes something", list(idle(one))
     first, again = (list(prints(name)) for _ in range(2))
     yield "it's the same each time", [] if first == again else ["the same models gave another page the second time"]
+    if own.theirs(sys.modules[one.draw.__module__].__file__):
+        yield "it comes out when it's drawn", drawn_once([name], one.look or "auto", works)
 
 
 def said(one):
@@ -126,6 +129,28 @@ def look(name, works):
             + [f"covers: {one} isn't drawn by {name}" for one in told.get("covers", {}).values() if every(name)[one].look != name] + ["its page has to begin with the cover"] * (told["parts"][0] != "cover")
     against = [f"{of}: {fault}" for of, page, wrong in over(["page"], name) for fault in wrong]
     yield "a page comes out with any model and any number of them, on a wide page and on a phone's", some(against)
+    if any(map(own.theirs, files)):
+        mine = [part for part, drawn in FIGURES.items() if name in drawn and own.theirs(sys.modules[drawn[name].draw.__module__].__file__)]
+        yield "it comes out when it's drawn", [f"{part}: {fault}" for part in mine or ["cover"] for fault in drawn_once([part], name, works)]
+
+
+def drawn_once(parts, look, works):
+    """What goes wrong when a page of these is made for real, small and roughly, of a toy with a bit of everything. Whatever of it is drawn by a function inside Blender only shows its faults there."""
+    import making  # which comes to use all of this
+
+    toy, options = works.scratch / "Toy.blend", {**asking.USUAL, "parts": parts, "look": look, "tall": 0}
+    works.call("checks._counted:made", (), dict(path=str(toy)))
+    try:
+        ask = asking.asked([dict(file=str(toy))], options)
+        ask.names = laying.counted(ask)
+        page = making.Making(ask, works, options, lambda *_, **__: "", lambda text: None)
+        page.meet()
+        page.picture(page.page(), 320, works.scratch / f"once-{parts[0]}-{look}.png")
+    except laying.Cannot:  # it has nothing to show of a toy, and says so
+        return []
+    except (Trouble, OSError, ValueError, KeyError, TypeError, AttributeError) as why:
+        return [str(why) if isinstance(why, Trouble) else f"{type(why).__name__}: {why}"]
+    return []
 
 
 def some(against, most=12):

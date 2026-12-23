@@ -2,7 +2,7 @@
 import packs
 import worlds
 
-from . import systems
+from . import Hint, systems
 
 AWKWARD = {  # what a model can be like, as (metres wide, deep, tall), and how much of the small stuff is put round it
     "a thing in one hand": ((0.05, 0.03, 0.08), 1.0), "a person": ((0.6, 0.4, 1.8), 1.0), "a train": ((4.0, 26.0, 5.0), 0.3), "a plate": ((1.0, 1.0, 0.02), 0.3), "a pole": ((0.05, 0.05, 3.0), 0.3),
@@ -69,7 +69,7 @@ def against(name, told, one):
     if one["jump"] >= 2e-3:
         yield f"at the end of the loop something is {one['jump']:.3g} of the model's size away from where it began"
     if one["moves"] <= 1e-2:
-        yield "nothing in it moves"
+        yield Hint("nothing in it moves. It needn't, but then only the camera does in a film. place.play() moves anything there is, a lamp and a colour as well")
     for name_, there, wanted in ("hidden", set(one["hidden"]), set(told["hides"])), ("out of the pack", set(one["took"]), set(told.get("pack", ())) - set(worlds.lacking(name))):
         yield from (f"{thing} is wanted, {name_}, and isn't there" for thing in sorted(wanted - there))
         yield from (f"{thing} is there, {name_}, and ABOUT doesn't say so" for thing in sorted(there - wanted))

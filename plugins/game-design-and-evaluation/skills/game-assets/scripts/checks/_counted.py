@@ -10,6 +10,11 @@ from facts.model import Model
 from .toy import toy
 
 
+def made(_, path):
+    """Puts the toy there."""
+    toy(Path(path))
+
+
 def another(path, size=1.0, at=(0, 0, 0), turn=0.0):
     """The open file with all that's in it hung on something that's larger, elsewhere or turned."""
     whole = bpy.data.objects.new("Whole", None)
@@ -36,6 +41,21 @@ def counted(_, names):
         found = {}
         for says, file in ("toy", "Toy"), ("again", "Toy"), ("large", "Large"), ("elsewhere", "Elsewhere"), ("ball", "Ball"), ("rug", "Rug"), ("nothing", "Nothing"):
             model = Model(str(home / f"{file}.blend"))
-            for name, one in facts.known(model, names).items():
-                found.setdefault(name, {})[says] = [one.value, one.state, one.note]
+            facts.known(model, ["size"])  # which opens it
+            before = stands()
+            for name in names:
+                one = facts.known(model, [name])[name]
+                now = stands()
+                found.setdefault(name, {})[says] = [one.value, one.state, one.note, [*(f"{gone} is gone" for gone in before if gone not in now), *(f"{new} is new" for new in now if new not in before),
+                                                                                    *(f"{ob} is otherwise" for ob in now if ob in before and now[ob] != before[ob])]]
+                if now != before:  # or what comes after would be blamed for it
+                    model.forget()
+                    facts.known(model, ["size"])
     return found
+
+
+def stands():
+    """Everything in the scene, and how it is, for telling whether it's still so afterwards."""
+    bpy.context.view_layer.update()
+    return {ob.name: (ob.hide_render, ob.parent and ob.parent.name, [round(value, 5) for row in ob.matrix_world for value in row], len(getattr(ob.data, "vertices", ())), len(getattr(ob.data, "polygons", ())),
+                      [slot.material and slot.material.name for slot in ob.material_slots], [mod.name for mod in ob.modifiers]) for ob in bpy.context.scene.objects}

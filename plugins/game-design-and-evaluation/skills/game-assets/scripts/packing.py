@@ -52,6 +52,7 @@ if __name__ == "__main__":
         packed = "".join(line[1:].strip() for line in mine.read().rsplit("\\n#PACKED\\n", 1)[1].splitlines())
         zipfile.ZipFile(io.BytesIO(base64.b85decode(packed))).extractall(home)
         sys.path.insert(0, home)
+        os.environ["SHOW_CALLED"] = os.path.basename(__file__)
         import show
 
         show.run()

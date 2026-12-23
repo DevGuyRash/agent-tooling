@@ -1,6 +1,6 @@
 """NAME: sea green on warm paper.
 
-A look for the pages of show.py that works as it stands. Change one thing after another, and look each time:
+A look for the pages of show.py that works as it stands. It dresses the page and not the model. Change one thing after another, and look each time:
 
     python3 show.py fox.glb --with FILE --look NAME --quality draft      a page in it
     python3 show.py --check FILE                                         whether it can be read and holds pages of any kind

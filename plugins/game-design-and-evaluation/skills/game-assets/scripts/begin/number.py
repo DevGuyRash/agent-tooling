@@ -1,9 +1,8 @@
 """NAME: how many materials the piece with the most of them wears, and whether that's more than you allow.
 
-A number for show.py and for facts that works as it stands. Change one thing after another, and look each time:
+A number for show.py that works as it stands. Change one thing after another, and look each time:
 
-    python3 facts fox.glb --with FILE --pick NAME                         what it is for a model
-    python3 show.py fox.glb --with FILE --quality draft                   on a page, among the first ones
+    python3 show.py fox.glb --with FILE --parts numbers                   what it is for a model, on a page with nothing but its numbers
     python3 show.py --check FILE                                          whether it fulfils all that a number has to
     python3 show.py --new number                                          what may stand in here, and what's known of a model
 """

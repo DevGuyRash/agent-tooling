@@ -1,7 +1,6 @@
 """What Blender is started with: does one job after the other, each a line of JSON that it's handed, and says line by line how it goes."""
 import importlib
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -19,11 +18,11 @@ import scene  # noqa: E402
 
 def why(error):
     """An error the way somebody can use it: what these commands raise is written to be read, and anything else needs its place too. Where it comes out of a file of somebody's own, that's the last line in there."""
-    steps, folder = traceback.extract_tb(error.__traceback__), os.environ.get(own.HERE)
-    theirs = [step for step in steps if folder and step.filename.startswith(folder)]
-    readable = type(error).__name__ in ("Problem", "Nothing") or isinstance(error, (ValueError, FileNotFoundError)) and str(error)
-    said, last = str(error) if readable else f"{type(error).__name__}: {scene.plainly(error)}", (theirs or steps)[-1]
-    return said if readable and not theirs else f"{said} ({Path(last.filename).name}, line {last.lineno})"
+    readable, theirs = type(error).__name__ in ("Problem", "Nothing") or isinstance(error, (ValueError, FileNotFoundError)) and str(error), own.line_in(error)
+    if readable and not theirs:
+        return str(error)
+    last = traceback.extract_tb(error.__traceback__)[-1]
+    return f"{str(error) if readable else f'{type(error).__name__}: {scene.plainly(error)}'} ({theirs or f'{Path(last.filename).name}, line {last.lineno}'})"
 
 
 def function(by):

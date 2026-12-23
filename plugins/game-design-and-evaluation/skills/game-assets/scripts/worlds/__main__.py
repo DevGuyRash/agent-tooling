@@ -52,7 +52,7 @@ def parse(argv):
     p.add_argument("--detail", type=float, default=1.0, metavar="SHARE", help="how much of the small stuff there is, as leaves, grass and rain. 0.3 suits a machine with little memory")
     p.add_argument("--seed", type=int, default=0, metavar="N", help="another draw of what's left to chance: where the grass grows, or how something turns out. The same seed gives the same picture")
     p.add_argument("--samples", type=int, default=128, metavar="N", help="how long it looks at every dot")
-    p.add_argument("--with", dest="own", nargs="+", default=[], metavar="FILE.py", help="places of your own to go with these. Such a file is a program, so only name one whose maker you trust")
+    p.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="places of your own to go with these. Such a file is a program, so only name one whose maker you trust")
     p.add_argument("--engine", choices=("cycles", "eevee"), help="cycles draws the light as it is, eevee roughly and fast. The first that this machine's graphics can do unless you say")
     return p, p.parse_args(argv)
 
@@ -87,6 +87,8 @@ def line(name, why=()):
 def main(argv):
     p, args = parse(argv)
     try:
+        args.own, others = own.told_from(args.own)
+        args.place, *args.model = [*filter(None, [args.place]), *args.model, *others] or [None]
         with own.brought(args.own):
             return done(checked(p, args))
     except (Trouble, ValueError) as error:

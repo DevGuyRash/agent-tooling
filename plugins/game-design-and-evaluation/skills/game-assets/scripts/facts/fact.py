@@ -20,8 +20,9 @@ and by name, where it applies:
     slow        True where it takes seconds for an ordinary model
     goes_by     what else it depends on than the model's form: ("place",) on where it stands in its file, ("size",) on how large it is although it counts no metres
 
-The function gets the model as it's open in Blender, a facts.model.Model. All lengths are in metres, and up is z:
-    m.low, m.high, m.size       its lowest and its highest corner, and how far those are apart
+The function gets the model as it's open in Blender, a facts.model.Model. All lengths are in metres. x is across, y is deep with its front at the lower end, and z is up:
+    m.low, m.high               its lowest and its highest corner, each as (x, y, z). So wide, deep, tall = m.high - m.low
+    m.size                      one number: how far those two corners are apart
     m.parts                     its pieces as a game shows them, each with a name, its points (many, 3), its corners (triangles, 3) as numbers of points, its materials, and paint, which says for each
                                 triangle which of those it wears. .owner is the Blender object
     m.at, m.wide                the three corners of every triangle (triangles, 3, 3), and how large each is
@@ -35,6 +36,7 @@ trusted. None is better than a wrong one.
 For that it stands in every list and in facts, can be asked for on any page, and is told beside any number of other models. And it's checked without anybody writing a test, by itself with show.py --check NAME:
     - It uses nothing that only one of Linux, a Mac and Windows has. Blender is imported inside the function, since the lists are made without it.
     - It comes out for a toy that has a bit of everything, for a ball without a layout or a material, for a flat rug and for an empty file, or says what they lack.
+    - It leaves the scene as it was, or the pictures would show what it left.
     - It's the same the second time, and wherever the model stands, unless it goes by the place.
     - Of a model twice as large it has twice as many metres, four times as many square metres and just as many of what counts no lengths, unless it goes by the size.
 """

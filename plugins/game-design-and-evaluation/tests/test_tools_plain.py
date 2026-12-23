@@ -1,5 +1,6 @@
 """What show.py works out before Blender starts: words, lines, colours, places for the camera and what a page is judged by. None of this needs Blender."""
 
+import ast
 import functools
 import hashlib
 import html.parser
@@ -22,12 +23,13 @@ KIT = HERE.parent / "skills" / "game-assets" / "scripts"
 sys.path[:0] = str(KIT), str(HERE / "show"), str(HERE / "compare")
 
 import asking  # noqa: E402
-from facts import limits  # noqa: E402
+from facts import limits, say  # noqa: E402
 import laying  # noqa: E402
 from figures import every  # noqa: E402
-from checks import invented  # noqa: E402
-from checks import laid  # noqa: E402
+from checks import invented, laid, numbers  # noqa: E402
+import facts  # noqa: E402
 import looks  # noqa: E402
+import own  # noqa: E402
 import packing  # noqa: E402
 import packs  # noqa: E402
 from looks import colour  # noqa: E402
@@ -234,6 +236,32 @@ class Packed(unittest.TestCase):
         for asked in ("--help",), ("--list",), ("--list", "numbers"), ("--list", "worlds"), ("--packs",), ("--new", "place"), ("--new", "number", "mine.py"), ("--list", "numbers", "--with", "mine.py"):
             with self.subTest(asked):
                 self.assertTrue(self.show(*asked, PYTHONPATH=os.pathsep.join([str(lacks), os.environ.get("PYTHONPATH", "")])))
+
+
+class Beginnings(unittest.TestCase):
+    def test_one_can_be_read_wherever_it_lies(self):
+        """Its first lines name it as it's typed in a command, and under Windows there are backslashes in that."""
+        for way, sep, typed in (r"C:\Users\new\yard.py", "\\", "C:/Users/new/yard.py"), (r"..\my things\yard.py", "\\", '"../my things/yard.py"'), ("odd\\name/yard.py", "/", "odd\\name/yard.py"):
+            for kind in own.KINDS:
+                with self.subTest(kind=kind, way=way), tempfile.TemporaryDirectory() as folder, mock.patch.object(own, "near", lambda _: way), mock.patch.object(own.os, "sep", sep), mock.patch.object(own, "COMMAND", "show me.py"):
+                    file = Path(folder, "yard.py")
+                    own.begun(kind, file)
+                    text = file.read_text(encoding="utf-8")
+                    compile(text, "yard.py", "exec")
+                    self.assertRegex(ast.get_docstring(ast.parse(text)), rf'(?m)^ +python3 "show me\.py" .*{re.escape(typed)}')
+
+
+class Rounded(unittest.TestCase):
+    def test_a_number_has_no_more_figures_than_say_something(self):
+        for value, unit, says in (7.288469195401093, "count", "7.29"), (7.288469195401093, "", "7.29"), (1234567, "count", "1,234,567"), (True, "", "yes"), ([0.123456, 2], "", "0.123, 2"), ("oak", "", "oak"), (0, "count", "0"):
+            self.assertEqual(say.UNITS[unit](value, False), says)
+
+
+class Held(unittest.TestCase):
+    def test_a_number_that_loses_one_of_its_parts_is_found(self):
+        one = facts.FACTS["size"]
+        self.assertEqual(numbers.differs(one, [1.0, 2.0], [2.0, 4.0], 2, "twice as large"), [])
+        self.assertEqual(numbers.differs(one, [1.0, 2.0], [1.0], 1, "the second time"), ["it's a list of 2, and of 1 the second time"])
 
 
 class Again(unittest.TestCase):

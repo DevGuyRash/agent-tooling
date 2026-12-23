@@ -45,7 +45,7 @@ def parse(argv):
     p.add_argument("--timed", metavar="LIST", help="how long each picture took while the game ran, in thousandths of a second, one to a line")
     p.add_argument("--log", nargs="+", metavar="WORD", help="write a line into the record of its making instead: a stage or a phase, on which work begins now, or what was done with minutes= or seconds= for how long "
                    "it took. Also what=, by=, effort=, tokens=, cost= in dollars, file= that came out, failed=yes and note=. The model needn't be there yet")
-    p.add_argument("--with", dest="own", nargs="+", default=[], metavar="FILE.py", help="numbers of your own to go with these. Such a file is a program, so only name one whose maker you trust")
+    p.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="numbers of your own to go with these. Such a file is a program, so only name one whose maker you trust")
     p.add_argument("--differ", type=int, metavar="N", help="only the N facts that tell these models apart the most")
     p.add_argument("--within", type=float, default=300, metavar="SECONDS", help="how long each file may take before no other fact is begun, 300 unless you say. Ten minutes later it's given up")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
@@ -162,6 +162,8 @@ def main(argv):
     try:
         if args.log:
             return log(args.files, args.log)
+        args.own, others = own.told_from(args.own)
+        args.files += others
         with own.brought(args.own):
             return told_of(args)
     except (ValueError, OSError, RuntimeError) as error:

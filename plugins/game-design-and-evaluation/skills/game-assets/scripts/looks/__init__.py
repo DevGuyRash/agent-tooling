@@ -1,4 +1,5 @@
-"""What a page wears: the ground it stands on, the light that falls there, its colours and its letters. Plain Python.
+"""What a page wears: the ground it stands on, the light that falls there, its colours and its letters. It dresses the page and leaves the models alone: what their surface looks like in a picture is what
+the coats are for (--list skins), and a part of your own can draw a model any way there is (--new part). Plain Python.
 
     looks.dress(models)            the look that suits these models best, made from their own colours
     looks.named("dusk")            one of LOOKS

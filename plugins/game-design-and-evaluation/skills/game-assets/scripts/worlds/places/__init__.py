@@ -39,7 +39,7 @@ the packed script. And it's checked without anybody writing a test, by itself wi
     - 85 of 100 lines from a camera reach the model, from its best side and from everywhere else it can be seen from: all round, or within its arc. Where the model is carried, in the best moment.
     - A grey ball in its place comes out neither black nor white.
     - The ground isn't more than 3 % of its size away from its feet, and in a row of several no one's feet are buried. That's not asked where it's carried.
-    - The picture after the last is the first again, in between something moves, and the same seed gives the same place.
+    - The picture after the last is the first again, and the same seed gives the same place. If nothing in it moves, that's said and no fault.
     - Everything hidden is there when it's wanted, and nothing of it when it isn't.
     - Where it says that it does something with other models, something is different with them there, and they stay as they were.
     - All of it says it's part of the stage, and all of it goes away again, also when building breaks off.

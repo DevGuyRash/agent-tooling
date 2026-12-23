@@ -105,9 +105,11 @@ class Anywhere(unittest.TestCase):
 
     def test_something_of_ones_own_is_begun_checked_and_shown(self):
         """Named in the command, or from the folder for what's to be there every time."""
+        (self.home / "Eigene Dinge" / "neu").mkdir(parents=True)
         for kind in "place", "look", "part", "number":
             self.show("--new", kind, f"mein_{kind}.py")
-        self.assertRegex(self.show("--check", "mein_look.py", "mein_part.py", "mein_number.py"), r"(?m)^ready$")
+            self.show("--new", kind, os.path.join("Eigene Dinge", "neu", f"unser_{kind}.py"))
+        self.assertRegex(self.show("--check", "mein_look.py", "mein_part.py", os.path.join("Eigene Dinge", "neu", "unser_number.py")), r"(?m)^ready$")
         self.show("Grüner Würfel.obj", "-o", "Eigenes.png", "--with", "mein_place.py", "mein_look.py", "mein_number.py", "--world", "mein-place", "--look", "mein-look", "--parts", "scene", "numbers", *SMALL)
         self.assertEqual(shown(self.home / "Eigenes.png")[0], 480)
         own = self.home / "immer da"

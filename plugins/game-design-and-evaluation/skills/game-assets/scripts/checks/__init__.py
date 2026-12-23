@@ -12,6 +12,10 @@ from photo.work import Trouble
 OF = {"worlds": "places:place", "parts": "pages:part", "looks": "pages:look", "numbers": "numbers:number"}  # {a kind, as --list has it: what in here knows what those have to fulfil}
 
 
+class Hint(str):
+    """Something worth knowing about it that's no fault. Ours have to do without."""
+
+
 def check(kind, name, works):
     """One thing, by the name it's asked for by, the quick things first. works: a photo.work.Works, for what only Blender can find out."""
     file, _, by = OF[kind].partition(":")
@@ -31,8 +35,9 @@ def told(names, works, tell):
             tell(f"{name}, one of the {kind}:")
             try:
                 for holds, against in check(kind, name, works):
-                    tell("\n".join([f"  {'wrong' if against else 'ok   '}  {holds}", *(f"           {one}" for one in against)]))
-                    wrong += [f"{name}: {one}" for one in against]
+                    faults = [one for one in against if not isinstance(one, Hint)]
+                    tell("\n".join([f"  {'wrong' if faults else 'hint ' if against else 'ok   '}  {holds}", *(f"           {one}" for one in against)]))
+                    wrong += [f"{name}: {one}" for one in faults]
             except Trouble as why:
                 tell(f"  wrong  it breaks off here, so the rest of it wasn't looked at\n           {why}")
                 wrong.append(f"{name}: {why}")

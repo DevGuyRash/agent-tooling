@@ -74,18 +74,30 @@ class Own(unittest.TestCase):
         self.assertFalse((self.work / "night.py").exists())
 
     def test_it_runs_only_where_it_was_named_or_put_into_its_folder(self):
-        """It's a program, and can do whatever somebody can who starts it. A model, a folder that was kept and a list of options may come from anybody."""
+        """It's a program, and can do whatever somebody can who starts it. A model, a folder that was kept and a list of options may come from anybody. This goes through all of them as they really are, up to the
+        pictures that Blender takes, with the packed script as well."""
+        self.show("--pack", "one.py")
+        small = "--parts", "cover", "--quality", "draft", "--wide", "240"
+        self.show("cube.obj", "-o", "cube.png", "--keep", *small)
         kept = self.work / "cube.show"
-        kept.mkdir()
+        recipe = json.loads((kept / "page.json").read_text(encoding="utf-8"))
         for file in [self.make(kind, tells=True) for kind in KINDS]:
             for beside in kept, kept / "worlds" / "places", kept / "looks", kept / "figures", kept / "facts":
                 beside.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, beside)
-        (kept / "show.json").write_text(json.dumps(dict(models=["../cube.obj"], own=["my_look.py"], look="my-look")), encoding="utf-8")
-        (self.work / "job.json").write_text(json.dumps({"models": ["cube.obj"], "own": ["my_look.py"], "with": ["my_look.py"], "look": "my-look"}), encoding="utf-8")
-        for asked in ("--list", "looks"), ("--list", "parts"), ("--list", "worlds"), ("cube.obj", "--look", "my-look", "--explain"), ("cube.show", "--explain"), ("job.json", "--explain"), ("--new", "place"):
-            with self.subTest(asked):
-                subprocess.run([sys.executable, KIT / "show.py", *asked], capture_output=True, cwd=self.work, env=self.env, timeout=600)
+        brings = dict(own=["my_look.py", "my_part.py", "my_number.py", "my_place.py"], **{"with": ["my_look.py"]}, things=["my-look"], SHOW_WITH=str(kept))
+        (kept / "page.json").write_text(json.dumps({**recipe, **brings}), encoding="utf-8")
+        (self.work / "job.json").write_text(json.dumps({"models": [{"file": "cube.obj"}], "look": "ember", "parts": ["cover"], "quality": "draft", "wide": 240, **brings}), encoding="utf-8")
+        (self.work / "asks.json").write_text(json.dumps({"models": [{"file": "cube.obj"}], "look": "my-look", **brings}), encoding="utf-8")
+        for script in KIT / "show.py", self.work / "one.py":
+            for asked, makes in (("cube.show", "-o", "again.png", "--fresh"), "again.png"), (("job.json", "-o", "job.png"), "job.png"), (("cube.obj", "-o", "plain.png", *small), "plain.png"), (("--list", "looks"), ""), (("--list", "worlds"), ""), (("--new", "place"), ""), (("--check", "cube.obj"), ""):
+                with self.subTest(asked, script=script.name):
+                    self.show(*asked, script=script)
+                    if makes:
+                        (self.work / makes).unlink()  # it was made
+                    self.assertEqual(self.ran(), set())
+            with self.subTest("one that asks for it by name", script=script.name):
+                self.assertIn("One of your own is only there with --with", self.show("asks.json", "-o", "asks.png", script=script, ok=False))
                 self.assertEqual(self.ran(), set())
         self.show("--list", "looks", "--with", "my_look.py")
         self.assertEqual(self.ran(), {"looks.my_look"})
@@ -94,12 +106,33 @@ class Own(unittest.TestCase):
         self.assertRegex(self.show("--list", "parts"), r"(?m)^my-part ")
         self.assertEqual(self.ran(), {"figures.my_part"})
 
-    def test_one_that_is_brought_every_time_says_where_it_lies_when_it_is_broken(self):
+    def test_one_that_is_broken_stands_in_nobodys_way_where_it_was_not_named(self):
         self.own.mkdir()
         (self.own / "night_sky.py").write_text("LOOK = dict(", encoding="utf-8")
-        told = self.show("--list", "looks", ok=False)
-        self.assertIn("night_sky.py, line 1: this isn't Python", told)
-        self.assertIn(str(self.own), told)
+        (self.own / "no_colour.py").write_text("LOOK = dict(ground='nocolour', type='#14655f')", encoding="utf-8")
+        shutil.copy(self.make("look"), self.own)
+        told = self.show("--list", "looks")
+        self.assertIn("left out: no_colour.py, line 1: LOOK has ground='nocolour'", told)
+        self.assertNotRegex(told, r"(?m)^no-colour ")
+        self.assertRegex(told, rf"left out: night_sky\.py, line 1: this isn't Python.*{re.escape(str(self.own))}")
+        self.assertRegex(told, r"(?m)^my-look ")
+        self.show("--new", "part", "other.py")
+
+    def test_the_usual_ways_of_naming_one_all_work(self):
+        """The one that's named takes the place of an older copy, whatever else comes after it is a model, and naming it twice or having a folder of that name does no harm."""
+        look = self.make("look")
+        self.own.mkdir()
+        text = look.read_text(encoding="utf-8")
+        (self.own / "my_look.py").write_text(text.replace("sea green", "an older green"), encoding="utf-8")
+        self.assertIn("sea green", self.show("--list", "looks", "--with", "my_look.py"))
+        self.assertIn("an older green", self.show("--list", "looks"))
+        self.assertIn("1 model", self.show("--with", "my_look.py", "cube.obj", "--look", "my-look", "--explain"))
+        (self.work / "my-look").mkdir()
+        self.assertIn("my-look, one of the looks:", self.show("--check", "my_look.py", "--with", "my_look.py"))
+        look.write_bytes(b"\xef\xbb\xbf" + text.replace("LOOK = dict(", "LOOK: dict = dict(").encode())  # as some editors under Windows begin a text
+        self.assertRegex(self.show("--list", "looks", "--with", "my_look.py"), r"(?m)^my-look ")
+        done = subprocess.run([sys.executable, KIT / "facts", "--with", self.make("number"), "cube.obj", "--pick", "my_number"], text=True, capture_output=True, cwd=self.work, env=self.env, timeout=600)
+        self.assertIn("my_number: it wears no materials", done.stdout, done.stderr)
 
     def test_nothing_from_outside_can_bring_one_in(self):
         """The programs that these commands start find out from a setting where the copies lie. One that was there before says nothing."""
@@ -127,11 +160,47 @@ class Own(unittest.TestCase):
         for text, name, says in (("x = (", "a.py", r"a\.py, line 1: this isn't Python"), ("x = 1\n", "a.py", r"a\.py is none of these: a place, which has ABOUT and build\(place\)"), ("LOOK = {}\n", "A b.py", r"call it something like"),
                                  ("LOOK = {}\n", "night.py", r"there's something called night already"), ("LOOK = {}\n", "a.txt", r"files that end in \.py"), (None, "gone.py", r"there's no such file"),
                                  ("ABOUT = dict(a=1)\ndef build(place): pass\n", "a.py", r"a: what its ABOUT says has to be plain values"), ("from figures import figure\n@figure('b', '', 'b')\ndef b(ask, models): pass\n", "a.py", r"the name of its file, which is 'a'"),
+                                 ("LOOK = dict(\n    ground='nocolour',\n    type='#14655f')\n", "a.py", r"a\.py, line 2: LOOK has ground='nocolour', and that takes a colour"),
+                                 ("LOOK = dict(ground='#ecdfc6',\n    type='#14655f',\n    letters='nosuchvoice')\n", "a.py", r"a\.py, line 3: LOOK has letters='nosuchvoice', and there's no such voice\. There are serif"),
+                                 ("LOOK = dict(ground='#ecdfc6')\n", "a.py", r"a\.py, line 1: LOOK lacks type"), ("import sys\nLOOK = {}\nsys.exit(3)\n", "a.py", r"a\.py, line 3: SystemExit"),
+                                 ("from figures import figure\nLOOK = dict(ground='#ecdfc6', type='#14655f')\n@figure('cover', '', 'its cover',\n    look='b')\ndef cover(ask, models): pass\n", "a.py", r"a\.py, line 4: @figure has look='b' for cover, and there's no such look"),
                                  ("from figures import figure\nimport nothing_like_it\n@figure('a', '', 'a')\ndef a(ask, models): pass\n", "a.py", r"a\.py, line 2: ModuleNotFoundError")):
             with self.subTest(says):
                 if text is not None:
                     (self.work / name).write_text(text, encoding="utf-8")
                 self.assertRegex(self.show("--list", "looks", "--with", name, ok=False), says)
+
+    def test_a_look_with_nothing_but_two_colours_is_enough(self):
+        (self.work / "two.py").write_text("LOOK = dict(ground='#ecdfc6', type='#14655f')\n", encoding="utf-8")
+        self.assertRegex(self.show("--list", "looks", "--with", "two.py"), r"(?m)^two +#14655f on #ecdfc6, serif letters$")
+
+    def test_what_a_function_of_ones_own_draws_is_drawn_once_when_it_is_checked(self):
+        """What's wrong in there shows only inside Blender."""
+        text = """from figures import figure
+from figures.kit import Drawing
+from photo import Art
+
+LOOK = dict(says="two inks on rough paper", ground="#efe6d1", type="#1f3f8f", parts=["cover"])
+
+
+@figure("cover", "", "the model as if printed with two inks", look="two-inks", edge=True)
+def cover(ask, models):
+    draw = lambda page, x, y, wide, tall: page.picture(Art("looks.two_inks:press", models[0].file, dict(ink=0.6)), x, y, wide, tall, says=models[0].name)
+    return Drawing(lambda wide: wide * 0.6, draw)
+
+
+def press(opened, path, dots, quality, engine, ink):
+    import bpy
+
+    image = bpy.data.images.new("print", *dots, alpha=True)
+    image.generated_color = 0.1, 0.2, ink, 1
+    image.filepath_raw, image.file_format = path, "PNG"
+    image.save()
+"""
+        (self.work / "two_inks.py").write_text(text, encoding="utf-8")
+        self.assertIn("ok     it comes out when it's drawn", self.show("--check", "two_inks.py"))
+        (self.work / "two_inks.py").write_text(text.replace("image.save()", "image.svae()"), encoding="utf-8")
+        self.assertRegex(self.show("--check", "two_inks.py", ok=False), r"cover: .*'Image' object has no attribute 'svae'.*\(two_inks\.py, line 20\)")
 
     def test_a_look_and_a_part_are_held_to_what_ours_have_to_fulfil(self):
         self.make("look"), self.make("part")
@@ -164,7 +233,8 @@ class Own(unittest.TestCase):
         file = self.make("number")
         text = file.read_text(encoding="utf-8")
         self.assertNotIn("wrong", self.show("--check", file.name))
-        for old, new, says in ("return Known(worn[most],", "return Known(m.low[0],", 'say goes_by=("place",)'), ("return Known(worn[most],", "return Known(m.size,", 'say goes_by=("size",)'), ("most = max(", "most = 1 / 0 or max(", "ZeroDivisionError"):
+        for old, new, says in ("return Known(worn[most],", "return Known(m.low[0],", 'say goes_by=("place",)'), ("return Known(worn[most],", "return Known(m.size,", 'say goes_by=("size",)'), ("most = max(", "most = 1 / 0 or max(", "ZeroDivisionError division by zero (my_number.py, line "), \
+                               ("    most = max(", "    import bpy\n    bpy.data.batch_remove(bpy.data.meshes[:])\n    most = max(", "Left block is gone"):
             with self.subTest(new):
                 self.assertEqual(text.count(old), 1)
                 file.write_text(text.replace(old, new), encoding="utf-8")
