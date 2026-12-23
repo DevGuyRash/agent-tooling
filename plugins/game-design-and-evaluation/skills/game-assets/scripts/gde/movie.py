@@ -188,7 +188,7 @@ def film(work, ask):
     raw.close()
     if ask["kind"] == ".mp4":
         _video(os.path.join(work, "all"), len(frames), ask, grow * w, grow * h)
-    with open(os.path.join(work, "told.json"), "w") as f:
+    with open(os.path.join(work, "told.json"), "w", encoding="utf-8") as f:
         json.dump(dict(width=w, height=h, scale=grow, frames=len(frames), fps=ask["fps"], palette=palette.tolist()), f)
     print("%d pictures of %dx%d, %.1f s%s" % (len(frames), w * grow, h * grow, len(frames) / ask["fps"], ", %d colours" % len(palette) if ask["pixels"] else ""))
 

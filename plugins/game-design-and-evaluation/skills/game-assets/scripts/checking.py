@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 
 import asking
+import checks
 import look
 import menu
 import packs
@@ -15,7 +16,9 @@ FACES = "serif", "black", "bold", "text", "strong"
 
 
 def check(files, tell):
-    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without."""
+    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without. files: models, or names of what there is to choose from."""
+    things = [one for one in files if checks.kinds(one) and not Path(one).exists()]
+    files = [one for one in files if one not in things]
     lacks = []
     for name in FACES:
         try:
@@ -49,8 +52,9 @@ def check(files, tell):
             lacks.append(f"Blender {'.'.join(map(str, LEAST))} or newer. Yours is {'.'.join(map(str, version))}")
         if files:
             lacks += models(files, works, tell)
+        lacks += checks.told(things, works, tell)
     for one in lacks:
-        tell(f"missing: {one}")
+        tell(f"{'wrong' if one.partition(':')[0] in things else 'missing'}: {one}")
     tell("ready" if not lacks else "not ready")
     return 1 if lacks else 0
 

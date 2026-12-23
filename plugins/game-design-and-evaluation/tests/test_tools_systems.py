@@ -3,6 +3,7 @@ has put it. GitHub runs this on Linux, on a Mac and on Windows. Nothing in here 
 
 import os
 from pathlib import Path
+import shutil
 import signal
 import struct
 import subprocess
@@ -99,6 +100,20 @@ class Anywhere(unittest.TestCase):
         self.assertGreater(many, 100, "the page is empty")
         page = (self.home / "Meine Seite.html").read_text(encoding="utf-8")
         self.assertIn("<title>grüner würfel</title>", page.lower())
+
+    def test_something_of_ones_own_is_begun_checked_and_shown(self):
+        """Named in the command, or from the folder for what's to be there every time."""
+        for kind in "place", "look", "part", "number":
+            self.show("--new", kind, f"mein_{kind}.py")
+        self.assertRegex(self.show("--check", "mein_look.py", "mein_part.py", "mein_number.py"), r"(?m)^ready$")
+        self.show("Grüner Würfel.obj", "-o", "Eigenes.png", "--with", "mein_place.py", "mein_look.py", "mein_number.py", "--world", "mein-place", "--look", "mein-look", "--parts", "scene", "numbers", *SMALL)
+        self.assertEqual(shown(self.home / "Eigenes.png")[0], 480)
+        own = self.home / "immer da"
+        own.mkdir()
+        shutil.copy(self.home / "mein_look.py", own)
+        self.env["SHOW_OWN"] = str(own)
+        self.addCleanup(self.env.pop, "SHOW_OWN")
+        self.assertRegex(self.show("--list", "looks"), r"(?m)^mein-look ")
 
     def test_a_film(self):
         self.show("Grüner Würfel.obj", "-o", "Mein Film.mp4", "--seconds", "0.5", "--fps", "6", "--quality", "draft", "--wide", "240")

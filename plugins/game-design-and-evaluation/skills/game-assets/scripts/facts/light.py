@@ -107,7 +107,7 @@ def main_light(m):
 
 
 @fact("lighting", "Where the main light is", "how far round and how far up the strongest lamp stands, seen from the model, with its front at 0 and its left at 90", "", "worked out",
-      beware="From the front it flattens, from the side it shapes, from behind it draws the outline")
+      beware="From the front it flattens, from the side it shapes, from behind it draws the outline", goes_by=("place",))
 def where_the_main_light_is(m):
     from mathutils import Vector
 

@@ -37,7 +37,7 @@ def floor(place, points):
     high = np.minimum(place.measure(place.lies, flat), place.sight(points)).astype(np.float32)
     if place.soft:
         for one in place.models:  # beside a train the sand still suits a lighter
-            deep = place.soft * one.size
+            deep = place.soft * one.stands
             near = np.flatnonzero((far := footprints(one, points, 12 * deep)) < 12 * deep)
             if len(near):
                 uneven = place.measure(lambda t, at: t.noise(at, 5 * deep, detail=3), flat[near])

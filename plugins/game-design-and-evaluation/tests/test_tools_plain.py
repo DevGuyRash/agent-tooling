@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -25,10 +26,11 @@ import asking  # noqa: E402
 from facts import limits  # noqa: E402
 import laying  # noqa: E402
 from figures import every  # noqa: E402
-import invented  # noqa: E402
-import laid  # noqa: E402
+from checks import invented  # noqa: E402
+from checks import laid  # noqa: E402
 import looks  # noqa: E402
 import packs  # noqa: E402
+import ties  # noqa: E402
 from looks import colour  # noqa: E402
 from paper import Page  # noqa: E402
 from paper import type as letters  # noqa: E402
@@ -48,6 +50,7 @@ class Words(unittest.TestCase):
             self.assertEqual("".join(lines).replace(" ", ""), text.replace(" ", ""))
         self.assertLessEqual(len(letters.balanced(text, "serif", 40, 640)), len(letters.lines(text, "serif", 40, 640)))
         self.assertEqual(letters.balanced("Treasure chest", "serif", 40, 260), ["Treasure", "chest"])  # and no word is broken only to make them even
+        self.assertEqual(letters.lines("Wide", "text", 25, 3), [*"Wide"])  # with no room for a letter each has a line, so that it comes to an end
 
     def test_a_number_stays_with_what_stands_before_it(self):
         self.assertEqual([part for part, _ in letters.pieces("from -12 by GPT-5 and low-poly")], ["from", "-12", "by", "GPT-5", "and", "low-", "poly"])
@@ -197,6 +200,17 @@ class Asked(unittest.TestCase):
             self.assertEqual((asking.swallowed(asked), asked.earlier), ([str(fox)], [f"blocking={hen}"]))
             asked = mock.Mock(spec=[], files=[], parts=["cover", "numbers", str(fox), str(hen)])
             self.assertEqual((asking.swallowed(asked), asked.parts), ([str(fox), str(hen)], ["cover", "numbers"]))
+
+
+class Ties(unittest.TestCase):
+    def test_of_several_that_are_equally_good_the_first_wins_whatever_the_last_digit_is(self):
+        dice = random.Random(5)
+        for _ in range(50):
+            marks = [0.1 + 0.2, 0.25, 0.3, 0.3, 0.1, 0.3]  # of which the first is a hair larger already
+            marks = [mark * (1 + dice.uniform(-4e-16, 4e-16)) for mark in marks]
+            self.assertEqual((ties.highest(marks), ties.highest_first(marks).tolist(), ties.best("abcdef", dict(zip("abcdef", marks)).get)), (0, [0, 2, 3, 5, 1, 4], "a"))
+        self.assertEqual((ties.highest([0.3, 0.3001]), ties.highest([0.3, 0.3001], 0.01)), (1, 0))
+        self.assertEqual((ties.highest([-3.0, -1.0, -1.0]), ties.highest([0.0, 0.0]), ties.highest([-math.inf, 2.0]), ties.highest_first([-math.inf, 2.0]).tolist()), (1, 0, 1, [1, 0]))
 
 
 class Again(unittest.TestCase):

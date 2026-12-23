@@ -68,13 +68,13 @@ class PackageTests(unittest.TestCase):
 
     def test_the_check_of_a_pull_request_runs_every_kind_of_test(self):
         """One that isn't named in there never runs. A whole file can be, or every part of it, or one of its classes where no Blender is needed."""
-        jobs = yaml.safe_load((REPO / ".github" / "workflows" / f"{PLUGIN.name}.yml").read_text(encoding="utf-8"))["jobs"]
+        jobs = {name: job for file in (REPO / ".github" / "workflows").glob(f"{PLUGIN.name}*.yml") for name, job in yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"].items()}
         parts, bare = {}, " ".join(step.get("run", "") for job in ("package", "systems") for step in jobs[job]["steps"])
         for entry in jobs["tests"]["strategy"]["matrix"]["tests"]:
             *names, part = entry.split() if "/" in entry else (*entry.split(), "1/1")
             for name in names:
                 parts.setdefault(name, []).append(part)
-        for path in sorted(PLUGIN.glob("tests/test_tools_*.py")):
+        for path in sorted({*PLUGIN.glob("tests/test_*.py")} - {Path(__file__).resolve()}):  # this one is found by its name
             some = parts.get(path.stem.removeprefix("test_tools_"), [])
             if some and some == [f"{k}/{len(some)}" for k in range(1, len(some) + 1)]:
                 continue

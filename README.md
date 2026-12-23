@@ -148,7 +148,7 @@ Common commands:
 - `scripts/agent_plugins.py` / `just agent-plugins` — set up or update a workstation's plugins from any marketplace, as a declarative manifest selects them
 - `just dist-host` — build and stage host-platform packaged binaries into plugin-local skill `dist/` trees
 - `just verify-packaging` — check task receipts and delivered outputs without mutation
-- `just test-game-models [test ...]` — run the Game Design & Evaluation commands on small models in your own Blender. Pull requests run all of them on the oldest and newest Blender supported, and later only those whose code or tests have changed since they passed
+- `just test-game-models` — run the tests of the Game Design & Evaluation commands that a change can reach, on small models in your own Blender. `--say` only names them, and `--all` runs every one. [How to change these tools](plugins/game-design-and-evaluation/tests/README.md) says more. GitHub runs what has changed on the oldest and newest Blender supported
 - `just verify-skill-launchers` — smoke-test plugin-local skill launchers against the staged binaries
 - `just audit-plugins [name ...]` — report what the skill-auditor's scripts observe about every plugin, or the named ones (`--errors-only` omits the observations)
 - `just hooks-install` — activate staged-input generation and outgoing-revision checks in this clone

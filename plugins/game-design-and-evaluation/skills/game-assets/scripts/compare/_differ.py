@@ -17,8 +17,10 @@ from paper.paint import load
 from photo import Shot, axes, landed
 from photo.reading import Opened
 from photo.taking import Set
+import ties
 
 NOTICED = 0.05  # how far apart two colours lie before somebody sees it at a glance, as looks.colour.apart() counts
+ALIKE = 0.005  # how much less than the most counts as just as much, since a graphics card draws nothing twice to the last digit
 NOISE = 0.022  # and how far apart they come out where nothing has changed
 
 
@@ -137,11 +139,11 @@ def strongest(energy, outline, form, views, surface, many):
         blurred.append(soft(one, max(3, max(one.shape) // 22)))
     begun = max(float(one.max()) for one in blurred)
     while len(out) < many:
-        i = max(range(len(views)), key=lambda k: float(blurred[k].max()))
+        i = ties.highest([float(one.max()) for one in blurred], ALIKE)
         most = float(blurred[i].max())
         if most < 0.12 * begun or most < 0.004:
             break
-        row, column = np.unravel_index(int(blurred[i].argmax()), blurred[i].shape)
+        row, column = np.unravel_index(ties.highest(blurred[i], ALIKE), blurred[i].shape)
         rows, columns = blurred[i].shape
         left, foot, right, top = views[i][2]
         dot = (right - left) / columns  # metres
@@ -258,7 +260,7 @@ def turned(files, views, side=96, engine="auto"):
             seen = [smoothed(picture(taken, file, view, (0, 0, 0), (side, side), scratch)) for view in sides]
             first = seen[0] if first is None else first
             alike = [likeness(first, one) for one in seen]
-            best = max(range(len(sides)), key=alike.__getitem__)
+            best = ties.highest(alike, ALIKE)
             out.append(round(sides[best][0] - sides[0][0]) if alike[best] > alike[0] + PLAIN else 0)
     return out
 

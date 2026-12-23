@@ -3,6 +3,7 @@ import math
 
 from figures import FIGURES, figure
 from figures.kit import HERO, Gap, Stack, Words, fitted, heading
+from figures.numbers import cut
 import joined
 import looks
 from looks import colour
@@ -508,7 +509,10 @@ def decal(page, number, x, y, wide, tint, k, thing=""):
         page.line([(x + (half + 32) * math.cos(t), y + 58 * math.sin(t)) for t in (math.pi / 8 + math.pi / 4 * i for i in range(8))], 4, "#ffffff", closed=True, z=1.05)
     page.words(said, x, y + up, "number", ink, size=size, align="middle", z=2)
     name = f"{thing}: {number['title']}" if thing else number["title"] + (f", {number['word']}" if number["word"] else "")
-    page.words(name, x, y + 108, "label", "#2a3a42", size=min(27, 0.98 * wide / max(letters.width(name, "box", 1), 1e-6)), align="middle", z=2)
+    size = max(18, fitted(name, "label", 0.98 * wide, 27, page))
+    if thing and size == 18:  # rather less of a long name than letters that nobody can read
+        name = cut(page, thing, "label", 0.98 * wide - letters.width(name[len(thing) :], "box", size), size) + name[len(thing) :]
+    page.words(name, x, y + 108, "label", "#2a3a42", size=size, align="middle", z=2)
 
 
 for home, part in ("figures", "match"), ("figures", "scene"), ("figures", "around"), ("figures", "layers"), ("figures", "size"), ("figures", "moves"), ("compare", "changed"), ("looks", "steps"), ("looks", "paints"):

@@ -56,9 +56,9 @@ test-split-testing-visuals:
   node plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/build.mjs --check
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s plugins/agentic-design-and-evaluation/skills/split-testing/assets/visuals/tests -p 'test_*.py'
 
-# Run the game asset commands on small models, or only the tests named, such as test_tools_look (requires Blender)
-test-game-models *names:
-  cd plugins/game-design-and-evaluation/tests && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest {{ if names == "" { "discover -v -p 'test_tools_*.py'" } else { "-v " + names } }}
+# Run the tests of the game asset commands that a change can reach, or with --all every one (requires Blender)
+test-game-models *args:
+  cd plugins/game-design-and-evaluation/tests && PYTHONDONTWRITEBYTECODE=1 python3 changed.py {{args}}
 
 # Maintainer-only visual corpus and Mermaid engine contracts (node and tsc; not part of CI)
 test-visual-corpus:

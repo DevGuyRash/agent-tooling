@@ -136,7 +136,7 @@ def traced(sheet, left, foot, folder):
     tall, wide = sheet.shape
     picture.write_bytes(b"P4\n%d %d\n" % (wide, tall) + np.packbits(sheet > 0, axis=1).tobytes())
     subprocess.run(["potrace", "-s", "--flat", "-a", "1.3", "-O", "5", "-t", "50", "-o", picture.with_suffix(".svg"), picture], check=True)
-    text = picture.with_suffix(".svg").read_text()
+    text = picture.with_suffix(".svg").read_text(encoding="utf-8")
     scale = [float(v) for v in re.search(r"scale\(([-\d.]+),([-\d.]+)\)", text).groups()]
     size = CAPITAL / BIG
     put = lambda x, y: ((x * scale[0] + left * BIG) * size, (y * -scale[1] + foot * BIG) * size)

@@ -6,20 +6,24 @@ import tempfile
 import bpy
 import numpy as np
 
+import own
 import rigs
 import studio
 import worlds
 from gde import door, look
+from scene import beside
 
 from .view import camera
 
 
 def main(ask):
+    own.join()
     ask = json.loads(ask)
     width, height = ask["size"]
-    low, high = model(ask["model"])
+    low, high, whole = model(ask["model"])
     seen = worlds.best_view(ask["place"], low, high, width / height, **{name: ask[name] for name in ("round", "up", "lens", "fill")})
-    place = worlds.build(ask["place"], low, high, [seen], loop=ask["loop"], fps=ask["fps"], hidden=ask["hidden"], detail=ask["detail"])
+    place = worlds.build(ask["place"], low, high, [seen], loop=ask["loop"], fps=ask["fps"], hidden=ask["hidden"], detail=ask["detail"], seed=ask["seed"], held=[whole],
+                         others=[(name, *beside(file)) for name, file in ask["others"]])
     eye = camera(place, width, height)
     ready(place, ask["samples"], ask["engine"])
     scene = place.scene
@@ -37,11 +41,13 @@ def main(ask):
         print(f"hidden: {one['name']}, {one['what']}. {shows}, {spot}")
     if lacking := worlds.lacking(ask["place"]):
         print(f"plainer than it could be, without {', '.join(lacking)}. show.py --get backgrounds has them")
+    if place.note:
+        print(place.note)
     print(f"{ask['out']}  {place.loop:g} s loop")
 
 
 def model(path):
-    """Opens a model and stands it on the floor at the middle, as a game would show it. Gives back its two corners."""
+    """Opens a model and stands it on the floor at the middle, as a game would show it. Gives back its two corners and what all of it hangs on."""
     door.open_any(path)
     scene = bpy.context.scene
     for ob in scene.objects:
@@ -56,7 +62,7 @@ def model(path):
         ob.parent = whole
     whole.location = (-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2])
     bpy.context.view_layer.update()
-    return low + np.array(whole.location), high + np.array(whole.location)
+    return low + np.array(whole.location), high + np.array(whole.location), whole
 
 
 def ready(place, samples, engine=None, fine=True):

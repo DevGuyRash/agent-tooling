@@ -21,6 +21,8 @@ Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py
   show.py --list                                   everything there is to choose from
   show.py lantern.glb --explain                    what it would settle by itself for this model, why, and how to have each thing otherwise
   show.py --check lantern.glb                      what's here to work with, and what a model is missing
+  show.py --new number budget.py                   a number of your own to begin with, such as a limit your studio has. place, look and part are the others there are
+  show.py lantern.glb --with budget.py             a page with it. Such a file is a program, so only bring one whose maker you trust
   show.py --pack show-anywhere.py                  all of this in one file, for somebody who only has Blender
 
 Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
@@ -42,6 +44,7 @@ import look  # noqa: E402
 import looks  # noqa: E402
 import making  # noqa: E402
 import menu  # noqa: E402
+import own  # noqa: E402
 import packs  # noqa: E402
 from photo import upright  # noqa: E402
 from photo.work import QUALITIES, Trouble  # noqa: E402
@@ -129,7 +132,10 @@ def parser():
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Takes no pictures")
-    does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing")
+    does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing. Given a file of your own that ends in .py, or a name out of --list worlds, looks, parts or numbers: whether that fulfils all it has to")
+    does.add_argument("--new", choices=own.KINDS, help="make one of your own: say what it has to have and what there is to make it with, or, given the name of a file that ends in .py, write a beginning there that works")
+    does.add_argument("--with", dest="own", nargs="+", default=[], metavar="FILE.py", help="a background, a look, a part or a number of your own, which then stands in every list beside those that come with this. "
+                      "Such a file is a program, so only name one whose maker you trust. --new makes one")
     does.add_argument("--packs", action="store_true", help="the packs of extra things for backgrounds: how large, where from, and which are here")
     does.add_argument("--get", metavar="PACK", help="fetch a pack. It says how large it is and where it's from, and does nothing without --yes")
     does.add_argument("--yes", action="store_true", help="whoever this computer belongs to has said yes to that")
@@ -145,28 +151,41 @@ def main(argv):
     args = parser().parse_args(argv)
     tell = lambda text: print(text, flush=True)
     try:
-        if args.list is not None:
-            tell(menu.listed(args.list) if args.list else menu.short())
-        elif args.packs:
-            tell("\n".join(map(packs.told, packs.known())) or "no packs yet. Everything there is comes with these commands")
-        elif args.get:
-            return 0 if packs.get(args.get, args.yes, tell) else 1
-        elif args.pack:
-            import packing
-
-            tell(packing.pack(Path(args.pack).absolute()))
-        elif args.check:
-            import checking
-
-            return checking.check(args.files, tell)
-        else:
-            making.make(args, tell)
+        files = [Path(one) for one in args.files if args.check and one.endswith(".py")]  # which are named to be checked, so they may be run
+        with own.brought([*args.own, *files]) as there:
+            names = {file: name for name, (_, file) in there.items()}
+            args.files = [names.get(Path(one).absolute(), one) for one in args.files]
+            return done(args, tell)
     except (Trouble, laying.Cannot, ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("error: stopped", file=sys.stderr)
         return 130
+
+
+def done(args, tell):
+    """Does what was asked for. Gives back what the command ends with, 0 where all is well."""
+    if args.list is not None:
+        tell(menu.listed(args.list) if args.list else menu.short())
+    elif args.packs:
+        tell("\n".join(map(packs.told, packs.known())) or "no packs yet. Everything there is comes with these commands")
+    elif args.get:
+        return 0 if packs.get(args.get, args.yes, tell) else 1
+    elif args.pack:
+        import packing
+
+        if args.own:
+            raise Trouble("--pack takes only what comes with these commands. Hand a file of your own on beside it, for --with")
+        tell(packing.pack(Path(args.pack).absolute()))
+    elif args.new:
+        tell(own.begun(args.new, Path(args.files[0])) if args.files else own.guide(args.new))
+    elif args.check:
+        import checking
+
+        return checking.check(args.files, tell)
+    else:
+        making.make(args, tell)
     return 0
 
 

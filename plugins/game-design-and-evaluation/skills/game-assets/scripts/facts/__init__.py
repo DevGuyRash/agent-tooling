@@ -85,7 +85,7 @@ def _worked_out(fact, model):
         if isinstance(value, float) and not math.isfinite(value):
             raise ArithmeticError("the sum has no result")
         weight, word = model.graded(fact.name, value)
-        return found._replace(value=value, said=found.said or UNITS[fact.unit](value, model.imperial), each=plain(found.each), load=weight, word=word, wrong=bool(fact.wrong and fact.wrong(value)))
+        return found._replace(value=value, said=found.said or UNITS[fact.unit](value, model.imperial), each=plain(found.each), load=found.load if weight is None else weight, word=word or found.word, wrong=bool(fact.wrong and fact.wrong(value)))
     except Nothing as lacks:
         return Known(said="–", note=str(lacks), state="none", skipped=str(lacks) if lacks.skipped else "")
     except Unsure as why:

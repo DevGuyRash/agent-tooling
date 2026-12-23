@@ -32,7 +32,7 @@ def best(about, low, high, shape=16 / 9, round=None, up=None, lens=None, fill=No
     """The view that shows a place at its best with a model of that box in it, or one from so many degrees `round` and `up`, through a `lens`. fill: how much of the picture's
     height or width the model takes. shape: the picture's width over its height."""
     own = about["view"]
-    lens, fill, up, round = lens or own["lens"], fill or own["fill"], own["up"] if up is None else up, own["round"] if round is None else round
+    lens, fill, up, round = lens or own["lens"], fill or own["fill"], own["up"] if up is None else within(own, up), own["round"] if round is None else round
     low, high = np.asarray(low, float), np.asarray(high, float)
     corners = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
     middle, size = (low + high) / 2, float((high - low).max())
@@ -54,6 +54,11 @@ def best(about, low, high, shape=16 / 9, round=None, up=None, lens=None, fill=No
     off = (corners - at) @ turn
     spots = off[:, :2] / -off[:, 2:] * lens / FILM  # where the corners are, in shares of the picture's longer side from its middle
     return View(at, lens, turn, slid(spots, shape, own.get("left", 0.0), own.get("low", 0.0)))
+
+
+def within(own, up):
+    """How many degrees up a place can be seen from, where so many are asked for. One that's open to one side only, as its arc says, is no more open to the top."""
+    return min(max(up, own["up"] - own["arc"] / 2), own["up"] + own["arc"] / 2) if "arc" in own else up
 
 
 def slid(spots, shape, left, low, margin=0.014):

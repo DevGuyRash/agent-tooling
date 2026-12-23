@@ -10,8 +10,8 @@ from compare.facing import face
 from compare.kit import Opens
 from compare.tape import Tape
 from figures import figure
-from figures.kit import Drawing, Gap, Grid, Stack, Words, feel, fitted, stand
-from figures.numbers import aimed, fitting, introduced, pointing, reaches, seen_from, told_apart, total
+from figures.kit import Drawing, Gap, Grid, Stack, Words, feel, stand
+from figures.numbers import aimed, fitting, introduced, named_across, pointing, reaches, seen_from, told_apart, total
 
 LARGEST = 0.42  # how large the largest may get, as a share of the width
 HIDDEN = 0.34  # how much of somebody may be hidden by those in front
@@ -45,16 +45,16 @@ def crowd(ask, models):
         return each, arranged(people, each, full, ask.of("crowd").sizes)
 
     def title(page, wide):
-        size = fitted(ask.title, "name", wide * 1.02, wide * (0.18 if ask.window and wide > 1000 else 0.27), page)
-        return size, wide * 0.045 + letters.face(page.style("name").face).capital * size
+        name, size = named_across(page, ask.title, wide, 0.18 if ask.window and wide > 1000 else 0.27)
+        return (name, size), wide * 0.045 + letters.face(page.style("name").face).capital * size
 
     def height(wide):
         _, (_, tall) = crowded(wide)
         return title(ask.paper, wide)[1] * SEEN + tall + 60 + foot.tall(ask.paper, wide)
 
     def draw(page, x, y, wide, tall):
-        (each, (placed, over)), (size, base) = crowded(wide), title(page, wide)
-        page.words(ask.title, x + wide / 2, y + base, "name", size=size, align="middle", z=-1, tag="h1")
+        (each, (placed, over)), ((name, size), base) = crowded(wide), title(page, wide)
+        page.words(name, x + wide / 2, y + base, "name", size=size, align="middle", z=-1, tag="h1")
         floor = y + base * SEEN + over
         for i, version in enumerate(camps):
             for one, along, up, large in placed:  # from the back to the front

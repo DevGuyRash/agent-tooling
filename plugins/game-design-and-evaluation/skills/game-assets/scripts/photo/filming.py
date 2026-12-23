@@ -68,7 +68,7 @@ def staged(model, film, frames, folder, quality, engine, done):
         rough = folder / f".{i:05d}.png"
         room.draw(rough, wide, tall, samples, None)
         rough.replace(folder / f"{i:05d}.png")
-        done(i)
+        done(i, room.notes)
 
 
 def cut(folder, many, fps, wide, tall, out):

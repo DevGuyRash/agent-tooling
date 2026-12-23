@@ -181,20 +181,23 @@ def undergrowth(place):
     dice, k, R, grown = place.dice, place.hand, place.reach, []
     off = lambda p: place.measure(way_through, p)
 
-    def grows(kinds, at, sunk, name, turn=None, size=(.6, 1.35)):
-        grown.extend([floor.strew(place, kinds, floor.on_floor(place, at, sunk * k), turn, dice.uniform(*size, len(at)) * k, name=name), *kinds.objects])
+    def grows(kinds, at, sunk, name, high, wide, turn=None, size=(.6, 1.35)):
+        """high, wide: how high one of them is, and how far it reaches to every side. Each is there where it's in nobody's way as large as it has grown."""
+        much = dice.uniform(*size, len(at)) * k
+        fits = place.fits(at, high * much, wide * much)
+        grown.extend([floor.strew(place, kinds, floor.on_floor(place, at[fits], sunk * k), turn if turn is None else turn[fits], much[fits], name=name), *kinds.objects])
 
     ferns = floor.kinds(place, [plants.fern(dice, int(dice.integers(9, 14)), dice.uniform(.62, .95), 30) for _ in range(6)], frond, name="fern")
-    grows(ferns, floor.about(place, 3600, .62 * place.size, 60 * vast(place), gap=.62 * k, within=lambda p: np.clip((off(p) - 1.0) / 1.4, 0, 1) * place.fits(p, .55 * k, .55 * k)), .03, "ferns")
+    grows(ferns, floor.about(place, 3600, .62 * place.size, 60 * vast(place), gap=.62 * k, within=lambda p: np.clip((off(p) - 1.0) / 1.4, 0, 1) * place.fits(p, .55 * k, .55 * k)), .03, "ferns", .55, .55)
     broad = pack.models(place, "fern_02")
     if broad is not None:
-        grows(broad, floor.about(place, 1500, .62 * place.size, 22 * vast(place), gap=.5 * k, within=lambda p: np.clip((off(p) - .9) / 1.6, 0, 1) * place.fits(p, .3 * k, .42 * k)), .03, "broad ferns", size=(.5, 1.0))
+        grows(broad, floor.about(place, 1500, .62 * place.size, 22 * vast(place), gap=.5 * k, within=lambda p: np.clip((off(p) - .9) / 1.6, 0, 1) * place.fits(p, .3 * k, .42 * k)), .03, "broad ferns", .3, .42, size=(.5, 1.0))
     sorrel = pack.models(place, "shrub_sorrel_01")
     if sorrel is not None:
-        grows(sorrel, floor.about(place, 7000, .5 * place.size, 14 * k, within=lambda p: np.clip((off(p) - .55) / .8, 0, 1) * (place.apart(p) > .10 * k)), .004, "sorrel", size=(.8, 1.6))
+        grows(sorrel, floor.about(place, 7000, .5 * place.size, 14 * k, within=lambda p: np.clip((off(p) - .55) / .8, 0, 1) * (place.apart(p) > .10 * k)), .004, "sorrel", .05, .05, size=(.8, 1.6))
     fallen = floor.kinds(place, [plants.leaf(dice.uniform(.05, .10), dice.uniform(.03, .055), 5, dice.uniform(-.2, .3), dice.uniform(-.4, .9), dice.uniform(-.4, .5)) for _ in range(7)], dead_leaf, name="fallen leaf")
-    at = floor.about(place, 11000, .02 * place.size, 9 * R / 5.6, within=lambda p: floor.round_feet(place, p, .05)[0] > .011)
-    grows(fallen, at, -.006, "fallen leaves", floor.lying(place, at, .55), (.6, 1.25))
+    at = floor.about(place, 11000, .02 * place.size, 9 * R / 5.6, within=lambda p: floor.round_feet(place, p, .05)[0] > np.minimum(.011 + .03 * k / place.size, .045))
+    grows(fallen, at, -.006, "fallen leaves", .03, .05, floor.lying(place, at, .55), (.6, 1.25))
     return grown
 
 

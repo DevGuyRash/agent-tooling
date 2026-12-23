@@ -8,6 +8,8 @@ from typing import Callable, NamedTuple
 
 import numpy as np
 
+from ties import even, highest, highest_first
+
 from . import choosing, framing, reading
 
 GRID = 96  # dots at most across the small pictures that are drawn to see what covers what
@@ -173,7 +175,7 @@ def approach(model, place, shape, floor=None, glass=True, lens=50.0, points=None
     out = np.linalg.norm(off, axis=1)
     mine = np.flatnonzero(out < reach)
     if len(mine) < 3:
-        mine = np.argsort(out)[: min(12, len(out))]
+        mine = highest_first(-out)[: min(12, len(out))]
     weight = model.area[mine] * (0.25 + model.worth[mine]) * (1.0 if counts is None else counts[:, mine])
     front, back = np.broadcast_to(weight, (2, len(mine)))
     toward = reading.around(ways)
@@ -191,12 +193,12 @@ def approach(model, place, shape, floor=None, glass=True, lens=50.0, points=None
             under = place.at[2] + toward[:, 2] * far < floor + 0.004 * model.size
             never = not glass or place.kind in ("ground", "planted")  # whether something touches the ground is to be seen from above that
             score = np.where(under, score * (0 if never else 0.02 if place.toward[2] > -0.35 else 1), score)
-        for i in np.argsort(-score, kind="stable")[:5]:
+        for i in highest_first(score)[:5]:
             look = Look(place.at, math.degrees(math.atan2(toward[i, 0], -toward[i, 1])) if abs(ups[i]) < 88 else 0.0, float(ups[i]), through, far)
             clear, square, near = seen(model, look.eye, shape, points, normals)
             filled = float((near < 0.45 * far).mean())  # how much of the picture is something that hangs before the lens
             share = float(np.where(square[mine] > 0, front, back) @ clear[mine] / np.maximum(front, back).sum()) * max(1 - 1.6 * filled, 0)
-            mark = share * (0.4 + 0.6 * score[i] / max(score.max(), 1e-12)) * (1.0 if through == lens else 0.8)
+            mark = round(share * (0.4 + 0.6 * score[i] / max(score.max(), 1e-12)) * (1.0 if through == lens else 0.8), 7)  # as even() has it, or the last digit would settle a tie
             if best is None or mark > best[0]:
                 best = mark, share, look
             if share > 0.8:
@@ -315,7 +317,7 @@ def _outline(model, away, side, shows, stops, begin):
     turns = np.radians(begin) + np.linspace(0, 2 * math.pi, 721)
     out = np.stack([np.sin(turns), -np.cos(turns)], 1)  # from its front round to its left
     flat = (model.tips - model.middle)[:, :2]
-    ring = flat[(flat @ out.T).argmax(0)] + out * away
+    ring = flat[even(flat @ out.T).argmax(0)] + out * away
     gone = np.append(0, np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1)))
     long, short = np.ptp(flat, axis=0).max(), np.ptp(flat, axis=0).min()
     walked = np.arange(stops) / stops * gone[-1] if long > 2.2 * short else np.interp(np.arange(stops) / stops, np.linspace(0, 1, 721), gone)  # by the way walked, or by the angle
@@ -400,18 +402,18 @@ def inside(model, cubes, tries=500, many=5):
         return []
     spots = _eye_high(model, cubes, spots[fair])
     free = clear(spots)
-    chosen = [int(free.argmax())]
+    chosen = [highest(free)]
     while len(chosen) < many:
         apart = np.linalg.norm(spots[:, None] - spots[chosen], axis=2).min(1) * (free > 0.35 * free.max())
         if apart.max() < 0.16 * model.size:
             break
-        chosen.append(int(apart.argmax()))
+        chosen.append(highest(apart))
     turns = np.arange(0, 360, 15)
     level = np.stack([[framing.toward(turn, up) for turn in turns] for up in (-25, -8, 10)])
     away = _meets(cubes, spots[chosen], level.reshape(-1, 3), 1.8 * model.size)[1].reshape(len(chosen), 3, -1)
     away = np.where(np.isfinite(away), away, 0).mean(1)  # out of a window there's nothing of it to be seen
     ahead = np.stack([np.roll(away, turn, 1) for turn in (-2, -1, 0, 1, 2)])  # what lies in the picture, for every way to look
-    best = ahead.mean(0).argmax(1)
+    best = even(ahead.mean(0)).argmax(1)
     far = [away[0] if k == 0 else ahead[:, k, best[k]] for k in range(len(chosen))]  # from the middle one looks all round
     return [Stand(spots[i], float(turns[best[k]] + 180) % 360, max(float(np.median(far[k])), 0.02 * model.size), float(free[i])) for k, i in enumerate(chosen)]
 

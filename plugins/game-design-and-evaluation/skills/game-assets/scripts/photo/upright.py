@@ -27,6 +27,8 @@ def better(points, corners):
     from mathutils.geometry import convex_hull_2d
     import numpy as np
 
+    import ties
+
     a, b, c = (points[corners[:, i]] for i in range(3))
     across = np.cross(b - a, c - a)
     wide = np.linalg.norm(across, axis=1) / 2
@@ -46,5 +48,5 @@ def better(points, corners):
 
     flat, goes_round = footing((0, 0, 1))
     others = {side: footing(way) for side, way in SIDES.items()}
-    best = max(others, key=lambda side: min(others[side]))
+    best = ties.best(others, lambda side: min(others[side]))
     return best if goes_round < 0.3 < others[best][1] and others[best][0] > max(0.1, flat / 0.3) else ""

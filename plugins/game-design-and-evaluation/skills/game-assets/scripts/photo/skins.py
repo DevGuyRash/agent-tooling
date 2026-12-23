@@ -13,6 +13,7 @@ from facts import everywhere
 from looks.colour import in_light
 import measure
 from rigs.nodes import Tree
+import ties
 
 from . import axes, bounds, coats, shapes, solids, stages
 from .shapes import PAINTED
@@ -101,7 +102,7 @@ class Wardrobe:
         if number:
             chosen = stages.shapes_of_face(self.objects)
             if number > len(chosen):
-                raise ValueError(f"its face can take {len(chosen)} shapes, so there's no number {number}")
+                raise ValueError(f"its face can take {len(chosen)} shapes, so there's no number {number}" if chosen else "its face can't take any shapes")
             self.faces = self.faces or {key: key.value for keys in chosen.values() for key in keys}
             for name, keys in chosen.items():
                 for key in keys:
@@ -213,7 +214,10 @@ class Wardrobe:
             return self.props["bones"]
         if shape == "bumper":
             if "bumper" not in self.props:
-                self.put("bumper", shapes.bumper(belongings.bumper(self.model.path)))
+                file = belongings.bumper(self.model.path)
+                if not file or not file.is_file():
+                    raise ValueError("no simple shape to bump into lies beside it")
+                self.put("bumper", shapes.bumper(file))
             return self.props["bumper"]
         if coat == "overdraw":
             self.put("behind", self.behind(shot))
@@ -772,7 +776,7 @@ def _pieces(w, body):
     shell = w.known(partial(stages.shells, body))
     size = np.bincount(shell[body.corners[:, 0]], areas(body.points[body.corners]), shell.max() + 1)
     rank = np.empty(len(size), int)
-    rank[np.argsort(-size)] = np.arange(len(size))  # the largest first, so that those that meet the eye differ most
+    rank[ties.highest_first(size)] = np.arange(len(size))  # the largest first, so that those that meet the eye differ most
     body.paint("pieces", coloured(rank[shell]), "POINT")
 
 
@@ -808,7 +812,7 @@ def _islands(w, body):
     names = np.unique(np.nan_to_num(patch, nan=-1), return_inverse=True)[1].reshape(-1)
     size = np.bincount(names, areas(body.points[body.corners]))
     rank = np.empty(len(size), int)
-    rank[np.argsort(-size)] = np.arange(len(size))
+    rank[ties.highest_first(size)] = np.arange(len(size))
     body.paint("islands", body.of_faces(np.where(np.isfinite(patch)[:, None], coloured(rank[names]), NOTHING)))
 
 

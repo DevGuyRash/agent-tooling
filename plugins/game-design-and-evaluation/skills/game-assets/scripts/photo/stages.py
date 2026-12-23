@@ -17,6 +17,7 @@ from facts.model import Model
 from facts.paint import pictures_of
 import measure
 import rigs
+import ties
 from rigs.reading import SPOT, Spot
 
 from . import coats, drawing, solids
@@ -133,7 +134,7 @@ def _tip(points, share, begins):
     firm = points[share >= 0.5] if (share >= 0.5).any() else points
     far = np.linalg.norm(firm - meets, axis=1)
     middle = firm[far >= np.quantile(far, 0.97)].mean(0)  # of all that's about as far, such as five fingers
-    return firm[np.linalg.norm(firm - middle, axis=1).argmin()]
+    return firm[ties.highest(-np.linalg.norm(firm - middle, axis=1))]
 
 
 def skeleton(opened):
@@ -169,7 +170,7 @@ def _anywhere(seen):
     shows = seen.area * np.clip(seen.normals @ [0.4, -0.8, 0.45], 0, None) ** 2
     shows = shows if shows.sum() > 0 else seen.area
     there = np.flatnonzero(shows)
-    best = there[np.linalg.norm(seen.points[there] - shows @ seen.points / shows.sum(), axis=1).argmin()]  # which lies on it, as its middle may not
+    best = there[ties.highest(-np.linalg.norm(seen.points[there] - shows @ seen.points / shows.sum(), axis=1))]  # which lies on it, as its middle may not
     return Spot("", seen.points[best], SPOT * seen.size, seen.normals[best])
 
 

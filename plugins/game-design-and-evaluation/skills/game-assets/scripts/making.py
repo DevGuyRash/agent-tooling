@@ -9,9 +9,10 @@ import webbrowser
 import asking
 from belongings import near
 import browsing
-from chapters import chapters
 from explaining import chosen, explained
 from figures import every
+from figures.alone import OTHERS
+import joined
 import laying
 import look
 import looks
@@ -99,7 +100,7 @@ def allowed(outs, photo, models, options):
     for out in outs:
         if out.suffix.lower() not in (".png", ".html", ".mp4"):
             raise Trouble(f"{out.name}: a page ends in .png or .html, and a film in .mp4")
-    if len(models) > 1 and any(out.suffix.lower() == ".mp4" for out in outs):
+    if len(models) > 1 and any(out.suffix.lower() == ".mp4" for out in outs) and not (options["worlds"] and joined.library("worlds").about(options["worlds"][0]).get("others")):
         raise Trouble("a film shows one model")
     if options["seconds"] is not None and not 0.5 <= options["seconds"] <= 120 or not 1 <= options["fps"] <= 120:
         raise Trouble("--seconds takes 0.5 to 120, and --fps 1 to 120")
@@ -147,9 +148,11 @@ class Making:
     def page(self):
         """Lays the page out, once its parts know all they need."""
         ask = self.ask
-        some = [*laying.parts(ask), *((figure, chapter.models) for chapter in chapters(ask) for figure in chapter.figures)]
+        some = laying.every_part(ask)
         if set(laying.reads(ask, [figure for figure, _ in some])) - self.reads:  # how many models there are and what they're like can bring in others than were expected
             self.meet({one for figure, _ in some for one in figure.reads})
+        if len(ask.models) > OTHERS + 1 and any(joined.library("worlds").about(world).get("others") for world in ask.worlds):
+            self.tell(f"{len(ask.models) - 1} other models are too many for one picture, so each has the first {OTHERS} of them in it")
         for figure, models in some:
             if figure.first:
                 figure.first(ask, models, self.works, self.works.known)

@@ -14,6 +14,7 @@ from facts import limits
 from facts.say import length
 import joined
 import looks
+from own import MISSED, numbers as brought
 from photo import coats, upright
 from photo.work import Trouble
 import rigs
@@ -131,7 +132,9 @@ NOTHING = "none", "0", "0%"  # what a number says that has found nothing
 
 
 def telling(number):
-    """How much a number says about its model: 3 for one that's to be known about any, 2 for one that's wrong, up to 1 for one that's heavy, and 0 for one that says nothing by itself."""
+    """How much a number says about its model: 4 for one that somebody has brought themselves, 3 for one that's to be known about any, 2 for one that's wrong, up to 1 for one that's heavy, and 0 for one that says nothing by itself."""
+    if number["name"] in brought(first=True):
+        return 4
     if number["state"] != "known" or not number["wrong"] and (number["said"] in NOTHING or not number["value"]):
         return 0
     return 3 if number["name"] in KNOW else 2 if number["wrong"] else number["load"] if (number["load"] or 0) > 2 / 3 else 0
@@ -438,12 +441,15 @@ def asked(models, options):
         for name in options[option] if isinstance(options[option], list) else [options[option]]:
             if name not in there and not (option == "look" and looks.is_colour(name)):
                 raise Trouble(f"--{option.removesuffix('s') if option == 'worlds' else option} {name}: " + (f"there are {', '.join(filter(None, there))}" if there else "there are none here. They "
-                              "come in a folder of their own beside show.py") + (", or a colour such as '#24403f'" if option == "look" else ""))
+                              "come in a folder of their own beside show.py") + (", or a colour such as '#24403f'" if option == "look" else "") + (f". {MISSED}" if option in ("worlds", "look") else ""))
     for skin in options["skins"]:
         coats.parted(skin)  # says so itself where there's none of that name
     stages, ways = joined.stages_of(options["stages"]), joined.library("compare")
-    few = ways.NUMBERS if ways and len(made) > MANY and not options["numbers"] and not stages else ()  # nobody reads forty numbers of each of a hundred models, and working them out takes hours
-    numbers = facts.choose([*options["numbers"], *stages, *few], "model")
+    few = (*ways.NUMBERS, *brought(first=True)) if ways and len(made) > MANY and not options["numbers"] and not stages else ()  # nobody reads forty numbers of each of a hundred models, and working them out takes hours
+    try:
+        numbers = facts.choose([*options["numbers"], *stages, *few], "model")
+    except ValueError as error:
+        raise Trouble(f"{error}. {MISSED}") from None
     same = {name: options[name] for name in ("title", "parts", "look", "letters", "view", "match_view", "sides", "clips", "skins", "columns", "target", "shape", "worlds", "light", "hidden")}
     return Page(made, words=made[0].words if len({model.words for model in made}) == 1 else "", stages=stages, names=numbers, wide=WIDE,
                 settings=settled(options["settings"], options["look"]), named=bool(options["numbers"]), **same)

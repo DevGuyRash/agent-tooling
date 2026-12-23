@@ -13,6 +13,7 @@
   facts Fox.glb --pick all --json            for a program
   facts Fox.blend --log uv by=Ada effort=high   note that work on a stage begins now, in a record beside the model, for the time it all took
   facts *.glb --pick all -slow               without the ones that take long, which the list marks with a ~
+  facts Fox.glb --with budget.py             with a number of your own, which show.py --new number says how to write
 
 Each comes with what it means. A ! marks a fault whatever the model is for, a – what it has nothing of, and a ? what couldn't be told, with the reason.
 Opens .blend .glb .fbx .obj and so on, and pictures. Needs Blender on PATH, or BLENDER set to its executable.
@@ -28,6 +29,7 @@ sys.path[0] = str(Path(__file__).resolve().parents[1])  # beside this file lie m
 import facts  # noqa: E402
 from facts import ask, limits  # noqa: E402
 import look  # noqa: E402
+import own  # noqa: E402
 import record  # noqa: E402
 
 
@@ -43,6 +45,7 @@ def parse(argv):
     p.add_argument("--timed", metavar="LIST", help="how long each picture took while the game ran, in thousandths of a second, one to a line")
     p.add_argument("--log", nargs="+", metavar="WORD", help="write a line into the record of its making instead: a stage or a phase, on which work begins now, or what was done with minutes= or seconds= for how long "
                    "it took. Also what=, by=, effort=, tokens=, cost= in dollars, file= that came out, failed=yes and note=. The model needn't be there yet")
+    p.add_argument("--with", dest="own", nargs="+", default=[], metavar="FILE.py", help="numbers of your own to go with these. Such a file is a program, so only name one whose maker you trust")
     p.add_argument("--differ", type=int, metavar="N", help="only the N facts that tell these models apart the most")
     p.add_argument("--within", type=float, default=300, metavar="SECONDS", help="how long each file may take before no other fact is begun, 300 unless you say. Ten minutes later it's given up")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
@@ -159,13 +162,19 @@ def main(argv):
     try:
         if args.log:
             return log(args.files, args.log)
-        if not args.files:
-            print("\n".join(listed(facts.choose(args.pick)) if args.pick else named()))
-            return 0
-        found = facts.measure(args.files, args.pick, args.roles, args.target, args.units == "imperial", args.against, args.design, args.measured, args.timed, args.within)
+        with own.brought(args.own):
+            return told_of(args)
     except (ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+
+
+def told_of(args):
+    """Prints what was asked for, once what's their own is there."""
+    if not args.files:
+        print("\n".join(listed(facts.choose(args.pick)) if args.pick else named()))
+        return 0
+    found = facts.measure(args.files, args.pick, args.roles, args.target, args.units == "imperial", args.against, args.design, args.measured, args.timed, args.within)
     if args.json:
         print(ask.as_json(found))
     else:

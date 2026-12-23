@@ -2000,7 +2000,7 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
     if more:
         todo.insert(0, wants.HEAVIER.format(what=" and ".join(more)))
     report["faults"] = [x for x in todo if not x.startswith((wants.STILL[:30], "PAINT."))]        # what it lost, not what it never had
-    with open(os.path.join(folder, name + ".json"), "w") as f:
+    with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as f:
         json.dump(dict(report, made_from=origin), f, indent=1)
     print("shipped:", json.dumps(report))
     print("\n".join(wants.left(todo)))

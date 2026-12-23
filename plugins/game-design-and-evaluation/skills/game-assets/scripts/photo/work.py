@@ -16,9 +16,10 @@ import time
 import belongings
 from facts.raw import File
 import look
+import own
 from packing import used
 
-from . import SAID, Art, Scene, Shade
+from . import SAID, Art, Scene, Shade, carrying
 from .shelf import Shelf
 
 HERE = Path(__file__).resolve().parent
@@ -45,7 +46,10 @@ def written(*names):
 def code_of(by):
     """The same for a function that's named as "looks.atlas:island": its own file, and every other one here that this one comes to use."""
     place = HERE.parent.joinpath(*by.partition(":")[0].split("."))
-    return written(*sorted(used([place / "__init__.py" if place.is_dir() else place.with_suffix(".py")])))
+    file = place / "__init__.py" if place.is_dir() else place.with_suffix(".py")
+    if not file.is_file():  # somebody's own, which can come to use whatever a look or a part here does
+        return written("looks", "figures", "paper", "photo") + own.mark()
+    return written(*sorted(used([file])))
 
 
 def roomy(least=12 << 30):
@@ -142,7 +146,7 @@ class Works:
     def __init__(self, folder, scratch, quality="good", engine="auto", at_once=None, tell=print, fresh=False, trace=False, seed=0):
         self.scratch, self.quality, self.engine, self.tell, self.fresh, self.trace, self.seed = scratch, quality, engine, tell, fresh, trace, seed
         self.at_once = at_once or (2 if (os.cpu_count() or 1) >= 8 and roomy() else 1)
-        self.shelf = Shelf(folder, written("photo", "rigs", "facts", "looks/colour.py", "joined.py", "scene.py", "belongings.py", "measure.py", "studio.py", "gde/look.py", "gde/door.py"), scratch)
+        self.shelf = Shelf(folder, written("photo", "rigs", "facts", "looks/colour.py", "joined.py", "scene.py", "ties.py", "belongings.py", "measure.py", "studio.py", "gde/look.py", "gde/door.py"), scratch)
         self.blender = look.find_blender()
         self.up = {}  # the models that are shown with another side on top than they come with, as {the file: that side}
         self.marks, self.lock, self.again, self.hands, self.warned = {}, threading.Lock(), threading.Lock(), [], False
@@ -311,7 +315,7 @@ class Works:
         """What a page is planned from. wanted: models as (file, the picture it was made from or "", whether to find out which side of it says most). names: the numbers to work out.
         reads: functions that read something more, as figures/ has them. Gives back one reading for each, in their order, or why there is none, as text."""
         out, places, left = [], [], {}
-        code = written("facts"), written("looks"), [code_of(one) for one in reads]
+        code = written("facts") + own.mark(), written("looks"), [code_of(one) for one in reads]
         for file, picture, side in wanted:
             # Two versions can have the same main file and differ in what lies beside it, so a reading goes by where the model lies as well.
             told = digest(self.fingerprint(file), belongings.way(file, self.shelf.folder), picture and self.fingerprint(picture), side, code, sorted(names), sorted(reads), imperial)
@@ -370,10 +374,10 @@ class Works:
     def place(self, source, dots):
         """What has to be taken for a picture, and where that's kept, by everything that goes into it."""
         shot = source.of if isinstance(source, Shade) else source
-        code = written("worlds") if isinstance(source, Scene) and source.world else code_of(source.by) if isinstance(source, Art) else ""
+        code = written("worlds") + own.mark() if isinstance(source, Scene) and source.world else code_of(source.by) if isinstance(source, Art) else ""
         told = [self.identity(value) if shot.model and value == shot.model else value for value in shot]  # by what's in the file, so that a kept page can move along with it
         if isinstance(source, Scene):
-            told.append([self.identity(file) for file in told.pop()])  # those it's seen among
+            told[-2:] = [(name, self.identity(file)) for name, file in source.others], [self.identity(file) for file in source.among]
         name = digest(told, type(source).__name__, self.quality, self.engine, self.seed, code)
         return shot, self.shelf.place("pictures", name, f"-{dots[0]}x{dots[1]}.png")
 
@@ -390,7 +394,7 @@ class Works:
             places[source, dots] = path
             if path in making:  # of a copy of this model, from the same place
                 continue
-            making[path] = [file for file in (shot.model, *getattr(source, "among", ())) if file]
+            making[path] = [file for file in (shot.model, *getattr(source, "among", ()), *(file for _, file in getattr(source, "others", ()))) if file]
             asked = dict(by=shot.by, told=shot.told) if isinstance(shot, Art) else shot._asdict()
             one = jobs.setdefault(shot.model, {}).setdefault((shot, tuple(dots)), dict(kind=type(shot).__name__, shot=asked, dots=list(dots)))
             one["shade" if isinstance(source, Shade) else "path"] = str(self.shelf.rough(path))
@@ -401,17 +405,15 @@ class Works:
         self.tell(f"taking {many} picture{'s' * (many != 1)}" + (f", {here} here already" if here > 0 else ""))
         among = sorted({file for shots in jobs.values() for one in shots.values() if one["kind"] == "Scene" for file in one["shot"]["among"]})
         rigged = dict(zip(among, self.rigged(among)))
-        work = [dict(kind="take", quality=self.quality, engine=self.engine, models=some, rigged=rigged) for some in self.portions(jobs)]
+        plain = {file: self.plain(file) for file in sorted({file for shots in jobs.values() for one in shots.values() if one["kind"] == "Scene" for _, file in one["shot"]["others"]})}
+        work = [dict(kind="take", quality=self.quality, engine=self.engine, models=some, rigged=rigged, plain=plain) for some in self.portions(jobs)]
         count = Count(many, self.tell)
 
         def heard(told, job):
             if told["kind"] == "engine" and told["name"] == "cpu" and self.engine == "auto" and not self.warned:
                 self.warned = True
                 self.tell("  Blender finds no graphics card here, so the processor draws, which takes longer. --quality draft is quicker")
-            for note in told.get("notes", ()):
-                if note not in self.noted:
-                    self.noted.add(note)
-                    self.tell(f"  {note}")
+            self.note(told.get("notes", ()))
             if told["kind"] == "took":
                 self.taken.add(self.shelf.accept(told["done"]))
                 count.one()
@@ -451,8 +453,8 @@ class Works:
 
     def frames(self, told, which=None):
         """Takes the pictures of a film that aren't here yet, or only those of them that are named, by their numbers from 0 on. Gives back the folder they're in, each under its number."""
-        same = dict(told, model=self.identity(told["model"]), among=[os.path.basename(one) for one in told.get("among", ())])
-        folder = self.shelf.place("films", digest(same, self.quality, self.engine, self.seed, written("worlds") if told.get("world") else ""))
+        same = dict(told, model=self.identity(told["model"]), among=[os.path.basename(one) for one in told.get("among", ())], others=[(name, self.identity(file)) for name, file in told.get("others", ())])
+        folder = self.shelf.place("films", digest(same, self.quality, self.engine, self.seed, written("worlds") + own.mark() if told.get("world") else ""))
         rough = self.shelf.rough(folder / "00000.png").parent
         some = range(told["frames"]) if which is None else sorted(set(which))
         left = [i for i in some if self.fresh and folder / f"{i:05d}.png" not in self.taken or not self.shelf.has(folder / f"{i:05d}.png")]
@@ -461,12 +463,15 @@ class Works:
             self.tell(f"taking {len(left)} pictures out of a film" if which is not None else f"filming {len(left)} pictures for {told['seconds']:.3g} s" + (f", {here} here already" if here else ""))
         each = 400  # pictures, after which a fresh Blender goes on, since this one's memory fills up
 
+        plain = dict(told, others=[(name, self.plain(file)) for name, file in told.get("others", ())]) if left else told
+
         def drawn(frames, engine):
-            return self.together([dict(kind="film", model=told["model"], film=told, frames=frames[at : at + each], folder=str(rough), quality=self.quality, engine=engine) for at in range(0, len(frames), each)], heard)
+            return self.together([dict(kind="film", model=told["model"], film=plain, frames=frames[at : at + each], folder=str(rough), quality=self.quality, engine=engine) for at in range(0, len(frames), each)], heard)
 
         count = Count(len(left), self.tell)
 
         def heard(said, job):
+            self.note(said.get("notes", ()))
             if said["kind"] == "took":
                 self.taken.add(self.shelf.accept(rough / f"{said['done']:05d}.png"))
                 count.one()
@@ -496,6 +501,13 @@ class Works:
             if faults:
                 raise Trouble("\n".join(f"{os.path.basename(one['file'])}: {one['why']}" for one in faults))
         return [str(place if self.steady(file) else self.aside(place)) for place, file in zip(places, files)]
+
+    def note(self, notes):
+        """Tells what whoever asked should know about how pictures came out, once each."""
+        for note in notes:
+            if note not in self.noted:
+                self.noted.add(note)
+                self.tell(f"  {note}")
 
     def quick(self):
         """Whether this computer can draw the way a game does. It's asked once."""
@@ -527,13 +539,23 @@ class Works:
             raise Trouble(faults[0]["why"])
         return {name: ((folder / f"{name}.webp").read_bytes(), "image/webp") for name in wants}
 
+    def plain(self, file):
+        """A model as a game file that another scene can take in beside its own: itself where it's one and not too heavy, or else a copy of it."""
+        held = carrying.read(file) if Path(file).suffix.lower() in (".glb", ".gltf") and file not in self.up else None
+        if held and carrying.triangles(held[0]) <= carrying.MOST:
+            return str(file)
+        made, _, why = self.turnable(file)
+        if why:
+            raise Trouble(f"{os.path.basename(file)}: {why}")
+        return str(made)
+
     def turnable(self, file):
         """A model as a game file that a browser can turn, whatever it came as. Gives back the file, how many triangles it has left where some had to go, and why there is none, where there is
         none."""
         out = self.shelf.place("turned", digest(self.identity(file), code_of("photo.handing:hand")), ".glb")
         told = None if self.fresh or not self.shelf.has(out) else self._kept(out.with_suffix(".json"))
         if told is None:
-            self.tell(f"making a copy of {Path(file).name} that a browser can turn")
+            self.tell(f"making a game file of {Path(file).name}")
             told, rough = {}, self.shelf.rough(out)
             faults = self.together([dict(kind="hand", model=str(file), out=str(rough), engine=self.engine)], lambda said, job: told.update(left=said["left"]) if said["kind"] == "handed" else None)
             if faults:

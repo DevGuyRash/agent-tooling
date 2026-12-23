@@ -209,7 +209,7 @@ def off_the_ground(m):
 
 
 @fact("placing", "Off its middle", "how far the middle of it is from the point a game turns it about, seen from above", "metres", "measured",
-      beware="Something held or hinged turns about its grip or its hinge, and there it belongs")
+      beware="Something held or hinged turns about its grip or its hinge, and there it belongs", goes_by=("place",))
 def off_its_middle(m):
     x, y = ((m.low + m.high) / 2)[:2].tolist()
     return Known(float(np.hypot(x, y)), note=f"at X {m.length(x)}, Y {m.length(y)}" if np.hypot(x, y) > 0.001 * m.size else "")

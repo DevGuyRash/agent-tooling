@@ -13,7 +13,7 @@ import numpy as np
 from . import choosing, framing, guided, moves, playing, reading, viewing
 from .building import Rig
 from .nodes import MARK
-from .repertoire import Movement, programme, rank, seconds as lasts
+from .repertoire import Movement, Turn, programme, rank, seconds as lasts
 from .setups import CAMERAS, GROUNDS, LIGHTS, MOVES, SETUPS, Ground, Told, View
 
 PLACE = dict(arc=140, lens=32, fill=0.6)  # what a place is taken to have room for unless it says so itself
@@ -31,6 +31,18 @@ class Film:
     box: tuple  # the lowest and the highest corner of all that the models reach at any moment of it
     beats: list = field(default_factory=list)  # where it goes and why, as guided.Beat(name, why, first, last, best) with its pictures counted from 1
     left: list = field(default_factory=list)  # and what it left out, as (name, why it would have been worth it, why it isn't there)
+
+    def plain(self):
+        """All of it as plain values, so that another Blender takes the rest of the same film."""
+        track = {name: value.tolist() if isinstance(value, np.ndarray) else value for name, value in vars(self.track).items()}
+        return dict(track=track, turns=list(map(list, self.turns)), fps=self.fps, box=[corner.tolist() for corner in self.box], beats=list(map(list, self.beats)), left=list(map(list, self.left)))
+
+    @classmethod
+    def of(cls, plain):
+        """The film that plain() gave this of."""
+        track = {name: np.array(value) if isinstance(value, list) else value for name, value in plain["track"].items()}
+        lists = dict(turns=[Turn(*turn) for turn in plain["turns"]], beats=[guided.Beat(*beat) for beat in plain["beats"]], left=list(map(tuple, plain["left"])))
+        return cls(moves.Track(**{**track, "cuts": tuple(plain["track"]["cuts"])}), fps=plain["fps"], box=tuple(map(np.array, plain["box"])), **lists)
 
     @property
     def frames(self):

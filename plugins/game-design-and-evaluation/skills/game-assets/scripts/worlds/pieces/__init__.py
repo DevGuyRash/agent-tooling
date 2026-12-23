@@ -22,7 +22,7 @@ def about(name):
     """What a piece says about itself, read from its file without running it."""
     if name not in names():
         raise KeyError(f"no piece called {name}. There are: {', '.join(names())}")
-    return told.about(__name__, name)
+    return told.about(__path__, name)
 
 
 def build(place, name, at=(0, 0, 0), turn=0.0, size=1.0, group=None, detail=1.0, seed=0, **asked):

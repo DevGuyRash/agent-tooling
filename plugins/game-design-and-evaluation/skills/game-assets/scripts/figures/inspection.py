@@ -6,7 +6,7 @@ EDGE, BETWEEN = 40, 18  # units free at the sides and between two pictures, so t
 
 
 @figure("inspection", "", "the moments of a film round a model that show most, numbered. --inspect makes them", edge=True, alone=True, numbers=(),
-        needs=lambda ask, models: "" if ask.inspected else "nobody has looked it over yet. --inspect does", settings=dict(
+        needs=lambda ask, models: "it's of one model, or of two side by side" if len(models) > 2 else "" if ask.inspected else "nobody has looked it over yet. --inspect does", settings=dict(
             columns=(0, "how many moments stand side by side: three of one model, and two of two versions, unless you say"),
         ))
 def inspection(ask, models):

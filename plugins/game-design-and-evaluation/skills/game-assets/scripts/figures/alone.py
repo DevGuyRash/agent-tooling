@@ -1,4 +1,5 @@
 """The finished picture by itself, on the page's own ground, in the light of a set-up or in a background."""
+import joined
 from photo import Scene, Shot, bounds
 
 from . import figure
@@ -48,7 +49,16 @@ def scene_of(ask, model, world=None, light=None):
     clip = next((clip for clip in model.clips if clip["name"].lower() in ask.clips), None)
     alike = [one for one in ask.models if not one.flat and 0.5 < one.reach / model.reach < 2]
     return Scene(model.file, world, light and light.replace("auto", ""), around, up, box_of(alike) if world else (), clip["name"] if clip else "", clip["most"] if clip else 0.0, hidden=ask.hidden,
-                 among=tuple(one.file for one in alike) if light is not None and len(alike) > 1 else ())
+                 others=others(ask, model, world), among=tuple(one.file for one in alike) if light is not None and len(alike) > 1 else ())
+
+
+OTHERS = 12  # models that a background gets besides the one it's built round, since each picture has to hold all of them in memory
+
+
+def others(ask, model, world):
+    """The other models of a page for a background that does something with them, each as (its name, its file)."""
+    takes = world and joined.library("worlds").about(world).get("others")
+    return tuple((one.name, one.file) for one in ask.models if one is not model and not one.flat)[:OTHERS] if takes else ()
 
 
 def box_of(models, clip=""):

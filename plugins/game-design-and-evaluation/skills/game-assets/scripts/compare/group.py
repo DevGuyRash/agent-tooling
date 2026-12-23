@@ -5,7 +5,8 @@ from paper import Box
 from paper import type as letters
 from photo import bounds
 
-from figures.kit import HERO, Drawing, Gap, Line, Place, Stack, Words, feel, fitted
+from figures.kit import HERO, Drawing, Gap, Line, Place, Stack, Words, feel
+from figures.numbers import named_across
 
 
 MOST = 12  # up to so many it's worth trying how many rows of them show them largest
@@ -18,9 +19,9 @@ def together(ask, models):
     asked = ask.words and Words(f"“{ask.words}”", "lead", align="middle", even=True, most=4)
 
     def title(page, wide):
-        """How large the name is that they share, and where the first row begins under it."""
-        size = fitted(ask.title, "name", wide * 1.02, wide * (0.18 if ask.window and wide > 1000 else 0.27), page)
-        return size, wide * 0.045 + size * 0.42
+        """The name that they share and how large it is, and where the first row begins under it."""
+        name, size = named_across(page, ask.title, wide, 0.18 if ask.window and wide > 1000 else 0.27)
+        return (name, size), wide * 0.045 + size * 0.42
 
     def keys(wide):
         """How much room the keys to turn them take up, in a browser."""
@@ -49,8 +50,8 @@ def together(ask, models):
         return title(page, wide)[1] + sum(line.tall(page, wide) for line in lines(page, wide)) + (asked.tall(page, wide * 0.8) + 20 if asked else 0) + keys(wide)
 
     def draw(page, x, y, wide, tall):
-        size, down = title(page, wide)
-        page.words(ask.title, x + wide / 2, y + wide * 0.045 + letters.face(page.style("name").face).capital * size, "name", size=size, align="middle", z=-1, tag="h1")
+        (name, size), down = title(page, wide)
+        page.words(name, x + wide / 2, y + wide * 0.045 + letters.face(page.style("name").face).capital * size, "name", size=size, align="middle", z=-1, tag="h1")
         down += y
         every = lines(page, wide)
         under = down + sum(line.tall(page, wide) for line in every)

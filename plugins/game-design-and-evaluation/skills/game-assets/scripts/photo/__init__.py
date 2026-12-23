@@ -85,6 +85,7 @@ class Scene(NamedTuple):
     at: float = 0.0
     when: "float | None" = None  # how many seconds into what goes on in the background, or its best moment
     hidden: bool = True  # whether the things that a background hides are there
+    others: tuple = ()  # more models for a background that does something with them, each as (its name, its file)
     among: tuple = ()  # the files of all the models it's held against, itself included, which all get the same set-up then
 
 

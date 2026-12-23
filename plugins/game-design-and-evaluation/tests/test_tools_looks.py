@@ -22,7 +22,7 @@ sys.path[:0] = [str(KIT), str(HERE), str(HERE.with_name("show"))]
 
 import asking  # noqa: E402
 from figures import every  # noqa: E402
-import laid  # noqa: E402
+from checks import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 import made  # noqa: E402

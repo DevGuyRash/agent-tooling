@@ -6,8 +6,8 @@ import re
 from typing import NamedTuple
 
 from figures import Live, figure
-from figures.kit import Gap, Stack, Words
-from figures.numbers import cut, fitting
+from figures.kit import Gap, Stack, Words, fitted
+from figures.numbers import cut, fitting, shortened
 from looks.drawing import chance
 from looks.drawing.boxes import InHand, Pairs, Spread, arranged, became, dealt, faced, far as length, few, in_versions, mounted, opens, plainly, reaches, seen, usual, versions
 from looks.drawing.fitting import Fills, fills, lies, solid
@@ -264,9 +264,11 @@ class Sheet(Box):
         if len(spots) > 1:
             taken += [(left + spot.middle - 230, top + spot.down + 30, left + spot.middle + 230, top + spot.down + 180) for spot in spots]
         for thing, some in self.groups(spots):
-            at, over = left + (some[0].middle + some[-1].middle) / 2, letters.width(thing, "mapitalic", 58) / 2 + 20
+            begins, ends = some[0].middle - some[0].room / 2, some[-1].middle + some[-1].room / 2
+            at, size = left + (begins + ends) / 2, fitted(thing, "title", ends - begins, 58, page)
+            over = letters.width(thing, "mapitalic", size) / 2 + 20
             high = top + min(spot.down - spot.one.tall * spot.unit for spot in some) - 52
-            page.words(thing, at, high, "title", size=58, align="middle", z=3)
+            page.words(thing, at, high, "title", size=size, align="middle", z=3)
             taken.append((at - over, high - 50, at + over, high + 16))
         if not self.said().boxes:  # then half of the key is sea as well
             seas = (*seas[:3], top + tall - 2 * (EDGE + FRAME) - 24)
@@ -474,7 +476,8 @@ class Insets(Box):
 
     def put(self, page, x, y, wide):
         if self.name:
-            page.words(self.name, x, y + 36, "title", size=min(44, fitting(page, [self.name], "title", wide)))
+            size = min(44, fitting(page, [self.name], "title", wide))
+            page.words(shortened(page, self.name, "title", wide, 1, size)[0], x, y + 36, "title", size=size)
             y += 60
         for row, unit in self.rows(wide):
             tall, a = self.high(row, unit), x

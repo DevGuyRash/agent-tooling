@@ -6,6 +6,7 @@ import numpy as np
 
 from looks.drawing import bench as b
 from looks.drawing import dots as d
+import ties
 
 INK, PAPER, SHADE = "#17121c", "#fbf3dc", (0.50, 0.40, 0.62)  # what a colour is multiplied with where it lies in the shade
 SUN = (-0.55, 0.62, 0.72)  # from the upper left and well in front, so that most of a model lies in the light
@@ -162,7 +163,7 @@ def face(opened):
     for word in (re.compile(rf"(?<![a-z]){word}(?![a-z])", re.IGNORECASE) for word in ("face", "head", "mask", "skull")):  # and not a part that's called a surface
         found = [some for some in (*_on_bones(opened, word), *_in_parts(opened, word)) if len(some)]
         if found:
-            some = max(found, key=lambda some: np.ptp(some, axis=0).prod()) - opened.foot
+            some = ties.best(found, lambda some: np.ptp(some, axis=0).prod()) - opened.foot
             return [some.min(0).tolist(), some.max(0).tolist()]
     points = opened.points()
     upper = points[points[:, 2] > 0.55 * points[:, 2].max()]

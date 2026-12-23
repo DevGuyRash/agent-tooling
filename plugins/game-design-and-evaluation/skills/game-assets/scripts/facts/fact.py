@@ -1,4 +1,43 @@
-"""What a fact is, and how one more is added: write a function in the module of its stage and put @fact over it, with its words. That is the only place it's written down."""
+"""What a number that's told of a model is, and how one more is added: as a function in the file of its stage here, or in a file of somebody's own, with @fact over it. Nothing else has to know of it.
+
+    from facts.fact import Known, Nothing, fact
+
+    @fact("texturing", "Materials on one piece", "the most materials that a single piece of it wears", "count", "counted", first=True, wrong=lambda many: many > 4)
+    def materials_on_one_piece(m):
+        return max(len(piece.materials) for piece in m.parts)
+
+It's asked for by the function's name, which in a file of one's own is that of the file. In @fact stand, in this order:
+    stage       the step in making a model that it belongs to
+    title       its name for people, in a few words
+    means       what it says, for somebody who has never heard the word: begins small and has no full stop
+    unit        what its value counts. With "" it's no number and can be anything, and said has to say it
+    how         how it came about, which is how far it can be trusted
+and by name, where it applies:
+    first       True for one of the few to look at first. One of somebody's own is then on every page with numbers, without being asked for
+    wrong       says of a value whether that's a fault, whatever the model is for, such as lambda many: many > 4
+    better      "less" or "more", where that's so whatever the model is for
+    beware      what it can't tell, or takes for granted
+    slow        True where it takes seconds for an ordinary model
+    goes_by     what else it depends on than the model's form: ("place",) on where it stands in its file, ("size",) on how large it is although it counts no metres
+
+The function gets the model as it's open in Blender, a facts.model.Model. All lengths are in metres, and up is z:
+    m.low, m.high, m.size       its lowest and its highest corner, and how far those are apart
+    m.parts                     its pieces as a game shows them, each with a name, its points (many, 3), its corners (triangles, 3) as numbers of points, its materials, and paint, which says for each
+                                triangle which of those it wears. .owner is the Blender object
+    m.at, m.wide                the three corners of every triangle (triangles, 3, 3), and how large each is
+    m.bones, m.clips.entries    how many bones it has, and its movements by name
+    m.path                      its file
+and all that's named below. What takes long is worked out once and kept, whoever asks.
+
+It gives back a value, or Known(value, note="on its lid") where there's more to say. It raises Nothing("it has no lid") for a model that has nothing of the kind, and Unsure("...") where it can't be
+trusted. None is better than a wrong one.
+
+For that it stands in every list and in facts, can be asked for on any page, and is told beside any number of other models. And it's checked without anybody writing a test, by itself with show.py --check NAME:
+    - It uses nothing that only one of Linux, a Mac and Windows has. Blender is imported inside the function, since the lists are made without it.
+    - It comes out for a toy that has a bit of everything, for a ball without a layout or a material, for a flat rug and for an empty file, or says what they lack.
+    - It's the same the second time, and wherever the model stands, unless it goes by the place.
+    - Of a model twice as large it has twice as many metres, four times as many square metres and just as many of what counts no lengths, unless it goes by the size.
+"""
 from typing import Callable, NamedTuple
 
 from .say import UNITS
@@ -42,6 +81,7 @@ class Fact(NamedTuple):
     tells: bool  # shows whether its stage was gone through at all. No more than one of a stage does
     find: "Callable | None"  # works it out for a model that is open, and is None where nothing can yet
     yet: str  # why not, and what it would take
+    goes_by: tuple = ()  # what else it depends on than the model's form: "place", "size"
 
 
 class Known(NamedTuple):
@@ -73,13 +113,14 @@ class Unsure(Exception):
     """There is an answer, and this way of looking for it can't be trusted here. The text says why. No number is better than a wrong one."""
 
 
-def fact(stage, title, means, unit="", how="measured", beware="", of=("model",), takes="", better="", wrong=None, first=False, slow=False, tells=False):
+def fact(stage, title, means, unit="", how="measured", beware="", of=("model",), takes="", better="", wrong=None, first=False, slow=False, tells=False, goes_by=()):
     """Puts a function on the list under its own name. It gets the open model and gives back a value, or a Known where there's more to say."""
-    if stage not in STAGES or unit not in UNITS or how not in HOW:
-        raise ValueError(f"{title}: no such stage, unit or way of knowing")
+    for what, given, there in ("stage", stage, STAGES), ("unit", unit, UNITS), ("how", how, HOW):
+        if given not in there:
+            raise ValueError(f"{title}: {what} {given!r} is none of these: {', '.join(filter(None, there))}")
 
     def listed(find):
-        add(Fact(find.__name__, stage, title, means, unit, how, beware, of, takes, better, wrong, first, slow, tells, find, ""))
+        add(Fact(find.__name__, stage, title, means, unit, how, beware, of, takes, better, wrong, first, slow, tells, find, "", tuple(goes_by)))
         return find
 
     return listed

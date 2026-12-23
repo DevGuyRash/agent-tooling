@@ -1,14 +1,15 @@
-"""Every part a page can be made of. Each is a file of its own in this folder, and one more file is one more part. Plain Python.
+"""Every part a page can be made of. Each is a file of its own in this folder, and one more file is one more part, here or somewhere of your own from where --with brings it. Plain Python.
 
     from . import figure
+    from .around import Fair
     from .kit import SIDES, Gap, Line, Place, Stack, heading
 
     @figure("corners", "From its corners", "all four corners on one floor, where a side hides less", stages=("modelling",))
     def corners(ask, models):  # gives back a box (see paper), for one model or for several
-        places = [Place(model, *SIDES[side], words=side.capitalize()) for model in models for side in ("front left", "back left", "back right", "front right")]
-        return Stack(heading("From its corners", "All at one scale."), Gap(26), Line(places))
+        row = lambda model: Fair(lambda some, most=430: Line([Place(model, *SIDES[side], words=side.capitalize()) for side in some], most=most), ("front left", "back left", "back right", "front right"))
+        return Stack(heading("From its corners", "All at one scale."), Gap(26), *map(row, models))
 
-That's a whole part: show.py fox.glb --parts corners shows it, and --list names it. How the ways of comparing many models are laid out goes in compare/ beside this folder, which
+That's a whole part: show.py fox.glb --parts corners shows it, and --list names it. The tests hold it to what every part has to fulfil, which is in checks/pages.py. How the ways of comparing many models are laid out goes in compare/ beside this folder, which
 is found the same way.
 
 models are the ones the part is to show, each an asking.Model that was read before anything is laid out:

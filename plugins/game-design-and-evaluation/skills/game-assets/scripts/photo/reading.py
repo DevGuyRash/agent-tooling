@@ -16,6 +16,7 @@ import measure
 import record
 import rigs
 import scene
+import ties
 from gde import door
 from rigs.reading import farthest
 
@@ -72,9 +73,9 @@ class Opened:
         bpy.context.view_layer.update()
 
     def to_the_middle(self):
-        """Stands it on the floor at the middle of the scene, in metres, along with whatever moves it."""
+        """Stands it on the floor at the middle of the scene, in metres, along with whatever moves it. All of it hangs on `whole` then."""
         scene = bpy.context.scene
-        whole = bpy.data.objects.new("the model", None)
+        self.whole = whole = bpy.data.objects.new("the model", None)
         scene.collection.objects.link(whole)
         for ob in scene.objects:
             if ob.parent is None and ob is not whole:
@@ -101,7 +102,7 @@ def outer(points):
     """Which ones those are, by number: the farthest in so many directions, and whatever sticks out between two of those. What hangs from the middle of something wide does, however many
     directions there are."""
     kept, left = np.unique(farthest(points, WAYS)), np.arange(len(points))
-    least = SPARE * float(np.linalg.norm(np.ptp(points[kept], axis=0)))
+    least, large = SPARE * float(np.linalg.norm(np.ptp(points[kept], axis=0))), 2 * float(np.abs(points[kept]).max(initial=0))
     for _ in range(8):
         ways, far = sides(points[kept])
         if not len(ways):
@@ -111,7 +112,7 @@ def outer(points):
             some = left[start : start + 8192]
             out = points[some] @ ways.T - far
             stay.append(some[out.max(1) > least])
-            at = out.argmax(0)
+            at = ties.even(out, large).argmax(0)
             more = out[at, each] > over
             over[more], which[more] = out[at, each][more], some[at[more]]
         left = np.concatenate(stay)
@@ -165,7 +166,7 @@ def movement(model, clip):
         along=[round(float(v / max(away[-1], 1e-9)), 4) for v in away],  # how much of the way is done at each moment
         moves=float(away[-1] / model.reach),
         closes=closes,  # whether it ends as it began, as a walk does
-        most=float(shares[int(np.argmax(apart))]),  # when it's farthest from standing still
+        most=float(shares[ties.highest(apart)]),  # when it's farthest from standing still
     )
 
 

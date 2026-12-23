@@ -13,7 +13,7 @@ import zipfile
 import signing
 
 HERE = Path(__file__).resolve().parent
-WHOLE = "figures", "compare", "facts", "rigs", "worlds", "looks", "paper", "photo", "packs"  # folders whose every file counts, by being there
+WHOLE = "figures", "compare", "facts", "rigs", "worlds", "looks", "paper", "photo", "packs", "checks", "begin"  # folders whose every file counts, by being there
 NOT = "subset.py", "lettering.py"  # these made the fonts, once, and need more than Blender brings
 START = "show.py", "photo/worker.py"  # what's run
 
