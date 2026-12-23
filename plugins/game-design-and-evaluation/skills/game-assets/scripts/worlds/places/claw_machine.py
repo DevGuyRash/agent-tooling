@@ -414,6 +414,12 @@ def filled(m, dice):
     turn = turns(dice.uniform(-0.45, 0.45, len(at)) - 0.22 * at[:, 0], dice.uniform(-0.28, 0.18, len(at)), dice.uniform(-0.32, 0.32, len(at)))
     lie = heap.Heap((-X, -Y, 0), (X, Y, 3), [made[name][1] for name in names], [made[name][2] for name in names], at, turn, [(-X - 1, CX + 0.012, -Y - 1, CY + 0.065)], slope, [made[name][3] for name in names]).sink(260, 0.010, keeps=0.50)
     kept = np.flatnonzero((lie.at[:, 0] >= CX + 0.04) | (lie.at[:, 1] >= CY + 0.04))  # the others were pushed into the chute
+    for i in kept:  # those beside it press a paw through its walls here and there
+        spots = made[names[i]][3] @ lie.turn[i].T + lie.at[i]
+        low = spots[:, 2] < RIM + 0.02
+        for axis, wall, near in (0, CX + 0.006, low & (spots[:, 1] < CY)), (1, CY + 0.062, low & (spots[:, 0] < CX)):
+            if lie.at[i, axis] > wall and near.any():
+                lie.at[i, axis] += min(max(wall - float(spots[near, axis].min()), 0), 0.08)
     if missing := [one.name for one in place.others if id(one) not in {names[i] for i in kept}]:
         place.note = f"{len(place.others) - len(missing)} of the {len(place.others)} other models lie in the heap. There's no room for {', '.join(missing)}, or nothing of them to see."
     obs = []

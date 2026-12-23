@@ -14,22 +14,29 @@ class Heap:
         self.middles, self.sizes = np.asarray(middles, float), np.asarray(sizes, float)
         self.at, self.turn = np.array(at, float), np.array(turn, float)
         self.own = np.repeat(np.arange(len(self.at)), self.middles.shape[1])
-        self.over = np.zeros((len(self.at), 2, 3))  # how much farther each reaches than its balls, toward lower and toward higher numbers
-        for i, spots in enumerate(shapes or ()):
-            balls, spots = self.middles[i] @ self.turn[i].T, spots @ self.turn[i].T
-            self.over[i] = np.maximum([(balls - self.sizes[i][:, None]).min(0) - spots.min(0), spots.max(0) - (balls + self.sizes[i][:, None]).max(0)], 0)
+        self.shapes = shapes or ()
 
     def balls(self):
         return self.at[:, None] + np.einsum("nij,nkj->nki", self.turn, self.middles)
+
+    def reaches(self):
+        """How much farther each reaches than its balls, the way it's turned now, toward lower and toward higher numbers."""
+        over = np.zeros((len(self.at), 2, 3))
+        for i, spots in enumerate(self.shapes):
+            balls, spots = self.middles[i] @ self.turn[i].T, spots @ self.turn[i].T
+            over[i] = np.maximum([(balls - self.sizes[i][:, None]).min(0) - spots.min(0), spots.max(0) - (balls + self.sizes[i][:, None]).max(0)], 0)
+        return over[self.own]
 
     def sink(self, steps, far, keeps=0.0):
         """Lets everything come to rest. far: how far it sinks in a step. keeps: how much of the way each had been turned it keeps to in every step,
         so that it doesn't end on its nose."""
         n, many = self.middles.shape[:2]
-        r, was, reach = self.sizes.ravel(), self.turn.copy(), self.over[self.own]
+        r, was = self.sizes.ravel(), self.turn.copy()
         room = (r[:, None] + r) * SOFT
         room[self.own[:, None] == self.own] = 0
         for step in range(steps):
+            if step % 20 == 0:
+                reach = self.reaches()
             self.at[:, 2] -= far * (1 - 0.8 * step / steps)
             spots = self.balls().reshape(-1, 3)
             for _ in range(2):
