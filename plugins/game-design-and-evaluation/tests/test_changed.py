@@ -202,6 +202,8 @@ class Changed(unittest.TestCase):
         return ALL if "_FailedTest" in done.stderr or "\nRan " not in done.stderr else set(re.findall(r"(?m)^(?:FAIL|ERROR): test_(\w+) ", done.stderr)) | (ALL if re.search(r"(?m)^ERROR: setUpClass", done.stderr) else set())
 
     def test_what_a_function_does_counts_for_those_who_go_through_it(self):
+        self.write(".gitignore", ".DS_Store\n")
+        subprocess.run(["git", "init", "-q", self.home], check=True)
         self.assertIn(f"{len(ALL)} passed and 0 failed", self.go())
         self.assertIn(f"0 of {len(ALL)} tests can come out otherwise", self.go())
         for what, change, wanted, fails in (
@@ -213,6 +215,8 @@ class Changed(unittest.TestCase):
             ("a test", (TEST, 'cups.words(), ["cup", "mug"]', 'len(cups.words()), 3'), {"words"}, {"words"}),
             ("a text", (f"{SCRIPTS}/words.txt", "cup mug", "cup mug jug"), {"words"}, {"words"}),
             ("another file in a folder", (f"{SCRIPTS}/saucers/red.txt", "", "red"), {"saucers"}, {"saucers"}),
+            ("one with a dot in front of its name", (f"{SCRIPTS}/saucers/.red.txt", "", "red"), {"saucers"}, {"saucers"}),
+            ("one that git leaves out", (f"{SCRIPTS}/saucers/.DS_Store", "", "a Mac was here"), set(), set()),
         ):
             with self.subTest(what), self.changed(*change):
                 self.assertEqual((self.reached(), self.failing()), (wanted, fails))
@@ -244,7 +248,11 @@ class Changed(unittest.TestCase):
                 self.assertLessEqual(fails, self.reached())
                 self.assertRegex(self.go(ok=False), r"(?m)^FAILED ")
         self.go()
-        for what, change in ("a value", (LATE, "VALUE = 3", "VALUE = 4")), ("what puts something on a list", (LATE, "MADE[make.__name__] = 1", "MADE[make.__name__] = 2")):
+        for what, change in (
+            ("a value", (LATE, "VALUE = 3", "VALUE = 4")),
+            ("what puts something on a list", (LATE, "MADE[make.__name__] = 1", "MADE[make.__name__] = 2")),
+            ("something that can be read and not run, in a function that nobody calls,", (LATE, "return 4", "break")),
+        ):
             with self.subTest(f"{what} in a file that only the first of two tests takes in"), self.changed(*change):
                 self.assertIn("late_two", self.failing())
                 self.assertLessEqual(self.failing(), self.reached())
@@ -267,17 +275,29 @@ class Changed(unittest.TestCase):
         self.assertNotIn("no test goes through", self.go())
 
     def test_what_goes_wrong_round_the_tests_is_a_failure_and_nothing_is_kept_of_them(self):
-        for what, change in ("clearing up", "    @classmethod\n    def tearDownClass(cls):\n        raise ValueError\n\n"), ("the end of the program", "    def tearDown(self):\n        import atexit, os\n        atexit.register(os._exit, 3)\n\n"):
+        for what, change in (
+            ("clearing up", "    @classmethod\n    def tearDownClass(cls):\n        raise ValueError\n\n"),
+            ("the end of the program", "    def tearDown(self):\n        import atexit, os\n        atexit.register(os._exit, 3)\n\n"),
+            ("an end that looks as if all was well", "    def tearDown(self):\n        import os\n        os._exit(0)\n\n"),
+        ):
             with self.subTest(what), self.changed(TEST, "class Cups(unittest.TestCase):\n", "class Cups(unittest.TestCase):\n" + change):
                 self.assertRegex(self.go(ok=False), r"(?m)^FAILED test_tools_cups\.Cups$")
                 self.assertEqual(self.reached(), ALL)
 
     def test_a_program_that_says_nothing_of_itself_has_its_test_run_again(self):
         """Such as a Python that's told to leave out whatever it's asked to take in, or a Blender whose start goes wrong. However it's started, by a file or by a line."""
-        blender = self.home / "blender"
-        blender.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        blender.chmod(0o755)
-        for what, command in ("a python", '[sys.executable, "-I", "-c", "1"]'), ("a blender", f'[{str(blender)!r}, "-b", "--python-expr", "1"]'), ("one that is run by a blender", f'[{str(blender)!r}, "-b", "-P", "one.py"]'):
+        blender, other = self.home / "blender", self.home / "b3d"
+        for file in blender, other:
+            file.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            file.chmod(0o755)
+        self.env["BLENDER"] = str(other)
+        for what, command in (
+            ("a python", '[sys.executable, "-I", "-c", "1"]'),
+            ("a blender", f'[{str(blender)!r}, "-b", "--python-expr", "1"]'),
+            ("one that is run by a blender", f'[{str(blender)!r}, "-b", "-P", "one.py"]'),
+            ("a blender that goes by another name", f'[{str(other)!r}, "-b"]'),
+            ("a blender beside a python that nobody has counted", f'[{str(blender)!r}, "-b"]); subprocess.run(["sh", "-c", f"exec {{sys.executable}} -c 1"]'),
+        ):
             if os.name == "nt" and what != "a python":
                 continue
             with self.subTest(what), self.changed(TEST, "        self.assertEqual(cups.small(), 6)\n", f"        self.assertEqual(cups.small(), 6)\n        subprocess.run({command})\n"):

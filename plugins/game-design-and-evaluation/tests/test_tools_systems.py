@@ -63,6 +63,8 @@ class Anywhere(unittest.TestCase):
         cls.env = dict(os.environ, TMPDIR=str(cls.scratch), TEMP=str(cls.scratch), TMP=str(cls.scratch))
         (cls.home / "Grüner Würfel.obj").write_text(CUBE, encoding="utf-8")
         (cls.home / "Grüner Würfel.mtl").write_text("newmtl grün\nKd 0.1 0.8 0.2\n", encoding="utf-8")
+        for name in "json", "base64", "tempfile", "zipfile", "numpy", "show", "own", "facts":  # as they may lie in anybody's downloads. None of them may run, whichever way the script is started
+            (cls.home / f"{name}.py").write_text("raise SystemExit('something was run that lies beside the script')\n", encoding="utf-8")
         done = subprocess.run([sys.executable, SCRIPTS / "show.py", "--pack", cls.home / "show anywhere.py"], capture_output=True, text=True, encoding="utf-8", timeout=300)
         if done.returncode:
             raise AssertionError(done.stdout + done.stderr)
@@ -109,6 +111,7 @@ class Anywhere(unittest.TestCase):
         for kind in "place", "look", "part", "number":
             self.show("--new", kind, f"mein_{kind}.py")
             self.show("--new", kind, os.path.join("Eigene Dinge", "neu", f"unser_{kind}.py"))
+            self.assertIn(f'python3 "show anywhere.py" --check "Eigene Dinge/neu/unser_{kind}.py"', (self.home / "Eigene Dinge" / "neu" / f"unser_{kind}.py").read_text(encoding="utf-8"))
         self.assertRegex(self.show("--check", "mein_look.py", "mein_part.py", os.path.join("Eigene Dinge", "neu", "unser_number.py")), r"(?m)^ready$")
         self.show("Grüner Würfel.obj", "-o", "Eigenes.png", "--with", "mein_place.py", "mein_look.py", "mein_number.py", "--world", "mein-place", "--look", "mein-look", "--parts", "scene", "numbers", *SMALL)
         self.assertEqual(shown(self.home / "Eigenes.png")[0], 480)

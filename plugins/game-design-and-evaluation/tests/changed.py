@@ -19,6 +19,7 @@ So only a change to what a function does is told from the rest of its file. Ever
 """
 import argparse
 import ast
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import functools
 import gc
@@ -46,6 +47,7 @@ ASKS = "THROWN", "BROWSER"  # settings that make another test of one
 
 def pieces(text):
     """What a file of ours is made of, as (a mark for everything in it but what its functions do, {each function: (a mark for what it does, its first line, its last)})."""
+    compile(text, "", "exec", dont_inherit=True)  # since some of what can be read can't be run, such as a break where there's no loop
     tree, found = ast.parse(text), {}
     mark = lambda *nodes: hashlib.sha256("".join(map(ast.dump, nodes)).encode()).hexdigest()[:16]
 
@@ -73,13 +75,18 @@ class Files:
 
     def __init__(self):
         self.marks, self.text, self.made = {}, {}, {}
+        try:
+            found = subprocess.run(["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], cwd=HOME, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+        except OSError:  # there's no git here
+            found = ""
+        self.litter = {name.rstrip("/") for name in found.split("\0")}  # what a system or an editor leaves lying about, and git leaves out
 
     def mark(self, name):
         """What tells a file or what's in a folder from another version of it, or nothing where there's none."""
         if name not in self.marks:
             path = HOME / name
             if path.is_dir():
-                data = "\n".join(sorted(one.name for one in path.iterdir() if one.name != "__pycache__" and not one.name.startswith("."))).encode()
+                data = "\n".join(sorted(one.name for one in path.iterdir() if one.name != "__pycache__" and one.relative_to(HOME).as_posix() not in self.litter)).encode()
             else:
                 data = path.read_bytes() if path.is_file() else None
             self.marks[name] = "" if data is None else hashlib.sha256(data).hexdigest()[:24]
@@ -88,9 +95,12 @@ class Files:
         return self.marks[name]
 
     def pieces(self, name):
-        """What it's made of, as it was when its mark was taken."""
+        """What it's made of, as it was when its mark was taken. If it can't be run, any change to it counts for all that take it in."""
         if name not in self.made:
-            self.made[name] = pieces(self.text[name]) if self.mark(name) else ("", {})
+            try:
+                self.made[name] = pieces(self.text[name]) if self.mark(name) else ("", {})
+            except (SyntaxError, ValueError):
+                self.made[name] = self.marks[name], {}
         return self.made[name]
 
 
@@ -177,7 +187,7 @@ def run(names, files):
         told = Path(folder, "went.json")
         went, whole = json.loads(told.read_text(encoding="utf-8")) if told.exists() else ([], 0)
         went = [tuple(one) for one in went]
-        if done.returncode:
+        if done.returncode or not told.exists():
             if not any(how == "failed" for _, how, _ in went):  # something round the tests, such as what a class clears up at its end
                 went.append((names[0].rpartition(".")[0], "failed", 0.0))
             return went, done.stdout + f"it ended with {done.returncode} before it was done\n" * (not told.exists())
@@ -205,7 +215,8 @@ def gathered(notes, files):
     loaded = {name for name, *_ in all_("loaded")} | {name for name, by in all_("read") if by in SAYS} | ran.keys()
     read = {name: files.mark(name) for name, by in all_("read") if by not in SAYS | ALONG}
     there = {number for _, number, _ in all_("began")}
-    unseen = bool(all_("blind")) or sum(by in there for *_, by in all_("began")) < len(all_("starts"))
+    here = Counter(kind for kind, _, by in all_("began") if by in there)
+    unseen = not there or bool(all_("blind")) or any(here[kind] < many for kind, many in Counter(kind for kind, in all_("starts")).items())  # each kind by itself, or a Python would do for a Blender
     made = {}
     for name in sorted(loaded - RUNS):
         rest, does = files.pieces(name)

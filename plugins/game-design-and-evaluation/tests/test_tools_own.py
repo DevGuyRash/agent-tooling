@@ -110,6 +110,10 @@ class Own(unittest.TestCase):
         self.own.mkdir()
         (self.own / "night_sky.py").write_text("LOOK = dict(", encoding="utf-8")
         (self.own / "no_colour.py").write_text("LOOK = dict(ground='nocolour', type='#14655f')", encoding="utf-8")
+        for kind, name, other in ("number", "def my_number(", "def another_number("), ("part", '@figure("my-part"', '@figure("another-part"'):
+            text = self.make(kind).read_text(encoding="utf-8")
+            self.assertEqual(text.count(name), 1)
+            (self.own / f"my_{kind}.py").write_text(text.replace(name, other), encoding="utf-8")
         shutil.copy(self.make("look"), self.own)
         told = self.show("--list", "looks")
         self.assertIn("left out: no_colour.py, line 1: LOOK has ground='nocolour'", told)
@@ -117,6 +121,12 @@ class Own(unittest.TestCase):
         self.assertRegex(told, rf"left out: night_sky\.py, line 1: this isn't Python.*{re.escape(str(self.own))}")
         self.assertRegex(told, r"(?m)^my-look ")
         self.show("--new", "part", "other.py")
+        for kind, name in ("numbers", "another_number"), ("parts", "another-part"):
+            told = self.show("--list", kind)
+            self.assertRegex(told, r"left out: my_(number|part)\.py: .* has to .* the name of its file, which is 'my")
+            self.assertNotRegex(told, rf"(?m)^{name} ")
+        self.show("cube.obj", "-o", "all the same.png", "--parts", "numbers", "--quality", "draft", "--wide", "240")
+        self.assertTrue((self.work / "all the same.png").is_file())
 
     def test_the_usual_ways_of_naming_one_all_work(self):
         """The one that's named takes the place of an older copy, whatever else comes after it is a model, and naming it twice or having a folder of that name does no harm."""
@@ -133,6 +143,17 @@ class Own(unittest.TestCase):
         self.assertRegex(self.show("--list", "looks", "--with", "my_look.py"), r"(?m)^my-look ")
         done = subprocess.run([sys.executable, KIT / "facts", "--with", self.make("number"), "cube.obj", "--pick", "my_number"], text=True, capture_output=True, cwd=self.work, env=self.env, timeout=600)
         self.assertIn("my_number: it wears no materials", done.stdout, done.stderr)
+
+    def test_the_file_that_is_run_is_the_one_that_its_path_leads_to(self):
+        """What comes after a link and a .. lies beside where the link ends, and there may be another file of that name where somebody stands."""
+        here, there = self.make("look", "yard.py", tells=True), self.work / "far" / "away"
+        there.mkdir(parents=True)
+        (self.work / "link").symlink_to(there)
+        (there.parent / "yard.py").write_text(here.read_text(encoding="utf-8").replace(TELLS, "").replace("sea green", "the green that was asked for"), encoding="utf-8")
+        for asked in ("--list", "looks", "--with", "link/../yard.py"), ("--list", "looks", "--with", "link/../yard.py", "far/yard.py"), ("--check", "link/../yard.py", "--with", "far/yard.py"):
+            with self.subTest(asked):
+                self.assertIn("yard, one of the looks:" if "--check" in asked else "the green that was asked for", self.show(*asked))
+                self.assertEqual(self.ran(), set())
 
     def test_nothing_from_outside_can_bring_one_in(self):
         """The programs that these commands start find out from a setting where the copies lie. One that was there before says nothing."""
@@ -361,6 +382,7 @@ def press(opened, path, dots, quality, engine, ink):
         for says in "nothing in it moves", "isn't a second of its loop", "the best view cuts the model off":
             with self.subTest(says):
                 self.assertIn(says, still)
+        self.assertNotIn("wrong: still-yard: nothing in it moves", still)
 
     def test_the_packed_script_takes_them_as_well(self):
         self.show("--pack", "one.py")

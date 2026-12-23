@@ -91,20 +91,22 @@ def main(argv):
             if time.monotonic() - began > args.minutes * 60:
                 print("the time is up, and the rest wasn't tried")
                 break
-            noticed, tests = "", going_through(name, says)
+            noticed, tried, tests = "", 0, going_through(name, says)
             much = list(accumulate(usual for usual, _ in tests))
-            for usual, test in (tried := tests[: max(1, bisect.bisect(much, args.each * 60))]):
-                if test not in fine:  # one that fails with nothing taken out says nothing
+            for usual, test in tests[: max(1, bisect.bisect(much, args.each * 60))]:
+                if test not in fine:
                     (copy / name).write_text(text, encoding="utf-8")
                     fine[test] = passes(test, usual)
+                if not fine[test]:  # with nothing taken out, so it says nothing. It may be gone by now
+                    continue
                 (copy / name).write_text(without(text, one), encoding="utf-8")
-                start = time.monotonic()
-                if fine[test] and not passes(test, usual):
+                start, tried = time.monotonic(), tried + 1
+                if not passes(test, usual):
                     noticed = f"{test} notices after {changed.clock(time.monotonic() - start)}"
                     break
             unnoticed += not noticed
             what = text.splitlines()[one.lineno - 1].strip() if unit else f"{says}()"
-            print(f"{'     ' if noticed else 'NOBODY'}  line {one.lineno}: {what[:90]}  | {noticed or f'none of the {len(tried)} quickest of {len(tests)} tests that go through it notices' if tests else 'no test goes through it'}", flush=True)
+            print(f"{'     ' if noticed else 'NOBODY'}  line {one.lineno}: {what[:90]}  | {noticed or f'none of the {tried} quickest of {len(tests)} tests that go through it notices' if tried else 'no test that passes goes through it'}", flush=True)
     if failing := [test for test, well in fine.items() if not well]:
         print(f"{len(failing)} tests fail with nothing taken out, and weren't asked: {', '.join(failing[:5])}")
     print(f"{unnoticed} of {len(pieces)} could be taken out without anybody noticing")

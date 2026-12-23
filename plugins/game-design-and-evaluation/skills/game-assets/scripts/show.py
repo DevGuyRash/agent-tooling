@@ -156,7 +156,7 @@ def main(argv):
         files = [one for one in args.files if args.check and one.endswith(".py")]  # which are named to be checked, so they may be run
         args.files = [one for one in args.files if one not in files]
         with own.brought([*args.own, *files]) as there:
-            args.things = [name for name, (_, file) in there.items() if str(file) in {os.path.abspath(one) for one in files}]
+            args.things = [name for name, (_, file) in there.items() if file.name in {Path(one).name for one in files}]
             return done(args, tell)
     except (Trouble, laying.Cannot, ValueError, OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

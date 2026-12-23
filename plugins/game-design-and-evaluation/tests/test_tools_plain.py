@@ -26,6 +26,7 @@ import asking  # noqa: E402
 from facts import limits, say  # noqa: E402
 import laying  # noqa: E402
 from figures import every  # noqa: E402
+import checks  # noqa: E402
 from checks import invented, laid, numbers  # noqa: E402
 import facts  # noqa: E402
 import looks  # noqa: E402
@@ -249,6 +250,7 @@ class Beginnings(unittest.TestCase):
                     text = file.read_text(encoding="utf-8")
                     compile(text, "yard.py", "exec")
                     self.assertRegex(ast.get_docstring(ast.parse(text)), rf'(?m)^ +python3 "show me\.py" .*{re.escape(typed)}')
+                    self.assertIn(typed.replace("\\", "\\\\"), text)  # since that's what somebody copies
 
 
 class Rounded(unittest.TestCase):
@@ -258,10 +260,18 @@ class Rounded(unittest.TestCase):
 
 
 class Held(unittest.TestCase):
-    def test_a_number_that_loses_one_of_its_parts_is_found(self):
+    def test_a_number_that_comes_out_otherwise_or_loses_one_of_its_parts_is_found(self):
         one = facts.FACTS["size"]
         self.assertEqual(numbers.differs(one, [1.0, 2.0], [2.0, 4.0], 2, "twice as large"), [])
+        self.assertRegex(" ".join(numbers.differs(one, [1.0, 2.0], [1.0, 2.5], 1, "the second time")), r"it's 2 .*, and 2\.5 where it should be 2: the second time")
+        self.assertRegex(" ".join(numbers.differs(one, 1.0, None, 1, "the second time")), "it's 1 .*, and None")
         self.assertEqual(numbers.differs(one, [1.0, 2.0], [1.0], 1, "the second time"), ["it's a list of 2, and of 1 the second time"])
+
+    def test_a_hint_is_said_and_stops_nobody(self):
+        lines, found = [], [("it moves", [checks.Hint("nothing in it does")]), ("it can be seen", ["it's too dark", checks.Hint("and small")]), ("it's lit", [])]
+        with mock.patch.object(checks, "check", lambda *_: iter(found)):
+            self.assertEqual(checks.told(["ember"], None, lines.append), ["ember: it's too dark"])
+        self.assertEqual("\n".join(lines).splitlines()[1:], ["  hint   it moves", "           nothing in it does", "  wrong  it can be seen", "           it's too dark", "           and small", "  ok     it's lit"])
 
 
 class Again(unittest.TestCase):

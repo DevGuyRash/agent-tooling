@@ -94,14 +94,20 @@ class Notes:
                 self.note("read", place[len(self.home) :].replace(os.sep, "/").rstrip("/") or ".", by)
         elif event == "subprocess.Popen":
             command = [os.fsdecode(one) for one in (args[1] if isinstance(args[1], (list, tuple)) else [args[1]]) if isinstance(one, (str, bytes, os.PathLike))]
-            program = os.path.basename(command[0]).lower()
-            if ("blender" in program or "python" in program) and "--version" not in command:
-                self.out.write(f"starts\t{'blender' if 'blender' in program else 'python'}\n")
+            if (kind := kind_of(args[1])) and "--version" not in args[1]:
+                self.out.write(f"starts\t{kind}\n")
             for one in command:
                 if (name := self.ours(one)) and not name.endswith(".py"):  # such as what a browser runs. Our own notes what it does itself
                     self.note("read", name, "a program")
         elif event in UNSEEN:
             self.note("blind", f"it uses {event}")
+
+
+def kind_of(command):
+    """Whether it starts a Blender or a Python, which have to say what they go through, or nothing for anything else. A command is a list, and under Windows one line."""
+    first = os.fsdecode(command[0]) if isinstance(command, (list, tuple)) else command[1:].partition('"')[0] if command.startswith('"') else command.partition(" ")[0]
+    name, blender = (os.path.splitext(os.path.basename(one))[0].lower() for one in (first, os.environ.get("BLENDER", "")))
+    return "blender" if "blender" in name or name == blender != "" else "python" if "python" in name else ""
 
 
 def taking_in():

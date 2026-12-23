@@ -110,7 +110,8 @@ def told_from(given):
 def brought(files):
     """Has these files, and those in home(), stand beside ours for as long as this lasts. Copies are taken, so what's read, what's run and what a picture goes by are the same. One that's named takes the
     place of an older copy in home(), and one in there that can't be used is left out, with a word on why. Gives {the name of each: (its kind, its file)}."""
-    before, files = os.environ.pop(HERE, None), list(dict.fromkeys(Path(os.path.abspath(file)) for file in files))
+    before, files = os.environ.pop(HERE, None), [Path(file).absolute() for file in files]
+    files = list({(os.path.realpath(file.parent), file.name): file for file in files}.values())  # each once. It's read by the path that was given, as a link before a .. in there leads elsewhere than it looks
     for file in files:
         if not file.is_file():
             raise ValueError(f"--with {file.name}: there's no such file")
@@ -141,11 +142,16 @@ def _lay(file, folder, there):
     copy.write_text(text_of(file), encoding="utf-8")
     os.environ[HERE] = folder
     _found(folder)
+    figures, facts = map(importlib.import_module, ("figures", "facts"))
+    before = [(one, {key: dict(value) if isinstance(value, dict) else value for key, value in one.items()}) for one in (figures.FIGURES, figures.READS, facts.FACTS)]
     try:
         _tried(name, kind, file)
-    except ValueError:
+    except ValueError:  # so it isn't there, and nor is whatever it has put on the lists already
         copy.unlink()
-        _found(folder)  # without it
+        _found(folder)
+        for one, was in before:
+            one.clear()
+            one.update(was)
         raise
     there[name] = kind, file
 
@@ -210,10 +216,6 @@ def _tried(name, kind, file):
         for figure in [one for drawn in importlib.import_module("figures").FIGURES.values() for one in drawn.values() if one.draw.__module__ == f"{package}.{module}"] if kind in ("look", "part") else ():
             if figure.look and figure.look not in (known := importlib.import_module("looks").known()):
                 raise Wrong(file, "look", figure.look, f"@figure has look={figure.look!r} for {figure.name}, and there's no such look, so nobody would ever see it. There are {', '.join(known)}")
-        if kind == "part" and name not in importlib.import_module(package).FIGURES:
-            raise ValueError(f"@figure has to give it the name of its file, which is {name!r}")
-        if kind == "number" and name not in importlib.import_module(package).FACTS:
-            raise ValueError(f"the function under @fact has to have the name of its file, which is {name!r}")
     except Wrong as error:
         raise ValueError(f"{file.name}, line {error.line}: {error}") from None
     except (Exception, SystemExit) as error:
@@ -222,6 +224,10 @@ def _tried(name, kind, file):
             line = f", line {inside.tb_lineno}" if Path(inside.tb_frame.f_code.co_filename).name == module + ".py" else line
             inside = inside.tb_next
         raise ValueError(f"{file.name}{line}: {type(error).__name__}: {error}") from error
+    if kind == "part" and name not in importlib.import_module(package).FIGURES:
+        raise ValueError(f"{file.name}: @figure has to give it the name of its file, which is {name!r}")
+    if kind == "number" and name not in importlib.import_module(package).FACTS:
+        raise ValueError(f"{file.name}: the function under @fact has to have the name of its file, which is {name!r}")
 
 
 def theirs(file):
@@ -253,14 +259,19 @@ def mark():
 # --- making one --------------------------------------------------------------------------------------------------------------------------
 
 
+def typed(way):
+    """A path, or the name of a program, as it's typed in a command."""
+    return f'"{way}"' if " " in way else way
+
+
 def begun(kind, file):
     """Writes the beginning of one, which works as it stands. Gives back what to do with it."""
     name, _ = free(file, kind)
     if file.exists():
         raise ValueError(f"{near(file)} is there already, and stays as it is")
-    typed = lambda way: (f'"{way}"' if " " in way else way).replace("\\", "\\\\").replace('"', '\\"')  # as it stands in a command, and in a text of Python
-    text = (ROOT / "begin" / f"{kind}.py").read_text(encoding="utf-8").replace("show.py", typed(COMMAND))
-    file.write_text(text.replace("NAME", name).replace("FILE", typed(near(file).replace(os.sep, "/"))), encoding="utf-8")  # Windows takes / as well
+    within = lambda way: typed(way).replace("\\", "\\\\")  # as a text of Python has it. A \ can be part of a name, but not under Windows, which takes / between them as well
+    text = (ROOT / "begin" / f"{kind}.py").read_text(encoding="utf-8").replace("show.py", within(COMMAND))
+    file.write_text(text.replace("NAME", name).replace("FILE", within(near(file).replace(os.sep, "/"))), encoding="utf-8")
     return "\n".join([f"{near(file)}: a {kind} that works as it stands. Its first lines say how to look at it and how to have it checked.",
                       f"--new {kind} says what may stand in it. A copy in {home()} is there every time, without --with"])
 
@@ -287,7 +298,7 @@ def guide(kind):
                 if isinstance(line, ast.FunctionDef) and line.name[0] != "_" and (says := ast.get_docstring(line)):
                     plain = any(ast.unparse(by) in ("once", "property", "cached_property") for by in line.decorator_list)  # it's asked for without brackets
                     lines += [f"    {before}{line.name}{'' if plain else taken(line)}", f"        {' '.join(says.split())}"]
-    return "\n".join(lines).replace("show.py", COMMAND)
+    return "\n".join(lines).replace("show.py", typed(COMMAND))
 
 
 def taken(what):

@@ -36,7 +36,7 @@ Only what a function does is told from the rest of its file. If anything else in
 
 It says what it leaves out, and names new functions that no test goes through. It can't tell for Blender 4.5, whose Python is too old for this, so tests with that one always run.
 
-GitHub is coarser. A change to a single script starts all the long tests there, with the oldest and the newest Blender. They're only left out where a pull request changes no script, no test and no workflow of theirs, or where exactly the same has passed already with the same Blender, Python and system.
+**This choice is a help while you work. What decides before a release is the full run on GitHub.** That one is coarser. A change to a single script starts all the long tests there, with the oldest and the newest Blender. They're only left out where a pull request changes no script, no test and no workflow of theirs, or where exactly the same has passed already with the same Blender, Python and system.
 
 Two more ways to look for trouble:
 
