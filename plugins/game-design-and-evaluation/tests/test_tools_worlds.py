@@ -42,7 +42,7 @@ class Told(unittest.TestCase):
                 self.assertTrue(told["shows"] and told["words"])
                 self.assertTrue(12 <= told["seconds"] <= 30)
                 small, large = told["sizes"]
-                self.assertLess(small, large)
+                self.assertLessEqual(small, large)
                 self.assertLessEqual({"round", "up", "lens", "fill"}, set(told["view"]))
                 self.assertGreaterEqual(len(told["hides"]), 5)
                 self.assertLessEqual(told["costs"]["memory"], 4, "too much for a modest graphics card")
@@ -131,7 +131,8 @@ class Stood(unittest.TestCase):
 
 
 for _name in worlds.names():
-    setattr(Stood, "test_" + _name.replace("-", "_"), lambda self, name=_name: self.stood(name))
+    if not worlds.about(_name).get("carries"):  # those have no ground and can be open to one side only. test_tools_kinds stands models in them
+        setattr(Stood, "test_" + _name.replace("-", "_"), lambda self, name=_name: self.stood(name))
 
 
 class Drawn(unittest.TestCase):

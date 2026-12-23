@@ -83,8 +83,8 @@ class Place:
         self.best = 0.0  # the second of it that makes the best picture
         large, (least, most) = float((high - low).max()), about["sizes"]
         self.box, self.unit = (low, high), large / min(max(large, least), most)
-        self.dice, self.detail = np.random.default_rng(seed), min(max(detail, 0.1), 1.0)
-        self.luck = np.random.default_rng([seed, zlib.crc32(" ".join(f"{side:.3g}" for side in high - low).encode())])  # dice that fall another way for every model, and for each always the same
+        self.seed, self.dice, self.detail = seed, np.random.default_rng(seed), min(max(detail, 0.1), 1.0)
+        self.luck = self.thrown(seed)
         self.others = [Other(*one) for one in others]
         self.note = ""  # what whoever asked should read about how it turned out, in a sentence
         self.wanted = set(about["hides"]) if hidden is True else set(hidden or ())
@@ -126,6 +126,12 @@ class Place:
             for ob, *_ in self.held:
                 ob.parent, ob.matrix_parent_inverse = self.model, self.model.matrix_world.inverted()
             bpy.context.view_layer.update()
+
+    def thrown(self, seed, by=None):
+        """Dice that fall another way for every model, and for each always the same: those that this seed gives it, whichever one the place itself was given. by: what tells one model from
+        another. That's its size unless you say, but in some pictures the box is drawn round several, and in others it's in another pose."""
+        low, high = self.box
+        return np.random.default_rng([seed, zlib.crc32((" ".join(f"{side:.3g}" for side in high - low) if by is None else str(by)).encode())])
 
     # -- between the scene and the place --------------------------------------------------------------------------------------------------
 

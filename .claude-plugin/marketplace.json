@@ -63,7 +63,7 @@
       "name": "game-design-and-evaluation",
       "source": "./plugins/game-design-and-evaluation",
       "description": "Make, animate, texture and review 3D game models",
-      "version": "0.8.0"
+      "version": "0.9.0"
     }
   ]
 }

@@ -18,10 +18,10 @@ def lamp(place, kind, power, colour, name="lamp", at=(0, 0, 0), to=None, turn=No
     """A lamp of its own. colour: '#ffd0a0', amounts of light, or how hot in kelvin. to: what it's aimed at."""
     data = place.keep(bpy.data.lights.new(name, kind))
     data.color = glowing(colour) if isinstance(colour, (int, float)) else light(colour)
-    lengths = {"size", "size_y", "shadow_soft_size"}  # these and the power count in the place's own metres
+    # Lengths and the power count in the place's own metres. Blender lets an area grow with what the lamp hangs on, but not how soft the other lamps are, nor how strong any of them is.
     data.energy = power if kind == "SUN" else power * place.unit**2
     for key, value in settings.items():
-        setattr(data, key, value * place.unit if key in lengths else value)
+        setattr(data, key, value * place.unit if key == "shadow_soft_size" else value)
     ob = place.stand(bpy.data.objects.new(name, data), group=group, at=at, turn=turn)
     if to is not None:
         from mathutils import Vector
@@ -51,6 +51,16 @@ def spared(place, ob, things):
         for one in kept.collection_objects:
             one.light_linking.link_state = "EXCLUDE"
         ob.light_linking.receiver_collection = kept
+    return ob
+
+
+def only(place, ob, things):
+    """Keeps a lamp's light to some things, so that nothing else is any brighter for it."""
+    if hasattr(ob, "light_linking"):
+        lit = place.keep(bpy.data.collections.new(f"{place.name} lit by {ob.name}"))
+        for thing in things:
+            lit.objects.link(thing)
+        ob.light_linking.receiver_collection = lit
     return ob
 
 
@@ -130,10 +140,11 @@ def air(place, draw, size, at=(0, 0, 0), name="air"):
 
 
 def develop(place, exposure=0.0, look="AgX - Medium High Contrast", bloom=0.0, over=1.0, wide=0.6, dark_corners=0.0):
-    """How the picture is developed. exposure: in stops. bloom: how much what's brighter than `over` spills over its edges. dark_corners: how much darker they are."""
+    """How the picture is developed. exposure: in stops. look: one of AgX's, or another way of Blender's to turn light into colours, as "Khronos PBR Neutral", which keeps bright ones bright.
+    bloom: how much what's brighter than `over` spills over its edges. dark_corners: how much darker they are."""
     view = place.scene.view_settings
-    view.view_transform = "AgX"
-    view.look, view.exposure, view.gamma = look, exposure, 1.0
+    view.view_transform = "AgX" if look.startswith("AgX") else look
+    view.look, view.exposure, view.gamma = look if look.startswith("AgX") else "None", exposure, 1.0
     if bloom or dark_corners:
         _finish(place, bloom, over / 2**exposure, wide, dark_corners)
 

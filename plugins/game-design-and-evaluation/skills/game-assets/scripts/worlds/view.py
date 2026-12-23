@@ -34,8 +34,12 @@ def best(about, low, high, shape=16 / 9, round=None, up=None, lens=None, fill=No
     own = about["view"]
     lens, fill, up, round = lens or own["lens"], fill or own["fill"], own["up"] if up is None else within(own, up), own["round"] if round is None else round
     low, high = np.asarray(low, float), np.asarray(high, float)
-    corners = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
-    middle, size = (low + high) / 2, float((high - low).max())
+    middle, size, shares = (low + high) / 2, float((high - low).max()), fill
+    ways = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+    corners = middle + (high - low) / 2 * ways
+    if "even" in own:  # the cube it counts as takes that share, and the model itself all of the picture at most
+        size = even(own, low, high)
+        corners, shares = np.concatenate([middle + size / 2 * ways, corners]), np.repeat([fill, 0.95], len(corners))
     a, e = math.radians(round), math.radians(up)
     back, right = np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)]), np.array([math.cos(a), math.sin(a), 0])
     wide = FILM / 2 / lens * min(1, shape)  # half of what it sees, a metre away
@@ -44,7 +48,7 @@ def best(about, low, high, shape=16 / 9, round=None, up=None, lens=None, fill=No
     for _ in range(12):  # back off until the box takes its share of the picture
         off = corners - middle
         depth = far - off @ back
-        far *= max(np.abs(off @ right / depth).max() / wide, np.abs(off @ above / depth).max() / tall) / fill
+        far *= max((np.abs(off @ right / depth) / shares).max() / wide, (np.abs(off @ above / depth) / shares).max() / tall)
     at = middle + back * far
     if at[2] < (lowest := max(0.05 * size, 0.003)):  # not under the ground
         at[2] = lowest
@@ -54,6 +58,13 @@ def best(about, low, high, shape=16 / 9, round=None, up=None, lens=None, fill=No
     off = (corners - at) @ turn
     spots = off[:, :2] / -off[:, 2:] * lens / FILM  # where the corners are, in shares of the picture's longer side from its middle
     return View(at, lens, turn, slid(spots, shape, own.get("left", 0.0), own.get("low", 0.0)))
+
+
+def even(own, low, high):
+    """The side of the cube that a model counts as in a place that has to be in the picture as a whole, so that the picture is the same round every model. It's as long as the model, but
+    less for a thin one, which would be lost in the picture: down to the share of its length that own["even"] says."""
+    second, longest = np.sort(np.asarray(high, float) - np.asarray(low, float))[1:]
+    return float(longest * max((second / longest) ** 0.45, own["even"]))
 
 
 def within(own, up):
