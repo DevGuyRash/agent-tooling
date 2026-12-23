@@ -371,6 +371,15 @@ def stop(blender):
     blender.wait()
 
 
+def waited(program):
+    """Waits until one has ended. Under Windows nobody can interrupt a wait, so it's many short ones, and a Ctrl-C is heard between two of them."""
+    while True:
+        try:
+            return program.wait(0.5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def unwind():
     """Has a command that's asked to stop, or whose terminal is closed, end what's running first, so that Blender stops too and no folder stays behind."""
 
@@ -433,7 +442,7 @@ def run_blender(args, scratch, script):
             (scratch / "request.json").write_text(json.dumps(vars(args)), encoding="utf-8")
             done = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, **ALONE)
             try:
-                done.wait()
+                waited(done)
             except BaseException:
                 stop(done)
                 raise

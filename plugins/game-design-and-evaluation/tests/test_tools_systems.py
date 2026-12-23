@@ -151,29 +151,40 @@ class Anywhere(unittest.TestCase):
         self.assertEqual((self.home / "Zwilling.png").read_bytes(), first)
         self.assertEqual(sum(path.name.lower().startswith("zwilling") for path in self.home.glob("*.png")), 2)
 
-    def test_stopping_halfway_leaves_nothing_running(self):
-        sign, command = self.home / "jetzt", [sys.executable, "show anywhere.py", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"]
+    def test_stopping_leaves_nothing_running_whatever_moment_it_is(self):
+        self.show("--new", "place", "hof.py")
+        for moment, says, *asked in (("while the model is read", "reading 1 model", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"),
+                                     ("while a picture is drawn", "taking ", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"),
+                                     ("while a background is checked", "it works on every system", "--check", "hof.py")):
+            with self.subTest(moment):
+                self.stopped(says, *asked)
+
+    def stopped(self, says, *asked):
+        """Begins that, stops it a few seconds after it has said so, and sees that everything has ended then."""
+        sign, command = self.home / f"jetzt{len(list(self.home.glob('*.said')))}", [sys.executable, "show anywhere.py", *asked]
         mine = lambda: [how for how in programs().values() if str(self.scratch) in how and "worker.py" in how]
+        told = lambda: Path(f"{sign}.said").read_text(encoding="utf-8", errors="replace") if Path(f"{sign}.said").exists() else ""
         if WINDOWS:
             running = subprocess.Popen([sys.executable, "-c", IMPATIENT, str(sign), *command], cwd=self.home, env=self.env, creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))  # what runs in the background may have been told to ignore it, and would pass that on
             with open(f"{sign}.said", "wb") as said:
                 running = subprocess.Popen(command, cwd=self.home, env=self.env, stdout=said, stderr=subprocess.STDOUT)
-        for _ in range(600):
-            if mine() or running.poll() is not None:
+        for _ in range(900):
+            if says in told() and mine() or running.poll() is not None:
                 break
             time.sleep(0.2)
-        self.assertTrue(mine(), "there never was a Blender")
+        self.assertTrue(mine(), f"there never was a Blender. {told()}")
         time.sleep(3)
         sign.touch() if WINDOWS else running.send_signal(signal.SIGINT)
+        began = time.monotonic()
         try:
             running.wait(90)
         except subprocess.TimeoutExpired:
-            self.fail("it goes on working, a minute and a half after somebody stopped it")
-        said = Path(f"{sign}.said").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("stopped", said)
-        self.assertNotIn("Traceback", said)
+            self.fail(f"it goes on working, a minute and a half after somebody stopped it. {told()}")
+        self.assertLess(time.monotonic() - began, 30, "it takes its time to stop")
+        self.assertIn("stopped", told())
+        self.assertNotIn("Traceback", told())
         self.assertEqual(mine(), [])
         self.assertEqual(self.left(), [])
         self.assertFalse((self.home / "Halb.png").exists())

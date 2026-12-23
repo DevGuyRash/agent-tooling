@@ -301,9 +301,28 @@ class Again(unittest.TestCase):
 
         works = self.works("auto", does)
         works.at_once = 2
-        with mock.patch.object(work.Works, "__exit__", lambda *_: stopped.set()), self.assertRaises(KeyboardInterrupt):
+        whole = work.Works.__exit__
+        with mock.patch.object(work.Works, "__exit__", lambda works, *_: (whole(works), stopped.set())), self.assertRaises(KeyboardInterrupt):
             works.together([dict(kind="film", frames=[0]), dict(kind="film", frames=[1])], lambda *_: None)
         self.assertEqual(begun, [[0], [1]])
+
+    def test_a_ctrl_c_is_heard_under_windows_however_long_a_blender_takes(self):
+        """There nobody can interrupt a wait, so none that the main program is held up by may last longer than somebody at the keyboard likes to wait."""
+        waits, whole = [], threading.Condition.wait
+
+        def wait(condition, timeout=None):
+            began = time.monotonic()
+            try:
+                return whole(condition, timeout)
+            finally:
+                if threading.current_thread() is threading.main_thread():
+                    waits.append(time.monotonic() - began)
+
+        works = self.works("auto", lambda job, heard: time.sleep(2.5) or True)
+        with mock.patch.object(threading.Condition, "wait", wait):
+            self.assertEqual(works.together([dict(kind="film", frames=[0])], lambda *_: None), [])
+        self.assertGreater(len(waits), 3)
+        self.assertLess(max(waits), 1.5)
 
     def test_whether_it_can_draw_as_a_game_does_is_asked_once(self):
         """A Blender that ends over it has answered as well. No other is asked after it, whatever it's to draw, and none is kept from a card that Cycles can use."""

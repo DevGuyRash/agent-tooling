@@ -1,5 +1,5 @@
 """Starts Blender for what's to be read, taken and painted, a few at once, and keeps what comes back so that nothing is done twice. Plain Python."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from functools import lru_cache
 import hashlib
@@ -163,6 +163,8 @@ class Works:
         return self
 
     def __exit__(self, *_):
+        with self.lock:
+            self.over = True
         for hand in self.hands:
             hand.leave()
         self.hands = []
@@ -229,19 +231,25 @@ class Works:
                 with self.again if tries == 1 else nullcontext():
                     one(rest(job, done), tries + 1, done, before, "cpu" if free and tries == 2 else asked)
 
+        for _ in self.each(one, jobs):
+            pass
+        return faults
+
+    def each(self, does, some):
+        """does() for each of these, a few at once, and what came of it, in their order. Whoever stops this stops every Blender at work."""
         pool = ThreadPoolExecutor(self.at_once)
         try:
-            for done in [pool.submit(one, job) for job in jobs]:
-                done.result()
-        except BaseException:  # whoever stops this stops every Blender at work
-            with self.lock:
-                self.over = True
+            for one in [pool.submit(does, one) for one in some]:
+                while not one.done():
+                    wait([one], 0.5)  # under Windows nobody can interrupt a wait, so a Ctrl-C is only heard between two of them
+                yield one.result()
+        except BaseException as error:
             pool.shutdown(wait=False, cancel_futures=True)
-            self.__exit__()
+            if not isinstance(error, (Exception, GeneratorExit)):
+                self.__exit__()
             raise
         finally:
             pool.shutdown()
-        return faults
 
     def call(self, by, files=(), kept=None):
         """Has one of these files' functions run inside Blender, for what only that can do, and gives back what it gives back. by: "compare._differ:places", which is a module and the

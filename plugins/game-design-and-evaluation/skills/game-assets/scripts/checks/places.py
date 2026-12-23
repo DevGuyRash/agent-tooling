@@ -1,6 +1,4 @@
 """What every background has to fulfil: see worlds/places/__init__.py, which says it to whoever makes one. Plain Python, but for what it has Blender find out."""
-from concurrent.futures import ThreadPoolExecutor
-
 import packs
 import worlds
 
@@ -20,19 +18,17 @@ def place(name, works):
     told = worlds.about(name)
     if "ending" in told:  # it's the same as the place itself until near its end
         return
-    with ThreadPoolExecutor(works.at_once) as pool:
-        call = lambda by, **kept: pool.submit(works.call, f"checks._standing:{by}", (), dict(kept, name=name))
-        rounds = {what: call("stood", size=size, detail=detail) for what, (size, detail) in AWKWARD.items()}
-        chances, row = call("chances"), None if told.get("carries") else call("row")
-        for what, one in rounds.items():
-            yield f"round {what} it's seen, lit, moves, ends where it began and goes away again", list(against(name, told, one.result()))
-        chances = chances.result()
-        yield "the same seed gives the same place, and one that breaks off leaves nothing behind", [*["the same seed gave two different places"] * (not chances["same"]), *chances["left"]]
-        if others := chances["others"]:
-            yield "other models make a difference, and stay as they are", [*["nothing is different with them there, although ABOUT says so"] * others["ignored"],
-                                                                         *["it has changed them. place.copy_of() gives one that may be changed"] * (not others["kept"])]
-        if row:
-            yield "a thing in one hand and a person both stand on its ground", [f"the ground lies {high:.0%} of its size above the feet of one of them" for high in row.result() if high > 0.06]
+    asked = [*(("stood", dict(size=size, detail=detail)) for size, detail in AWKWARD.values()), ("chances", {}), *[("row", {})] * (not told.get("carries"))]
+    came = works.each(lambda one: works.call(f"checks._standing:{one[0]}", (), dict(one[1], name=name)), asked)
+    for what in AWKWARD:
+        yield f"round {what} it's seen, lit, moves, ends where it began and goes away again", list(against(name, told, next(came)))
+    chances = next(came)
+    yield "the same seed gives the same place, and one that breaks off leaves nothing behind", [*["the same seed gave two different places"] * (not chances["same"]), *chances["left"]]
+    if others := chances["others"]:
+        yield "other models make a difference, and stay as they are", [*["nothing is different with them there, although ABOUT says so"] * others["ignored"],
+                                                                     *["it has changed them. place.copy_of() gives one that may be changed"] * (not others["kept"])]
+    if not told.get("carries"):
+        yield "a thing in one hand and a person both stand on its ground", [f"the ground lies {high:.0%} of its size above the feet of one of them" for high in next(came) if high > 0.06]
 
 
 def said(name):
