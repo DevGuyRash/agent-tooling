@@ -21,6 +21,7 @@ from models import covered, picture
 import rigs
 from rigs import colours, directing, framing, playing, repertoire, taking, viewing  # noqa: F401, rigs.colours is asked for by that name
 import studio
+import ties
 
 SHAPE = 480, 300
 
@@ -506,6 +507,16 @@ def anything():
             with rigs.set_up(things, "gait", SHAPE, gain=1):  # which looks at it from its side, and that's its edge
                 found[name]["gait"] = sum(struck(things)[0].values())
     return found
+
+
+def equally_good():
+    """What's chosen out of several that are equally good, but for the last digit of each, which is another one every time: [the highest, all of them from the highest down, the best of some letters]."""
+    dice, found = np.random.default_rng(5), []
+    for _ in range(50):
+        marks = np.array([0.1 + 0.2, 0.25, 0.3, 0.3, 0.1, 0.3]) * (1 + 4e-16 * dice.uniform(-1, 1, 6))  # of which the first is a hair larger already
+        found.append([ties.highest(marks), ties.highest_first(marks).tolist(), ties.best("abcdef", dict(zip("abcdef", marks)).get)])
+    others = [ties.highest([0.3, 0.3001]), ties.highest([0.3, 0.3001], 0.01), ties.highest([-3.0, -1.0, -1.0]), ties.highest([0.0, 0.0]), ties.highest([-np.inf, 2.0]), ties.highest_first([-np.inf, 2.0]).tolist()]
+    return dict(found=found, others=others)
 
 
 def handed_on():

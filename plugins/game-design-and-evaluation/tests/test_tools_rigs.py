@@ -375,6 +375,11 @@ class Guided(unittest.TestCase):
                     self.assertGreater(len(cuts), 14)
         self.assertAlmostEqual(found["furred"]["high"], 1.3, places=3)  # its hair belongs into the picture
 
+    def test_of_several_that_are_equally_good_the_first_wins_whatever_the_last_digit_is(self):
+        told = ask("equally_good")
+        self.assertEqual({str(one) for one in told["found"]}, {str([0, [0, 2, 3, 5, 1, 4], "a"])})
+        self.assertEqual(told["others"], [1, 0, 1, 0, 1, [1, 0]])
+
     def test_a_film_is_the_same_once_it_has_been_handed_on(self):
         """A long one is drawn by several Blenders, and only the first of them plans it."""
         self.assertEqual(ask("handed_on"), dict(room=True, moving=True))

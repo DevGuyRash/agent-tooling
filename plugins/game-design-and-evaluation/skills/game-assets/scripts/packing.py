@@ -31,11 +31,18 @@ nothing else. Without a Python of your own, Blender runs it too, by its whole pa
 leaves nothing behind. The fonts in it are under the SIL Open Font License 1.1 and the GUST Font License, whose texts are in it, and the rest is under the license that begins the packed part.
 """
 # {mark}
-import base64
-import io
 import sys
-import tempfile
-import zipfile
+
+# Python looks for whatever is taken in where this file lies first of all, and that may be where downloads go. So before anything else, that place is left out, for as long as this runs.
+beside, sys.path[:1] = sys.path[:1], []
+import os  # noqa: E402
+
+LIES = {os.path.realpath(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.realpath(__file__))}
+sys.path[:] = [place for place in beside + sys.path if os.path.realpath(place or os.curdir) not in LIES]
+import base64  # noqa: E402
+import io  # noqa: E402
+import tempfile  # noqa: E402
+import zipfile  # noqa: E402
 
 if sys.version_info < (3, 9):
     sys.exit("error: this needs Python 3.9 or newer. Blender brings one: blender -b -P {name} -- model.glb")

@@ -8,7 +8,6 @@ import json
 import math
 import os
 from pathlib import Path
-import random
 import re
 import subprocess
 import sys
@@ -29,8 +28,8 @@ from figures import every  # noqa: E402
 from checks import invented  # noqa: E402
 from checks import laid  # noqa: E402
 import looks  # noqa: E402
+import packing  # noqa: E402
 import packs  # noqa: E402
-import ties  # noqa: E402
 from looks import colour  # noqa: E402
 from paper import Page  # noqa: E402
 from paper import type as letters  # noqa: E402
@@ -202,15 +201,39 @@ class Asked(unittest.TestCase):
             self.assertEqual((asking.swallowed(asked), asked.parts), ([str(fox), str(hen)], ["cover", "numbers"]))
 
 
-class Ties(unittest.TestCase):
-    def test_of_several_that_are_equally_good_the_first_wins_whatever_the_last_digit_is(self):
-        dice = random.Random(5)
-        for _ in range(50):
-            marks = [0.1 + 0.2, 0.25, 0.3, 0.3, 0.1, 0.3]  # of which the first is a hair larger already
-            marks = [mark * (1 + dice.uniform(-4e-16, 4e-16)) for mark in marks]
-            self.assertEqual((ties.highest(marks), ties.highest_first(marks).tolist(), ties.best("abcdef", dict(zip("abcdef", marks)).get)), (0, [0, 2, 3, 5, 1, 4], "a"))
-        self.assertEqual((ties.highest([0.3, 0.3001]), ties.highest([0.3, 0.3001], 0.01)), (1, 0))
-        self.assertEqual((ties.highest([-3.0, -1.0, -1.0]), ties.highest([0.0, 0.0]), ties.highest([-math.inf, 2.0]), ties.highest_first([-math.inf, 2.0]).tolist()), (1, 0, 1, [1, 0]))
+class Packed(unittest.TestCase):
+    """The one file that somebody gets who has nothing else, with a Python that has nothing else either."""
+
+    @classmethod
+    def setUpClass(cls):
+        room = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(room.cleanup)
+        cls.home, cls.mark = Path(room.name, "downloads"), Path(room.name, "ran.txt")
+        cls.home.mkdir()
+        packing.pack(cls.home / "one.py")
+
+    def show(self, *args, **env):
+        done = subprocess.run([sys.executable, "one.py", *args], cwd=self.home, env={**os.environ, "MARK": str(self.mark), "SHOW_OWN": str(self.home / "none"), **env}, text=True, capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
+    def test_nothing_that_lies_beside_it_is_ever_run(self):
+        """It may lie where downloads go, beside a program that somebody else has written and called zipfile.py."""
+        ours = {path.stem for path in KIT.iterdir()}
+        for name in {*sys.stdlib_module_names, *ours, "numpy", "bpy", "mathutils", "yaml"} - {"show-anywhere"}:
+            (self.home / f"{name}.py").write_text(f"import os\nwith open(os.environ['MARK'], 'a') as file:\n    file.write('{name} ')\n", encoding="utf-8")
+        self.assertIn("ember", self.show("--list", "looks"))
+        self.assertIn("ABOUT", self.show("--new", "place"))
+        self.assertFalse(self.mark.exists(), self.mark.exists() and self.mark.read_text(encoding="utf-8"))
+
+    def test_it_needs_nothing_that_python_does_not_bring(self):
+        """Whatever has to have numpy runs inside Blender, which brings it."""
+        lacks = self.home.parent / "lacks"
+        lacks.mkdir()
+        (lacks / "numpy.py").write_text("raise ImportError('there is no numpy here')\n", encoding="utf-8")
+        for asked in ("--help",), ("--list",), ("--list", "numbers"), ("--list", "worlds"), ("--packs",), ("--new", "place"), ("--new", "number", "mine.py"), ("--list", "numbers", "--with", "mine.py"):
+            with self.subTest(asked):
+                self.assertTrue(self.show(*asked, PYTHONPATH=os.pathsep.join([str(lacks), os.environ.get("PYTHONPATH", "")])))
 
 
 class Again(unittest.TestCase):
