@@ -91,6 +91,7 @@ def saucers():
     TABLES: 'SIZES = {"small": 1, "large": 9}\nHANDLES = 1\nDEEP = 7\nUNUSED = 5\n',
     LATE: 'MADE = {}\n\n\ndef made(make):\n    MADE[make.__name__] = 1\n    return make\n\n\n@made\ndef lid():\n    return 4\n\n\nVALUE = 3\n',
     MORE: 'MORE = {"coffee": 6}\n',
+    "tests/tables.py": "SIZES = {}\n",  # which is passed by, since ours comes first
     f"{SCRIPTS}/words.txt": "cup mug",
     f"{SCRIPTS}/saucers/blue.txt": "blue",
     f"{SCRIPTS}/run.py": "import sys\n\nimport cups\n\nprint(cups.small() if sys.argv[1] == 'small' else cups.large())\n",
@@ -149,6 +150,9 @@ class Cups(unittest.TestCase):
 
     def test_words(self):
         self.assertEqual(cups.words(), ["cup", "mug"])
+
+
+another_name_for_it = Cups
 ''',
 }
 ALL = set(re.findall(r"def test_(\w+)", FILES[TEST]))
@@ -241,6 +245,7 @@ class Changed(unittest.TestCase):
             ("a value that goes into another at the top of a file", (MORE, '"coffee": 6', '"coffee": 7')),
             ("what's done before each test", (TEST, "class Cups(unittest.TestCase):\n", "class Cups(unittest.TestCase):\n    def setUp(self):\n        raise ValueError\n\n")),
             ("a file of ours that takes the place of one of Python's", (f"{SCRIPTS}/colorsys.py", "", "raise ValueError\n")),
+            ("a folder that takes the place of a file", (f"{SCRIPTS}/tables/__init__.py", "", "")),
         ):
             with self.subTest(what), self.changed(*change):
                 fails = self.failing()

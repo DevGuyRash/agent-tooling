@@ -126,10 +126,15 @@ def why(record, files):
         for function, mark in ran.items():
             if does[function][0] != mark:
                 return f"goes through {short(name)}: {function}"
-    for file in (home + name.replace(".", "/") + end for home in record["homes"] for name in record["wants"] for end in (".py", "/__init__.py")):
-        if file not in record["files"] and files.mark(file):
+    for file in called(record["wants"], record["homes"]):
+        if file not in record["files"] and files.mark(file) != record.get("beside", {}).get(file, ""):
             return f"could now take in {short(file)}"
     return ""
+
+
+def called(wants, homes):
+    """The files of ours that are called what was asked for, if they're there."""
+    return [home + name.replace(".", "/") + end for home in homes for name in wants for end in (".py", "/__init__.py")]
 
 
 def short(name):
@@ -221,7 +226,9 @@ def gathered(notes, files):
     for name in sorted(loaded - RUNS):
         rest, does = files.pieces(name)
         made[name] = files.mark(name), rest, {function: mark for function, (mark, first, last) in does.items() if any(first <= line <= last for line in ran.get(name, ()))}
-    return dict(files=made, read=read, **{f"{what}s": sorted({name for name, in all_(what)}) for what in ("want", "home")}, blender=any(kind == "blender" for kind, *_ in all_("began", "starts"))), unseen
+    wants, homes = (sorted({name for name, in all_(what)}) for what in ("want", "home"))
+    beside = {file: files.mark(file) for file in called(wants, homes) if file not in made and files.mark(file)}  # which were there and weren't taken, since another of that name comes first
+    return dict(files=made, read=read, wants=wants, homes=homes, beside=beside, blender=any(kind == "blender" for kind, *_ in all_("began", "starts"))), unseen
 
 
 @functools.lru_cache(maxsize=None)
@@ -252,7 +259,7 @@ def every(names=()):
     sys.path.insert(0, str(HERE))
     load = unittest.defaultTestLoader
     suite = load.loadTestsFromNames([f"test_tools_{name}" if (HERE / f"test_tools_{name.partition('.')[0]}.py").is_file() else name for name in names]) if names else load.discover(str(HERE))
-    return [test.id() for test in each(suite)]
+    return list(dict.fromkeys(test.id() for test in each(suite)))  # a class that goes by two names in its file is found twice
 
 
 def main(argv):

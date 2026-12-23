@@ -180,6 +180,7 @@ class Numbers(unittest.TestCase):
 for _tests, _names in (Lights, rigs.SETUPS), (Coats, coats.SKINS), (Numbers, [name for name, one in FACTS.items() if numbers.tried(one)]):
     for _name in _names:
         setattr(_tests, "test_" + _name.replace("-", "_"), lambda self, name=_name: self.held(name))
+del _tests  # or the last of them would be found twice, since it's a name for that too
 
 
 if __name__ == "__main__":
