@@ -12,6 +12,8 @@ import scene
 
 from . import chance, solids
 
+PAINTED = "look "  # what the name of everything begins with that a coat lays on a surface. Blender 4.5 keeps names such as density, color and heat for smoke and fire, and shows nothing of a surface's own
+
 
 class Body:
     """The surface of a model as it stands right now, in plain meshes that nothing moves any more. They can be moved, cut and painted without touching the model. Its triangles lie in
@@ -102,7 +104,7 @@ class Body:
         ends = {"FACE": self.faces_at, "POINT": self.points_at, "CORNER": self.loops_at}[on]
         colours = np.concatenate([np.asarray(colours, np.float32)[:, :3], np.ones((len(colours), 1), np.float32)], 1)
         for piece, first, last in zip(self.objects, ends, ends[1:]):
-            held = piece.data.attributes.get(name) or piece.data.attributes.new(name, "FLOAT_COLOR", on)
+            held = piece.data.attributes.get(PAINTED + name) or piece.data.attributes.new(PAINTED + name, "FLOAT_COLOR", on)
             held.data.foreach_set("color", colours[first:last].ravel())
 
     def stand(self, points):
@@ -314,13 +316,20 @@ def spun(points, axis, angle):
 
 
 def bumper(file):
-    """A simple shape for players and bullets to bump into, brought in where its file has it."""
+    """A simple shape for players and bullets to bump into, brought in where its file has it, and a thousandth larger. It often lies just on the surface of what it's for, and where two surfaces
+    are one a renderer shows either, as it happens."""
     before = set(bpy.data.objects)
     scene.import_gltf(str(file))
     fresh = [ob for ob in bpy.data.objects if ob not in before]
     for ob in fresh:
         ob.hide_render = ob.type not in measure.SOLID
-    return [ob for ob in fresh if ob.type in measure.SOLID]
+    solid = [ob for ob in fresh if ob.type in measure.SOLID]
+    for mesh in {ob.data for ob in solid if ob.type == "MESH"}:
+        points = read(mesh.vertices, "co", 3)
+        if len(points):
+            mesh.vertices.foreach_set("co", (points + read(mesh.vertices, "normal", 3) * np.linalg.norm(np.ptp(points, 0)) * 0.001).ravel())
+            mesh.update()
+    return solid
 
 
 def sheet(material, scale, foot):

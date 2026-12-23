@@ -1,8 +1,9 @@
 """What belongs to a model: its own file, and which of the files that it names may be opened for it. And what tells one version of all that from the next.
 
 A model can come from anybody, and its file can name any other on this computer. Whatever is opened for it can end up in a picture, a game file or a page that's passed on. So only what lies in the
-model's own folder, or in one inside it, is opened, wherever links lead, and of that nothing but the pictures and the data that models are made of. Whoever asked is told what else it names. A .blend
-isn't a parcel but the workshop that somebody works in. It wears pictures and borrows parts from wherever its maker keeps them, as it does in Blender itself, and that's told as well.
+model's own folder, or in one inside it, is opened, wherever links lead, and of that nothing but the pictures and the data that models are made of. A model may lie among somebody's downloads, so no text
+is ever read for it. Whoever asked is told what else it names. A .blend isn't a parcel but the workshop that somebody works in. It wears pictures and borrows parts from wherever its maker keeps them,
+as it does in Blender itself, and that's told as well: see borrowed().
 
 What's under "in Blender" runs there. The rest is plain Python."""
 from contextlib import contextmanager
@@ -18,7 +19,8 @@ from urllib.parse import quote, unquote
 from record import fingerprint
 
 GLTF = ".glb", ".gltf"
-READS = "GeometryNodeImport"  # what the kinds of nodes are called that read a file
+READS, TEXTS = "GeometryNodeImport", ("GeometryNodeImportText", "GeometryNodeImportCSV")  # what the kinds of nodes are called that read a file, and those that read a text
+TILES = {"<UDIM>": "[0-9]" * 4, "<UVTILE>": "u[0-9]*_v[0-9]*"}  # what stands in the name of a picture that's cut into several files, and how those are called
 NOWHERE = "not opened"  # a folder that isn't there, where whatever isn't opened is said to lie instead
 DATA = ".bin", ".glbin", ".glbuf"  # how a file ends that holds the numbers of a .gltf, as its standard has it. What's in there can be anything
 PICTURES = b"\x89PNG", b"\xff\xd8\xff", b"\xabKTX", b"BM", b"II*\0", b"MM\0*", b"v/1\x01", b"#?RADIANCE", b"GIF8", b"DDS ", b"\0\0\0\x0cjP"  # how pictures begin
@@ -52,8 +54,9 @@ def _inside(path, folder):
 
 
 def lies_beside(uri):
-    """The name of the file that an address in a glTF file leads to, or nothing where the address holds the data itself. Blender takes it for a file where that isn't written the usual way."""
-    return "" if uri.startswith("data:") and ";base64," in uri else unquote(uri)
+    """The name of the file that an address in a glTF file leads to, or nothing where the address holds the data itself. It's read the way Blender reads it, which takes a backslash for a slash, as files
+    from Windows have it, and takes data for a file where that isn't written the usual way."""
+    return "" if uri.startswith("data:") and ";base64," in uri else unquote(uri.replace("\\", "/"))
 
 
 def named(model, name, what):
@@ -109,6 +112,12 @@ def unchanged(model, was):
     if Path(model).suffix.lower() in GLTF:
         files.update(of_a_game_file(model))
     return marks(model, files) == was
+
+
+def touched(model, names, since):
+    """Whether anybody has changed a model since that moment, or anything it's made of, by the names that marks() gave. It may be as it was again by now, and still have been another one meanwhile."""
+    home = os.path.dirname(os.path.abspath(model))
+    return any(_changed(os.path.join(home, name) if name else model, since) for name in names)
 
 
 def _changed(file, since):
@@ -186,13 +195,53 @@ def _without_wearing(model):
     for block in (*bpy.data.images, *bpy.data.volumes):
         if block.filepath and not block.packed_file:
             place = bpy.path.abspath(block.filepath, library=block.library)
-            if os.path.exists(place) and not own(model, place):
+            if any(os.path.exists(each) and not own(model, each) for each in _files(place)):
                 strangers[place] = place
+                if getattr(block, "source", "") == "TILED":  # what isn't there at all can't be written down in pieces
+                    block.source = "FILE"
                 block.filepath = os.path.join(os.path.dirname(os.path.abspath(model)), NOWHERE, os.path.basename(place))
 
 
+def _files(place):
+    """The files that a path stands for: itself, or every piece of a picture that's cut into several."""
+    for sign, name in TILES.items():
+        if sign in place:
+            folder, whole = os.path.split(place)
+            return list(map(str, Path(folder).glob(name.join(map(escape, whole.split(sign))))))
+    return [place]
+
+
+def borrowed(model):
+    """What the model that Blender has open is made of and that lies outside its own folder, which only a .blend may have, as seen from there. It's every file that this one names, such as pictures, shapes
+    and other .blend files, whatever they're used for. Left out is what never shows: pictures that nothing uses, or only the sky and what somebody hung up to work by, and sounds and scripts."""
+    import bpy
+
+    if Path(model).suffix.lower() != ".blend":
+        return []
+    users, worn = bpy.data.user_map(), lambda block: os.path.normpath(bpy.path.abspath(block.filepath, library=block.library))
+
+    def shows(block):
+        """Whether something that can be seen has to do with it, by whatever uses it, and what uses that."""
+        found, left = set(), [block]
+        while left:
+            for one in users.get(left.pop(), ()):
+                if isinstance(one, bpy.types.Object) and one.type not in ("EMPTY", "CAMERA"):
+                    return True
+                if one not in found and not isinstance(one, (bpy.types.Object, bpy.types.World, bpy.types.Camera)):
+                    found.add(one)
+                    left.append(one)
+        return False
+
+    shown = {worn(block) for block in bpy.data.images if shows(block)}
+    never = {worn(block) for some in (bpy.data.images, bpy.data.sounds, bpy.data.texts) for block in some if block.filepath} - shown
+    named = {os.path.normpath(place) for place in bpy.utils.blend_paths(absolute=True, packed=False, local=False)} - never
+    home, blender = os.path.dirname(os.path.abspath(model)), os.path.realpath(bpy.utils.system_resource("DATAFILES"))  # whose own nodes and brushes anybody has
+    files = sorted({each for place in named for each in _files(place) if os.path.isfile(each)})
+    return [near(place, home) for place in files if not own(model, place) and not _inside(os.path.realpath(place), blender)]
+
+
 def _without_reading(model):
-    """Nodes can read any file, a text too, and build a shape of it."""
+    """Nodes can read any file and build a shape of it, or letters."""
     import bpy
 
     for tree in bpy.data.node_groups:
@@ -200,8 +249,9 @@ def _without_reading(model):
             path = node.inputs.get("Path")
             known = path is not None and not path.is_linked  # and not only once the nodes run
             place = bpy.path.abspath(path.default_value, library=tree.library) if known else ""
-            if not known or place and not own(model, place):
-                strangers[path.default_value if known else f"what {node.name} in {tree.name} reads"] = place
+            text = node.bl_idname in TEXTS
+            if not known or place and (text or not own(model, place)):
+                strangers[path.default_value if known else f"what {node.name} in {tree.name} reads"] = "" if text else place  # a text isn't opened wherever it lies
                 tree.nodes.remove(node)
 
 
@@ -215,7 +265,7 @@ def drawn_on(model):
     found = [place for place in bpy.utils.blend_paths(absolute=True, packed=False, local=False) if NOWHERE not in Path(place).parts]
     found += _materials(model) if kind == ".obj" else [place for some in _usd(model) for place in some] if kind.startswith(".usd") else []
     found += [bpy.path.abspath(node.inputs["Path"].default_value, library=tree.library) for tree in bpy.data.node_groups for node in tree.nodes if node.bl_idname.startswith(READS)]  # which 4.5 leaves out
-    found += [other for place in found if "<UDIM>" in str(place) for other in Path(place).parent.glob(Path(place).name.replace("<UDIM>", "[0-9]" * 4))]
+    found += [each for place in found for each in _files(str(place)) if each != str(place)]
     own_file, shut = os.path.abspath(model), [os.path.abspath(place) for place in strangers.values() if place]
     return {**{place: True for place in map(os.path.abspath, found) if place != own_file and not os.path.isdir(place)}, **dict.fromkeys(shut, False)}
 

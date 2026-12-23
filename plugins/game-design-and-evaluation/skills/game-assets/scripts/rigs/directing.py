@@ -258,7 +258,7 @@ class Plan:
         lamps = tuple(lamp for light in self.lights for lamp in light.lamps)
         staged = 360 if self.place or not any(light.props or light.wall for light in self.lights) else STAGED
         arc = min(self.place.get("arc", 360), staged)
-        return moves.Stage(some, model.middle, self.floor, lamps, len(self.lights), arc, staged, lambda name: self._shoot(CAMERAS[name][0], seen=seen))
+        return moves.Stage(some, model.middle, self.floor, lamps, len(self.lights), arc, staged, self.shape, lambda name: self._shoot(CAMERAS[name][0], seen=seen))
 
     @property
     def seconds(self):

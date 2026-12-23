@@ -86,6 +86,7 @@ class Stage:
     lights: int
     arc: float  # how many degrees a camera may go round the model, all of them in an empty room and fewer where something stands behind it
     ring: float  # and how many the lamps may, which take what stands on the stage with them
+    shape: tuple  # of the picture
     shoot: Callable[[str], Shot]  # the first view of a camera by its name, for a movement that needs one the set-up doesn't have
 
     @property
@@ -264,7 +265,8 @@ def walk(shots, n, stage, seconds):
     shot, track = shots[0], held(shots[0], n, stage)
     flat = stage.points[:, :2] - stage.middle[:2]
     tall = float(np.ptp(stage.points[:, 2]))
-    away = max(0.62 * tall, 0.10 * stage.size, shot.near)
+    lens = shot.eye.lens if shot.near else 24
+    away = max(0.7 * tall / framing.half(lens, stage.shape)[1], 0.10 * stage.size, shot.near)  # it looks at the middle of that, so half of it and a little more has to fit in
     round_ = np.linspace(0, 2 * np.pi, 720, endpoint=False) + math.radians(shot.around - 90)
     out = np.stack([np.cos(round_), np.sin(round_)], 1)
     ring = flat[(flat @ out.T).argmax(0)] + out * away
@@ -276,7 +278,7 @@ def walk(shots, n, stage, seconds):
     walked = walked * gone[-1]
     at = smoothed(np.stack([np.interp(walked, gone, ring[:, i]) for i in (0, 1)], 1), max(2, n // 40))
     ahead = np.roll(at, -max(1, n // 200), 0) - np.roll(at, max(1, n // 200), 0)
-    ahead /= np.linalg.norm(ahead, axis=1)[:, None]
+    ahead /= max(np.linalg.norm(ahead, axis=1).max(), 1e-9)  # less where it turns back, so that it looks round slowly there
     # It looks at the nearest place on the line along its middle, and a little to where it's going.
     values, lines = np.linalg.eigh(np.cov(flat.T))
     line = lines[:, 1] * 0.6 * np.sqrt(values[1])
@@ -288,7 +290,7 @@ def walk(shots, n, stage, seconds):
     far = np.linalg.norm(back, axis=1)
     arounds, ups = np.degrees(np.arctan2(back[:, 0], -back[:, 1])), np.degrees(np.arcsin(back[:, 2] / far))
     track.turn = np.array([framing.axes(a, e) for a, e in zip(arounds, ups)])
-    track.lens[:], track.focus, track.open[:], track.shift[:] = shot.eye.lens if shot.near else 24, far * 0.8, 0, 0
+    track.lens[:], track.focus, track.open[:], track.shift[:] = lens, far * 0.8, 0, 0
     return track
 
 

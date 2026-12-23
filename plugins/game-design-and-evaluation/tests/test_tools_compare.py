@@ -576,8 +576,12 @@ class WithBlender(unittest.TestCase):
     def changed(self, before, after):
         """What a page says about what changed between two of the models, and what was found out for it."""
         self.show(f"Before={before}.glb", f"After={after}.glb", "-o", f"{after}.html", "--parts", "changed", "--numbers", "triangles", "--keep")
-        found = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / f"{after}.show" / "readings").glob("*.json")]
-        return *self.words(f"{after}.html"), next(one for one in found if "spots" in one)
+        return *self.words(f"{after}.html"), next(one for one in self.found(after) if isinstance(one, dict))
+
+    def found(self, page):
+        """What was found out in Blender for a page that was kept, beside what was read of each model. It's kept as a list of one, since finding nothing is an answer too."""
+        kept = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / f"{page}.show" / "readings").glob("*.json")]
+        return [one[0] for one in kept if isinstance(one, list)]
 
     def test_what_was_added_is_found_where_it_is(self):
         words, pictures, found = self.changed("Plain", "Knob")
@@ -600,7 +604,7 @@ class WithBlender(unittest.TestCase):
         asked = "strays_from_it", "same_outline", "colour_apart"
         for after in "Knob", "Painted", "Moved":
             self.show("Before=Plain.glb", f"After={after}.glb", "-o", f"{after}-held.html", "--parts", "numbers", "--numbers", *asked, "--keep")
-        read = lambda after: next((one[0] for file in (self.work / f"{after}-held.show" / "readings").glob("*.json") if isinstance(one := json.loads(file.read_text(encoding="utf-8")), list) and isinstance(one[0], dict)), None)
+        read = lambda after: next((one[0] for one in self.found(f"{after}-held") if isinstance(one, list) and isinstance(one[0], dict)), None)
         knob, painted = read("Knob"), read("Painted")
         # The knob's faces have 0.0256 square metres each. One lies 0.16 m off, four 0.08 m on average and one touches, out of 6.15 square metres, and from the other side nothing is off.
         self.assertAlmostEqual(knob["strays_from_it"]["value"], (0.0256 * 0.16 + 4 * 0.0256 * 0.08) / 6.1536 / 2, delta=0.0002)
@@ -630,8 +634,7 @@ class WithBlender(unittest.TestCase):
 
     def test_what_was_built_facing_another_way_is_turned(self):
         self.show("Shop / One=Shop.glb", "Shop / Two=Shop turned.glb", "Knob / One=Knob.glb", "Knob / Two=Knob.glb", "-o", "pairs.html", "--parts", "pairs", "--numbers", "triangles", "--keep")
-        found = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / "pairs.show" / "readings").glob("*.json")]
-        self.assertEqual(sorted(one for one in found if isinstance(one, list)), [[0, 0], [0, 90]])  # its door was to the side
+        self.assertEqual(sorted(one for one in self.found("pairs") if isinstance(one, list)), [[0, 0], [0, 90]])  # its door was to the side
         self.assertIn("What was built facing another way is turned.", " ".join(self.words("pairs.html")[0]))
 
     @unittest.skipUnless(BROWSER, "takes a browser, named in BROWSER or on PATH")

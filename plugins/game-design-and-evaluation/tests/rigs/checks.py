@@ -211,7 +211,8 @@ def together():
 
 
 def walked():
-    """Films that come near to something: whether a face stays whole and sharp on the way to it, and from where a player walks round a small thing."""
+    """Films that come near to something: whether a face stays whole and sharp on the way to it, from where a player walks round a small thing, and whether all of a tower's height is in the
+    picture of somebody who goes round it, and how far he looks round from one picture to the next where he turns back."""
     scene, found = models.fresh(), {}
     things = models.figure()
     with rigs.set_up(things, "portrait", SHAPE, camera="best", move="push", gain=1) as made:
@@ -247,6 +248,18 @@ def walked():
             bpy.context.scene.frame_set(frame)
             eyes.append(bpy.context.scene.camera.matrix_world.translation.copy())
         found["player"] = [min(eye.z for eye in eyes), max(eye.z for eye in eyes), min((eye.xy).length for eye in eyes)]
+    models.fresh()
+    tower = [models.box("Tower", (9, 14, 20))]
+    with rigs.set_up(tower, shape=(480, 270), move="walk", gain=1) as made:
+        made.film(seconds=4)
+        found["on foot"] = []
+        for frame in range(1, 90, 8):
+            bpy.context.scene.frame_set(frame)
+            bpy.context.view_layer.update()
+            found["on foot"].append(min(margins(tower)[2:]))
+    ways = rigs.plan(tower, shape=(480, 270), move="walk", place=dict(arc=140)).film(seconds=4, fps=24).track.turn[:, :, 2]  # there and back
+    steps = np.degrees(np.arccos(np.clip((ways * np.roll(ways, -1, 0)).sum(1), -1, 1)))
+    found["and back"] = [float(steps.max()), float(np.median(steps))]
     return found
 
 

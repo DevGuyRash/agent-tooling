@@ -307,6 +307,9 @@ class Films(unittest.TestCase):
         self.assertAlmostEqual(low, 1.62, delta=0.02)
         self.assertAlmostEqual(high, 1.62, delta=0.02)
         self.assertGreater(away, 1.55)
+        self.assertGreater(min(found["on foot"]), 0)
+        most, mostly = found["and back"]
+        self.assertLess(most, 3 * mostly)
 
     def test_a_plan_tells_every_view_before_anything_is_there(self):
         found = ask("planned")

@@ -16,7 +16,7 @@ import scene  # noqa: E402
 
 
 def say(kind, **what):
-    print(SAID + json.dumps(dict(kind=kind, **what)), flush=True)
+    print("\n" + SAID + json.dumps(dict(kind=kind, **what)), flush=True)  # on a line of its own, since Blender may have left one open
 
 
 def why(error):
@@ -24,7 +24,7 @@ def why(error):
     if type(error).__name__ in ("Problem", "Nothing") or isinstance(error, (ValueError, FileNotFoundError)) and str(error):
         return str(error)
     last = traceback.extract_tb(error.__traceback__)[-1]
-    return f"{type(error).__name__}: {error} ({Path(last.filename).name}, line {last.lineno})"
+    return f"{type(error).__name__}: {scene.plainly(error)} ({Path(last.filename).name}, line {last.lineno})"
 
 
 def function(by):
@@ -52,6 +52,18 @@ def read(job):
             say("read", file=one["file"], done=one["out"])
         except Exception as error:  # one file that can't be opened leaves the others their turn
             say("failed", file=one["file"], why=why(error))
+
+
+def outside(job):
+    """Opens one model after the other, only to say what it names outside its own folder: what it doesn't get, and what it wears all the same."""
+    import belongings
+
+    for file in job["models"]:
+        try:
+            scene.load(Path(file))
+            say("outside", file=file, strangers=list(belongings.strangers), borrowed=belongings.borrowed(file))
+        except Exception as error:
+            say("failed", file=file, why=why(error))
 
 
 def take(job):
@@ -186,7 +198,7 @@ def memory():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 
 
-JOBS = {"read": read, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about}
+JOBS = {"read": read, "outside": outside, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about}
 
 if __name__ == "__main__":
     for line in sys.stdin:

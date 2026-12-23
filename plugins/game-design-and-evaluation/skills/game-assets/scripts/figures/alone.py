@@ -39,14 +39,16 @@ def photo(ask, models):
 
 
 def scene_of(ask, model, world=None, light=None):
-    """The picture of a model in a background or by the light of a set-up. A background is built once for all the models of the page, so versions of one stand in the same place. And unless
-    somebody asks for a light, several are seen from the same spot, by no other light than the place's own."""
+    """The picture of a model in a background or by the light of a set-up. A background is built once for all the models of the page that are about as large, and one set-up chosen for all of
+    those, so versions of one stand in the same place and light and are seen from the same spot, and what's of another size isn't lost there. Unless somebody asks for a light, a place where
+    several stand has no other than its own."""
     world = world if world is not None else ask.worlds[0] if ask.worlds else ""
     light = light if light is not None else ask.light or (None if world and len(ask.models) > 1 else "")
     around, up = ask.asked_view or (None, None)
     clip = next((clip for clip in model.clips if clip["name"].lower() in ask.clips), None)
-    return Scene(model.file, world, light and light.replace("auto", ""), around, up, box_of(ask.models) if world else (), clip["name"] if clip else "", clip["most"] if clip else 0.0, hidden=ask.hidden,
-                 among=tuple(one.file for one in ask.models if not one.flat) if light is not None and len(ask.models) > 1 else ())
+    alike = [one for one in ask.models if not one.flat and 0.5 < one.reach / model.reach < 2]
+    return Scene(model.file, world, light and light.replace("auto", ""), around, up, box_of(alike) if world else (), clip["name"] if clip else "", clip["most"] if clip else 0.0, hidden=ask.hidden,
+                 among=tuple(one.file for one in alike) if light is not None and len(alike) > 1 else ())
 
 
 def box_of(models, clip=""):

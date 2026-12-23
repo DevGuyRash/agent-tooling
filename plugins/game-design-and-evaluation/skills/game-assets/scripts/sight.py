@@ -136,6 +136,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    look.unwind()
     try:
         main(sys.argv[1:])
     except (RuntimeError, OSError) as error:

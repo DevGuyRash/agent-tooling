@@ -43,7 +43,7 @@ def places(files, moved, views, side=340, many=4, engine="auto"):
                 continue
             apart = [difference(a, b) for a, b in zip(first, seen)]
             there = [np.maximum(a[..., 3], b[..., 3]) > 0.5 for a, b in zip(first, seen)]
-            share.append(float(sum((one > NOTICED).sum() for one in apart) / max(1, sum(one.sum() for one in there))))
+            share.append(float(sum(((one > NOTICED) & some).sum() for one, some in zip(apart, there)) / max(1, sum(some.sum() for some in there))))
             for i, one in enumerate(apart):
                 energy[i] = energy[i] + np.maximum(one - NOISE, 0)
                 outline[i] = outline[i] + np.abs(first[i][..., 3] - seen[i][..., 3])

@@ -20,7 +20,6 @@ Opens .blend .glb .fbx .obj and so on, and pictures. Needs Blender on PATH, or B
 import argparse
 from pathlib import Path
 import re
-import signal
 import sys
 
 sys.dont_write_bytecode = True
@@ -185,14 +184,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-
-    def stop(number, _):
-        # Unwinds what is running, so that Blender stops too and its folder goes.
-        raise SystemExit(128 + number)
-
-    for name in "SIGTERM", "SIGHUP":  # asked to stop, or the terminal was closed. Windows has no such thing as the second
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), stop)
+    look.unwind()
     try:
         sys.exit(main(sys.argv[1:]))
     except KeyboardInterrupt:

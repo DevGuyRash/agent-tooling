@@ -47,12 +47,13 @@ def play(code, args=(), saves=None):
         sys.exit("error: %s" % error)
     cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr",
            "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True); sys.path.insert(0, %r); import gde; gde.fresh(); %s" % (HERE, code), "--"] + list(args)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **look.ALONE)
     def stop(*_):           # stopping this stops Blender too
-        p.kill()
+        look.stop(p)
         sys.exit(130)
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):      # the last is a terminal that was closed, which Windows doesn't have
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
     trace, inside = [], False
     for line in p.stdout:
         line = line.rstrip()

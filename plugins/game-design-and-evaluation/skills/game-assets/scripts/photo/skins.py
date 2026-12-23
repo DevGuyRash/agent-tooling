@@ -15,6 +15,7 @@ import measure
 from rigs.nodes import Tree
 
 from . import axes, bounds, coats, shapes, solids, stages
+from .shapes import PAINTED
 from .reading import outermost
 
 CLAY = (0.62, 0.60, 0.565)
@@ -206,7 +207,7 @@ class Wardrobe:
             points, faces, whose = shapes.skeleton(joints, self.model.reach, much)
             mesh = bpy.data.meshes.new("bones")
             mesh.from_pydata((points * self.scale + self.foot).tolist(), [], faces)
-            held = mesh.attributes.new("weights", "FLOAT_COLOR", "POINT")
+            held = mesh.attributes.new(PAINTED + "weights", "FLOAT_COLOR", "POINT")
             held.data.foreach_set("color", np.c_[coloured(whose), np.ones(len(whose))].astype(np.float32).ravel())
             self.put("bones", [bpy.data.objects.new("bones", mesh)])
             return self.props["bones"]
@@ -513,7 +514,7 @@ PROPS = {  # what else stands in some pictures, and what it's made of
     "behind": lambda t: t("Emission", (0.0, 0.0, 0.0), 0.0),
     "paper": lambda t: clay(t, (0.80, 0.77, 0.70), 0.9),  # the sheet a skin is laid on
     "pattern": lambda t: clay(t, (0.42, 0.36, 0.30), 0.9),  # the lines on it that say where each patch belongs
-    "bones": lambda t: clay(t, t("Attribute", attribute_name="weights", out="Color"), 0.45),
+    "bones": lambda t: clay(t, t("Attribute", attribute_name=PAINTED + "weights", out="Color"), 0.45),
     "bumper": lambda t: t("MixShader", t.sums(t("Wireframe", 1.6, use_pixel_size=True), ("MAXIMUM", 0.16), ("MULTIPLY", t("LightPath", out="Is Camera Ray"))), t("BsdfTransparent"),
                           t("Emission", in_light("#e8761c"), 1.0)),  # it's there for the camera alone and lights nothing
     "open_edges": lambda t: t("Emission", (0.95, 0.06, 0.03), 1.4),
@@ -565,7 +566,7 @@ def _checker(w, t, material, _):
     flat = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2
     good = np.isfinite(flat) & (flat > 0)
     across = 40 / (w.model.reach * np.sqrt(flat[good].sum() / wide[good].sum())) if good.any() else 16
-    at = t("Attribute", attribute_name="checker", out="Vector")
+    at = t("Attribute", attribute_name=PAINTED + "checker", out="Vector")
     squares = t("TexImage", {"Vector": at}, image=checker(int(np.clip(across, 8, 128))), interpolation="Linear")
     return holed(t, material, clay(t, t.mix(t("SeparateXYZ", at, out=2), squares, NOTHING), 0.65))
 
@@ -717,7 +718,7 @@ def paint(name):
 
         @coat(name)
         def shown(w, t, material, _):
-            return holed(t, material, clay(t, t("Attribute", attribute_name=name, out="Color"), 0.6))
+            return holed(t, material, clay(t, t("Attribute", attribute_name=PAINTED + name, out="Color"), 0.6))
 
         return find
 

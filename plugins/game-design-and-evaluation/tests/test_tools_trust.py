@@ -294,7 +294,7 @@ class TakenAlong(Run):
         return SECRET.encode(), SECRET[::-1].encode(), (self.work / "secret.png").read_bytes()
 
     def test_a_page_takes_along_only_what_lies_with_its_model_and_what_that_wears(self):
-        for name, says in dict(Letter="../secret.png", Whole=str(self.work / "secret.png"), Coded="../secret.png", Linked="link.png", Dressed="secret.png").items():
+        for name, says in dict(Letter="../secret.png", Whole=str(self.work / "secret.png"), Coded="../secret.png", Linked="link.png", Dressed="secret.png", Slashed="textures/../../secret.png").items():
             with self.subTest(name):
                 told = self.run_(f"guest/{name}.gltf", "-o", f"{name}.html", f"{name}.png", "--parts", "cover", "--look", "white", *QUICK)
                 (inside, data), = self.carried(f"{name}.html")
@@ -308,13 +308,21 @@ class TakenAlong(Run):
                 self.assertRegex(told, rf"{name}: 3 of the files it names aren't opened, since only .*{re.escape(says)}.*diary\.txt")
                 self.assertRegex(" ".join(self.words(f"{name}.html")), rf"{Path(says).name}\S* .*aren't shown, since only pictures from the model's own folder are\.")
 
+    def test_a_model_from_windows_keeps_its_pictures(self):
+        """There a folder is told from what's in it by a backslash, and programs write that into their files."""
+        told = self.run_("guest/Windows.gltf", "-o", "windows.html", "windows.png", "--parts", "cover", "--look", "white", *QUICK)
+        self.assertNotRegex(told, "isn't opened|aren't opened|can't be found")
+        (_, data), = self.carried("windows.html")
+        self.assertIn((self.work / "guest" / "textures" / "own.png").read_bytes(), data)
+        self.assertEqual({"green", "yellow", "magenta"} & self.seen("windows.png"), {"green"})
+
     def test_a_model_that_cannot_do_without_a_file_from_elsewhere_is_not_opened(self):
         told = self.run_("guest/Far.gltf", "-o", "far.html", "--parts", "cover", *QUICK, ok=False)
         self.assertRegex(told, r"Far\.gltf needs \.\./far\.bin, and only .* is opened for one, inside its own folder")
         self.assertFalse((self.work / "far.html").exists())
 
     def test_no_kind_of_file_brings_a_picture_from_elsewhere(self):
-        for file in "Cup.obj", "Mug.obj", "Jar.fbx", "Urn.usda":
+        for file in "Cup.obj", "Mug.obj", "Jar.fbx", "Urn.usda", "Tiles.usda":
             if not (self.work / "guest" / file).is_file():
                 continue
             with self.subTest(file):
@@ -323,7 +331,7 @@ class TakenAlong(Run):
                 (_, data), = self.carried(f"{name}.html")
                 self.assertFalse(self.secrets()[2] in data, "somebody's own picture lies in the page")
                 self.assertIn((self.work / "guest" / "textures" / "own.png").read_bytes(), data)
-                self.assertRegex(told, rf"{name}: 1 of the files it names isn't opened.*secret\.png")
+                self.assertRegex(told, rf"{name}: 1 of the files it names isn't opened.*{'secret' if name != 'Tiles' else 'scan'}\.")
 
     def test_the_other_commands_open_nothing_from_elsewhere_either(self):
         for file in "Letter.gltf", "Cup.obj":
@@ -343,12 +351,20 @@ class TakenAlong(Run):
         self.assertRegex(told, r"Vase wears .*from outside its own folder.*secret\.png")
         self.assertLessEqual({"green", "yellow"}, self.seen("vase.png"))
         self.assertIn("secret.png comes from outside the model's folder and can be seen here.", " ".join(self.words("vase.html")))  # for whoever passes the page on
-        self.assertNotIn("sketch", told)  # which it names as well, and doesn't wear
+        self.assertNotIn("sketch", told)  # which it names as well, and which can't be seen
+        for name in "Globe", "Rock":  # by another node, and as the shape of it
+            with self.subTest(name):
+                told = self.run_(f"guest/{name}.blend", "-o", f"{name}.html", "--parts", "cover", *QUICK)
+                self.assertRegex(told, rf"{name} wears .*from outside its own folder.*secret\.png")
+                self.assertIn("secret.png comes from outside the model's folder and can be seen here.", " ".join(self.words(f"{name}.html")))
 
-    def test_nodes_in_a_blender_file_read_no_text_from_elsewhere(self):
-        told = self.run_("guest/Reads.blend", "-o", "reads.html", "--parts", "numbers", "--numbers", "triangles", *QUICK)
-        self.assertRegex(told, r"triangles 12\b")  # and not a cube more for each letter
-        self.assertRegex(told, r"Reads: 1 of the files it names isn't opened.*secret\.txt")
+    def test_nodes_in_a_blender_file_read_no_text(self):
+        """Not even one that lies beside it. Whoever fetches a model may have it lie among anything."""
+        for name, text in ("Reads", "secret"), ("Diary", "diary"):
+            with self.subTest(name):
+                told = self.run_(f"guest/{name}.blend", "-o", f"{name}.html", "--parts", "numbers", "--numbers", "triangles", *QUICK)
+                self.assertRegex(told, r"triangles 12\b")  # and not a cube more for each letter
+                self.assertRegex(told, rf"{name}: 1 of the files it names isn't opened.*{text}\.txt")
 
 
 class Versions(Run):
@@ -460,7 +476,7 @@ class Versions(Run):
         told = self.run_(*asked, cwd=home)
         words = " ".join(self.words(home / "page.html"))
         self.assertNotIn("looks the same", words)
-        self.assertRegex(words, r"After looks different on \d+% of what you see")
+        self.assertTrue(80 < int(re.search(r"After looks different on (\d+)% of what you see", words)[1]) <= 100, words)
         self.assertLessEqual({"red", "blue"}, self.seen(home / "page.png"))
         self.assertEqual(len(set(re.findall(r"colours (#\w{6})", told))), 2)
 
@@ -471,11 +487,29 @@ class Versions(Run):
         (home / "before" / "parts" / "Fox.bin").write_bytes(whole[:40])
         page = (home / "page.html").read_bytes()
         for _ in range(2):  # and a second look doesn't take it for settled
-            self.assertRegex(self.run_("page.show", "-o", "page.html", cwd=home, ok=False), r"Fox\.gltf: \S")
+            self.assertRegex(self.run_("page.show", "-o", "page.html", cwd=home, ok=False), r"Fox\.gltf: Blender can't open Fox\.gltf: .*buffer")
         self.assertEqual((home / "page.html").read_bytes(), page)
         (home / "before" / "parts" / "Fox.bin").write_bytes(whole)
         self.run_("page.show", "-o", "page.html", cwd=home)
         self.assertIn("1.00 m", " ".join(self.words(home / "page.html")))
+
+    def test_what_was_taken_of_a_model_while_somebody_saved_it_is_not_kept(self):
+        """Its pictures show whatever lay there at the moment, also where all of it is as it was before once they're done."""
+        home = self.folder("saved", "before")
+        skin, blue = home / "before" / "skin.png", (self.work / "after" / "skin.png").read_bytes()
+        red = skin.read_bytes()
+        asked = [sys.executable, KIT / "show.py", "before/Fox.gltf", "-o", "page.png", "--parts", "cover", "around", "--view", "front", "--look", "white", "--keep", *QUICK]
+        with subprocess.Popen(asked, cwd=home, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as job:
+            told = ""
+            for line in job.stdout:
+                told += line
+                if line.startswith("taking"):
+                    skin.write_bytes(blue)
+        self.assertEqual(job.returncode, 0, told)
+        self.assertRegex(told, r"Fox\.gltf was saved again while its pictures were taken")
+        skin.write_bytes(red)
+        self.run_("page.show", "-o", "page.png", cwd=home)
+        self.assertEqual({"red", "blue"} & self.seen(home / "page.png"), {"red"})
 
     def test_a_kept_page_moves_along_with_its_model(self):
         home = self.folder("here", "before")
@@ -583,6 +617,21 @@ class KeptFolders(Run):
         first.write_bytes(b"the beach")
         self.assertRegex(self.run_(*film, "--fresh", cwd=home, ok=False), r"films\S* is a link")
         self.assertEqual(first.read_bytes(), b"the beach")
+
+    def test_what_a_kept_reading_says_of_files_from_elsewhere_is_not_believed(self):
+        """It lies in a folder that somebody else can have handed on, and changed."""
+        home = self.folder("believed")
+        (home / "guest").mkdir()
+        shutil.copy(self.work / "guest" / "Vase.blend", home / "guest"), shutil.copy(self.work / "secret.png", home)
+        shutil.copytree(self.work / "guest" / "textures", home / "guest" / "textures")
+        self.run_("guest/Vase.blend", "-o", "vase.html", "--parts", "cover", "--keep", *QUICK, cwd=home)
+        for path in (home / "vase.show" / "readings").glob("*.json"):
+            told = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(told, dict) and "borrowed" in told:
+                self.assertEqual(len(told["borrowed"]), 1)
+                path.write_text(json.dumps(dict(told, borrowed=[], strangers=[])), encoding="utf-8")
+        self.assertRegex(self.run_("vase.show", "-o", "vase.html", cwd=home), r"Vase wears .*from outside its own folder.*secret\.png")
+        self.assertIn("secret.png comes from outside the model's folder and can be seen here.", " ".join(self.words(home / "vase.html")))
 
     def test_a_kept_folder_says_at_once_what_it_shows_from_elsewhere(self):
         """Its own models lie beside it. What else it names could be anything on this computer, and whoever got it from somebody can't know that."""

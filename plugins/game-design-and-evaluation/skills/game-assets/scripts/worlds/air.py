@@ -153,9 +153,11 @@ def _finish(place, bloom, over, wide, dark_corners):
         had = scene.compositing_node_group
         scene.compositing_node_group = tree
         place.before.setdefault("undo", []).append(lambda: setattr(scene, "compositing_node_group", had))
-    had_it = scene.render.use_compositing
-    scene.render.use_compositing = True
-    place.before["undo"].append(lambda: setattr(scene.render, "use_compositing", had_it))
+    # Blender 5 has the graphics do this unless it's told otherwise, and ends without a word where there are none, as on a server.
+    for name, value in ("use_compositing", True), ("compositor_device", "CPU"):
+        if hasattr(scene.render, name):
+            place.before["undo"].append(lambda name=name, had=getattr(scene.render, name): setattr(scene.render, name, had))
+            setattr(scene.render, name, value)
     link, new = tree.links.new, tree.nodes.new
 
     def given(node, name, value):

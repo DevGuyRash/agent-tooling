@@ -150,6 +150,13 @@ class Drawn(unittest.TestCase):
             self.assertNotIn("hidden:", told)
             self.assertIn("2 s loop", told)
 
+    def test_a_film_of_a_few_pictures_can_be_made_anywhere(self):
+        """To see how one will come out, before anybody waits for all of it."""
+        for name in worlds.files.names(worlds.places.__path__):
+            with self.subTest(place=name), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "box.obj").write_text("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n")
+                self.assertIn("1 s loop", ask(name, Path(folder, "box.obj"), "-o", Path(folder, "box.blend"), "--loop", "1", "--fps", "6", "--detail", "0.2"))
+
 
 if __name__ == "__main__":
     unittest.main()

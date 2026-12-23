@@ -43,6 +43,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 
 import record
@@ -352,6 +353,35 @@ def parse(argv):
     return args
 
 
+# Each Blender gets a group of its own, so that it can be stopped with all that it started, and with what started it: one out of a package, such as Ubuntu's, is often begun by a script.
+ALONE = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
+
+
+def stop(blender):
+    """Ends a Blender and all that belongs to it, and comes back once it's gone."""
+    if os.name == "nt":
+        blender.kill()
+    for _ in range(200) if os.name != "nt" else ():
+        try:
+            os.killpg(blender.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):  # none of them is left
+            break
+        blender.poll()
+        time.sleep(0.02)
+    blender.wait()
+
+
+def unwind():
+    """Has a command that's asked to stop, or whose terminal is closed, end what's running first, so that Blender stops too and no folder stays behind."""
+
+    def stopped(number, _):
+        raise SystemExit(128 + number)
+
+    for name in "SIGTERM", "SIGHUP":  # Windows has no such thing as the second
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stopped)
+
+
 def find_blender():
     named = os.environ.get("BLENDER")
     found = shutil.which(named or "blender")
@@ -401,7 +431,12 @@ def run_blender(args, scratch, script):
     with (scratch / "blender.log").open("w+b") as log:
         for attempt in range(2):
             (scratch / "request.json").write_text(json.dumps(vars(args)), encoding="utf-8")
-            done = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, check=False)
+            done = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, **ALONE)
+            try:
+                done.wait()
+            except BaseException:
+                stop(done)
+                raise
             if not done.returncode or getattr(args, "engine", None) != "auto" or not (scratch / "gpu").exists():
                 break
             # Even creating a graphics context can terminate Blender on some hosts.
@@ -511,12 +546,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-
-    def terminate(number, frame):
-        # Unwind subprocess.run and the private temporary directory on cancellation.
-        raise SystemExit(128 + number)
-
-    signal.signal(signal.SIGTERM, terminate)
+    unwind()
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="replace")

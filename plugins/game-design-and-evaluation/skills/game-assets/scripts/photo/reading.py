@@ -146,14 +146,6 @@ def missing():
     return sorted(set(out))
 
 
-def borrowed(model):
-    """What can be seen of it that lies outside its own folder, which only a .blend may have: pictures that it wears, and other .blend files that parts of it are in."""
-    parts = model.subject.parts
-    seen = {bpy.path.abspath(image.filepath, library=image.library) for image in measure.surfaces(parts)[1] if image.filepath and not image.packed_file}
-    seen |= {bpy.path.abspath(block.library.filepath) for part in parts for block in (part.owner, part.owner.data, *part.materials) if block and block.library}
-    return [belongings.near(place, model.path.parent) for place in sorted(seen) if os.path.isfile(place) and not belongings.own(model.path, place)]
-
-
 def read(path, names=(), imperial=False, picture=""):
     """The model, and what a page is planned from. names: the numbers to work out as well. picture: what it was made from."""
     began = time.time()
@@ -172,7 +164,7 @@ def read(path, names=(), imperial=False, picture=""):
         lies=upright.better(subject.surface.points, subject.surface.corners) if model.path.suffix.lower() in upright.SILENT and str(path) not in scene.TURNED else "",
         missing=missing(),
         strangers=list(belongings.strangers),  # what it names and didn't get
-        borrowed=borrowed(model),
+        borrowed=belongings.borrowed(path),  # what it wears from elsewhere, as a .blend may
         beside=beside,
         began=began,
         clips=[movement(model, clip) for clip in model.clips.entries],

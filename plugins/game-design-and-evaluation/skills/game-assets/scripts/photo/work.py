@@ -15,6 +15,7 @@ import threading
 import time
 
 import belongings
+from facts.raw import File
 import look
 from packing import used
 
@@ -60,10 +61,6 @@ class Trouble(Exception):
     """What somebody can do something about. The text says what."""
 
 
-# Each Blender gets a group of its own, so that it can be stopped with all it may have started.
-ALONE = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
-
-
 class Hand:
     """One Blender, which does one job after the other. Starting it anew for each would take longer than many of the jobs."""
 
@@ -78,7 +75,7 @@ class Hand:
                 env[name] = str(Path(self.home, usual))
         command = [blender, "-b", "--factory-startup", "-noaudio", "--disable-autoexec", "-t", str(min(8, os.cpu_count() or 1)), "--python-exit-code", "1",
                    "-P", str(HERE / "worker.py"), "--", str(scratch)]
-        self.running = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, cwd=self.home, **ALONE)
+        self.running = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, cwd=self.home, **look.ALONE)
 
     def do(self, job, heard, tell):
         """Has it do a job. heard: gets each thing it says on the way. Gives back whether it's still there."""
@@ -151,6 +148,8 @@ class Works:
         self.up = {}  # the models that are shown with another side on top than they come with, as {the file: that side}
         self.marks, self.lock, self.again, self.hands, self.warned = {}, threading.Lock(), threading.Lock(), [], False
         self.known = {}  # what tells each model that was read from any other, as {its file: that}. See identity()
+        self.made = {}  # what each of them is made of, by its name from there, and when it was last seen to be so, as {its file: (names, on time.time())}
+        self.restless = set()  # models that somebody saved again while their pictures were taken, and was told so
         self.noted = set()  # what was said already about how pictures were made
         self.taken = set()  # the pictures that were taken since this began, which --fresh needn't take again
 
@@ -224,7 +223,7 @@ class Works:
         return faults
 
     def call(self, by, files=(), kept=None):
-        """Has one of these files' functions run inside Blender, for what only that can do, and gives back what it gives back. by: "compare.differ:places", which is a module and the
+        """Has one of these files' functions run inside Blender, for what only that can do, and gives back what it gives back. by: "compare._differ:places", which is a module and the
         function in it. It's called as places(files, **kept), and gives back plain values. They're kept until one of those files changes, or what it's told, or its code."""
         place = self.shelf.place("readings", digest(by, code_of(by), [self.identity(file) for file in files], kept or {}), ".json")
         gave = None if self.fresh else self._kept(place)
@@ -233,7 +232,8 @@ class Works:
             faults = self.together([dict(kind="call", by=by, files=list(files), kept=kept or {})], lambda said, job: gave.append(said["what"]) if said["kind"] == "gave" else None)
             if faults:
                 raise Trouble(faults[0]["why"])
-            self._keep(place, gave)
+            if all(map(self.steady, files)):
+                self._keep(place, gave)
         return gave[0]
 
     def _kept(self, place):
@@ -260,11 +260,35 @@ class Works:
         """What tells one version of a model from any other, with all that it's made of. Everything that's kept of a model goes by this. What a page is about has been read by then: see read(). What isn't
         read is a picture, or a lighter copy that lies beside a game file."""
         if file not in self.known:
-            self.known[file] = self._marked(file, belongings.marks(file, belongings.of_a_game_file(file) if Path(file).suffix.lower() in belongings.GLTF else {}))
+            now = time.time()
+            made_of = belongings.marks(file, belongings.of_a_game_file(file) if Path(file).suffix.lower() in belongings.GLTF else {})
+            self.known[file], self.made[file] = self._marked(file, made_of), (list(made_of), now)
         return self.known[file]
 
     def _marked(self, file, made_of):
         return digest({name: mark for name, mark in made_of.items() if mark}, self.up.get(file, ""))  # by what's there, so that copies of a model under other names share their pictures
+
+    def steady(self, file):
+        """Whether nobody has touched a model since its content was looked at, nor anything it's made of. What was made of it meanwhile may show it either way, so that's good for this once and isn't kept."""
+        if file and belongings.touched(file, *self.made[file]):
+            if file not in self.restless:
+                self.restless.add(file)
+                self.tell(f"{os.path.basename(file)} was saved again while its pictures were taken, so they may show it as it was or as it is. None of them is kept, and the same command takes them anew")
+            return False
+        return True
+
+    def aside(self, place):
+        """Takes something out of what's kept, and gives back where it is for as long as this runs."""
+        return Path(shutil.move(place, Path(tempfile.mkdtemp(dir=self.scratch), place.name)))
+
+    def outside(self, files):
+        """What these models name outside their own folders, as {file: {strangers, borrowed}}, or nothing for one that can't be opened. A reading says that as well, but one that was kept may come from
+        somebody else, who can have changed it. So it's worked out anew each time."""
+        out = {file: dict(strangers=[name for name, place in File(file).outside() if not place], borrowed=[]) for file in files if Path(file).suffix.lower() in belongings.GLTF}
+        if left := [file for file in files if file not in out]:
+            many = min(self.at_once, len(left))
+            self.together([dict(kind="outside", models=left[at::many]) for at in range(many)], lambda said, job: out.update({said["file"]: {name: said[name] for name in ("strangers", "borrowed")}}) if said["kind"] == "outside" else None)
+        return out
 
     def read(self, wanted, names, imperial=False, reads=()):
         """What a page is planned from. wanted: models as (file, the picture it was made from or "", whether to find out which side of it says most). names: the numbers to work out.
@@ -276,8 +300,11 @@ class Works:
             told = digest(self.fingerprint(file), belongings.way(file, self.shelf.folder), picture and self.fingerprint(picture), side, code, sorted(names), sorted(reads), imperial)
             places.append(self.shelf.place("readings", told, ".json"))
             out.append(self._reading(file, places[-1]))
-            if out[-1] is None:
-                left[places[-1]] = dict(file=file, picture=picture, side=side, out=str(self.shelf.rough(places[-1])))
+        fresh = self.outside(list(dict.fromkeys(file for (file, *_), told in zip(wanted, out) if told)))
+        for i, (file, picture, side) in enumerate(wanted):
+            out[i] = {**out[i], **fresh[file]} if out[i] and file in fresh else None
+            if out[i] is None:
+                left[places[i]] = dict(file=file, picture=picture, side=side, out=str(self.shelf.rough(places[i])))
         if left:
             came, count = {}, Count(len(left), self.tell)
 
@@ -300,25 +327,26 @@ class Works:
                     out[i] = came.get(left[place]["out"]) or faults.get(wanted[i][0]) or faults.get("") or "Blender stopped before its turn came"
         for told, (file, *_) in zip(out, wanted):
             if isinstance(told, dict):
-                told["file"], self.known[file] = file, self._marked(file, told["made_of"])
+                told["file"], self.known[file], self.made[file] = file, self._marked(file, told["made_of"]), (list(told["made_of"]), told["seen"])
         return out
 
     def _came(self, file, rough):
         """Takes over a reading that Blender has just finished, and marks it with all that the model is made of."""
         told = json.loads(Path(rough).read_text(encoding="utf-8"))
-        told["made_of"] = belongings.marks(file, told.pop("beside"), told.pop("began"))
+        began = told.pop("began")
+        told["made_of"] = belongings.marks(file, told.pop("beside"), began)
         told["file"] = belongings.way(file, self.shelf.folder)  # a kept folder can be handed on, and nobody has to know where all this lay
         Path(rough).write_text(json.dumps(told), encoding="utf-8")
         self.shelf.accept(rough)
-        return told
+        return dict(told, seen=began)
 
     def _reading(self, file, place):
         """One that was kept, if the model is still made of the same."""
-        told = None if self.fresh else self._kept(place)
+        now, told = time.time(), None if self.fresh else self._kept(place)
         if not isinstance(told, dict) or not isinstance(told.get("made_of"), dict) or not belongings.unchanged(file, told["made_of"]):
             return None
         os.utime(place)
-        return told
+        return dict(told, seen=now)
 
     # --- pictures ------------------------------------------------------------------------------------------------------------------------
 
@@ -334,7 +362,7 @@ class Works:
 
     def take(self, wanted):
         """wanted: pictures as (what it shows, how many dots wide and tall), and what it shows is a Shot, the Shade of one, a Scene or an Art. Gives back {one of those: its file}."""
-        places, jobs, there, making = {}, {}, self.shelf.pictures(), set()
+        places, jobs, there, making = {}, {}, self.shelf.pictures(), {}
         for source, dots in sorted(wanted, key=str):
             shot, path = self.place(source, dots)
             large = min((one for one in there.get(path.stem.rpartition("-")[0], []) if one[0][0] >= dots[0] and one[0][1] >= dots[1]), default=None)  # a larger one does as well, and saves the wait
@@ -345,7 +373,7 @@ class Works:
             places[source, dots] = path
             if path in making:  # of a copy of this model, from the same place
                 continue
-            making.add(path)
+            making[path] = [file for file in (shot.model, *getattr(source, "among", ())) if file]
             asked = dict(by=shot.by, told=shot.told) if isinstance(shot, Art) else shot._asdict()
             one = jobs.setdefault(shot.model, {}).setdefault((shot, tuple(dots)), dict(kind=type(shot).__name__, shot=asked, dots=list(dots)))
             one["shade" if isinstance(source, Shade) else "path"] = str(self.shelf.rough(path))
@@ -374,7 +402,8 @@ class Works:
         faults = self.together(work, heard)
         if faults:
             raise Trouble("\n".join(f"{os.path.basename(one['file']) or 'Blender'}: {one['why']}" for one in faults))
-        return places
+        away = {path: self.aside(path) for path, files in making.items() if not all(map(self.steady, files))}
+        return {one: away.get(path, path) for one, path in places.items()}
 
     @staticmethod
     def portions(jobs, most=9.0):
@@ -428,7 +457,8 @@ class Works:
                                 for at in range(0, len(left), each)], heard)
         if faults:
             raise Trouble("\n".join(dict.fromkeys(f"{os.path.basename(one['file']) or 'Blender'}: {one['why']}" for one in faults)))
-        return folder
+        calm = self.steady(told["model"]) and not (told.get("among") and self.restless)  # the others it's held against have been looked at by then: see rigged()
+        return folder if calm else self.aside(folder)
 
     def rigged(self, files):
         """What the rigs see of these models, as files that one Blender leaves for the next, so that one set-up can be chosen for all of them while only one is open."""
@@ -438,7 +468,7 @@ class Works:
                                    lambda said, job: self.taken.add(self.shelf.accept(said["done"])) if said["kind"] == "rigged" else None)
             if faults:
                 raise Trouble("\n".join(f"{os.path.basename(one['file'])}: {one['why']}" for one in faults))
-        return list(map(str, places))
+        return [str(place if self.steady(file) else self.aside(place)) for place, file in zip(places, files)]
 
     def quick(self):
         """Whether this computer can draw the way a game does."""
@@ -480,6 +510,8 @@ class Works:
             if faults:
                 return None, 0, faults[0]["why"]
             self.shelf.accept(rough)
+            if not self.steady(file):
+                return self.aside(out), told["left"], ""
             self._keep(out.with_suffix(".json"), told)
         for path in out, out.with_suffix(".json"):
             os.utime(path)

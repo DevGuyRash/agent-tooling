@@ -93,6 +93,13 @@ bpy.context.object.data.materials.append(material)
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Torn.blend"))
 (out / "Bark.png").unlink()
 
+# One that still stands in the studio it was photographed in, as game.py leaves it in the .blend that it writes. It has a note of its own that's called the same.
+box("Staged", (1, 1, 1))
+bpy.context.object["stage"] = 2
+bpy.ops.mesh.primitive_cube_add(size=80, location=(0, 0, -40))
+bpy.context.object["stage"] = True
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Staged.blend"))
+
 # One as it stands in the middle of the work, with everything that a game file can't hold: half a body and a modifier that mirrors it, colours that nodes mix, a handle that's a
 # mirrored copy, eight studs that each go by their own height, feet that are strewn there by nodes, and a lid that opens by a shape of its own and doesn't close again.
 bpy.ops.wm.read_factory_settings(use_empty=True)

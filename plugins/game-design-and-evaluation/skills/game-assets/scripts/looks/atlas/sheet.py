@@ -251,8 +251,9 @@ class Sheet(Box):
         over = letters.line(self.ask.title.upper(), "map", 0.10)[1] * name / 2
         seas = left + 24, top + 24, left + inner - 24, top + foot - 24
         taken = [(left + inner / 2 - over, top + 40, left + inner / 2 + over, top + 70 + name * 0.95)]
-        if lies:
-            taken += self.grid(page, left, top, inner, foot, unit, *lies, first)
+        shore = [place for spot in spots for place in spot.one.coast(left + spot.across, top + spot.down, spot.unit)]
+        scale = self.grid(page, left, top, inner, foot, unit, *lies, first, shore) if lies else []
+        taken += scale
         if len(spots) > 1:
             taken += [(left + spot.middle - 230, top + spot.down + 30, left + spot.middle + 230, top + spot.down + 140) for spot in spots]
         for thing, some in self.groups(spots):
@@ -263,12 +264,12 @@ class Sheet(Box):
         if not self.said().boxes:  # then half of the key is sea as well
             seas = (*seas[:3], top + tall - 2 * (EDGE + FRAME) - 24)
             taken += [(left, top + foot - 8, left + inner * (1 if wide < 1000 else 0.54), seas[3] + 24), (left, top + foot - 8, left + inner, top + foot + 8)]
-        waters.settled(page, seas, taken, [place for spot in spots for place in spot.one.coast(left + spot.across, top + spot.down, spot.unit)], self.ask, first.view)
+        waters.settled(page, seas, taken, shore, self.ask, first.view)
         self.ferry(page, left, top, spots)
         for spot in spots:
             which = lands.index(spot) if spot in lands else None
             spot.one.draw(page, left + spot.across, top + spot.down, spot.unit, 104 if len(spots) == 1 else 44, dict(kind="height", which=which))  # its water may not wash over the next one
-            self.places(page, spot.one, spot.unit)
+            self.places(page, spot.one, spot.unit, (left, left + inner), scale)
             if len(spots) > 1:
                 self.named(page, spot, left + spot.middle, top + spot.down + (74 if not spot.thing else 60), unit is not None)
         self.legend(page, left, top + foot, inner, self.key(wide), first, unit)
@@ -280,21 +281,28 @@ class Sheet(Box):
         return [(thing, [spot for spot in spots if spot.thing == thing]) for thing in dict.fromkeys(spot.thing for spot in spots) if thing]
 
     @staticmethod
-    def grid(page, x, y, wide, tall, unit, left, foot, one):
-        """What degrees are on another map: how far it is along the island, and how high up, in round metres. Gives back the boxes its words lie in."""
+    def grid(page, x, y, wide, tall, unit, left, foot, one, shore):
+        """What degrees are on another map: how far it is along the island, and how high up, in round metres. Gives back the boxes its words lie in. shore: places where there's land, which
+        would hide them."""
         step, taken, up = nice(max(one.wide, one.tall) / 7), [], " up" if one.view[1] < 60 else ""
+
+        def written(text, at, down):
+            box = at - 6, down - 21, at + letters.width(text, page.style("body").face, 19, page.style("body").spread) + 6, down + 7
+            if box[2] < x + wide and not any(box[0] < a < box[2] and box[1] < b < box[3] for a, b in shore):
+                page.words(text, at, down, "body", "type", size=19, z=0.6)
+                taken.append(box)
+
         for k in range(int(one.wide / step) + 2):
             at = left + k * step * unit
             if at < x + wide - 20:
                 page.line([(at, y), (at, y + tall)], 1.1, "deep", fade=0.38, z=0.4)
-                page.words(length(k * step, one.model.imperial) if k else "0", at + 7, y + tall - 12, "body", "type", size=19, z=0.6)
+                written(length(k * step, one.model.imperial) if k else "0", at + 7, y + tall - 12)
         for k in range(int(one.tall / step) + 2):
             at = foot - k * step * unit
             if at > y + 60:
                 page.line([(x, at), (x + wide, at)], 1.1, "deep", fade=0.38, z=0.4)
-                long = page.words(f"{length(k * step, one.model.imperial)}{up}" if k else "its floor" if up else "0", x + 12, at - 7, "body", "type", size=19, z=0.6)
-                taken.append((x, at - 28, x + 12 + long, at))
-        return [*taken, (x, y + tall - 34, x + wide, y + tall)]
+                written(f"{length(k * step, one.model.imperial)}{up}" if k else "its floor" if up else "0", x + 12, at - 7)
+        return taken
 
     def graticule(self, page, x, y, wide, tall, unit, lies=None):
         """The frame of a map, black and white by turns, each piece a round distance long. lies: where the island begins, so that the pieces go by its grid."""
@@ -318,9 +326,10 @@ class Sheet(Box):
                     else:
                         page.panel(x - far if edge == 0 else x + wide + near, start, far - near, stop - start, "land", z=2)
 
-    def places(self, page, one, unit):
-        """What has a name: the joints of a skeleton with paths between them, or else its separate things."""
-        taken = []
+    def places(self, page, one, unit, sea, taken):
+        """What has a name: the joints of a skeleton with paths between them, or else its separate things. sea: how far to the left and to the right there's room for those. taken: the boxes that
+        other words lie in."""
+        taken = list(taken)
 
         def written(text, x, y, style, colour, size, dot):
             """Words beside a place, on whichever side is free. One that finds no room is left out, as on any map."""
@@ -328,7 +337,7 @@ class Sheet(Box):
             for a, b, align in (dot + 6, size * 0.34, "left"), (-dot - 6, size * 0.34, "right"), (0, -dot - 7, "middle"), (0, dot + size * 0.95, "middle"):
                 left = x + a - {"left": 0, "right": wide, "middle": wide / 2}[align]
                 box = left - 3, y + b - size * 0.8, left + wide + 3, y + b + size * 0.25
-                if all(box[2] < o[0] or box[0] > o[2] or box[3] < o[1] or box[1] > o[3] for o in taken):
+                if box[0] > sea[0] and box[2] < sea[1] and all(box[2] < o[0] or box[0] > o[2] or box[3] < o[1] or box[1] > o[3] for o in taken):
                     taken.append(box)
                     for rings in outlines(text, page.style(style).face, size, page.style(style).spread)[0]:  # a pale edge, so that they can be read on any ground
                         for ring in rings:

@@ -19,6 +19,14 @@ import wants
 from measure import Problem
 
 
+def plainly(error):
+    """What went wrong in a call to Blender, in its own words. Where its importers fail it prints the whole way there, of which the last line says what it was."""
+    said = str(error).strip()
+    if "Traceback (most recent call last)" in said:
+        said = [line for line in said.splitlines() if line.strip() and not line[0].isspace() and not line.startswith("Location:")][-1]
+    return said[:350]
+
+
 def render_visibility():
     """Match the active view layer to render switches on this temporary scene."""
 
@@ -29,6 +37,9 @@ def render_visibility():
             unhide(child)
 
     unhide(bpy.context.view_layer.layer_collection)
+    for obj in bpy.data.objects:
+        if obj.get("stage") is True:  # the studio it was photographed in, which game.py and the backgrounds leave in the scenes that they save. A plant can be at its second stage
+            obj.hide_render = True
     for block in (*bpy.data.collections, *bpy.data.objects):
         if block.hide_viewport != block.hide_render:
             block.hide_viewport = block.hide_render
@@ -107,7 +118,7 @@ def load(path, empty=True):
     except belongings.Stranger as exc:
         raise Problem(str(exc)) from exc
     except (RuntimeError, TypeError, AttributeError) as exc:
-        raise Problem(f"Blender can't open {path.name}: {str(exc).strip()[:350]}") from exc
+        raise Problem(f"Blender can't open {path.name}: {plainly(exc)}") from exc
     if "FINISHED" not in result:
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
     if name in TURNED:

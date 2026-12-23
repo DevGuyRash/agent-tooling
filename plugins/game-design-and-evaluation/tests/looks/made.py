@@ -51,4 +51,4 @@ class Works:
         frame, back = bounds(one.outline, around, up), axes(around, up)[2]
         deep = [sum(a * b for a, b in zip(point, back)) for point in one.outline]
         top = max(deep) - min(deep)
-        return dict(low=min(deep), top=top, frame=list(frame), shares=[top * k / 40 for k in range(41)], places=[], grid=dict(across=9, down=9, heights=base64.b64encode(b"\1\1" * 81).decode()))
+        return dict(low=min(deep), top=top, frame=list(frame), shares=[top * k / 40 for k in range(41)], places=getattr(one, "places", []), grid=dict(across=90, down=90, heights=base64.b64encode(b"\1\1" * 90 * 90).decode()))

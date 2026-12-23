@@ -905,12 +905,16 @@ for name, size, at in ("Body", 1, (0, 0, 0.5)), ("Head", 0.5, (0, -0.6, 1)):
 
     @unittest.skipIf(os.name == "nt", "Windows ends a program without letting it clean up")
     def test_stopped_halfway_it_leaves_nothing_behind(self):
-        for how in signal.SIGTERM, signal.SIGINT:
+        """Not even where a script starts Blender, as the one does that comes as Ubuntu's snap."""
+        begins = self.work / "blender-by-a-script"
+        begins.write_text(f'#!/bin/sh\n"{os.environ.get("BLENDER") or shutil.which("blender")}" "$@"\nexit $?\n', encoding="utf-8")
+        begins.chmod(0o755)
+        for how in signal.SIGTERM, signal.SIGINT, signal.SIGHUP:
             with self.subTest(how.name):
                 room = self.work / how.name
                 room.mkdir()
                 files = ["Ball.glb", "Smooth.glb", "Rigged.blend"] * 40  # a few minutes of work
-                job = subprocess.Popen([sys.executable, KIT / "facts", *files, "--pick", "all"], cwd=self.work, env={**os.environ, "TMPDIR": str(room)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                job = subprocess.Popen([sys.executable, KIT / "facts", *files, "--pick", "all"], cwd=self.work, env={**os.environ, "TMPDIR": str(room), "BLENDER": str(begins)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))  # what a shell starts in the background doesn't hear it otherwise
                 until = time.monotonic() + 120
                 while not list(room.glob("*/found.jsonl")) and time.monotonic() < until and job.poll() is None:  # Blender begins that once it's at work

@@ -242,6 +242,20 @@ class Again(unittest.TestCase):
                 asked.clear()
 
 
+    def test_a_film_that_is_put_aside_twice_is_whole_the_second_time(self):
+        """An inspection takes some pictures of a film first and then all of them, and none are kept where somebody saves the model meanwhile."""
+        with tempfile.TemporaryDirectory() as folder:
+            works = work.Works.__new__(work.Works)
+            works.scratch = Path(folder)
+            for names in ("3.png",), ("1.png", "2.png", "3.png"):
+                film = Path(folder, "films", "one")
+                film.mkdir(parents=True)
+                for name in names:
+                    (film / name).touch()
+                self.assertEqual(sorted(path.name for path in works.aside(film).iterdir()), list(names))
+                self.assertFalse(film.exists())
+
+
 class Brief(unittest.TestCase):
     """Which numbers a page shows that nobody asked for any."""
 

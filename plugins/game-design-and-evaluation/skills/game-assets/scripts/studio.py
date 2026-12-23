@@ -1,6 +1,7 @@
 """Temporary studio and a labelled PNG assembled from Blender renders."""
 
 import colorsys
+import ctypes
 import json
 import math
 import os
@@ -39,11 +40,14 @@ SHEETS = (2, 768, 512), (4, 384, 1024), (2, 512, 512)  # how many side by side, 
 
 
 def auto_engine(work):
-    """Don't even start a graphics context on Linux hosts without device access."""
-    if sys.platform.startswith("linux") and not any(
-        os.access(node, os.R_OK | os.W_OK)
-        for pattern in ("dri/renderD*", "nvidia[0-9]*")
-        for node in Path("/dev").glob(pattern)
+    """Don't even start a graphics context on Linux hosts without device access, or without the library that Blender opens one with. It would end there and then."""
+    if sys.platform.startswith("linux") and not (
+        any(
+            os.access(node, os.R_OK | os.W_OK)
+            for pattern in ("dri/renderD*", "nvidia[0-9]*")
+            for node in Path("/dev").glob(pattern)
+        )
+        and _is_there("libEGL.so.1")
     ):
         return "cpu"
     # EEVEE needs this context anyway. A device node alone can still give software graphics.
@@ -59,6 +63,14 @@ def auto_engine(work):
         pass
     marker.unlink()
     return "cpu"
+
+
+def _is_there(library):
+    try:
+        ctypes.CDLL(library)
+    except OSError:
+        return False
+    return True
 
 
 def graphics(scene, samples):

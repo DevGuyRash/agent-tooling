@@ -27,7 +27,6 @@ them or one for each. Needs Blender, on PATH or named in BLENDER.
 import argparse
 import os
 from pathlib import Path
-import signal
 import sys
 
 sys.dont_write_bytecode = True
@@ -35,6 +34,7 @@ sys.dont_write_bytecode = True
 import asking  # noqa: E402
 import facts.limits as limits  # noqa: E402
 import laying  # noqa: E402
+import look  # noqa: E402
 import looks  # noqa: E402
 import making  # noqa: E402
 import menu  # noqa: E402
@@ -167,12 +167,7 @@ def main(argv):
 
 
 def run():
-    def stopped(number, frame):  # unwinds everything, so that Blender stops too and nothing stays behind
-        raise SystemExit(128 + number)
-
-    for name in "SIGTERM", "SIGHUP":  # the second is a terminal that was closed
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), stopped)
+    look.unwind()
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8", errors="replace")

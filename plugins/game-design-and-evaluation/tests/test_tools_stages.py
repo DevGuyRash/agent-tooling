@@ -19,11 +19,12 @@ import asking  # noqa: E402
 import facts  # noqa: E402
 from figures import every  # noqa: E402
 from figures import growing, way  # noqa: E402
+import joined  # noqa: E402
 import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 from paper import Page, web  # noqa: E402
-from photo import Shot, bounds, coats, drawing  # noqa: E402
+from photo import Scene, Shot, bounds, coats, drawing  # noqa: E402
 
 NARROW = asking.WINDOWS[1][0]
 BROWSER = os.environ.get("BROWSER") or next(filter(None, map(shutil.which, ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge"))), None)
@@ -79,6 +80,26 @@ class Laid(unittest.TestCase):
                         continue
                     with self.subTest(part=part, wide=wide, models=names):
                         self.assertEqual(laid.faults(laying.lay(asking.Page(models, parts=[part], wide=wide))), ([], []))
+
+    def test_whatever_stands_in_a_place_can_be_seen_there(self):
+        """Versions of one thing share a place. A coin beside a train would be lost in one."""
+        coin, train, other = (model(name, SIZES[size]) for name, size in (("Coin", "Coin"), ("Train", "Train"), ("Another train", "Train")))
+        for world in joined.backgrounds():
+            for wide in asking.WIDE, NARROW:
+                with self.subTest(world=world, wide=wide):
+                    page = laying.lay(asking.Page([coin, train, other], parts=["scene"], worlds=[world], wide=wide))
+                    self.assertEqual(laid.faults(page), ([], []))
+                    boxes = {Path(mark.source.model).stem: mark.source.box for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Scene)}
+                    self.assertEqual(boxes["Train"], boxes["Another train"])
+                    self.assertLess(max(high - low for low, high in zip(*boxes["Coin"])), 2 * max(SIZES["Coin"]))
+
+    def test_whatever_is_shown_by_a_light_can_be_seen_in_it(self):
+        """Versions of one thing are looked at from the same spot. From where a train is seen, a coin isn't."""
+        coin, train, other = (model(name, SIZES[size]) for name, size in (("Coin", "Coin"), ("Train", "Train"), ("Another train", "Train")))
+        for parts in ["photo"], ["scene"]:
+            page = laying.lay(asking.Page([coin, train, other], parts=parts, light="hero"))
+            held = {Path(mark.source.model).stem: {Path(file).stem for file in mark.source.among} for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Scene)}
+            self.assertEqual(held, {"Coin": set(), "Train": {"Train", "Another train"}, "Another train": {"Train", "Another train"}}, parts)
 
     def test_no_title_is_cut_short(self):
         for wide in asking.WIDE, NARROW:

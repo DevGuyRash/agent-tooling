@@ -310,9 +310,12 @@ class Heron(Piece):
         self.play()
         head, tip = self.posed("head")[0], self.posed("tip")[0]
         under = np.flatnonzero((tip[:, 2] < 0) & (now < LONG))
+        if not len(under):  # none of the few pictures of a short film shows it down there, so it's the one nearest to that moment
+            under = np.abs(now - STRIKE - .9).argmin(keepdims=True)
         under = under[np.argsort(now[under])]
         deep = under[tip[under, 2].argmin()]
-        stands = head[deep] + (tip[deep] - head[deep]) * head[deep, 2] / (head[deep, 2] - tip[deep, 2])  # where its beak meets the ground
+        falls = head[deep, 2] - tip[deep, 2]
+        stands = head[deep] + (tip[deep] - head[deep]) * (head[deep, 2] / falls if falls > 1 else 1)  # where its beak meets the ground, or is above it where it points anywhere else just then
         foot = lambda y: self.spot(LEGS["left"][3] * [1, 1, 0] + [0, y, 0])
         steps = [SimpleNamespace(leaves=(when(leaves), foot(y)), meets=(when(meets), foot(z))) for (_, leaves, meets, _), y, z in ((STEPS[0], 0, STRIDE), (STEPS[1], STRIDE, 0))]
         return SimpleNamespace(steps=steps, strikes=(float(when(now[under[0]])), self.spot(stands)), leaves=float(when(now[under[-1]])), swallows=tuple(when(t) for t in SWALLOW))

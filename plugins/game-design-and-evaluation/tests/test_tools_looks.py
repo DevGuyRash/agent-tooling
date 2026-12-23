@@ -18,10 +18,11 @@ import zlib
 
 HERE = Path(__file__).resolve().parent / "looks"
 KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
-sys.path[:0] = [str(KIT), str(HERE)]
+sys.path[:0] = [str(KIT), str(HERE), str(HERE.with_name("show"))]
 
 import asking  # noqa: E402
 from figures import every  # noqa: E402
+import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 import made  # noqa: E402
@@ -277,6 +278,18 @@ class Pages(unittest.TestCase):
                     self.assertEqual([mark.text for mark in lines if mark.x < -1 or mark.x + mark.wide > wide + 1], [])
                     over = lambda a, b: min(a[2], b[2]) - max(a[0], b[0]) > 2 and min(a[3], b[3]) - max(a[1], b[1]) > 4
                     self.assertEqual([(one.text, other.text) for one, other in itertools.combinations(lines, 2) if over(box(one), box(other))], [])
+
+    def test_names_on_a_map_stay_off_its_scale_and_its_frame(self):
+        """Somebody who holds his arms out reaches as far as the scale."""
+        one = made.model("Somebody", (1.7, 0.4, 1.7))
+        one.places = [dict(name="Hips", at=(0, 0.9), on=None)]
+        one.places += [dict(name=f"{side} {part}", at=(way * far, 1.27), on=0) for side, way in (("Left", 1), ("Right", -1)) for part, far in (("hand", 0.8), ("forearm", 0.5))]
+        for wide, page, words in self.laid("atlas", [one], parts=["cover"]):
+            with self.subTest(wide=wide):
+                self.assertIn("Right hand", words)
+                self.assertRegex(words, r"\b1\.80 m up\b")
+                self.assertEqual(laid.faults(page), ([], []))
+                self.assertEqual([line[4] for line in laid.lines(page) if line[0] < 62 or line[2] > wide - 62], [])  # which is where the paper ends and the frame round the sea
 
     def test_what_lies_flat_is_told_by_how_long_it_is(self):
         """As nobody learns anything about a rug from how tall it is, and a map of one has no contours."""

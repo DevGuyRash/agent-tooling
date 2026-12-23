@@ -157,6 +157,12 @@ class Show(unittest.TestCase):
         self.assertIn("reading 1 model", told)
         self.assertIn("Hop", self.words("same.html"))
 
+    def test_the_studio_that_a_model_was_photographed_in_is_no_part_of_it(self):
+        self.show("Staged.blend", "-o", "staged.html", "--parts", "cover", *QUICK)
+        self.assertIn("1.00 m", self.words("staged.html"))
+        done = subprocess.run([sys.executable, KIT / "look.py", "Staged.blend", "--facts"], text=True, capture_output=True, cwd=self.work, timeout=600)
+        self.assertRegex(done.stdout, r"12 triangles")
+
     def test_a_missing_picture_is_said(self):
         self.assertRegex(self.show("Torn.blend", "-o", "torn.png", "--parts", "cover", *QUICK), r"Torn: 1 of its pictures can't be found.*Bark.png")
 

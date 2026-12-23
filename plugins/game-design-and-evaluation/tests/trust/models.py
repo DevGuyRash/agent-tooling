@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -79,13 +80,16 @@ box(1, own, other)
 told = separate(guest / "Letter.gltf")
 at = next(i for i, image in enumerate(told["images"]) if image["name"] == "other")
 own_uri = told["images"][1 - at]["uri"]
-for name, uri in dict(Letter="../secret.png", Whole=str(out / "secret.png"), Coded="%2e%2e/secret.png", Linked="link.png", Dressed="data:/../../secret.png").items():
+for name, uri in dict(Letter="../secret.png", Whole=str(out / "secret.png"), Coded="%2e%2e/secret.png", Linked="link.png", Dressed="data:/../../secret.png", Slashed="textures\\..\\..\\secret.png").items():
     some = json.loads(json.dumps(told))
     some["images"][at] = dict(name="other", uri=uri)
     some["images"] += [dict(name="a", uri="../secret.txt"), dict(name="b", uri="diary.txt")]
     some["buffers"][0]["uri"] = "Letter.bin"
     (guest / f"{name}.gltf").write_text(json.dumps(some), encoding="utf-8")
 other.unlink()
+some = json.loads(json.dumps(told))  # and one from Windows, all of whose files are its own
+some["images"], some["buffers"][0]["uri"] = [dict(image, uri="textures\\own.png") for image in told["images"]], "Letter.bin"
+(guest / "Windows.gltf").write_text(json.dumps(some), encoding="utf-8")
 shutil.copy(guest / "Letter.bin", out / "far.bin")
 some = json.loads(json.dumps(told))
 some["buffers"][0]["uri"], some["images"][at]["uri"] = "../far.bin", own_uri
@@ -100,22 +104,45 @@ if hasattr(bpy.ops.export_scene, "fbx"):
 keep = dict(export_textures_mode="KEEP") if "export_textures_mode" in bpy.ops.wm.usd_export.get_rna_type().properties else {}
 bpy.ops.wm.usd_export(filepath=str(guest / "Urn.usda"), relative_paths=True, **keep)
 
-# A .blend that wears one, as it may, and has nodes that make a cube for every letter of a text outside.
+# The same with a picture in several pieces, of which none is called what the file says.
+shutil.copy(out / "secret.png", out / "scan.1001.png")
+(guest / "Tiles.usda").write_text(re.sub(r"@[^@]*secret\.png@", "@../scan.<UDIM>.png@", (guest / "Urn.usda").read_text(encoding="utf-8")), encoding="utf-8")
+
+# A .blend that wears one, as it may, another that wears it another way, and one that takes its shape from it.
 bpy.data.images.load(str(picture(out / "sketch.png", "red"))).use_fake_user = True  # which nobody sees
+bpy.ops.object.empty_add(type="IMAGE")
+bpy.context.object.data = bpy.data.images["sketch.png"]  # and which hangs beside the model, to work by
 bpy.ops.wm.save_as_mainfile(filepath=str(guest / "Vase.blend"), relative_remap=True)
+box(1, own)
+made = bpy.data.materials.new("around")
+made.use_nodes = True
+shown = made.node_tree.nodes.new("ShaderNodeTexEnvironment")
+shown.image = bpy.data.images.load(str(out / "secret.png"))
+made.node_tree.links.new(shown.outputs[0], made.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+bpy.context.object.data.materials[0] = made
+bpy.ops.wm.save_as_mainfile(filepath=str(guest / "Globe.blend"))
+ob = box(1, own)
+pushed = bpy.data.textures.new("pushed", "IMAGE")
+pushed.image = bpy.data.images.load(str(out / "secret.png"))
+ob.modifiers.new("Pushed", "DISPLACE").texture = pushed
+bpy.ops.wm.save_as_mainfile(filepath=str(guest / "Rock.blend"))
+
+# And two with nodes that make a cube for every letter of a text: one outside, and one that lies beside the model.
 ob = box(1, own)
 tree = bpy.data.node_groups.new("Reads", "GeometryNodeTree")
 for way in "INPUT", "OUTPUT":
     tree.interface.new_socket("Geometry", in_out=way, socket_type="NodeSocketGeometry")
 kinds = "NodeGroupInput", "NodeGroupOutput", "GeometryNodeImportText", "FunctionNodeStringLength", "GeometryNodeMeshLine", "GeometryNodeInstanceOnPoints", "GeometryNodeMeshCube", "GeometryNodeRealizeInstances", "GeometryNodeJoinGeometry"
 comes, goes, text, long, line, put, cube, real, both = map(tree.nodes.new, kinds)
-text.inputs["Path"].default_value = str(out / "secret.txt")
+text.inputs["Path"].default_value = str(guest / "diary.txt")
 cube.inputs["Size"].default_value = (0.1, 0.1, 0.1)
 line.inputs["Offset"].default_value = (0.2, 0, 0)
 for source, sink in ((text.outputs[0], long.inputs[0]), (long.outputs[0], line.inputs["Count"]), (line.outputs[0], put.inputs["Points"]), (cube.outputs["Mesh"], put.inputs["Instance"]), (put.outputs[0], real.inputs[0]),
                      (comes.outputs[0], both.inputs[0]), (real.outputs[0], both.inputs[0]), (both.outputs[0], goes.inputs[0])):
     tree.links.new(source, sink)
 ob.modifiers.new("Reads", "NODES").node_group = tree
+bpy.ops.wm.save_as_mainfile(filepath=str(guest / "Diary.blend"))
+text.inputs["Path"].default_value = str(out / "secret.txt")
 bpy.ops.wm.save_as_mainfile(filepath=str(guest / "Reads.blend"))
 
 # Four cubes with a colour for each side, every one turned a quarter further than the one before, so that only its colours tell which side of it is red.
