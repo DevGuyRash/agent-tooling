@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import bpy  # noqa: E402
 
-from photo import SAID, chance, upright  # noqa: E402
+from photo import SAID, chance, taking, upright  # noqa: E402
 import scene  # noqa: E402
 
 
@@ -209,6 +209,7 @@ if __name__ == "__main__":
         try:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             chance.start(asked["seed"])
+            taking.ASKED = asked["asked"]
             JOBS[asked["kind"]](asked)
         except Exception as error:
             say("failed", file=asked.get("model", ""), why=why(error))

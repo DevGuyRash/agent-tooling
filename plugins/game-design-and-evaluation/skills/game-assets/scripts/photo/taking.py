@@ -17,8 +17,14 @@ from .skins import Wardrobe
 QUALITY = {"draft": (12, 4, 0.5), "good": (56, 14, 1.0), "best": (256, 48, 1.0)}
 
 
+ASKED = "auto"  # what somebody asked for to draw with. Each job brings it
+
+
 def renderer(wanted="auto"):
-    """What draws the pictures: "gpu" and "cpu" follow every ray, "quick" draws the way a game does and needs a graphics card."""
+    """What draws the pictures: "gpu" and "cpu" follow every ray, "quick" draws the way a game does and needs a graphics card. Whoever draws or measures asks here first, and where the processor was
+    asked for, that's what everybody gets."""
+    if ASKED == "cpu":
+        return "cpu"
     if wanted in ("auto", "gpu"):
         if look.device() != "CPU":
             return "gpu"
@@ -75,7 +81,8 @@ class Room:
         scene.cycles.adaptive_threshold, scene.cycles.seed = 0.02, chance.SEED
         render.use_persistent_data = True
 
-    def draw(self, path, wide, tall, samples, look_="Khronos PBR Neutral", depth="8"):
+    def draw(self, path, wide, tall, samples, look_="Khronos PBR Neutral", depth="8", exact=False):
+        """exact: whether that many samples are what the picture shows. Otherwise the processor takes as large a share of them as it does by itself, once a graphics card has given up."""
         scene, render = self.scene, self.scene.render
         render.resolution_x, render.resolution_y, render.filepath = wide, tall, str(path)
         render.image_settings.color_depth = depth
@@ -86,13 +93,14 @@ class Room:
                 break
             except TypeError:
                 pass
+        cycles, (many, few, _) = scene.cycles, QUALITY[self.quality]
+        instead = samples if exact else max(4, round(samples * few / many))  # by the processor
         if self.engine == "quick":
             scene.eevee.taa_render_samples = max(16, samples)
         else:
-            scene.cycles.samples = samples
-        cycles = scene.cycles
+            cycles.samples = instead if self.engine == "gpu" and cycles.device == "CPU" else samples
         had = cycles.device, cycles.denoising_use_gpu
-        note = rigs.take()
+        note = rigs.take(few=instead)
         if "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
             cycles.device, cycles.denoising_use_gpu = had
         elif note and note not in self.notes:
@@ -144,7 +152,7 @@ class Set(Room):
                 self.cut.lie({"shade": "unseen", "mirror": "shade" if self.engine == "quick" else "mirror", "": "none"}[shot.floor] if coat.lit else "none")
                 if self.engine != "quick":
                     self.scene.cycles.use_denoising = coat.lit and not few
-                self.draw(path, wide, tall, few or max(8, round(samples)), screen or coat.screen or ("Khronos PBR Neutral" if coat.lit else "Standard"))
+                self.draw(path, wide, tall, few or max(8, round(samples)), screen or coat.screen or ("Khronos PBR Neutral" if coat.lit else "Standard"), exact=bool(few))
             if shade:
                 self.shade(shot, (wide, tall), shade, self.counted(dots)[2])
 

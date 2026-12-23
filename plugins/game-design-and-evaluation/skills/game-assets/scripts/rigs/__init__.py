@@ -108,15 +108,17 @@ def ready(objects=None):
     as_in_a_game(objects)
 
 
-def take(work=None, sure=True):
+def take(work=None, sure=True, few=None):
     """Render what is set up, and see to it that a picture came of it. Blender goes on without a word that a program could hear when a graphics card is full,
-    and hands over a black or a grainy one. This tries again on the processor and says so in what it gives back, or raises a RuntimeError that says why not.
+    and hands over a black or a grainy one, or it stops with an error. This tries again on the processor and says so in what it gives back, or raises a
+    RuntimeError that says why not.
     With Eevee it can even leave out a part of the model without saying anything, so there a small second look has to show the same. Only what is missing
     from every take alike goes unnoticed. sure: whether to take that look, which costs about as long as the scene takes to load onto the card.
-    work: what renders, if that isn't bpy.ops.render.render(write_still=True)."""
+    work: what renders, if that isn't bpy.ops.render.render(write_still=True). few: how many samples the processor is to take then, instead of as many as a
+    graphics card would."""
     from .taking import take
 
-    return take(work, sure)
+    return take(work, sure, few)
 
 
 def broken(path):

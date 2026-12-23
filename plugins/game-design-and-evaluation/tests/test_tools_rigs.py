@@ -189,21 +189,29 @@ class Pictures(unittest.TestCase):
         self.assertEqual(found["twice"][0], found["twice"][1])
 
     def test_a_picture_that_a_full_graphics_card_spoils_is_taken_again_or_refused(self):
-        found = ask("full")
-        self.assertEqual(found["fine"], ["", ["CPU"]])
-        for name in ("full", "silent"):  # it's not always said
+        found, both = ask("full"), ["the card", "the processor"]
+        self.assertEqual(found["fine"], ["", both[1:]])
+        for name in ("full", "silent", "unheard"):  # it's not always said, nor always in words that anybody knows
             with self.subTest(name=name):
                 said, tries = found[name]
-                self.assertEqual(tries, ["GPU", "CPU"])
+                self.assertEqual(tries, both)
                 self.assertIn("the processor drew it", said)
+        for name, words in ("full", "System is out of GPU memory"), ("unheard", "Gone for a walk (Unknown error)"):
+            self.assertIn(f"the graphics card gave up on it ({words}), so", found[name][0])
+        self.assertEqual(found["unheard looks"], [9, 3])  # the processor takes many times as long for each
+        self.assertEqual(found["both"], ["refused: the picture did not come out: Nobody is at home. Before that the graphics card gave up on it: Gone for a walk (Unknown error)", both])
+        self.assertEqual(found["processor"], ["refused: " + "Error: Nobody is at home\n" * 2, both[1:]])
+        self.assertEqual(found["unsaved"], ["refused: " + "Error: Render error (No space left on device) cannot save: 'taken.png'\n" * 2, both[:1]])  # nobody draws it twice for nothing
+        self.assertEqual(found["nowhere"], ["refused: Render error (No space left on device) cannot save: 'taken.png'. Before that the graphics card gave up on it: Gone for a walk (Unknown error)", both])
         said, tries = found["hopeless"]
-        self.assertEqual(tries, ["GPU", "CPU"])
+        self.assertEqual(tries, both)
         self.assertIn("refused: the picture did not come out: System is out of GPU memory. Make room", said)
-        self.assertEqual(found["dark"], ["", ["CPU"]])  # what is black by nature is left alone
+        self.assertEqual(found["dark"], ["", both[1:]])  # what is black by nature is left alone
         black = "it is black all over"
         self.assertEqual([found[name + " picture"] for name in ("fine", "full", "hopeless", "dark")], ["", "", black, black])
         self.assertEqual(found["others"], ["there is no picture", "there is no picture", "it can't be read"])
         self.assertEqual((found["put back"], found["real"]), ("GPU", True))
+        self.assertTrue(found["still named"])  # in the preferences of whoever has this Blender
 
     def test_nothing_is_left_of_a_try_that_failed(self):
         found = ask("kept")
@@ -231,6 +239,9 @@ class Pictures(unittest.TestCase):
         self.assertIn("refused: the picture did not come out: each time something else is missing", said)
         self.assertEqual(found["as before"], [100, True, "PNG"])
         self.assertEqual(found["not asked"], 1)
+        said, tries, least = found["blind"]  # where the second look comes to nothing, another take tells
+        self.assertEqual((said, tries), ("", 2))
+        self.assertGreater(least, 0.01)
 
     def test_only_what_surely_cannot_stand_is_laid_down(self):
         found = ask("standing")

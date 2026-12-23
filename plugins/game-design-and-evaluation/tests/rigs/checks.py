@@ -1,5 +1,6 @@
 """Sets models up inside Blender and tells what came of it as JSON, one check a line. The test next door says what should have come of it."""
 
+from contextlib import contextmanager
 import dataclasses
 import json
 import os
@@ -17,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import models
 
 import rigs
-from rigs import colours, framing, playing, repertoire, viewing  # noqa: F401, rigs.colours is asked for by that name
+from rigs import colours, framing, playing, repertoire, taking, viewing  # noqa: F401, rigs.colours is asked for by that name
 import studio
 
 SHAPE = 480, 300
@@ -888,16 +889,32 @@ def grounds():
         return warm, -float(made.plan.floor), sum(struck(train)[0].values())
 
 
+def name_a_card():
+    """Has Blender's preferences name a graphics card, whether there is one or not, and says which kind: the first that this Blender was built for."""
+    cards = bpy.context.preferences.addons["cycles"].preferences
+    for kind in "CUDA", "METAL", "HIP", "ONEAPI":
+        try:
+            cards.compute_device_type = kind
+            return kind
+        except TypeError:
+            continue
+
+
 def full():
-    """What comes of pictures while the graphics card is said to be full, as Blender says it: in a line of its own, with nothing in the picture and no error."""
+    """What comes of pictures that a graphics card fails at, as Blender says it: in a line of its own, with nothing in the picture and no error, or with an error in words of its own. And what comes of
+    a fault that has nothing to do with the card, which the processor finds too."""
     scene, found = models.fresh(), {}
     path = str(Path(bpy.app.tempdir, "taken.png"))
     scene.render.filepath, scene.render.image_settings.file_format, scene.render.resolution_x, scene.render.resolution_y = path, "PNG", 32, 32
-    says, tries = "Error: System is out of GPU memory", []
+    says, tries, looks, cards = "00:02.282  cycles           | ERROR System is out of GPU memory", [], [], bpy.context.preferences.addons["cycles"].preferences
 
-    def work(line=says, always=False, shade=1.0):
-        tries.append(scene.cycles.device)
-        lost = scene.cycles.device == "GPU" or always
+    def work(line=says, always=False, shade=1.0, errors=None):
+        by = "the card" if cards.compute_device_type != "NONE" else "the processor"  # which draws once no card is set up
+        tries.append(by)
+        looks.append(scene.cycles.samples)
+        lost = by == "the card" or always
+        if errors and by in errors:
+            raise RuntimeError(f"Error: {errors[by]}\nError: {errors[by]}\n")  # it says each twice
         if lost and line:
             os.write(1, (line + "\n").encode())
         image = bpy.data.images.new("taken", 32, 32)
@@ -906,16 +923,21 @@ def full():
         image.save()
         bpy.data.images.remove(image)
 
-    for name, how in dict(fine=dict(device="CPU"), full=dict(), silent=dict(line=""), hopeless=dict(always=True), dark=dict(device="CPU", shade=0.0)).items():
+    walk, other, unsaved = "Gone for a walk (Unknown error)", "Nobody is at home", "Render error (No space left on device) cannot save: 'taken.png'"
+    for name, how in dict(fine=dict(device="CPU"), full=dict(), silent=dict(line=""), hopeless=dict(always=True), dark=dict(device="CPU", shade=0.0), unheard=dict(errors={"the card": walk}),
+                          both=dict(errors={"the card": walk, "the processor": other}), processor=dict(device="CPU", errors={"the processor": other}), unsaved=dict(errors={"the card": unsaved}), nowhere=dict(errors={"the card": walk, "the processor": unsaved})).items():
         how = dict(how)
         scene.cycles.device = how.pop("device", "GPU")
-        tries.clear()
+        kind = name_a_card()
+        scene.cycles.samples = 9
+        tries.clear(), looks.clear()
         try:
-            said = rigs.take(lambda: work(**how))
+            said = rigs.take(lambda: work(**how), few=3)
         except RuntimeError as error:
             said = "refused: " + str(error)
-        found[name] = [said, list(tries)]
+        found[name], found[name + " looks"] = [said, list(tries)], list(looks)
         found[name + " picture"] = rigs.broken(path)
+        found["still named"] = found.get("still named", True) and cards.compute_device_type == kind
     Path(bpy.app.tempdir, "empty.png").write_bytes(b"")
     Path(bpy.app.tempdir, "torn.png").write_bytes(Path(path).read_bytes()[:20])
     found["others"] = [rigs.broken(Path(bpy.app.tempdir, name)) for name in ("nowhere.png", "empty.png", "torn.png")]
@@ -964,18 +986,29 @@ def kept():
 
 
 def lost():
-    """What comes of pictures that Eevee leaves something out of without a word: nothing, one of four blocks in the first take only, and another one in every take."""
+    """What comes of pictures that Eevee leaves something out of without a word: nothing, one of four blocks in the first take only, and another one in every take. And where the second look at
+    a whole one fails."""
     if studio.auto_engine(Path(bpy.app.tempdir)) != "eevee":
         return None  # nothing here can draw the way games do
     scene, found = models.fresh(), {}
     colours = (0.9, 0.1, 0.1), (0.1, 0.2, 0.9), (0.9, 0.7, 0.1), (0.1, 0.7, 0.3)
     things = [models.box(f"Block {i}", (0.8, 0.8, 1), (1.1 * i, 0, 0), models.paint(f"paint {i}", colour)) for i, colour in enumerate(colours)]
     studio.graphics(scene, 16)
-    path = Path(bpy.app.tempdir, "whole.png")
+    path, small = Path(bpy.app.tempdir, "whole.png"), taking.small
+
+    @contextmanager
+    def blind(*asked, **more):
+        with small(*asked, **more) as look:
+            eye, scene.camera = scene.camera, None
+            try:
+                yield look
+            finally:
+                scene.camera = eye
+
     with rigs.set_up(things, "catalogue", (240, 150), gain=1):
         scene.render.filepath, scene.render.image_settings.file_format = str(path), "PNG"
-        for name, spoilt in dict(never=0, once=1, always=9).items():
-            tries = []
+        for name, spoilt in dict(never=0, once=1, always=9, blind=0).items():
+            tries, taking.small = [], blind if name == "blind" else small
 
             def work():
                 gone = things[len(tries)] if len(tries) < spoilt else None
@@ -995,6 +1028,7 @@ def lost():
             bpy.data.images.remove(image)
             shares = [float((np.abs(dots / np.maximum(dots.max(1, keepdims=True), 1e-3) - np.array(colour) ** (1 / 2.2) / max(colour) ** (1 / 2.2)).max(1) < 0.25).mean()) for colour in colours]
             found[name] = [said, len(tries), min(shares)]
+        taking.small = small
         found["as before"] = [scene.render.resolution_percentage, scene.render.filepath == str(path), scene.render.image_settings.file_format]
         tries = []
         rigs.take(lambda: (tries.append(1), setattr(things[0], "hide_render", True), bpy.ops.render.render(write_still=True), setattr(things[0], "hide_render", False)), sure=False)

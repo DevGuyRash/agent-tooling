@@ -60,9 +60,12 @@ def model(path):
 
 
 def ready(place, samples, engine=None, fine=True):
-    """Sets up what draws it: Cycles on a graphics card that can count for it, or else EEVEE, or else Cycles without one, which takes minutes."""
+    """Sets up what draws it: Cycles on a graphics card that can count for it, or else EEVEE, or else Cycles without one, which takes minutes. engine: "eevee", "cycles" with a card or without, or
+    "cpu", which leaves a card alone."""
     scene = place.scene
     scene.render.use_persistent_data = True
+    if engine == "cpu":
+        return _cycles(place, samples, fine, False)
     if engine != "eevee":
         card = _card()
         if card or engine == "cycles":
