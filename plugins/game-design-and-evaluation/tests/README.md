@@ -28,12 +28,15 @@ Three things to know before you begin:
 ```sh
 python3 tests/changed.py --say      # which tests could come out otherwise than when they passed, and why
 python3 tests/changed.py            # runs those, the quick ones first
-python3 tests/changed.py --near     # without those that only ask for a list in which something is new
 ```
 
-While a test runs, it's noted which functions it goes through, inside Blender too, and what it reads. So nobody has to keep a list of what belongs to what, and a change to one function usually costs seconds. The first time on a computer it runs everything, which takes an hour or more. `--minutes 20` stops it earlier, and the next call goes on from there.
+While a test runs, it's noted which functions it goes through, inside Blender too, and what it reads. So nobody has to keep a list of what belongs to what, and a change inside one function usually costs seconds. The first time on a computer it runs everything, which takes an hour or more. `--minutes 20` stops it earlier, and the next call goes on from there.
 
-It says what it leaves out, and names new functions that no test goes through. It can't tell for Blender 4.5, whose Python is too old for this, so tests with that one always run. It also doesn't notice another version of a browser. GitHub runs whatever has changed with the oldest and the newest Blender.
+Only what a function does is told from the rest of its file. If anything else in a file is different, such as a value, an import, something new or how a function is called, every test runs again that takes the file in. That's often more than it needs, and it shouldn't ever be less. So a change to a file that everything uses takes as long as everything.
+
+It says what it leaves out, and names new functions that no test goes through. It can't tell for Blender 4.5, whose Python is too old for this, so tests with that one always run.
+
+GitHub is coarser. A change to a single script starts all the long tests there, with the oldest and the newest Blender. They're only left out where a pull request changes no script, no test and no workflow of theirs, or where exactly the same has passed already with the same Blender, Python and system.
 
 Two more ways to look for trouble:
 

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -89,6 +91,55 @@ class PackageTests(unittest.TestCase):
             source = entries[0]["source"]
             self.assertEqual(source["path"] if isinstance(source, dict) else source, f"./plugins/{PLUGIN.name}")
             self.assertEqual(entries[0].get("version", manifest(host)["version"]), manifest(host)["version"])
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("sha256sum"), "takes what GitHub's Linux has")
+    def test_a_mark_goes_by_everything_that_a_job_runs_with(self):
+        """What passed isn't run again on GitHub with just the same, so anything that can make it come out otherwise has to make another mark. These are the very lines that work that out there."""
+        job = yaml.safe_load((REPO / ".github" / "workflows" / f"{PLUGIN.name}-tools.yml").read_text(encoding="utf-8"))["jobs"]["tests"]
+        goes, passed = (next(step for step in job["steps"] if step.get("id") == name) for name in ("goes", "passed"))
+        self.assertIn("steps.goes.outputs.by", passed["with"]["key"])
+        flow, home = f".github/workflows/{PLUGIN.name}-tools.yml", f"plugins/{PLUGIN.name}"
+        with tempfile.TemporaryDirectory() as folder:
+            repo, tools = Path(folder, "repo"), Path(folder, "tools")
+
+            def write(name, text):
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text(text, encoding="utf-8")
+
+            for name in flow, f"{home}/skills/game-assets/scripts/show.py", f"{home}/tests/part.py", f"{home}/tests/rigs/models.py", f"{home}/tests/test_tools_film.py", f"{home}/tests/test_tools_look.py", f"{home}/tests/test_tools_own.py":
+                write(name, "as it was")
+            tools.mkdir()
+            for name, says in ("snap", "SNAP"), ("python3", "PYTHON"):
+                (tools / name).write_text(f'#!/bin/sh\nprintf "%b" "${says}"\n', encoding="utf-8")
+                (tools / name).chmod(0o755)
+            subprocess.run(["git", "init", "-q", repo], check=True)
+
+            def mark(**now):
+                subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+                out = Path(folder, "out.txt")
+                env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "TESTS": "film look", "CHANNEL": "4.5lts/stable", "GITHUB_OUTPUT": str(out), "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+                       "ImageOS": "ubuntu24", "ImageVersion": "1", "PYTHON": "Python 3.12.3", "SNAP": "channels:\\n  latest/stable: 5.3.1 2026-12-15 (7203) 460MB\\n  4.5lts/stable: 4.5.18 2026-12-10 (7190) 420MB\\n", **now}
+                done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", goes["run"]], cwd=repo, env=env, text=True, capture_output=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                (repo / "goes-by.txt").unlink()
+                said = out.read_text(encoding="utf-8")
+                out.unlink()
+                return re.fullmatch(r"by=([0-9a-f]{40})\n", said)[1]
+
+            usual = mark()
+            self.assertEqual(mark(), usual)
+            blender = "channels:\\n  latest/stable: 5.3.1 2026-12-15 (7203) 460MB\\n  4.5lts/stable: {} 2026-12-10 ({}) 420MB\\n"
+            for what, now in ("another Blender", dict(SNAP=blender.format("4.5.19", 7190))), ("the same Blender built anew", dict(SNAP=blender.format("4.5.18", 7191))), ("another Python", dict(PYTHON="Python 3.12.4")), ("another image", dict(ImageVersion="2")):
+                with self.subTest(what):
+                    self.assertNotEqual(mark(**now), usual)
+            self.assertNotEqual(mark(SNAP=""), mark(SNAP="", GITHUB_RUN_ID="2"), "nobody knows with which Blender that was")
+            for name in flow, f"{home}/skills/game-assets/scripts/show.py", f"{home}/tests/part.py", f"{home}/tests/rigs/models.py", f"{home}/tests/test_tools_film.py", f"{home}/tests/test_tools_look.py":
+                with self.subTest(name):
+                    write(name, "otherwise")
+                    self.assertNotEqual(mark(), usual)
+                    write(name, "as it was")
+            write(f"{home}/tests/test_tools_own.py", "otherwise")
+            self.assertEqual(mark(), usual)
 
     def test_both_hosts_survive_a_round_trip(self):
         for host in ("codex", "claude"):

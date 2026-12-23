@@ -1,8 +1,8 @@
 name: Game Design & Evaluation tools
 
-# Long tests, which only begin where the scripts or the tests themselves have changed. Whatever passed leaves a mark that goes by all it was made of, and isn't run again with just that. A pull request
-# finds its own marks and those of main, and none of another's, so they run on main as well once something is merged. The mark is written after the tests and kept only where the whole job has passed, so
-# what failed or was cancelled leaves none.
+# Long tests, which only begin where the scripts, the tests or this file have changed. Whatever passed leaves a mark, and isn't run again with just the same: the scripts, its tests, this file, Blender, Python
+# and the system's image. So a change to a single script runs all of them. A pull request finds its own marks and those of main, and none of another's, so they run on main as well once something is merged.
+# The mark is written after the tests and kept only where the whole job has passed, so what failed or was cancelled leaves none. A run by hand takes no notice of any.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -68,8 +68,19 @@ jobs:
       - uses: actions/checkout@v6
       - name: See what these tests go by
         id: goes
-        working-directory: plugins/game-design-and-evaluation
-        run: echo "by=$(printf 'tests/test_tools_%s.py\n' ${{ matrix.tests }} | xargs git ls-files -s skills/game-assets/scripts tests/*/ tests/part.py | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        env:
+          TESTS: ${{ matrix.tests }}
+          CHANNEL: ${{ matrix.blender }}/stable
+        run: |
+          blender=$(snap info blender | sed -n "s|^ *$CHANNEL: *||p" || true)
+          (
+            echo "Blender ${blender:-that nobody knows, in run $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT}, $(python3 --version), $ImageOS $ImageVersion"
+            git ls-files -s .github/workflows/game-design-and-evaluation-tools.yml
+            cd plugins/game-design-and-evaluation
+            printf 'tests/test_tools_%s.py\n' $TESTS | xargs git ls-files -s skills/game-assets/scripts tests/*/ tests/part.py
+          ) > goes-by.txt
+          head -n 1 goes-by.txt
+          echo "by=$(sha256sum < goes-by.txt | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - name: See whether they passed with just that before
         id: passed
         uses: actions/cache@v6
@@ -99,18 +110,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - name: See what this goes by
-        id: goes
-        working-directory: plugins/game-design-and-evaluation
-        run: echo "by=$(git ls-files -s skills/game-assets/scripts tests/test_tools_systems.py | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
-      - name: See whether it passed with just that before
-        id: passed
-        uses: actions/cache@v6
-        with:
-          path: passed
-          key: used on ${{ matrix.system }} by ${{ steps.goes.outputs.by }}
       - name: Install the newest Blender where its installer puts it
-        if: ${{ github.event_name == 'workflow_dispatch' || steps.passed.outputs.cache-hit != 'true' }}
         run: |
           case ${{ runner.os }} in
             Linux) sudo snap install blender --classic ;;
@@ -118,9 +118,7 @@ jobs:
             Windows) choco install blender --yes --no-progress ;;
           esac
       - name: Use the page the way somebody there would
-        if: ${{ github.event_name == 'workflow_dispatch' || steps.passed.outputs.cache-hit != 'true' }}
         env:
           PYTHONDONTWRITEBYTECODE: 1
-        run: |
-          (cd plugins/game-design-and-evaluation/tests && python -m unittest -v test_tools_systems)
-          date > passed
+        working-directory: plugins/game-design-and-evaluation/tests
+        run: python -m unittest -v test_tools_systems
