@@ -5,7 +5,7 @@ import compare
 from compare.kit import OnPhone
 from figures import figure
 from figures.kit import SIDES, Drawing, Gap, Grid, Row, Stack, Words, bounds, heading
-from figures.numbers import seen_from, shortened
+from figures.numbers import across, seen_from, shortened
 from photo import Art, Shot, landed
 
 GLOW = "#c2410c", "#ff6a1f", "#ffd23e"  # from what has changed a little to what has changed most
@@ -71,8 +71,9 @@ def title(i, spot, view):
 
     def draw(page, x, y, wide, tall):
         mark(page, x + 17, y + 20, i)
-        at = x + 46 + page.words(about(spot), x + 46, y + 29, "label")
-        page.words(side, at + 12, y + 29, "note")
+        less = min(1.0, (wide - 60) / (across(page, about(spot), "label") + across(page, side, "note")))  # some letters are wide, and a phone's page isn't
+        at = x + 46 + page.words(about(spot), x + 46, y + 29, "label", size=page.style("label").size * less)
+        page.words(side, at + 12, y + 29, "note", size=page.style("note").size * less)
 
     return draw
 

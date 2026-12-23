@@ -214,14 +214,14 @@ class WhichPage(unittest.TestCase):
         """However near the edge of its picture that lies, in two versions and in more."""
         first = invented.model(1)
         foot, top, side = 0.0, first.size[2], max(first.size)
-        spots = [dict(view=0, at=[0, high], reach=0.2 * side, edges=0.1, bare=0.1, own=0.2, much=0.1, point=[0, 0, high], seen=[True] * 11) for high in (foot, 0.5 * top, top)]
-        for many in 2, 3:
+        spots = [dict(view=view, at=[0, high], reach=0.2 * side, edges=0.1, bare=bare, own=0.2, much=0.1, point=[0, 0, high], seen=[True] * 11) for view, bare, high in ((1, 0.1, foot), (7, 0.0, 0.5 * top), (3, 0.0, top))]
+        for many, look in itertools.product((2, 3), ("auto", "atlas", "comic", "kit", "radiograph")):  # which write with letters of their own
             for wide in WIDE, PHONE:
-                ask = invented.page([first] + [invented.model(1, name=f"Later {i}") for i in range(many - 1)], ["changed"], wide)
-                views = [(turn, 9, (-side, foot - 0.05 * side, side, top + 0.05 * side)) for turn in range(11)]
+                ask = invented.page([first] + [invented.model(1, name=f"Later {i}") for i in range(many - 1)], ["changed"], wide, look=look)
+                views = [(45 * turn, 9, (-side, foot - 0.05 * side, side, top + 0.05 * side)) for turn in range(11)]
                 ask.changed = dict(share=[0.4] * (many - 1), spots=spots, moved=[(0, 0, 0)] * many, times=[1.0] * many, views=views, prints=[""] * many)
                 page = laying.lay(ask)
-                self.assertEqual((laid.crossed(page), laid.faults(page)), ([], ([], [])), (many, wide))
+                self.assertEqual((laid.crossed(page), laid.faults(page)), ([], ([], [])), (many, wide, look))
                 self.assertEqual(sum(mark.kind == "shape" and mark.form[0] == "line" and len(mark.form[1]) == 64 for mark in page.marks), 3 * (2 if many == 2 else 1))
 
     def test_a_version_in_another_size_is_one_all_the_same(self):
