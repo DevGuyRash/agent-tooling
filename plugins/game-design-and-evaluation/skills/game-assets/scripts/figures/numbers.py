@@ -119,6 +119,13 @@ def cut(page, text, style, room, size=None):
     return Words(text, style, most=1, size=size).lines(page, room)[0][0]
 
 
+def named_across(page, title, wide, most):
+    """What stands across a page in its largest letters, and how large those are: as much of it as can be read. most: how large they may get, as a share of the width."""
+    title = cut(page, title, "name", wide, 13 if page.wide > 1000 else 20)
+    wears = page.style("name")
+    return title, min(wide * most, wide * 1.02 / max(letters.width(title, wears.face, 1, wears.spread), 1e-6))
+
+
 def shortened(page, name, style, room, most, size=None):
     """A name in lines. One that's too long loses words in its middle, since names that begin alike are told apart by their ends. Where a thing and its version don't fit on one line,
     as in "Lantern / Before", the version gets lines of its own."""

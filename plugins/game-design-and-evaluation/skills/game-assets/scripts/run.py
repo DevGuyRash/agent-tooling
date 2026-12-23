@@ -7,10 +7,12 @@ How long that took goes into Fox.making.jsonl beside the Fox.blend that it saves
 from contextlib import suppress
 import json
 import os
+import queue
 import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import look
@@ -36,6 +38,13 @@ def main():
     sys.exit(code)
 
 
+def heard(said):
+    """The next line. Under Windows nobody can interrupt a wait, so it's many short ones, and a Ctrl-C is heard between two of them."""
+    while True:
+        with suppress(queue.Empty):
+            return said.get(timeout=0.5)
+
+
 def play(code, args=(), saves=None):
     """Returns the exit code. saves: a list for every .blend the script saves, each as its path and whether it's new."""
     t = time.time()
@@ -54,8 +63,13 @@ def play(code, args=(), saves=None):
     for name in ("SIGTERM", "SIGINT", "SIGHUP"):      # the last is a terminal that was closed, which Windows doesn't have
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), stop)
-    trace, inside = [], False
-    for line in p.stdout:
+    said, trace, inside = queue.Queue(), [], False
+    def listen():
+        for line in p.stdout:
+            said.put(line)
+        said.put(None)
+    threading.Thread(target=listen, daemon=True).start()
+    while (line := heard(said)) is not None:
         line = line.rstrip()
         if saves is not None and line.startswith(SAVED):
             with suppress(ValueError):      # something else came between
@@ -70,7 +84,7 @@ def play(code, args=(), saves=None):
             continue
         if not NOISE.search(line):
             print(line, flush=True)
-    code = p.wait()
+    code = look.waited(p)
     if trace and code:
         keep = [x for x in trace if not re.match(r"^\s+[\^~]+\s*$", x)]
         print("\n".join(keep[-14:]))

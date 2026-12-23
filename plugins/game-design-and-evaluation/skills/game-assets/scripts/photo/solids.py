@@ -8,6 +8,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+import ties
+
 MOST = 3_000_000  # triangles that are looked at one by one. A heavier surface is dense enough that every third or tenth of them still touches every cell
 
 
@@ -256,7 +258,7 @@ def blocks(grid, most=36):
         thick = thickest(bare)
         found = [(grown(worth, at), None) for at in thick] + [(grown(worth, at, even), even) for at in thick if even is not None and bare[int(even), int(at[1]), int(at[2])]]
         found += [(climbed(worth, one, None, (2.0, 1.0)), None) for at in thick if (one := strand(bare, at)).half[2] > 2.2 * one.half[1]]
-        block = shaped(worth, *max(found, key=lambda one: worthy(worth, one[0]) * counts(one[0], even)))
+        block = shaped(worth, *ties.best(found, lambda one: worthy(worth, one[0]) * counts(one[0], even)))
         if even is not None and block.middle[0] != even and counts(block, even) < 1:  # its twin would stand in it, so one in the middle is what somebody would lay down
             one = climbed(worth, squared(block, even), even, (2.0, 1.0, 0.5))
             block = one if worthy(worth, one) > 0.85 * worthy(worth, block) else block
@@ -313,7 +315,7 @@ def told_most(full, found):
         holds.append(np.flatnonzero(held & full))
     counts, left, out = telling(full).ravel(), list(range(len(found))), []
     while left:
-        best = max(left, key=lambda i: counts[holds[i]].sum())
+        best = ties.best(left, lambda i: counts[holds[i]].sum())
         counts[holds[best]] = 0
         left.remove(best)
         out.append(found[best])
@@ -354,7 +356,7 @@ def thickest(bare, many=2):
     for spread in np.array((0.06, 0.028)) * max(bare.shape):
         field = blurred(bare, spread) * bare
         for _ in range(many):
-            at = np.unravel_index(int(field.argmax()), field.shape)
+            at = np.unravel_index(ties.highest(field), field.shape)
             if field[at] <= 0:
                 break
             out.append(np.array(at) + 0.5)
@@ -391,7 +393,7 @@ def shaped(worth, egg, middle=None):
     """The kind of block that does it better than an egg, tapered and turned as suits it best."""
     ways = np.eye(3), np.eye(3)[[1, 2, 0]], np.eye(3)[[2, 0, 1]]
     starts = [egg] + [Block(kind, egg.middle, turn @ egg.axes, turn @ egg.half * 0.8, 0.0) for kind in ("drum", "box") for turn in (ways if kind == "drum" else ways[:1])]
-    best = max((climbed(worth, one, middle, (2.0,)) for one in starts), key=lambda one: worthy(worth, one) * (1 - 0.2 * abs(one.taper)))  # plain ones first
+    best = ties.best((climbed(worth, one, middle, (2.0,)) for one in starts), lambda one: worthy(worth, one) * (1 - 0.2 * abs(one.taper)))  # plain ones first
     return climbed(worth, best, middle, (1.0, 0.5))
 
 

@@ -14,7 +14,7 @@ def size(m):
     return Known([wide, deep, tall], m.length(tall), f"{m.length(wide)} wide, {m.length(deep)} deep{odd}")
 
 
-@fact("blocking", "Beside a person", f"how many times as tall as somebody of {PERSON} metres it is", "times", "worked out")
+@fact("blocking", "Beside a person", f"how many times as tall as somebody of {PERSON} metres it is", "times", "worked out", goes_by=("size",))
 def beside_a_person(m):
     return float(m.high[2] - m.low[2]) / PERSON
 

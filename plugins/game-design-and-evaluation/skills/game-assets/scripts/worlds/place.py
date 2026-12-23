@@ -8,6 +8,8 @@ the place's own best side.
 Everything made here hangs on one empty and lies in one collection, says "stage" so that nobody takes it for the model, and can be taken away again.
 """
 import math
+from typing import NamedTuple
+import zlib
 
 import bpy
 import numpy as np
@@ -18,6 +20,15 @@ from .nodes import Tree
 from .view import FILM
 
 
+class Other(NamedTuple):
+    """Another model that somebody gave besides the one this place is built round. It isn't seen, and stays as it is. Place.copy_of() shows one."""
+
+    name: str
+    whole: object  # what all of it hangs on, an empty at the middle of its floor. Its meshes hang right on that
+    low: np.ndarray  # the corners of it all, in metres
+    high: np.ndarray
+
+
 class Standing:
     """One model that stands in a place, as the place counts: the middle and the size of its box, how far its footprint reaches from there, and the spots where it touches the floor."""
 
@@ -26,6 +37,7 @@ class Standing:
         touches = footing(low, high) if touches is None else np.asarray(touches, float).reshape(-1, 2)
         self.middle, self.size = place.inside((low + high) / 2), float((high - low).max()) / place.unit
         self.wide = float(np.linalg.norm((high - low)[:2])) / 2 / place.unit
+        self.stands = min(self.size, 5 * float(high[2] - low[2]) / place.unit)  # how large it is to whatever lies at its feet, which soon covers something flat
         self.touches = place.inside(np.column_stack([touches, np.zeros(len(touches))]))
 
 
@@ -50,15 +62,31 @@ def empty(low=(-1, -1, 0), high=(1, 1, 2), loop=12.0, fps=24, detail=1.0, seed=0
 
 
 class Place:
-    def __init__(self, name, about, low, high, light="", views=(), models=(), seen_from=None, loop=12.0, fps=24, hidden=(), detail=1.0, seed=0):
+    """What build() gets. Besides what it can do, it knows this, in its own metres and for whoever builds it:
+    size, tall, wide     how large the model is along its longest side, how high it is, and how far its footprint reaches from the middle
+    low, high, middle    the corners of the box it stands in, on a floor at height 0, and the middle of that
+    eye, side, reach     where the main camera is, from how many degrees round it looks, and how far off it stands
+    ankles               how high something may be that lies right in front of the model
+    light                which of the lights under `also` is wanted, or "" for its own
+    loop, frames, fps    how many seconds its loop takes, how many pictures that is, and how many a second
+    detail               how much of the small stuff there is, from 0.1 to 1
+    dice, luck           where chance comes from, as numpy hands it out: the same for every model, and other dice for each
+    model, others        what the model hangs on, where this place carries it, and the other models of the page, where it has a use for them
+    best, note           are to be set: the second of the loop that makes the best picture, and a sentence on how it turned out"""
+
+    def __init__(self, name, about, low, high, light="", views=(), models=(), seen_from=None, loop=12.0, fps=24, hidden=(), detail=1.0, seed=0, held=(), others=()):
         low, high = np.asarray(low, float), np.asarray(high, float)
         self.name, self.about, self.scene = name, about, bpy.context.scene
         self.light = light  # which of its other lights it's built in, as 'by-night', or nothing for its own
         self.fps, self.frames = fps, max(1, round(loop * fps))
         self.loop = self.frames / fps  # seconds, and always a whole number of frames
         self.best = 0.0  # the second of it that makes the best picture
-        self.box, self.unit = (low, high), max(1.0, float((high - low).max()) / about["sizes"][1])
+        large, (least, most) = float((high - low).max()), about["sizes"]
+        self.box, self.unit = (low, high), large / min(max(large, least), most)
         self.dice, self.detail = np.random.default_rng(seed), min(max(detail, 0.1), 1.0)
+        self.luck = np.random.default_rng([seed, zlib.crc32(" ".join(f"{side:.3g}" for side in high - low).encode())])  # dice that fall another way for every model, and for each always the same
+        self.others = [Other(*one) for one in others]
+        self.note = ""  # what whoever asked should read about how it turned out, in a sentence
         self.wanted = set(about["hides"]) if hidden is True else set(hidden or ())
         if unknown := self.wanted - set(about["hides"]):
             raise ValueError(f"{name} hides nothing called {', '.join(sorted(unknown))}. There are: {', '.join(about['hides'])}")
@@ -76,6 +104,7 @@ class Place:
         self.low, self.high = corners.min(0), corners.max(0)
         self.middle = (self.low + self.high) / 2
         self.size, self.tall = float((high - low).max()) / self.unit, float(self.high[2])
+        self.ankles = 0.03 * min(self.size, 5 * self.tall)  # what reaches no higher than this may lie in front of the model, since it hides hardly anything of it, unless that's flat
         self.wide = float(np.linalg.norm((high - low)[:2])) / 2 / self.unit  # from its middle to the farthest corner of its footprint
         self.models = [Standing(self, *one) for one in models or [(low, high)]]  # each by itself, where several stand there at once
         self.eyes = [self.inside(one.at) for one in self.views]
@@ -90,6 +119,13 @@ class Place:
         self.root.empty_display_size = 0.01
         look = self.scene.view_settings
         self.before = dict(world=self.scene.world, view=(look.view_transform, look.look, look.exposure, look.gamma), camera=self.scene.camera)
+        self.model = self.group("carried") if about.get("carries") else None  # what the whole model hangs on, in the pose it's drawn in, where this place moves it
+        self.held = [(ob, ob.parent, ob.matrix_parent_inverse.copy()) for ob in held] if self.model else []
+        if self.held:
+            bpy.context.view_layer.update()
+            for ob, *_ in self.held:
+                ob.parent, ob.matrix_parent_inverse = self.model, self.model.matrix_world.inverted()
+            bpy.context.view_layer.update()
 
     # -- between the scene and the place --------------------------------------------------------------------------------------------------
 
@@ -161,17 +197,20 @@ class Place:
             ahead, aside = off @ way, np.abs(off @ [-way[1], way[0]])
             edge = max(far - self.wide, 0.3 * far)  # where the model begins
             share = np.clip(ahead / edge, 0, 1)
-            line = eye[2] + (0.03 * self.size - eye[2]) * share  # the lowest that this camera looks past here
+            line = eye[2] + (self.ankles - eye[2]) * share  # the lowest that this camera looks past here
             half = np.maximum(self.wide * 1.1 * share, np.maximum(ahead, 0) * FILM / 2 / one.lens * 1.05 * (share < 0.4)) + 0.04 * self.size  # near the camera it's the whole picture
             before = (ahead > -0.04 * far - wide) & (ahead < edge + wide)
             room = np.minimum(room, np.where(before, np.maximum(line, 0) * 0.75 + 1.5 * np.maximum(aside - half - wide, 0), np.inf))
         return room
 
     def headroom(self, points, wide=0.0):
-        """How high something may be at each point of the floor without standing in the model, in front of it in any view, or in its light."""
+        """How high something may be that stands on the ground at each of these points, without standing in the model, in front of it in any view, or in its light."""
+        from .floor import floor
+
         points = np.asarray(points, float)
         off = np.maximum(self.apart(points) - wide, 0)
-        room = np.minimum(0.02 * self.size + 60 * np.maximum(off - 0.12 * self.size, 0), self.sight(points, wide))
+        high = floor(self, points) if hasattr(self, "lies") else 0  # a hill takes some of that already
+        room = np.minimum(0.02 * self.size + 60 * np.maximum(off - 0.12 * self.size, 0), self.sight(points, wide) - np.maximum(high, 0))
         for round, up in self.lit_from:
             way = [math.sin(math.radians(round)), -math.cos(math.radians(round))]
             along, aside = (points[..., :2] - self.middle[:2]) @ way, np.abs((points[..., :2] - self.middle[:2]) @ [-way[1], way[0]])
@@ -182,7 +221,7 @@ class Place:
     def fits(self, points, high, wide=0.0):
         """Which points of the floor have room for something so high and so far across to every side, one size for all or one for each. What hardly reaches the model's ankles
         may lie anywhere."""
-        return (self.headroom(points, wide) > high) | ((np.asarray(high) < 0.025 * self.size) & (np.asarray(wide) < 0.06 * self.size))
+        return (self.headroom(points, wide) > high) | ((np.asarray(high) < 0.8 * self.ankles) & (np.asarray(wide) < 0.06 * self.size))
 
     def room_near(self, spot, high, wide):
         """The nearest spot on the floor to this one where something so high and so far across to every side is in nobody's way."""
@@ -232,6 +271,15 @@ class Place:
         if airy:
             ob["air"] = True
         return ob
+
+    def copy_of(self, other, **where):
+        """Another model that somebody gave, one of place.others, as it stands on the middle of its floor. It shares its meshes, so many of them cost little. Gives back what all of it hangs on."""
+        whole = self.group(other.name, **where)
+        for ob in other.whole.children:
+            one = ob.copy()
+            one.hide_render = one.hide_viewport = False
+            self.stand(one, group=whole)
+        return whole
 
     def group(self, name="group", **where):
         """Something that isn't seen, for things to hang on that move together."""
@@ -350,11 +398,12 @@ class Place:
     def hides(self, name):
         """Whether that one of the things this place can hide is wanted."""
         if name not in self.about["hides"]:
-            raise KeyError(f"{self.name} says nothing about hiding {name}")
+            raise ValueError(f"{self.name}: ABOUT says nothing under hides of {name!r}")
         return name in self.wanted
 
     def hid(self, name, where, when=None):
         """Says that it's there now. where: the object it is, or a place. when: from which second of the loop to which it shows, where that isn't always."""
+        self.hides(name)
         self.found.append(dict(name=name, what=self.about["hides"][name], where=where, when=tuple(float(second) for second in when or (0.0, self.loop))))
 
     def secrets(self, camera=None):
@@ -391,6 +440,9 @@ class Place:
     def leave(self):
         """Takes the whole place away again and gives the scene back as it was."""
         self.done()
+        for ob, parent, inverse in self.held:
+            ob.parent, ob.matrix_parent_inverse = parent, inverse
+        self.held = []
         self.scene.world = self.before["world"]
         self.scene.camera = self.before["camera"]
         look = self.scene.view_settings

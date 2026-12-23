@@ -372,7 +372,7 @@ def bones_in_pairs(m):
     return Known(1 - len(alone) / sided, note=f"alone: {listing(alone, 5)}" if alone else "")
 
 
-@fact("rigging", "Where its first bone is", "how far the bone that carries all the others is from the spot the model stands on. A game moves it by that one", "metres", "read", beware="Many skeletons begin at the hips, and an engine that wants the character at the ground then needs one more")
+@fact("rigging", "Where its first bone is", "how far the bone that carries all the others is from the spot the model stands on. A game moves it by that one", "metres", "read", beware="Many skeletons begin at the hips, and an engine that wants the character at the ground then needs one more", goes_by=("place",))
 def where_its_first_bone_is(m):
     from measure import unit
 

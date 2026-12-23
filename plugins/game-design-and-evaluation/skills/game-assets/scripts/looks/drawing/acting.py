@@ -15,7 +15,7 @@ def acting(opened):
             if len(points) != len(begins):  # something comes or goes, so nobody can tell which point became which
                 break
             gone = np.linalg.norm(points - begins, axis=1)
-            if gone.mean() > best[0]:
+            if gone.mean() > best[0] + 1e-7 * abs(best[0]):  # of two moments that are as far from it the first
                 best = float(gone.mean()), float(share), points, gone
         _, at, points, gone = best
         most = points[gone >= 0.6 * gone.max()] if points is not None and gone.max() > 0 else begins

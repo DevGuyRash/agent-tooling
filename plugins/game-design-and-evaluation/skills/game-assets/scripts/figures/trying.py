@@ -30,7 +30,7 @@ def every_light(ask, models):
 @figure("worlds", "Every background", "your model in every background, each under the name to ask for it by", alone=True, numbers=(),
         needs=lambda ask, models: "" if joined.backgrounds() else "there are no backgrounds here")
 def every_world(ask, models):
-    shots = {name: (scene_of(ask, models[0], name), told["says"]) for name, told in joined.backgrounds().items()}
+    shots = {name: (scene_of(ask, models[0], name), told["says"]) for name, told in joined.backgrounds(endings=False).items()}
     return Stack(heading("Every background", "Name one or more with --world."), Gap(30), named(shots, 2))
 
 

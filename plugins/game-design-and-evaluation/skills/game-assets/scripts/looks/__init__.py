@@ -1,4 +1,5 @@
-"""What a page wears: the ground it stands on, the light that falls there, its colours and its letters. Plain Python.
+"""What a page wears: the ground it stands on, the light that falls there, its colours and its letters. It dresses the page and leaves the models alone: what their surface looks like in a picture is what
+the coats are for (--list skins), and a part of your own can draw a model any way there is (--new part). Plain Python.
 
     looks.dress(models)            the look that suits these models best, made from their own colours
     looks.named("dusk")            one of LOOKS
@@ -7,7 +8,7 @@
 A look is written down as little more than two colours, what the page is made of and what its name is painted in. Everything else follows from those two, so a new look is
 one line in LOOKS and can't come out unreadable: words are moved lighter or darker until they stand out enough from what's under them.
 
-A look can also be a file or a folder beside this one, which is found by lying here and named by its name. It holds LOOK = dict(ground=..., type=..., says="one line for the
+A look can also be a file or a folder beside this one, which is found by lying here and named by its name, or a file of your own that --with brings. It holds LOOK = dict(ground=..., type=..., says="one line for the
 menu") with whatever else a look in LOOKS can have, and these besides:
     letters   the name of a voice, or a voice(...) of its own, with faces out of paper/faces/
     colours   more colours by name, for its own parts
@@ -92,7 +93,7 @@ def known():
     for one in pkgutil.iter_modules(__path__):
         told = getattr(importlib.import_module(f"{__name__}.{one.name}"), "LOOK", None)
         if told:
-            found[one.name] = told
+            found[one.name.replace("_", "-")] = told
     return found
 
 

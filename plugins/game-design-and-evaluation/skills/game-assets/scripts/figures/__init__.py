@@ -1,18 +1,19 @@
-"""Every part a page can be made of. Each is a file of its own in this folder, and one more file is one more part. Plain Python.
+"""Every part a page can be made of. Each is a file of its own in this folder, and one more file is one more part, here or somewhere of your own from where --with brings it. Plain Python.
 
     from . import figure
+    from .around import Fair
     from .kit import SIDES, Gap, Line, Place, Stack, heading
 
     @figure("corners", "From its corners", "all four corners on one floor, where a side hides less", stages=("modelling",))
     def corners(ask, models):  # gives back a box (see paper), for one model or for several
-        places = [Place(model, *SIDES[side], words=side.capitalize()) for model in models for side in ("front left", "back left", "back right", "front right")]
-        return Stack(heading("From its corners", "All at one scale."), Gap(26), Line(places))
+        row = lambda model: Fair(lambda some, most=430: Line([Place(model, *SIDES[side], words=side.capitalize()) for side in some], most=most), ("front left", "back left", "back right", "front right"))
+        return Stack(heading("From its corners", "All at one scale."), Gap(26), *map(row, models))
 
-That's a whole part: show.py fox.glb --parts corners shows it, and --list names it. How the ways of comparing many models are laid out goes in compare/ beside this folder, which
+That's a whole part: show.py fox.glb --parts corners shows it, and --list names it. The tests hold it to what every part has to fulfil, which is in checks/pages.py. How the ways of comparing many models are laid out goes in compare/ beside this folder, which
 is found the same way.
 
 models are the ones the part is to show, each an asking.Model that was read before anything is laid out:
-    name, credit (who made it and how long it took), words, picture (the one it was to match, or "") and picture_size
+    file, name, credit (who made it and how long it took), words, picture (the one it was to match, or "") and picture_size
     size (metres across, deep and tall), reach (from corner to corner), tall (its height as people say it), outline, outline_of(clip)
     clips, each {name, seconds, closes, along, moves, most}: whether it ends as it began, how much of its way is done at each of its moments, how far it goes, and when it's
     farthest from standing still
@@ -20,7 +21,7 @@ models are the ones the part is to show, each an asking.Model that was read befo
     told, everything that was read of it: triangles, bones, colours and more
     earlier, how it looked before: {a stage of making it: another Model}, for what somebody handed over with --earlier
 ask is the page that was asked for, an asking.Page: title, words, sides, clips, skins, columns, rows(how many) and target. view is from where the large pictures are taken, as degrees
-round and up: the side that says most about the first model, unless somebody asked for another. While a part is laid out, ask.paper is the page itself, for what has to be measured first.
+round and up: the side that says most about the first model, unless somebody asked for another, or None where there's nothing to go by. While a part is laid out, ask.paper is the page itself, for what has to be measured first.
 
 A part never opens a file and never waits for a picture. kit.stand() and kit.Line put a model on the page's floor from any side, in any skin of photo.coats and at any moment of a
 movement, and have its picture taken at just the size it's shown. Whatever else a part draws, it draws with the page: see paper. It gets as wide as the page has room for, which is
@@ -46,7 +47,9 @@ What a part can have besides, in @figure(...):
     numbers              the names of the numbers it shows, as facts has them. A part that doesn't say gets all that were asked for, and those take a while to work out
     flat                 whether it can show models that are only pictures as well
 
-A picture that isn't a photograph of a model is an Art, out of photo, wherever a page takes a Shot: a function of your own draws it inside Blender.
+A picture that isn't a photograph of a model is an Art, out of photo, wherever a page takes a Shot: a function of your own draws it inside Blender. So a model can be shown any way there is, as a print in two
+inks or a mosaic. Art("figures.corners:printed", model.file, dict(ink="#c0392b")) has printed(opened, path, dots, quality, engine, ink) write such a picture to that path, so many dots wide and tall.
+photo.taking.Set(opened, quality, engine).take(Shot(model.file, around, up, frame, skin="clay"), dots, path) photographs the model first, for whatever is made out of that.
 
 A module in here that only Blender can open has a name that begins with an underscore.
 """

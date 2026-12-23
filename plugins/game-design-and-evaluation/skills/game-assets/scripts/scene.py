@@ -8,7 +8,7 @@ import sys
 from types import SimpleNamespace
 
 import bpy
-from mathutils import Quaternion
+from mathutils import Matrix, Quaternion, Vector
 import numpy as np
 
 sys.dont_write_bytecode = True
@@ -131,6 +131,40 @@ def load(path, empty=True):
                 obj.parent = whole
         whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
         bpy.context.view_layer.update()
+
+
+def beside(path):
+    """Another game file beside what's open, for whoever does something with it: its surfaces as plain meshes, as they stand in it by themselves and as a game shows them, that hang on one empty at the middle of
+    their floor. Nothing of it is seen. Gives back that empty and the two corners of it all, in metres."""
+    from rigs.coats import as_in_a_game
+
+    scene = bpy.context.scene
+    kinds = "objects", "armatures", "actions", "cameras", "lights", "collections", "shape_keys"
+    before, held = {kind: set(getattr(bpy.data, kind)) for kind in kinds}, {name: getattr(scene, name) for name in ("camera", "world", "frame_start", "frame_end", "frame_current")}
+    rate = scene.render.fps, scene.render.fps_base
+    load(Path(path), empty=False)
+    graph, plain = bpy.context.evaluated_depsgraph_get(), []
+    for ob in [ob for ob in scene.objects if ob not in before["objects"] and ob.type in measure.SOLID and not ob.hide_render]:
+        mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+        plain.append((bpy.data.objects.new(ob.name, mesh), ob.matrix_world.copy()))
+    corners = np.array([place @ Vector(corner) for ob, place in plain for corner in ob.bound_box]) if plain else np.zeros((1, 3))
+    low, high = corners.min(0), corners.max(0)
+    foot, whole = Vector(((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])), bpy.data.objects.new(Path(path).stem, None)
+    made = {whole, *(ob for ob, _ in plain)}
+    bpy.data.batch_remove([block for kind in kinds for block in getattr(bpy.data, kind) if block not in before[kind] and block not in made and kind != "shape_keys"])
+    for name, value in held.items():
+        setattr(scene, name, value) if name != "frame_current" else scene.frame_set(value)
+    scene.render.fps, scene.render.fps_base = rate
+    scene.collection.objects.link(whole)
+    for ob, place in plain:
+        scene.collection.objects.link(ob)
+        ob.parent, ob.matrix_world = whole, Matrix.Translation(-foot) @ place
+    bpy.context.view_layer.update()
+    as_in_a_game([ob for ob, _ in plain])
+    for ob in made:
+        ob.hide_render = ob.hide_viewport = True
+    bpy.context.view_layer.update()
+    return whole, low - np.array(foot), high - np.array(foot)
 
 
 class Clips:

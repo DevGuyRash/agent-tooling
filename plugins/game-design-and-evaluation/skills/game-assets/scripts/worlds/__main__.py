@@ -19,9 +19,12 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path[0] = str(Path(__file__).resolve().parents[1])  # the folder this one lies in, where its neighbours are
 
+import own  # noqa: E402
+from photo.work import Trouble, Works  # noqa: E402
 import run  # noqa: E402
 import worlds  # noqa: E402
 
@@ -34,7 +37,7 @@ def pair(text):
 def parse(argv):
     p = argparse.ArgumentParser(prog="worlds", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("place", nargs="?", help="its name")
-    p.add_argument("model", nargs="?", help="a 3D file to stand in it")
+    p.add_argument("model", nargs="*", help="a 3D file to stand in it. More of them go to a place that does something with them, which those say who have it")
     p.add_argument("--find", metavar="WORDS", help="look for places by what they show, as 'hard light', 'snow' or 'how glass looks'")
     p.add_argument("-o", "--out", metavar="FILE", help="a .png or a .blend")
     p.add_argument("--at", type=float, metavar="SECOND", help="the moment of the loop to show in a picture, its best one unless you say")
@@ -47,13 +50,22 @@ def parse(argv):
     p.add_argument("--fps", type=int, default=24)
     p.add_argument("--hidden", nargs="+", metavar="NAME", help="which of its hidden things are there: all of them unless you say, 'none', or only those named")
     p.add_argument("--detail", type=float, default=1.0, metavar="SHARE", help="how much of the small stuff there is, as leaves, grass and rain. 0.3 suits a machine with little memory")
+    p.add_argument("--seed", type=int, default=0, metavar="N", help="another draw of what's left to chance: where the grass grows, or how something turns out. The same seed gives the same picture")
     p.add_argument("--samples", type=int, default=128, metavar="N", help="how long it looks at every dot")
+    p.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="places of your own to go with these. Such a file is a program, so only name one whose maker you trust")
     p.add_argument("--engine", choices=("cycles", "eevee"), help="cycles draws the light as it is, eevee roughly and fast. The first that this machine's graphics can do unless you say")
-    args = p.parse_args(argv)
+    return p, p.parse_args(argv)
+
+
+def checked(p, args):
+    """The same once what's their own is there, or the end with a word on what's wrong."""
     if args.place and args.place not in worlds.names():
         p.error(f"no place called {args.place}. There are: {', '.join(worlds.names())}")
-    if args.model and not Path(args.model).is_file():
-        p.error(f"{args.model}: no such file")
+    for model in args.model:
+        if not Path(model).is_file():
+            p.error(f"{model}: no such file")
+    if len(args.model) > 1 and not worlds.about(args.place).get("others"):
+        p.error(f"{args.place} takes one model, and has nothing to do with others")
     if bool(args.model) != bool(args.out):
         p.error("a model and -o go together")
     if args.out and Path(args.out).suffix.lower() not in (".png", ".blend"):
@@ -68,11 +80,22 @@ def line(name, why=()):
     told = worlds.about(name)
     small, large = told["sizes"]
     costs = f"{told['costs']['memory']:g} GB, {told['costs']['picture']} s a picture"
-    return f"{name}: {told['says']} Light: {told['light']}. Shows {', '.join(told['shows'])}. {told['seconds']} s loop, {costs}" + (f"  [{', '.join(why)}]" if why else "")
+    others = f" The other models: {told['others']}." if told.get("others") else ""
+    return f"{name}: {told['says']}{others} Light: {told['light']}. Shows {', '.join(told['shows'])}. {told['seconds']} s loop, {costs}" + (f"  [{', '.join(why)}]" if why else "")
 
 
 def main(argv):
-    args = parse(argv)
+    p, args = parse(argv)
+    try:
+        args.own, others = own.told_from(args.own)
+        args.place, *args.model = [*filter(None, [args.place]), *args.model, *others] or [None]
+        with own.brought(args.own):
+            return done(checked(p, args))
+    except (Trouble, ValueError) as error:
+        p.error(str(error))
+
+
+def done(args):
     if args.find:
         found = worlds.find(args.find)
         print("\n".join(line(name, why) for name, why in found) or f"nothing suits that. There are: {', '.join(worlds.names())}")
@@ -86,9 +109,11 @@ def main(argv):
         if lacking := worlds.lacking(args.place):
             print(f"Plainer here than it could be, without {', '.join(lacking)}. show.py --get backgrounds has them")
         return 0
-    ask = dict(vars(args), model=os.path.abspath(args.model), out=os.path.abspath(args.out), hidden=True if args.hidden is None else [] if args.hidden == ["none"] else args.hidden)
-    os.makedirs(os.path.dirname(ask["out"]), exist_ok=True)
-    return run.play(f"import worlds.draw; worlds.draw.main({json.dumps(json.dumps(ask))})")
+    model, *others = map(os.path.abspath, args.model)
+    with tempfile.TemporaryDirectory(prefix="show-") as scratch, Works(Path(scratch), Path(scratch)) as works:
+        ask = dict(vars(args), model=model, others=[(Path(file).stem, works.plain(file)) for file in others], out=os.path.abspath(args.out), hidden=True if args.hidden is None else [] if args.hidden == ["none"] else args.hidden)
+        os.makedirs(os.path.dirname(ask["out"]), exist_ok=True)
+        return run.play(f"import worlds.draw; worlds.draw.main({json.dumps(json.dumps(ask))})")
 
 
 if __name__ == "__main__":

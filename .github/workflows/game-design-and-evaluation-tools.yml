@@ -1,0 +1,124 @@
+name: Game Design & Evaluation tools
+
+# Long tests, which only begin where the scripts, the tests or this file have changed. Whatever passed leaves a mark, and isn't run again with just the same: the scripts, its tests, this file, Blender, Python
+# and the system's image. So a change to a single script runs all of them. A pull request finds its own marks and those of main, and none of another's, so they run on main as well once something is merged.
+# The mark is written after the tests and kept only where the whole job has passed, so what failed or was cancelled leaves none. A run by hand takes no notice of any.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'plugins/game-design-and-evaluation/skills/game-assets/scripts/**'
+      - 'plugins/game-design-and-evaluation/tests/**'
+      - '.github/workflows/game-design-and-evaluation-tools.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/game-design-and-evaluation/skills/game-assets/scripts/**'
+      - 'plugins/game-design-and-evaluation/tests/**'
+      - '.github/workflows/game-design-and-evaluation-tools.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-design-and-evaluation-tools-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: ${{ matrix.tests }} on Blender ${{ matrix.blender }}
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90      # these machines have no graphics card, so the processor draws every picture
+    strategy:
+      fail-fast: false
+      matrix:
+        blender: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["4.5lts", "5.2lts", "latest"]' || '["4.5lts", "latest"]') }}
+        # Files in plugins/game-design-and-evaluation/tests, without their "test_tools_", and which part of them where they take long: see part.py there.
+        tests:
+          - film look motion originals
+          - compare
+          - facts
+          - game 1/2
+          - game 2/2
+          - kinds 1/4
+          - kinds 2/4
+          - kinds 3/4
+          - kinds 4/4
+          - looks 1/2
+          - looks 2/2
+          - own
+          - pieces
+          - rigs
+          - show 1/3
+          - show 2/3
+          - show 3/3
+          - stages 1/2
+          - stages 2/2
+          - trust 1/3
+          - trust 2/3
+          - trust 3/3
+          - worlds
+    steps:
+      - uses: actions/checkout@v6
+      - name: See what these tests go by
+        id: goes
+        env:
+          TESTS: ${{ matrix.tests }}
+          CHANNEL: ${{ matrix.blender }}/stable
+        run: |
+          blender=$(snap info blender | sed -n "s|^ *$CHANNEL: *||p" || true)
+          (
+            echo "Blender ${blender:-that nobody knows, in run $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT}, $(python3 --version), $ImageOS $ImageVersion"
+            git ls-files -s .github/workflows/game-design-and-evaluation-tools.yml
+            cd plugins/game-design-and-evaluation
+            printf 'tests/test_tools_%s.py\n' $TESTS | xargs git ls-files -s skills/game-assets/scripts tests/*/ tests/part.py
+          ) > goes-by.txt
+          head -n 1 goes-by.txt
+          echo "by=$(sha256sum < goes-by.txt | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - name: See whether they passed with just that before
+        id: passed
+        uses: actions/cache@v6
+        with:
+          path: passed
+          key: ${{ matrix.tests }} on ${{ matrix.blender }} by ${{ steps.goes.outputs.by }}
+      - name: Install Blender from the Blender Foundation's snap
+        if: ${{ github.event_name == 'workflow_dispatch' || steps.passed.outputs.cache-hit != 'true' }}
+        run: sudo snap install blender --classic --channel=${{ matrix.blender }}/stable && blender --version
+      - name: Run them
+        if: ${{ github.event_name == 'workflow_dispatch' || steps.passed.outputs.cache-hit != 'true' }}
+        run: |
+          (cd plugins/game-design-and-evaluation/tests && PYTHONDONTWRITEBYTECODE=1 python3 part.py ${{ matrix.tests }})
+          date > passed
+
+  systems:
+    name: Used on ${{ matrix.system }}
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60      # none of these has a graphics card either
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - name: Install the newest Blender where its installer puts it
+        run: |
+          case ${{ runner.os }} in
+            Linux) sudo snap install blender --classic ;;
+            macOS) brew install --quiet --cask blender ;;
+            Windows) choco install blender --yes --no-progress ;;
+          esac
+      - name: Use the page the way somebody there would
+        env:
+          PYTHONDONTWRITEBYTECODE: 1
+        working-directory: plugins/game-design-and-evaluation/tests
+        run: python -m unittest -v test_tools_systems

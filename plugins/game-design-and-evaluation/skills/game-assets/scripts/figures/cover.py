@@ -5,8 +5,8 @@ from facts.say import length
 from photo import bounds, landed, outer
 
 from . import figure
-from .kit import HERO, Drawing, Gap, Row, Stack, Turned, Words, feel, fitted, letters, stand
-from .numbers import cut
+from .kit import HERO, Drawing, Gap, Row, Stack, Turned, Words, feel, letters, stand
+from .numbers import cut, named_across
 
 SEEN = 0.84  # how much of the name has to stay in sight, and
 LEAST = 0.45  # how much of each of its letters
@@ -118,8 +118,7 @@ def small(ask, model, name="", under=""):
 def title(page, model, x, y, width, name, around, up, far, unit, middle, floor, clear=False, most=0.30):
     """The name, as wide as the page and behind the model, as low as it can lie without the model hiding too much of it. clear: whether the model may hide none of it. most: how large
     its letters may get, as a share of the width."""
-    name = cut(page, name, "name", width, 13 if page.wide > 1000 else 20)  # as much of it as can be written large enough to be read
-    size = fitted(name, "name", width * 1.02, width * most, page)
+    name, size = named_across(page, name, width, most)
     wears = page.style("name")
     face = letters.face(wears.face)
     line, whole = letters.line(name, wears.face, wears.spread)

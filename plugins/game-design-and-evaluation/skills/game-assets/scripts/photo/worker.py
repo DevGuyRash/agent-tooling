@@ -12,15 +12,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 from photo import chance, say, taking, upright  # noqa: E402
+import own  # noqa: E402
 import scene  # noqa: E402
 
 
 def why(error):
-    """An error the way somebody can use it: what these commands raise is written to be read, and anything else needs its place too."""
-    if type(error).__name__ in ("Problem", "Nothing") or isinstance(error, (ValueError, FileNotFoundError)) and str(error):
+    """An error the way somebody can use it: what these commands raise is written to be read, and anything else needs its place too. Where it comes out of a file of somebody's own, that's the last line in there."""
+    readable, theirs = type(error).__name__ in ("Problem", "Nothing") or isinstance(error, (ValueError, FileNotFoundError)) and str(error), own.line_in(error)
+    if readable and not theirs:
         return str(error)
     last = traceback.extract_tb(error.__traceback__)[-1]
-    return f"{type(error).__name__}: {scene.plainly(error)} ({Path(last.filename).name}, line {last.lineno})"
+    return f"{str(error) if readable else f'{type(error).__name__}: {scene.plainly(error)}'} ({theirs or f'{Path(last.filename).name}, line {last.lineno}'})"
 
 
 def function(by):
@@ -88,7 +90,7 @@ def take(job):
                         room = drawn(some["model"], one["shot"], one["dots"], rough[0])
                     elif one["kind"] == "Scene":  # each has a world of its own, so it begins with the model as it came
                         room = Staged(Opened(some["model"]), job["quality"], job["engine"])
-                        room.take(Scene(**one["shot"]), one["dots"], rough[0], [job["rigged"][file] for file in one["shot"]["among"]])
+                        room.take(Scene(**one["shot"]), one["dots"], rough[0], [job["rigged"][file] for file in one["shot"]["among"]], [(name, job["plain"][file]) for name, file in one["shot"]["others"]])
                     else:
                         room = room or Set(Opened(some["model"]), job["quality"], job["engine"])
                         room.take(Shot(**{**one["shot"], "frame": tuple(one["shot"]["frame"])}), one["dots"], *rough)
@@ -117,7 +119,7 @@ def film(job):
     if "marks" in told:
         told["marks"] = [SimpleNamespace(**mark) for mark in told["marks"]]
     shoot = moments.shown if "moments" in told else filming.turning if "marks" in told else filming.staged
-    shoot(Opened(told["model"]), told, job["frames"], Path(job["folder"]), job["quality"], job["engine"], lambda i: say("took", done=i))
+    shoot(Opened(told["model"]), told, job["frames"], Path(job["folder"]), job["quality"], job["engine"], lambda i, notes=(): say("took", done=i, notes=list(notes)))
 
 
 def rig(job):
@@ -201,6 +203,7 @@ def memory():
 JOBS = {"read": read, "outside": outside, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about, "quick": quick}
 
 if __name__ == "__main__":
+    own.join()
     for line in sys.stdin:
         asked = json.loads(line)
         if not asked:  # that was all

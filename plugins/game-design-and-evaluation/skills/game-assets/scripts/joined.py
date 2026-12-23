@@ -45,7 +45,7 @@ def measured(model, names, imperial=False, picture=""):
     ]
 
 
-def backgrounds():
-    """The places a model can stand in, as {name: what it says about itself}."""
+def backgrounds(endings=True):
+    """The places a model can stand in, as {name: what it says about itself}. endings: also those that only end another way than one that's there already."""
     worlds = library("worlds")
-    return {name: worlds.about(name) for name in worlds.names()} if worlds else {}
+    return {name: worlds.about(name) for name in worlds.names(endings)} if worlds else {}

@@ -1,5 +1,6 @@
 """What show.py works out before Blender starts: words, lines, colours, places for the camera and what a page is judged by. None of this needs Blender."""
 
+import ast
 import functools
 import hashlib
 import html.parser
@@ -22,12 +23,15 @@ KIT = HERE.parent / "skills" / "game-assets" / "scripts"
 sys.path[:0] = str(KIT), str(HERE / "show"), str(HERE / "compare")
 
 import asking  # noqa: E402
-from facts import limits  # noqa: E402
+from facts import limits, say  # noqa: E402
 import laying  # noqa: E402
 from figures import every  # noqa: E402
-import invented  # noqa: E402
-import laid  # noqa: E402
+import checks  # noqa: E402
+from checks import invented, laid, numbers  # noqa: E402
+import facts  # noqa: E402
 import looks  # noqa: E402
+import own  # noqa: E402
+import packing  # noqa: E402
 import packs  # noqa: E402
 from looks import colour  # noqa: E402
 from paper import Page  # noqa: E402
@@ -48,6 +52,7 @@ class Words(unittest.TestCase):
             self.assertEqual("".join(lines).replace(" ", ""), text.replace(" ", ""))
         self.assertLessEqual(len(letters.balanced(text, "serif", 40, 640)), len(letters.lines(text, "serif", 40, 640)))
         self.assertEqual(letters.balanced("Treasure chest", "serif", 40, 260), ["Treasure", "chest"])  # and no word is broken only to make them even
+        self.assertEqual(letters.lines("Wide", "text", 25, 3), [*"Wide"])  # with no room for a letter each has a line, so that it comes to an end
 
     def test_a_number_stays_with_what_stands_before_it(self):
         self.assertEqual([part for part, _ in letters.pieces("from -12 by GPT-5 and low-poly")], ["from", "-12", "by", "GPT-5", "and", "low-", "poly"])
@@ -199,6 +204,76 @@ class Asked(unittest.TestCase):
             self.assertEqual((asking.swallowed(asked), asked.parts), ([str(fox), str(hen)], ["cover", "numbers"]))
 
 
+class Packed(unittest.TestCase):
+    """The one file that somebody gets who has nothing else, with a Python that has nothing else either."""
+
+    @classmethod
+    def setUpClass(cls):
+        room = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(room.cleanup)
+        cls.home, cls.mark = Path(room.name, "downloads"), Path(room.name, "ran.txt")
+        cls.home.mkdir()
+        packing.pack(cls.home / "one.py")
+
+    def show(self, *args, **env):
+        done = subprocess.run([sys.executable, "one.py", *args], cwd=self.home, env={**os.environ, "MARK": str(self.mark), "SHOW_OWN": str(self.home / "none"), **env}, text=True, capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
+    def test_nothing_that_lies_beside_it_is_ever_run(self):
+        """It may lie where downloads go, beside a program that somebody else has written and called zipfile.py."""
+        ours = {path.stem for path in KIT.iterdir()}
+        for name in {*sys.stdlib_module_names, *ours, "numpy", "bpy", "mathutils", "yaml"} - {"show-anywhere"}:
+            (self.home / f"{name}.py").write_text(f"import os\nwith open(os.environ['MARK'], 'a') as file:\n    file.write('{name} ')\n", encoding="utf-8")
+        self.assertIn("ember", self.show("--list", "looks"))
+        self.assertIn("ABOUT", self.show("--new", "place"))
+        self.assertFalse(self.mark.exists(), self.mark.exists() and self.mark.read_text(encoding="utf-8"))
+
+    def test_it_needs_nothing_that_python_does_not_bring(self):
+        """Whatever has to have numpy runs inside Blender, which brings it."""
+        lacks = self.home.parent / "lacks"
+        lacks.mkdir()
+        (lacks / "numpy.py").write_text("raise ImportError('there is no numpy here')\n", encoding="utf-8")
+        for asked in ("--help",), ("--list",), ("--list", "numbers"), ("--list", "worlds"), ("--packs",), ("--new", "place"), ("--new", "number", "mine.py"), ("--list", "numbers", "--with", "mine.py"):
+            with self.subTest(asked):
+                self.assertTrue(self.show(*asked, PYTHONPATH=os.pathsep.join([str(lacks), os.environ.get("PYTHONPATH", "")])))
+
+
+class Beginnings(unittest.TestCase):
+    def test_one_can_be_read_wherever_it_lies(self):
+        """Its first lines name it as it's typed in a command, and under Windows there are backslashes in that."""
+        for way, sep, typed in (r"C:\Users\new\yard.py", "\\", "C:/Users/new/yard.py"), (r"..\my things\yard.py", "\\", '"../my things/yard.py"'), ("odd\\name/yard.py", "/", "odd\\name/yard.py"):
+            for kind in own.KINDS:
+                with self.subTest(kind=kind, way=way), tempfile.TemporaryDirectory() as folder, mock.patch.object(own, "near", lambda _: way), mock.patch.object(own.os, "sep", sep), mock.patch.object(own, "COMMAND", "show me.py"):
+                    file = Path(folder, "yard.py")
+                    own.begun(kind, file)
+                    text = file.read_text(encoding="utf-8")
+                    compile(text, "yard.py", "exec")
+                    self.assertRegex(ast.get_docstring(ast.parse(text)), rf'(?m)^ +python3 "show me\.py" .*{re.escape(typed)}')
+                    self.assertIn(typed.replace("\\", "\\\\"), text)  # since that's what somebody copies
+
+
+class Rounded(unittest.TestCase):
+    def test_a_number_has_no_more_figures_than_say_something(self):
+        for value, unit, says in (7.288469195401093, "count", "7.29"), (7.288469195401093, "", "7.29"), (1234567, "count", "1,234,567"), (True, "", "yes"), ([0.123456, 2], "", "0.123, 2"), ("oak", "", "oak"), (0, "count", "0"):
+            self.assertEqual(say.UNITS[unit](value, False), says)
+
+
+class Held(unittest.TestCase):
+    def test_a_number_that_comes_out_otherwise_or_loses_one_of_its_parts_is_found(self):
+        one = facts.FACTS["size"]
+        self.assertEqual(numbers.differs(one, [1.0, 2.0], [2.0, 4.0], 2, "twice as large"), [])
+        self.assertRegex(" ".join(numbers.differs(one, [1.0, 2.0], [1.0, 2.5], 1, "the second time")), r"it's 2 .*, and 2\.5 where it should be 2: the second time")
+        self.assertRegex(" ".join(numbers.differs(one, 1.0, None, 1, "the second time")), "it's 1 .*, and None")
+        self.assertEqual(numbers.differs(one, [1.0, 2.0], [1.0], 1, "the second time"), ["it's a list of 2, and of 1 the second time"])
+
+    def test_a_hint_is_said_and_stops_nobody(self):
+        lines, found = [], [("it moves", [checks.Hint("nothing in it does")]), ("it can be seen", ["it's too dark", checks.Hint("and small")]), ("it's lit", [])]
+        with mock.patch.object(checks, "check", lambda *_: iter(found)):
+            self.assertEqual(checks.told(["ember"], None, lines.append), ["ember: it's too dark"])
+        self.assertEqual("\n".join(lines).splitlines()[1:], ["  hint   it moves", "           nothing in it does", "  wrong  it can be seen", "           it's too dark", "           and small", "  ok     it's lit"])
+
+
 class Again(unittest.TestCase):
     def works(self, engine, does, **more):
         """Works that somebody asked to draw with that engine, whose Blenders do what this says. It's given the job and what to tell with, and gives back whether it's still there."""
@@ -264,9 +339,28 @@ class Again(unittest.TestCase):
 
         works = self.works("auto", does)
         works.at_once = 2
-        with mock.patch.object(work.Works, "__exit__", lambda *_: stopped.set()), self.assertRaises(KeyboardInterrupt):
+        whole = work.Works.__exit__
+        with mock.patch.object(work.Works, "__exit__", lambda works, *_: (whole(works), stopped.set())), self.assertRaises(KeyboardInterrupt):
             works.together([dict(kind="film", frames=[0]), dict(kind="film", frames=[1])], lambda *_: None)
         self.assertEqual(begun, [[0], [1]])
+
+    def test_a_ctrl_c_is_heard_under_windows_however_long_a_blender_takes(self):
+        """There nobody can interrupt a wait, so none that the main program is held up by may last longer than somebody at the keyboard likes to wait."""
+        waits, whole = [], threading.Condition.wait
+
+        def wait(condition, timeout=None):
+            began = time.monotonic()
+            try:
+                return whole(condition, timeout)
+            finally:
+                if threading.current_thread() is threading.main_thread():
+                    waits.append(time.monotonic() - began)
+
+        works = self.works("auto", lambda job, heard: time.sleep(2.5) or True)
+        with mock.patch.object(threading.Condition, "wait", wait):
+            self.assertEqual(works.together([dict(kind="film", frames=[0])], lambda *_: None), [])
+        self.assertGreater(len(waits), 3)
+        self.assertLess(max(waits), 1.5)
 
     def test_whether_it_can_draw_as_a_game_does_is_asked_once(self):
         """A Blender that ends over it has answered as well. No other is asked after it, whatever it's to draw, and none is kept from a card that Cycles can use."""

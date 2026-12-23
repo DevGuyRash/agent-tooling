@@ -3,6 +3,7 @@ has put it. GitHub runs this on Linux, on a Mac and on Windows. Nothing in here 
 
 import os
 from pathlib import Path
+import shutil
 import signal
 import struct
 import subprocess
@@ -20,10 +21,12 @@ v -0.5 0 0.5\nv 0.5 0 0.5\nv 0.5 0 -0.5\nv -0.5 0 -0.5\nv -0.5 1 0.5\nv 0.5 1 0.
 usemtl grün
 f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8
 """
-# Somebody at a keyboard of their own: waits until there's a Blender, and then presses Ctrl-C. On Windows that reaches everything in a window, so it has to happen in a window of its own.
+# Somebody at a keyboard of their own: waits until there's a Blender, and then presses Ctrl-C. On Windows that reaches everything in a window, so it has to happen in a window of its own. And whoever runs
+# this may have been started without a Ctrl-C, as a shell does with what runs in the background, and would pass that on. So it's switched on first.
 IMPATIENT = """
-import os, signal, subprocess, sys, time
+import ctypes, os, signal, subprocess, sys, time
 sign, *command = sys.argv[1:]
+ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
 signal.signal(signal.SIGINT, lambda *_: None)
 running = subprocess.Popen(command, stdout=open(sign + ".said", "wb"), stderr=subprocess.STDOUT)
 while running.poll() is None and not os.path.exists(sign):
@@ -60,6 +63,8 @@ class Anywhere(unittest.TestCase):
         cls.env = dict(os.environ, TMPDIR=str(cls.scratch), TEMP=str(cls.scratch), TMP=str(cls.scratch))
         (cls.home / "Grüner Würfel.obj").write_text(CUBE, encoding="utf-8")
         (cls.home / "Grüner Würfel.mtl").write_text("newmtl grün\nKd 0.1 0.8 0.2\n", encoding="utf-8")
+        for name in "json", "base64", "tempfile", "zipfile", "numpy", "show", "own", "facts":  # as they may lie in anybody's downloads. None of them may run, whichever way the script is started
+            (cls.home / f"{name}.py").write_text("raise SystemExit('something was run that lies beside the script')\n", encoding="utf-8")
         done = subprocess.run([sys.executable, SCRIPTS / "show.py", "--pack", cls.home / "show anywhere.py"], capture_output=True, text=True, encoding="utf-8", timeout=300)
         if done.returncode:
             raise AssertionError(done.stdout + done.stderr)
@@ -100,6 +105,23 @@ class Anywhere(unittest.TestCase):
         page = (self.home / "Meine Seite.html").read_text(encoding="utf-8")
         self.assertIn("<title>grüner würfel</title>", page.lower())
 
+    def test_something_of_ones_own_is_begun_checked_and_shown(self):
+        """Named in the command, or from the folder for what's to be there every time."""
+        (self.home / "Eigene Dinge" / "neu").mkdir(parents=True)
+        for kind in "place", "look", "part", "number":
+            self.show("--new", kind, f"mein_{kind}.py")
+            self.show("--new", kind, os.path.join("Eigene Dinge", "neu", f"unser_{kind}.py"))
+            self.assertIn(f'python3 "show anywhere.py" --check "Eigene Dinge/neu/unser_{kind}.py"', (self.home / "Eigene Dinge" / "neu" / f"unser_{kind}.py").read_text(encoding="utf-8"))
+        self.assertRegex(self.show("--check", "mein_look.py", "mein_part.py", os.path.join("Eigene Dinge", "neu", "unser_number.py")), r"(?m)^ready$")
+        self.show("Grüner Würfel.obj", "-o", "Eigenes.png", "--with", "mein_place.py", "mein_look.py", "mein_number.py", "--world", "mein-place", "--look", "mein-look", "--parts", "scene", "numbers", *SMALL)
+        self.assertEqual(shown(self.home / "Eigenes.png")[0], 480)
+        own = self.home / "immer da"
+        own.mkdir()
+        shutil.copy(self.home / "mein_look.py", own)
+        self.env["SHOW_OWN"] = str(own)
+        self.addCleanup(self.env.pop, "SHOW_OWN")
+        self.assertRegex(self.show("--list", "looks"), r"(?m)^mein-look ")
+
     def test_a_film(self):
         self.show("Grüner Würfel.obj", "-o", "Mein Film.mp4", "--seconds", "0.5", "--fps", "6", "--quality", "draft", "--wide", "240")
         film = (self.home / "Mein Film.mp4").read_bytes()
@@ -136,29 +158,40 @@ class Anywhere(unittest.TestCase):
         self.assertEqual((self.home / "Zwilling.png").read_bytes(), first)
         self.assertEqual(sum(path.name.lower().startswith("zwilling") for path in self.home.glob("*.png")), 2)
 
-    def test_stopping_halfway_leaves_nothing_running(self):
-        sign, command = self.home / "jetzt", [sys.executable, "show anywhere.py", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"]
+    def test_stopping_leaves_nothing_running_whatever_moment_it_is(self):
+        self.show("--new", "place", "hof.py")
+        for moment, says, *asked in (("while the model is read", "reading 1 model", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"),
+                                     ("while a picture is drawn", "taking ", "Grüner Würfel.obj", "-o", "Halb.png", "--quality", "best", "--wide", "3000"),
+                                     ("while a background is checked", "it works on every system", "--check", "hof.py")):
+            with self.subTest(moment):
+                self.stopped(says, *asked)
+
+    def stopped(self, says, *asked):
+        """Begins that, stops it a few seconds after it has said so, and sees that everything has ended then."""
+        sign, command = self.home / f"jetzt{len(list(self.home.glob('*.said')))}", [sys.executable, "show anywhere.py", *asked]
         mine = lambda: [how for how in programs().values() if str(self.scratch) in how and "worker.py" in how]
+        told = lambda: Path(f"{sign}.said").read_text(encoding="utf-8", errors="replace") if Path(f"{sign}.said").exists() else ""
         if WINDOWS:
             running = subprocess.Popen([sys.executable, "-c", IMPATIENT, str(sign), *command], cwd=self.home, env=self.env, creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))  # what runs in the background may have been told to ignore it, and would pass that on
             with open(f"{sign}.said", "wb") as said:
                 running = subprocess.Popen(command, cwd=self.home, env=self.env, stdout=said, stderr=subprocess.STDOUT)
-        for _ in range(600):
-            if mine() or running.poll() is not None:
+        for _ in range(900):
+            if says in told() and mine() or running.poll() is not None:
                 break
             time.sleep(0.2)
-        self.assertTrue(mine(), "there never was a Blender")
+        self.assertTrue(mine(), f"there never was a Blender. {told()}")
         time.sleep(3)
         sign.touch() if WINDOWS else running.send_signal(signal.SIGINT)
+        began = time.monotonic()
         try:
             running.wait(90)
         except subprocess.TimeoutExpired:
-            self.fail("it goes on working, a minute and a half after somebody stopped it")
-        said = Path(f"{sign}.said").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("stopped", said)
-        self.assertNotIn("Traceback", said)
+            self.fail(f"it goes on working, a minute and a half after somebody stopped it. {told()}")
+        self.assertLess(time.monotonic() - began, 30, "it takes its time to stop")
+        self.assertIn("stopped", told())
+        self.assertNotIn("Traceback", told())
         self.assertEqual(mine(), [])
         self.assertEqual(self.left(), [])
         self.assertFalse((self.home / "Halb.png").exists())

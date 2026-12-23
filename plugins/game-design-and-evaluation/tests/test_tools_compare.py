@@ -25,8 +25,8 @@ import compare  # noqa: E402
 from compare import cards  # noqa: E402
 import facts  # noqa: E402
 from figures import every, numbers  # noqa: E402
-import invented  # noqa: E402
-import laid  # noqa: E402
+from checks import invented  # noqa: E402
+from checks import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 from photo import Shot  # noqa: E402

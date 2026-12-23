@@ -15,6 +15,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ties import even, highest
+
 from .colours import LUMA
 
 MANY = 40_000  # points spread over a model's surface. More of them change no choice, only the time it takes
@@ -424,10 +426,10 @@ def outermost(points, ways=240):
 def farthest(points, ways, strip=8192):
     """Which point sticks out farthest in each of so many directions, by its number. A strip of them at a time, since a master can have millions, and of a size that stays close to the processor, which is
     several times as fast."""
-    toward, each = around(ways), np.arange(ways)
+    toward, each, large = around(ways), np.arange(ways), float(np.abs(points).max(initial=0)) * 2
     best, far = np.zeros(ways, int), np.full(ways, -np.inf)
     for start in range(0, len(points), strip):
-        reach = toward @ points[start : start + strip].T
+        reach = even(toward @ points[start : start + strip].T, large)
         at = reach.argmax(1)
         reach = reach[each, at]
         best, far = np.where(reach > far, at + start, best), np.maximum(far, reach)
@@ -818,11 +820,10 @@ def _with_neighbours(places):
 
 
 def ranked(values, area):
-    """Values as the share of the surface that has less, so that one wild spot can't drown the rest."""
-    order = np.argsort(values)
-    out = np.empty(len(values))
-    out[order] = np.cumsum(area[order])
-    return out
+    """Values as the share of the surface that has less, so that one wild spot can't drown the rest. What's equal has equal ranks, in the middle of what they share."""
+    _, group = np.unique(even(values), return_inverse=True)
+    much = np.bincount(group.reshape(-1), area)
+    return (np.cumsum(much) - much / 2)[group.reshape(-1)]
 
 
 def bends(normals, mean):
@@ -938,7 +939,7 @@ def _spots(model, most=8):
     for _ in range(most):
         total = np.bincount(cell, left * model.area)
         score = total / area * np.minimum(1, total / max(np.quantile(total, 0.9), 1e-12)) ** 0.5  # rich, and enough of it to fill a picture
-        best = int(score.argmax())
+        best = highest(score)
         near = np.linalg.norm(p - centers[best], axis=1) < reach
         if score[best] <= 0.25 or near.sum() < 12:
             break

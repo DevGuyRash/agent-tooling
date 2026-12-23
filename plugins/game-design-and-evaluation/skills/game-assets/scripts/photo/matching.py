@@ -11,6 +11,7 @@ import numpy as np
 from facts.colour import on_screen
 from facts.fact import Unsure
 import picture
+import ties
 
 from . import axes, chance, seeing
 
@@ -162,7 +163,8 @@ def side(model, points, part, ink, look, alone=False):
     best = max(scores.values())
     if best < HALF - 0.1:
         return 0, 4, best, 0.0
-    likely = sorted((way for way in ways if scores[way] > best - 0.07), key=lambda way: -scores[way] + 0.0001 * abs(way[0]))[: 3 * MANY]
+    likely = [way for way in ways if scores[way] > best - 0.07]
+    likely = [likely[i] for i in ties.highest_first([scores[way] - 0.0001 * abs(way[0]) for way in likely])[: 3 * MANY]]
     few = []
     for way in likely:  # of neighbours one is enough to tell their colours by
         if all(abs((way[0] - other[0] + 180) % 360 - 180) >= 30 or abs(way[1] - other[1]) >= 25 for other in few) and len(few) < MANY:
@@ -171,9 +173,9 @@ def side(model, points, part, ink, look, alone=False):
     for way in few:
         other, mean = look(way)
         same[way] = painted(tints, mean, figure & other) if (figure & other).any() else -1.0
-    around, up = best = max(few, key=lambda way: outline(*way) + 0.6 * same[way] - (0.15 if alone else 0.02) * abs(way[0]) / 180)
+    around, up = best = ties.best(few, lambda way: outline(*way) + 0.6 * same[way] - (0.15 if alone else 0.02) * abs(way[0]) / 180)
     near = {(around + a, max(up + b, 0)): outline(around + a, max(up + b, 0)) - 0.0004 * (abs(a) + abs(b)) for a in range(-15, 16, 5) for b in (-10, -5, 0, 5, 10)}
-    around, up = max(near, key=near.get)
+    around, up = ties.best(near, near.get)
     return (around + 180) % 360 - 180, up, alike(figure, stencil(*seen(points, around, up, far))), same[best]
 
 

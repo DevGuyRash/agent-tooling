@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 
 import asking
+import checks
 import look
 import menu
 import packs
@@ -14,8 +15,11 @@ LEAST = (4, 5)  # the oldest Blender these commands are meant for
 FACES = "serif", "black", "bold", "text", "strong"
 
 
-def check(files, tell):
-    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without."""
+def check(files, things, tell):
+    """Says it line by line, the way somebody can act on it. Gives back 1 where something is missing that a page can't do without. files: models, or names of what there is to choose from. things: more
+    such names, of somebody's own."""
+    ours = [one for one in files if checks.kinds(one) and not Path(one).exists()]
+    things, files = [*ours, *things], [one for one in files if one not in ours]
     lacks = []
     for name in FACES:
         try:
@@ -49,8 +53,9 @@ def check(files, tell):
             lacks.append(f"Blender {'.'.join(map(str, LEAST))} or newer. Yours is {'.'.join(map(str, version))}")
         if files:
             lacks += models(files, works, tell)
+        lacks += checks.told(things, works, tell)
     for one in lacks:
-        tell(f"missing: {one}")
+        tell(f"{'wrong' if one.partition(':')[0] in things else 'missing'}: {one}")
     tell("ready" if not lacks else "not ready")
     return 1 if lacks else 0
 

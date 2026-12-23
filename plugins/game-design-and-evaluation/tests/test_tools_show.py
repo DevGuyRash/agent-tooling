@@ -194,6 +194,31 @@ class Show(unittest.TestCase):
         self.assertLessEqual(worst, 6)  # what a graphics card adds up in another order comes out a step or two apart, in few places
         self.assertLess(mean, 0.05)
 
+    def test_a_model_a_hundred_times_as_large_gets_the_same_page_with_every_length_a_hundred_times_as_long(self):
+        for folder, much in ("small", 0.1), ("large", 10):
+            (self.work / folder).mkdir()
+            corners = [(x * much, y * much, z * much) for y in (0, 2) for x, z in ((-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5))]
+            (self.work / folder / "Block.obj").write_text("".join("v %g %g %g\n" % corner for corner in corners) + "f 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n", encoding="utf-8")
+            self.show(f"{folder}/Block.obj", "-o", f"{folder}.html", "--parts", "cover", "around", "numbers", "--numbers", "size", "triangles", "draws", "--view=30,18", "--role", "prop", "--look", "white", *QUICK)
+        metres = {"mm": 0.001, "cm": 0.01, "m": 1, "km": 1000}
+
+        def told(page, much):
+            """Its words, with every length in metres and divided by that."""
+            return [re.sub(r"([\d.]+) (mm|cm|m|km)\b", lambda found: f"{float(found[1]) * metres[found[2]] / much:.3g}", line) for line in self.words(page)]
+
+        self.assertIn("0.2", told("small.html", 1))
+        self.assertEqual(told("small.html", 0.1), told("large.html", 10))
+        self.assertEqual(self.pictures("small.html"), self.pictures("large.html"))
+
+    def test_several_models_the_other_way_round_get_the_same_pictures_and_words(self):
+        asked = "--view=30,18", "--parts", "around", "numbers", "--numbers", "size", "triangles", "draws", "--look", "white", "--title", "Three things", *QUICK
+        files = ["Crate.glb", "Other.glb", "Dice.glb"]
+        self.show(*files, "-o", "forth.html", *asked)
+        self.show(*reversed(files), "-o", "back.html", *asked)
+        for what in self.words, self.pictures:
+            self.assertEqual(sorted(what("forth.html")), sorted(what("back.html")))
+            self.assertNotEqual(what("forth.html"), what("back.html"))
+
     def test_each_side_is_where_it_says_it_is(self):
         self.show("Dice.glb", "-o", "dice.png", *SIX)
         self.assertEqual(self.six("dice.png"), ["blue", "green", "red", "yellow", "cyan", "magenta"])

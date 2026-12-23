@@ -14,6 +14,8 @@ from typing import Callable, NamedTuple
 
 import numpy as np
 
+from ties import highest
+
 from . import choosing, framing, places, reading, viewing
 from .moves import Track
 from .repertoire import Turn
@@ -99,7 +101,7 @@ class Guide:
             return points
         off = np.linalg.norm(model.points - np.asarray(wanted[:3], float), axis=1)
         near = np.flatnonzero(off < (wanted[3] if len(wanted) > 3 else places.NEAR * model.size))
-        return near if len(near) else np.array([off.argmin()])
+        return near if len(near) else np.array([highest(-off)])
 
     def asked(self, found):
         """The places somebody asked for: a kind of them or one by its name, a part of the model by its name, or a spot."""
@@ -159,7 +161,7 @@ class Guide:
         seen, kept, least = [self.shows(stretch.look(stretch.best)) for stretch in stretches], [], 0.0 if self.told.every else least
         while len(kept) < len(seen):
             news = [-2.0 if i in kept else self.known.news(one) for i, one in enumerate(seen)]
-            best = int(np.argmax(news))
+            best = highest(news)
             if news[best] < least:
                 break
             kept.append(best)
@@ -208,7 +210,7 @@ class Guide:
     def revealed(self, move):
         """When a movement has changed the model most, and which points can be seen from outside then."""
         if move.name not in self.brings:
-            when = int((np.linalg.norm(move.spots - self.rough.points, axis=2) @ self.rough.area).argmax())
+            when = highest(np.linalg.norm(move.spots - self.rough.points, axis=2) @ self.rough.area)
             posed = replace(self.rough, tips=reading.outermost(move.spots[when]))
             far, seen = viewing.circle(posed, self.room.shape, 15, 50.0), np.zeros(self.sides.shape, bool)
             for around in range(0, 360, 45):
@@ -340,9 +342,9 @@ class Guide:
             area = np.bincount(label[some], cubes.area[some])
             if area.max() < least:
                 break
-            group, much = label == area.argmax(), float(area.max())
+            group, much = label == highest(area), float(area.max())
             spots = cubes.at[group]
-            middle = spots[np.linalg.norm(spots - spots.mean(0), axis=1).argmin()]
+            middle = spots[highest(-np.linalg.norm(spots - spots.mean(0), axis=1))]
             reach = np.clip(np.linalg.norm(np.ptp(spots, axis=0)) / 2, places.NEAR * model.size, 0.32 * model.size)
             points = np.flatnonzero(group[cubes.of] & (np.linalg.norm(model.points - middle, axis=1) < reach) & ~self.shown.all(0))
             stretch = None
@@ -399,7 +401,7 @@ class Guide:
             across, shows = np.linalg.norm(off - (off @ way)[..., None] * way, axis=2).mean(0), np.maximum(model.normals[few] @ way, 0)
             likes = float(np.interp(min(around, 360 - around), [0, 60, 120, 180], [1, 1, 0.75, 0.6]))
             marks.append(float((across * shows) @ model.area[few]) * likes)
-        around, lens = 15.0 * int(np.argmax(marks)) if room.around is None else room.around, room.lens or 55.0
+        around, lens = 15.0 * highest(marks) if room.around is None else room.around, room.lens or 55.0
         reach = np.concatenate([reading.outermost(spots[points], 120) for spots in move.spots])
         eye, up = framing.stand(reach, around, 8.0 if room.up is None else room.up, lens, room.shape, (0.07, 0.07, 0.07, 0.09), room.floor)
         return Look(eye.at - eye.turn[:, 2] * eye.far, around, up, lens, eye.far)
@@ -414,7 +416,7 @@ class Guide:
             new = apart[chosen].min(0)
             if new.max() <= max(0.22 * apart.max(), 0.008 * self.rough.size) and len(chosen) > 1:
                 break
-            chosen.append(int(new.argmax()) if new.max() > 0 else (len(poses) - 1) // 2)
+            chosen.append(highest(new) if new.max() > 0 else (len(poses) - 1) // 2)
         return [when / (len(poses) - 1) for when in sorted(set(chosen))]
 
     def opens(self, move):
@@ -427,7 +429,7 @@ class Guide:
         area = np.bincount(label[new], cubes.area[new])
         if area.max() < 0.015:
             return []
-        points = np.flatnonzero((label == area.argmax())[cubes.of] & (shown & ~self.shown).any(0))
+        points = np.flatnonzero((label == highest(area))[cubes.of] & (shown & ~self.shown).any(0))
         if len(points) < 8:
             return []
         spots = move.spots[when][points]
@@ -547,7 +549,7 @@ class Guide:
         if hold:
             by = way * np.maximum(np.abs(at) + reach - 0.96, 0) * (reach < 0.9)
         else:
-            by = way * np.where(np.arange(2) == np.abs(at).argmax(), -np.maximum(1.05 + reach - np.abs(at), 0), 0)
+            by = way * np.where(np.arange(2) == highest(np.abs(at)), -np.maximum(1.05 + reach - np.abs(at), 0), 0)
         return look._replace(aim=look.aim + look.eye.turn[:, :2] @ (by * half))
 
 

@@ -28,6 +28,7 @@ These commands in [scripts](scripts) do what eyes and hands can't. All but the f
     python3 scripts/show.py game/Fox.glb --words "their words" --match design.png --photo   the page to show them, with their picture beside your model, and the finished picture by itself. Your viewer shrinks a page made for a person until you can't read it, so to check it run this again with --eyes agent -o Fox-to-read.png at the end
     python3 scripts/show.py Before=theirs.glb After=game/Fox.glb          any number of models side by side, from the same places and on the same scales
     python3 scripts/show.py Fox.blend --inspect                           all round it and up close, on numbered sheets that stay beside the file, so everybody you hand part of this to sees the same
+    python3 scripts/show.py --new place                                   how to write a background of your own for these pages, and likewise a look, a part or a number. With the name of a file it writes a beginning that works
     python3 scripts/show.py Fox.blend --stage uv texturing                the stages you are working on, each with its pictures and numbers, in sizes you can read. --list stages names all of them
     python3 scripts/run.py build.py                                       a Blender script of your own, run the way these run theirs, with its error last
     python3 scripts/facts Fox.blend --log sculpting by="who you are"      a note beside the model that you begin this stage now, so that the page can show how long each one took

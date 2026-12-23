@@ -1,6 +1,35 @@
-"""What is wrong with how the words of a page lie, for tests that lay pages out."""
+"""What is wrong with how a page is laid out, found without drawing it. Plain Python."""
 
 import itertools
+import math
+
+import asking
+import laying
+from photo import Shot
+
+
+def wrong(page, many=1):
+    """Everything that nobody should have to see, a sentence for each. many: how many models are on it, since the names in a photograph of a crowd may be small, and stand in a list as well."""
+    if not math.isfinite(page.tall) or not 0 < page.tall < 400_000:
+        yield f"the page is {page.tall} units tall"
+        return
+    off, hits = faults(page)
+    yield from (f"{text!r} runs off the page" for text in off)
+    yield from (f"{one!r} lies on {other!r}" for one, other in hits)
+    yield from (f"a line {thick:g} thick runs through {text!r}" for text, thick in crossed(page))
+    least = 9 if page.wide > 1000 or many > asking.MANY else 14  # a phone shows it at half its size
+    for mark in page.marks:
+        if not all(math.isfinite(value) for name in ("x", "y", "wide", "tall") if isinstance(value := getattr(mark, name, 0), (int, float))):
+            yield f"{mark.kind} lies nowhere"
+        elif mark.kind == "words" and mark.size < least:
+            yield f"{mark.text[:60]!r} is {mark.size:.1f} units large, which is too small to read"
+        elif mark.kind == "picture" and isinstance(mark.source, Shot) and not mark.cut and (mark.x < -2 or mark.x + mark.wide > page.wide + 2):
+            yield f"the picture of {mark.says!r} runs off the page"
+    if page.wide > 1000:  # somebody may want it in pieces that a viewer doesn't shrink
+        for cut, _ in laying.sheets(page, 2000)[1:]:
+            for mark in page.marks:
+                if mark.kind == "words" and mark.z not in (0, -1, -10) and mark.box()[1] + 5 < cut < mark.box()[3] - 5:
+                    yield f"where a long page goes on in another picture, it's cut through {mark.text!r}"
 
 
 def lines(page):

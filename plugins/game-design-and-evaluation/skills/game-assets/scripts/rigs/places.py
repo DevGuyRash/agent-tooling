@@ -13,6 +13,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ties import even, highest, highest_first
+
 from .reading import bends, joined, ranked
 from .repertoire import WHOLE
 
@@ -192,7 +194,8 @@ class Search:
     def find(self):
         """Every place that something speaks for, the best of each kind first."""
         found = [*self.named(), *self.ground(), *self.glow(), *self.details(), *self.thin(), *self.pieces(), *self.stuffs(), *self.ends(), *self.lines()]
-        return sorted(found, key=lambda place: (list(KINDS).index(place.kind), -place.worth))
+        found = [found[i] for i in highest_first([place.worth for place in found])]
+        return sorted(found, key=lambda place: list(KINDS).index(place.kind))
 
     # --- what the searches share ---------------------------------------------------------------------------------------------------------
 
@@ -202,7 +205,7 @@ class Search:
         spots, facing = model.points if spots is None else spots, model.normals if facing is None else facing
         weight = model.area[points] * (0.2 + model.worth[points])
         at = weight @ spots[points] / weight.sum()
-        at = spots[points][np.linalg.norm(spots[points] - at, axis=1).argmin()]  # on the surface, and not in the hollow of a hand
+        at = spots[points][highest(-np.linalg.norm(spots[points] - at, axis=1))]  # on the surface, and not in the hollow of a hand
         way, outward = weight @ facing[points], at - model.middle
         much = np.linalg.norm(way)
         if much > 0.15 * weight.sum():
@@ -226,7 +229,7 @@ class Search:
         """The cubes with the highest scores that lie well apart from each other, with their scores."""
         score, found = np.where(np.isfinite(score), score, 0).astype(float) * self.open, []
         while len(found) < many and score.max() > 0:
-            i = int(score.argmax())
+            i = highest(score)
             found.append((i, float(score[i])))
             score[np.linalg.norm(self.cubes.at - self.cubes.at[i], axis=1) < apart] = 0
         return found
@@ -254,7 +257,7 @@ class Search:
             if len(names) > 1 and len(points):
                 shares = np.bincount(kind[points] + 1, much, len(names) + 1)
                 if shares[1:].max() > 0:
-                    return names[int(shares[1:].argmax())]
+                    return names[highest(shares[1:])]
         return ""
 
     def part(self, points, wanted):
@@ -289,7 +292,7 @@ class Search:
                 mine = told & (sides == side)
                 label = self.cubes.groups(self.cubes.sum(mine * 1.0) > 0)[self.cubes.of]
                 groups = [np.flatnonzero(mine & (label == one)) for one in np.unique(label[mine])]
-                for points in sorted(groups, key=lambda points: -model.area[points].sum())[: 1 if side else 4]:
+                for points in [groups[i] for i in highest_first([model.area[points].sum() for points in groups])[: 1 if side else 4]]:
                     reach = float(np.linalg.norm(np.ptp(np.quantile(model.points[points], (0.03, 0.97), 0), axis=0))) / 2
                     name = (side or self.side(model.points[points, 0].mean() - model.middle[0])) + kind
                     size = np.clip(reach * (2.6 if kind == "eye" else 1.15), 0.012 * model.size, 0.11 * model.size)
@@ -370,7 +373,7 @@ class Search:
         border meet."""
         model, closer, found = self.model, self.closer, []
         shares = np.bincount(closer.stuff[closer.stuff >= 0], model.area[closer.stuff >= 0], max(len(closer.stuffs), 1))
-        large = [int(i) for i in np.argsort(-shares) if shares[i] >= least][:12]
+        large = [int(i) for i in highest_first(shares) if shares[i] >= least][:12]
         pure = {i: self.purely(closer.stuff == i) for i in large}
         for i in large:
             score = pure[i] ** 3 * (0.4 + 0.6 * self.rich) * self.filled()
@@ -385,8 +388,8 @@ class Search:
                 both = np.minimum(pure[i], pure[j])
                 if (both > 0.2).any():
                     borders.append((min(int((both > 0.2).sum()), 40) * math.sqrt(shares[j]), i, j, both))
-        for much, i, j, both in sorted(borders, key=lambda one: -one[0])[:3]:
-            best = int((np.minimum(both, 0.35) * (0.3 + self.rich) * self.open).argmax())
+        for much, i, j, both in [borders[k] for k in highest_first([one[0] for one in borders])[:3]]:
+            best = highest(np.minimum(both, 0.35) * (0.3 + self.rich) * self.open)
             points = self.around(self.cubes.at[best], only=np.isin(closer.stuff, (i, j)))
             if len(points):
                 names = [closer.stuffs[one] or "a material without a name" for one in (i, j)]
@@ -445,7 +448,7 @@ class Search:
         model, piece, cubes = self.model, self.closer.piece, self.cubes
         shares = np.bincount(piece, model.area)
         large = np.flatnonzero(shares >= least)
-        large = large[np.argsort(-shares[large])][:60]
+        large = large[highest_first(shares[large])][:60]
         if len(large) < 2:
             return []
         rank = np.full(len(shares), -1)
@@ -460,8 +463,8 @@ class Search:
                 if both.any():
                     pairs.append((math.sqrt(shares[large[j]]) * min(both.sum(), 12), i, j, both))
         named = [self.called(np.flatnonzero(number == k)) for k in range(len(large))]
-        for much, i, j, both in sorted(pairs, key=lambda pair: -pair[0])[:6]:
-            best = int(np.where(both, (self.rich + 1e-6) * self.open, 0).argmax())
+        for much, i, j, both in [pairs[k] for k in highest_first([pair[0] for pair in pairs])[:6]]:
+            best = highest(np.where(both, (self.rich + 1e-6) * self.open, 0))
             points = self.around(cubes.at[best], only=np.isin(number, (i, j)))
             if len(points):
                 told = f"where {named[i]} meets {named[j]}" if named[i] and named[j] and named[i] != named[j] else "where two pieces meet, " + where(model, cubes.at[best])
@@ -489,7 +492,8 @@ class Search:
             if np.array_equal(new, far):
                 break
             far = new
-        order = [int(i) for i in np.argsort(-np.where(np.isfinite(far), far, -1), kind="stable") if np.isfinite(far[i])]
+        away = even(np.where(np.isfinite(far), far, -1))
+        order = [int(i) for i in np.argsort(-away, kind="stable") if np.isfinite(far[i])]
         beside = [[] for _ in range(cubes.many)]
         for a, b in zip(cubes.a.tolist(), cubes.b.tolist()):
             beside[a].append(b)
@@ -506,7 +510,7 @@ class Search:
             root[i] = begun[i] = i
             for j in beside[i]:
                 if j in root and (one := top(i)) != (other := top(j)):
-                    if far[begun[one]] < far[begun[other]]:
+                    if away[begun[one]] < away[begun[other]]:
                         one, other = other, one
                     if begun[other] != i:
                         ended.append((float(far[begun[other]] - far[i]), begun[other], i))
@@ -515,7 +519,7 @@ class Search:
             ended.append((float(far[order[0]]), order[0], None))
         found, taken = [], []
         outside = np.broadcast_to(self.open, cubes.many) > 0.4
-        for long, tip, fork in sorted(ended, key=lambda one: -one[0]):
+        for long, tip, fork in [ended[k] for k in highest_first([one[0] for one in ended])]:
             if long < 0.09 * model.size or len(taken) > 7:
                 break
             if outside[tip] and all(np.linalg.norm(cubes.at[tip] - at) > 0.12 * model.size for at in taken):
@@ -534,7 +538,8 @@ class Search:
         own = (np.abs(model.points - model.middle) <= (model.high - model.low) / 2 + 1e-9).all(1)  # whoever stands in scenery of his own, and not that
         touches = cubes.sum((own & (model.points[:, 2] < model.low[2] + TOUCH * model.size)) * model.area) > 0.02 * np.quantile(cubes.area, 0.5)
         label = cubes.groups(touches)
-        groups = sorted((label == one for one in np.unique(label[touches])), key=lambda some: -cubes.area[some].sum())
+        groups = [label == one for one in np.unique(label[touches])]
+        groups = [groups[i] for i in highest_first([cubes.area[some].sum() for some in groups])]
         reach = lambda some: float(np.linalg.norm(np.ptp(cubes.at[some][:, :2], axis=0))) / 2 + cubes.side
         feet = [some for some in groups[:8] if reach(some) < 0.2 * model.size][: 4 if self.stands else 1]
         for k, some in enumerate(feet):
@@ -555,7 +560,7 @@ class Search:
                 place = self.place("ground", "between its feet", points, 1.15 * wide, "what's between the places it stands on", 6.5)
                 found.append(place._replace(at=middle + [0, 0, 0.35 * wide], toward=np.array([0.0, -1.0, 0.0])))
         if not feet and groups:  # it lies or stands on something broad, and its edge is what tells
-            edge = np.flatnonzero(groups[0])[np.argsort(cubes.at[groups[0]][:, 1], kind="stable")[: max(1, groups[0].sum() // 12)]]
+            edge = np.flatnonzero(groups[0])[highest_first(-cubes.at[groups[0]][:, 1])[: max(1, groups[0].sum() // 12)]]
             points = self.around(cubes.at[edge].mean(0), 1.5 * self.near)
             if len(points):
                 found.append(self.place("ground", "where it meets the ground", points, 1.3 * self.near))
@@ -580,7 +585,7 @@ class Search:
             place = self.place(kind, f"{titled(move)}: {name}", points, reach, why, worth, move.spots[when], move.facing[when], (move.name, when / last))
             found.append(place)
 
-        most = lambda rows: np.unravel_index(int(rows.argmax()), rows.shape)
+        most = lambda rows: np.unravel_index(highest(rows), rows.shape)
         pulled = np.stack([cubes.mean(row) for row in np.minimum(move.stretched, 3)])
         when, best = most(pulled)
         if pulled[when, best] > 0.35:
@@ -611,19 +616,19 @@ class Search:
                 slides = float(np.quantile(goes.sum(0) - goes.max(0), 0.8))  # less its longest way, which may be a step that nobody saw in between
                 deep = -np.quantile(high, 0.03, axis=1)
                 if deep.max() > 0.5 * TOUCH * size:
-                    when, much, why = int(deep.argmax()), 2 + float(deep.max()) / size, f"it's {length(deep.max())} under the ground there"
+                    when, much, why = highest(deep), 2 + float(deep.max()) / size, f"it's {length(deep.max())} under the ground there"
                 elif slides > 0.03 * size:
-                    when, much = int(goes.mean(1).argmax()), 1 + slides / size
+                    when, much = highest(goes.mean(1)), 1 + slides / size
                     why = f"it goes {length(slides)} along the ground while it's planted, as it should only where it walks on the spot"
                 else:
-                    when, why = int((leans * (on.mean(1) > 0.5)).argmax()), "whether it stays where it's put while the rest of it moves"
+                    when, why = highest(leans * (on.mean(1) > 0.5)), "whether it stays where it's put while the rest of it moves"
                     much = float(leans[when])
                 held.append((much, when, foot, points, why))
-                up.append((float(-deep.min()) / size, int(deep.argmin()), foot, points))
-        if held and (best := max(held, key=lambda one: one[0]))[0] > 0.01:
+                up.append((float(-deep.min()) / size, highest(-deep), foot, points))
+        if held and (best := held[highest([one[0] for one in held])])[0] > 0.01:
             much, when, foot, points, why = best
             seen("planted", f"{foot.name}, planted", points, when, 1.2 * foot.reach, why, much)
-        if up and (best := max(up, key=lambda one: one[0]))[0] > 0.02:
+        if up and (best := up[highest([one[0] for one in up])])[0] > 0.02:
             much, when, foot, points = best
             seen("lifted", f"{foot.name}, lifted", points, when, 1.1 * foot.reach, f"what's under it, {length(much * size)} above the ground", much)
 
@@ -633,10 +638,10 @@ class Search:
         points, rest = self.around(place.at, place.reach), self.model.points
         if len(points) < 3:
             return []
-        points = points[np.argsort(rest[points, 2], kind="stable")[: max(3, len(points) // 5)]]
+        points = points[highest_first(-rest[points, 2])[: max(3, len(points) // 5)]]
         high = (move.spots[:, points, 2] - rest[points, 2]).T
-        one = high[high.max(1).argmax()]
-        other = high[np.abs(high - one).max(1).argmax()]
+        one = high[highest(high.max(1))]
+        other = high[highest(np.abs(high - one).max(1))]
         first = np.abs(high - one).mean(1) < np.abs(high - other).mean(1)
         if np.abs(one - other).max() < 0.02 * self.model.size or not 0.1 < first.mean() < 0.9:
             return [(place, points)]

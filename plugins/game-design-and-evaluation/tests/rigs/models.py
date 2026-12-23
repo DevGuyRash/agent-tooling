@@ -1,9 +1,11 @@
 """Small models that a set-up has to deal with, made in the open scene, and a way to tell whether a scene is still what it was."""
 
 import math
+from pathlib import Path
 
 import bpy
 from mathutils import Vector
+import numpy as np
 
 
 def fresh(fps=24):
@@ -89,6 +91,23 @@ def act(ob, name, keys):
     strip.action_slot = slot
     ob.location = start
     bpy.context.view_layer.update()
+
+
+def picture():
+    """What a person would get, as amounts of light from the top down."""
+    return covered()[:, :, :3]
+
+
+def covered():
+    """The same with how much of each dot is covered as a fourth number, and the rest see-through."""
+    scene = bpy.context.scene
+    path = str(Path(bpy.app.tempdir, "seen.exr"))
+    scene.render.filepath, scene.render.image_settings.file_format, scene.render.image_settings.color_mode = path, "OPEN_EXR", "RGBA"
+    bpy.ops.render.render(write_still=True)
+    image = bpy.data.images.load(path, check_existing=False)
+    dots = np.array(image.pixels[:], np.float32).reshape(image.size[1], image.size[0], 4)[::-1]
+    bpy.data.images.remove(image)
+    return dots
 
 
 def state():

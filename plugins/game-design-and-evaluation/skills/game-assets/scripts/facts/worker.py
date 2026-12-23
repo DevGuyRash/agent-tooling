@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from look import PICTURES
 import facts
+import own
 from .likeness import Cast
 from .model import Model
 from .picture import Picture
@@ -14,6 +15,7 @@ from .picture import Picture
 
 def main(scratch):
     leave_half_the_memory()
+    own.join()
     ask = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
     patience = min(ask.within + 600, 1e6)
     faulthandler.dump_traceback_later(patience, exit=True)  # what never comes to an end takes Blender with it, and ask.py goes on with the next file

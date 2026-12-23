@@ -10,6 +10,7 @@ from looks.drawing import bench as b
 from looks.drawing import dots as d
 from paper.paint import load
 import studio
+import ties
 
 MOST = 34  # how many different pieces go on a frame: few enough that anybody can tell what each is
 BAR, GATE, ROOM = 0.0155, 0.0052, 0.017  # how thick the frame is, how thick what holds a piece, and how much room there is round one, for a frame 1 wide
@@ -35,7 +36,7 @@ def _split(surface):
     parts = np.bincount(surface.origin[~surface.ink], surface.area[~surface.ink], len(surface.parts))
     by = surface.origin if 8 <= (parts > 0).sum() <= 3 * MOST and parts.max() < 0.62 * parts.sum() else surface.shell
     area = np.bincount(by[~surface.ink], surface.area[~surface.ink], by.max() + 1)
-    order = np.argsort(-area, kind="stable")
+    order = ties.highest_first(area)
     rank = np.empty(len(order), int)
     rank[order] = np.arange(len(order))
     return np.where(surface.ink, -1, rank[by]), area[order]
@@ -51,7 +52,7 @@ def _kinds(surface, piece, area):
     middle = np.stack([mean(middles[:, k]) for k in range(3)], 1)
     reach = np.sqrt(mean(((middles - middle[piece[mine]]) ** 2).sum(1)))
     found = {}
-    for i in np.argsort(-area * np.maximum(many, 1) ** 0.4, kind="stable"):
+    for i in ties.highest_first(area * np.maximum(many, 1) ** 0.4):
         if area[i] > 0:
             like = int(many[i]), round(math.log(area[i]) / 0.05), round(math.log(max(reach[i], 1e-9)) / 0.05)
             if like in found:
@@ -94,15 +95,15 @@ class Piece:
         normal, centre = np.cross(b_ - a, c - a) / 2, (points.min(0) + points.max(0)) / 2
         out = (centre - middle) / max(np.linalg.norm(centre - middle), 1e-9)
         worth = lambda way: np.clip(normal @ way, 0, None).sum() * (1 + 0.4 * max(0, out @ way) + 0.15 * (way[1] < 0) + 0.08 * (way[2] >= 0))
-        way = max((np.array(side, float) for side in SIDES), key=worth)
+        way = ties.best((np.array(side, float) for side in SIDES), worth)
         over = np.array((0, 0, 1.0)) if abs(way[2]) < 0.5 else np.array((0, 1.0 if way[2] > 0 else -1.0, 0))
         at = (points - centre) @ np.stack([np.cross(over, way), over, way], 1)
         turns = np.linspace(-math.pi / 2, math.pi / 2, 60, endpoint=False)
-        ends = at[np.unique([(at[:, 0] * math.cos(t) + at[:, 1] * math.sin(t)).argmax() for t in np.linspace(0, 2 * math.pi, 120, endpoint=False)])][:, :2]
+        ends = at[np.unique([ties.highest(at[:, 0] * math.cos(t) + at[:, 1] * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 120, endpoint=False)])][:, :2]
         box = lambda t: np.maximum(np.ptp(ends @ _turn(t), axis=0), least)
         room = [box(t).prod() for t in turns]
         if min(room) < 0.8 * box(0).prod():
-            at[:, :2] = at[:, :2] @ _turn(turns[int(np.argmin(room))])
+            at[:, :2] = at[:, :2] @ _turn(turns[ties.highest(-np.array(room))])
         at -= (at.min(0) + at.max(0)) / 2
         flat, deep = np.ptp(at[:, 2]) < 0.5 * np.ptp(at[:, :2], axis=0).min(), at[:, 2]  # a thick one comes as a half with a flat back, as in any kit, or it would stand far out of the frame
         at[:, 2] = np.where(deep < 0, 0.2, min(1.0, 0.36 * np.ptp(at[:, :2], axis=0).min() / max(deep.max(), 1e-9))) * deep
@@ -122,7 +123,7 @@ def _turn(t):
 def _packed(some, zones, size):
     """Fills zones with rows from the top, the tallest pieces first and small ones under each other. zones: (left, foot, right, top). The first is filled before the others, and those
     evenly, but no row is begun there that would stay half empty. Gives back the rows, each as its zone, its foot, how tall it is and its columns, or nothing where they don't all fit."""
-    todo = sorted(range(len(some)), key=lambda k: -some[k].tall)
+    todo = ties.highest_first([one.tall for one in some]).tolist()
     wide, tall = {k: max(some[k].wide * size, tab_wide(some[k].tab)) for k in todo}, {k: max(some[k].tall * size, 0.012) for k in todo}
     rows, down = [], [zone[3] for zone in zones]
 
@@ -289,7 +290,7 @@ def _held(made, points, triangles, bar, way):
         begins, ends = a[crossed], c[crossed]
         at = begins + (ends - begins) * ((x - begins[:, :1]) / (ends[:, :1] - begins[:, :1]))
         if len(at):
-            _, y, z = at[(at[:, 1] * way).argmax()]
+            _, y, z = at[ties.highest(at[:, 1] * way)]
             ended.append((y, float(np.clip(z, -0.03, 0.03))))
             made.bar((x, bar, 0), (x, y - way * 0.004, ended[-1][1]), GATE * 1.3, GATE * 0.7, many=10)
     return ended[0] if ended else (bar, 0.0)

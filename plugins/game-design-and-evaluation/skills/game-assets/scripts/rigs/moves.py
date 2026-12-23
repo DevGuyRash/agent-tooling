@@ -11,6 +11,8 @@ from typing import Callable
 
 import numpy as np
 
+from ties import even, highest_first
+
 from . import framing
 from .framing import Shot
 from .repertoire import times
@@ -269,7 +271,7 @@ def walk(shots, n, stage, seconds):
     away = max(0.7 * tall / framing.half(lens, stage.shape)[1], 0.10 * stage.size, shot.near)  # it looks at the middle of that, so half of it and a little more has to fit in
     round_ = np.linspace(0, 2 * np.pi, 720, endpoint=False) + math.radians(shot.around - 90)
     out = np.stack([np.cos(round_), np.sin(round_)], 1)
-    ring = flat[(flat @ out.T).argmax(0)] + out * away
+    ring = flat[even(flat @ out.T).argmax(0)] + out * away
     ring = np.concatenate([ring, ring[:1]])
     gone = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
     walked = shares(n, times(seconds, 24)) % 1
@@ -304,7 +306,7 @@ def sweep(shots, n, stage, seconds):
 def reveal(shots, n, stage, seconds):
     track = drift(shots, n, stage, seconds)
     t = shares(n, times(seconds, 12)) % 1
-    behind_first = np.argsort([-abs(lamp.side) for lamp in stage.lamps])
+    behind_first = highest_first([abs(lamp.side) for lamp in stage.lamps])
     for place, lamp in enumerate(behind_first):
         track.power[:, lamp] = ease((t - 0.03 - 0.11 * place) / 0.22) * (1 - ease((t - 0.80 - 0.02 * place) / 0.13))
     return track

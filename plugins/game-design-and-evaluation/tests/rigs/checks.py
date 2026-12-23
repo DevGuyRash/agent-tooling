@@ -16,10 +16,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import models
+from models import covered, picture
 
 import rigs
-from rigs import colours, framing, playing, repertoire, taking, viewing  # noqa: F401, rigs.colours is asked for by that name
+from rigs import colours, directing, framing, playing, repertoire, taking, viewing  # noqa: F401, rigs.colours is asked for by that name
 import studio
+import ties
 
 SHAPE = 480, 300
 
@@ -34,23 +36,6 @@ def margins(objects):
     bpy.context.view_layer.update()
     seen = np.array([world_to_camera_view(scene, scene.camera, point) for point in corners(objects)])
     return [float(v) for v in (seen[:, 0].min(), 1 - seen[:, 0].max(), seen[:, 1].min(), 1 - seen[:, 1].max())] + [float(seen[:, 2].min())]
-
-
-def picture():
-    """What a person would get, as amounts of light from the top down."""
-    return covered()[:, :, :3]
-
-
-def covered():
-    """The same with how much of each dot is covered as a fourth number, and the rest see-through."""
-    scene = bpy.context.scene
-    path = str(Path(bpy.app.tempdir, "seen.exr"))
-    scene.render.filepath, scene.render.image_settings.file_format, scene.render.image_settings.color_mode = path, "OPEN_EXR", "RGBA"
-    bpy.ops.render.render(write_still=True)
-    image = bpy.data.images.load(path, check_existing=False)
-    dots = np.array(image.pixels[:], np.float32).reshape(image.size[1], image.size[0], 4)[::-1]
-    bpy.data.images.remove(image)
-    return dots
 
 
 def way():
@@ -521,6 +506,56 @@ def anything():
             found[name]["every"] = len(rigs.plan(things, "inspection", SHAPE, every=True).film().beats)
             with rigs.set_up(things, "gait", SHAPE, gain=1):  # which looks at it from its side, and that's its edge
                 found[name]["gait"] = sum(struck(things)[0].values())
+    return found
+
+
+def equally_good():
+    """What's chosen out of several that are equally good, but for the last digit of each, which is another one every time: [the highest, all of them from the highest down, the best of some letters]."""
+    dice, found = np.random.default_rng(5), []
+    for _ in range(50):
+        marks = np.array([0.1 + 0.2, 0.25, 0.3, 0.3, 0.1, 0.3]) * (1 + 4e-16 * dice.uniform(-1, 1, 6))  # of which the first is a hair larger already
+        found.append([ties.highest(marks), ties.highest_first(marks).tolist(), ties.best("abcdef", dict(zip("abcdef", marks)).get)])
+    others = [ties.highest([0.3, 0.3001]), ties.highest([0.3, 0.3001], 0.01), ties.highest([-3.0, -1.0, -1.0]), ties.highest([0.0, 0.0]), ties.highest([-np.inf, 2.0]), ties.highest_first([-np.inf, 2.0]).tolist()]
+    return dict(found=found, others=others)
+
+
+def handed_on():
+    """Whether films are the same once they've been written down and read back, by the name of each: one that finds its own way with a lamp along and one round something that moves."""
+    found = {}
+    for name, setup in ("room", "inspection"), ("moving", "hero"):
+        models.fresh()
+        things = oddities()["room" if name == "room" else "figure"]()
+        if name == "moving":
+            models.nod(things[0], "Nod", 20, 0.1)
+        film = rigs.plan(things, setup, SHAPE).film()
+        again = directing.Film.of(json.loads(json.dumps(film.plain())))
+        same = [np.array_equal(one, other) if isinstance(one, np.ndarray) else one == other for one, other in ((getattr(film.track, one.name), getattr(again.track, one.name)) for one in dataclasses.fields(film.track))]
+        with rigs.plan(things, setup, SHAPE).set_up() as up:
+            found[name] = all(same) and bool(film.beats or film.turns) and np.array_equal(film.box, again.box) and (again.turns, again.fps, again.beats, again.left) == (film.turns, film.fps, film.beats, film.left) and up.film(again) == film.frames
+    return found
+
+
+def nudged():
+    """For things full of parts that are equally good: how many of some films round them are cut otherwise, and how far off the camera is in the others, once the last digit of everything that was read is
+    another. That's what other processors and other numbers of threads do to a sum."""
+    rng, found = np.random.default_rng(7), {}
+
+    def nudge(one):
+        if isinstance(one, np.ndarray):
+            return (one * (1 + 4e-16 * rng.uniform(-1, 1, one.shape))).astype(one.dtype) if one.dtype.kind == "f" else one
+        if dataclasses.is_dataclass(one):
+            return dataclasses.replace(one, **{field.name: nudge(getattr(one, field.name)) for field in dataclasses.fields(one) if field.name != "objects"})
+        if isinstance(one, (list, tuple)):
+            some = [nudge(each) for each in one]
+            return type(one)(*some) if hasattr(one, "_fields") else type(one)(some)
+        return one
+
+    for name, many in (("fence", 5), ("parts", 2)):
+        models.fresh()
+        model = rigs.read(oddities()[name](), films=True)
+        first, others = rigs.plan(model, "inspection", SHAPE).film(), [rigs.plan(nudge(model), "inspection", SHAPE).film() for _ in range(many)]
+        alike = [film for film in others if [list(beat) for beat in film.beats] == [list(beat) for beat in first.beats]]
+        found[name] = [many - len(alike), max([float(np.abs(film.track.at - first.track.at).max()) for film in alike], default=0.0)]
     return found
 
 

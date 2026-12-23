@@ -6,10 +6,12 @@ from chapters import Phase, chapters, lacking
 import facts
 from facts.say import listing
 from figures import ALL, every, growing
+from figures.alone import others
 from figures.cover import title
 from figures.kit import HERO, feel
 import joined
 import looks
+import own
 from paper import Box, Page, Words
 from photo import Art, Scene, Shade, Shot, bounds, coats
 import rigs
@@ -43,7 +45,7 @@ def parts(ask):
     for asked in ask.parts:
         for name in brings(ask, asked):
             if name not in figures:
-                raise Cannot(f"no page and no part is called {name!r}. Pages: {', '.join(PAGES)}. Parts: {', '.join(figures)}")
+                raise Cannot(f"no page and no part is called {name!r}. Pages: {', '.join(PAGES)}. Parts: {', '.join(figures)}. {own.MISSED}")
             models = shown(figures[name], ask)
             why = (figures[name].needs(ask, models) if figures[name].needs else "") if models else FLAT
             if why and asked not in PAGES:
@@ -88,9 +90,10 @@ def shown(figure, ask):
 
 
 def counted(ask):
-    """The names of the numbers that the parts of a page show, where nobody named any. What isn't shown isn't worked out, since that can take minutes."""
+    """The names of the numbers that the parts of a page show, where nobody named any, and of somebody's own that are to be seen first. What isn't shown isn't worked out, since that can take minutes."""
     figures = every(ask.look)
     named = {number for asked in ask.parts for name in brings(ask, asked) if name in figures for number in figures[name].numbers}
+    named |= set(own.numbers(first=True) if named else ())
     return ask.names if ALL in named else [name for name in facts.FACTS if name in {*named, "size", "triangles"}]
 
 
@@ -143,6 +146,11 @@ class Flow:
         self.y, self.flush = self.y + tall, edge or banded
 
 
+def every_part(ask):
+    """Each part of the page with the models it's to show, those of the stages too, for whoever has to get something ready for them first."""
+    return [*parts(ask), *((figure, chapter.models) for chapter in chapters(ask) for figure in chapter.figures)]
+
+
 def lay(ask):
     """The page with everything on it but its pictures, which are still named by what they show."""
     page = ask.paper = Page(ask.wide, wears(ask))
@@ -188,19 +196,21 @@ def sheets(page, most):
     words, pictures = ([mark.box() for mark in page.marks if mark.kind == kind] for kind in ("words", "picture"))
     under = [box[1] for box in words if any(0 <= box[1] - other[3] < NEAR and other[0] < (box[0] + box[2]) / 2 < other[2] for other in pictures)]  # where what's written under a picture begins
 
-    def free(grounds):
-        """The stretches where nothing lies, and whether that's right under a heading or between a picture and its words. grounds: whether a sheet with a ground of its own is one thing, from its top to its foot."""
+    def free(counts):
+        """The stretches where nothing lies that counts, and whether that's right under a heading or between a picture and its words."""
         out, foot = [], 0.0
-        for top, low in sorted(mark.box()[1::2] for mark in page.marks if (mark.kind != "ground" and mark.z not in (0, -10)) or (grounds and mark.kind == "ground" and mark.y > 0)):
+        for top, low in sorted(mark.box()[1::2] for mark in page.marks if counts(mark)):
             if top > foot:
                 out.append((foot, top, any(foot - NEAR < head <= foot + 1 for head in heads) or any(abs(top - begins) < 1 for begins in under)))
             foot = max(foot, low)
         return out
 
-    between, within, cuts = free(True), free(False), [0.0]
+    things = lambda mark: mark.kind != "ground" and mark.z not in (0, -10)
+    between, within = free(lambda mark: things(mark) or mark.kind == "ground" and mark.y > 0), free(things)  # with a sheet that has a ground of its own as one thing, and without
+    said, cuts = free(lambda mark: mark.kind == "words" and mark.z not in (0, -1, -10)), [0.0]
     while page.tall - cuts[-1] > most:
         last = cuts[-1] + most
-        tries = (between, 0.35), (within, 0.35), (between, 0.02), (within, 0.02)  # rather inside a sheet of its own than a short piece, and rather that than through a picture
+        tries = (between, 0.35), (within, 0.35), (between, 0.02), (within, 0.02), (said, 0.02)  # rather inside a sheet of its own than a short piece, rather that than through a picture, and never through words
         fits = next(filter(None, ([(top, min(low, last), headed) for top, low, headed in some if cuts[-1] < top < last and min(low, last) > cuts[-1] + most * least] for some, least in tries)), [])
         fits = [one for one in fits if not one[2]] or fits  # a heading stays with what it's over, and a picture with its words, if there's any other place
         # A wide gap is a better place than a narrow one, and the last of the wide ones leaves the fewest pieces.
@@ -246,8 +256,9 @@ def film(ask, model, seconds, fps, wide, works):
     tall = round(wide / (ask.shape or 16 / 9)) // 2 * 2
     told = dict(model=model.file, fps=fps, dots=[wide, tall])
     if ask.worlds or ask.light:
-        told.update(world=ask.worlds[0] if ask.worlds else "", light=ask.light.replace("auto", ""), clip=clip, seconds=seconds, hidden=ask.hidden, among=works.rigged(ask.among))
-        return {**told, **works.call("photo.scenes:planned", [model.file], dict(film=told))}
+        world = ask.worlds[0] if ask.worlds else ""
+        told.update(world=world, light=ask.light.replace("auto", ""), clip=clip, seconds=seconds, hidden=ask.hidden, among=works.rigged(ask.among))
+        return {**told, "others": others(ask, model, world), **works.call("photo.scenes:planned", [model.file], dict(film=told))}
     turns = rigs.programme(model.told["plays"], seconds or 12, clip)
     long = rigs.seconds(turns) if turns else seconds or 12
     frames = max(2, round(long * fps))

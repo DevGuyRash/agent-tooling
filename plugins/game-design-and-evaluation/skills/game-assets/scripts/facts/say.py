@@ -83,10 +83,19 @@ def span(seconds):
     return " ".join(f"{n} {unit}" for n, unit in parts[first : first + 2] if n)
 
 
+def anyhow(value):
+    """Whatever a value is, the way people read it: no more figures than say something, yes and no, and lists without brackets."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, (list, tuple)):
+        return ", ".join(map(anyhow, value))
+    return figures(value) if isinstance(value, float) else f"{value:,}" if isinstance(value, int) else str(value)
+
+
 # How a value of each unit is said. A value is always metric, and a share is a part of one.
 UNITS = {
-    "": lambda v, _: str(v),
-    "count": lambda v, _: f"{v:,}",
+    "": lambda v, _: anyhow(v),
+    "count": lambda v, _: anyhow(v),
     "metres": length,
     "square metres": area,
     "cubic metres": volume,

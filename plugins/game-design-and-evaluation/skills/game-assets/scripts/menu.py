@@ -24,7 +24,7 @@ def kinds():
 
 
 def _worn(told):
-    return told.get("says") or f"{told['type']} on {told['ground']}, {told['letters']} letters"
+    return told.get("says") or f"{told['type']} on {told['ground']}, {told.get('letters', 'serif')} letters"
 
 
 def short():

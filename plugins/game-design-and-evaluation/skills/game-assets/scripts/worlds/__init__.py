@@ -1,7 +1,7 @@
 """Backgrounds: named places that a model can stand in, each with its own light, weather and movement, and a few things hidden in it.
 
     import worlds
-    worlds.names()                                        every one there is
+    worlds.names()                                        every one there is, and worlds.names(endings=False) those that look different from each other
     worlds.find("wet metal at night")                     the best for what somebody wants to see, with what each is good for
     place = worlds.build("sand-sea", low, high, [camera]) inside Blender: puts it round the model that stands between those two corners, for that camera to see
 
@@ -15,25 +15,31 @@ from . import pack, places
 from . import told as files
 
 
-def names():
-    """Every background there is. One that comes in another light too has a name for that as well, as sand-sea-by-night."""
+def names(endings=True):
+    """Every background there is. One that comes in another light too has a name for that as well, as sand-sea-by-night, and so has one that can be asked to end in a certain way.
+    endings: whether those are wanted as well, whose best picture is the same as without."""
     found = []
     for name in files.names(places.__path__):
-        found += [name, *(f"{name}-{other}" for other in files.about(places.__name__, name).get("also", {}))]
+        found += [name, *(f"{name}-{other}" for other, told in files.about(places.__path__, name).get("also", {}).items() if endings or not told.get("ending"))]
     return found
 
 
 def about(name):
     """What a background says about itself. It's read from its file without running it, so this works outside Blender too."""
     file, other = _found(name)
-    told = files.about(places.__name__, file)
+    told = files.about(places.__path__, file)
     return {**told, **told.get("also", {}).get(other, {})}
+
+
+def file(name):
+    """The file that a background is written in."""
+    return files.file(places.__path__, _found(name)[0])
 
 
 def _found(name):
     """The place that a name means, and which of its other lights, if that isn't its own."""
     for file in files.names(places.__path__):
-        if name == file or name.startswith(file + "-") and name[len(file) + 1 :] in files.about(places.__name__, file).get("also", {}):
+        if name == file or name.startswith(file + "-") and name[len(file) + 1 :] in files.about(places.__path__, file).get("also", {}):
             return file, name[len(file) + 1 :]
     raise KeyError(f"no background called {name}. There are: {', '.join(names())}")
 
@@ -64,7 +70,7 @@ def stem(word):
     return re.sub(r"(ing|ions?|ed|es|s|y|e)$", "", word) if len(word) > 4 else word
 
 
-def build(name, low, high, views=(), models=(), seen_from=None, loop=None, fps=24, hidden=True, detail=1.0, seed=0):
+def build(name, low, high, views=(), models=(), seen_from=None, loop=None, fps=24, hidden=True, detail=1.0, seed=0, held=(), others=()):
     """Puts a background round what stands between two corners, in the scene that's open in Blender. Gives back the Place, which says what it did.
 
     low, high: one box round everything that will stand there, whether at once or one after the other. Versions of one model only get the same place if they're given the same box.
@@ -76,13 +82,16 @@ def build(name, low, high, views=(), models=(), seen_from=None, loop=None, fps=2
     loop, fps: how many seconds the film takes and how many pictures a second it has. Everything that moves is back where it began after exactly that long, which is as long
     as what happens in the place needs unless you say.
     hidden: whether the things this place hides are there, all, none or only those named. place.secrets() says what and where they are.
-    detail: how much of the small stuff there is, as leaves, grass and rain, from 1 down to 0.1 for a machine with little memory. about() says what a place costs."""
+    detail: how much of the small stuff there is, as leaves, grass and rain, from 1 down to 0.1 for a machine with little memory. about() says what a place costs.
+    seed: what's left to chance goes by it.
+    held: what all of the model hangs on, one object or several, standing as it will be drawn. A place that carries the model takes hold of it there, and no other place touches it.
+    others: more models, for a place that does something with them, each as (its name, what all of it hangs on, its two corners), as scene.beside() gives them. They have to stay until the place leaves."""
     import importlib
 
     from .place import Place
 
     (file, other), told = _found(name), about(name)
-    place = Place(name, told, low, high, other, views, models, seen_from, loop or told["seconds"], fps, hidden, detail, seed)
+    place = Place(name, told, low, high, other, views, models, seen_from, loop or told["seconds"], fps, hidden, detail, seed, held, others if told.get("others") else ())
     try:
         importlib.import_module(f".{file.replace('-', '_')}", places.__name__).build(place)
     except BaseException:

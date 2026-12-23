@@ -2,7 +2,7 @@
 much of the picture isn't see-through, wide: how far across that goes, still: how much one dot differs from the next, soft: how much is half see-through, gold: how much redder than blue the reddest dot is, stands: how many of its blocks are in the scene}}. And of its shade in two lights: {dark: how much of the ground it covers at the most, coloured: how strong a colour it lays over that}.
 And of a ball whose layout has no cut and a box that has no layout: {covered, patches: how many the page speaks of, squares: the colour that the checker gives the box, own, clay: that of a red box which is only a copy, by itself and in clay}.
 
-The toy is the one of toy.py, seen straight from the front."""
+The toy is the one of checks/toy.py, seen straight from the front."""
 import json
 from pathlib import Path
 import sys
@@ -13,10 +13,10 @@ import numpy as np
 
 KIT, SKINS = sys.argv[-2], json.loads(sys.argv[-1])
 sys.path[:0] = KIT, str(Path(__file__).parent)
-from photo import Shot, coats, stages  # noqa: E402
+from checks.toy import toy  # noqa: E402
+from photo import Shot, coats, shapes, skins, stages  # noqa: E402
 from photo.reading import Opened  # noqa: E402
 from photo.taking import Set  # noqa: E402
-from toy import toy  # noqa: E402
 
 FRONT, BLOCKS = (-1.6, -0.1, 1.6, 1.5), ((-0.75, 0.5), (0.75, 0.5))  # what a picture holds, and where on it the middle of either block is
 ACROSS, FOOT, SIDE = coats.sheet_beside((-1.25, 0.0, 1.25, 1.0))  # where its skin hangs beside it, and the quarters of that which the blocks lie on
@@ -77,6 +77,24 @@ def uncut(folder):
     return dict(covered=seen["unwrapped"]["covered"], patches=stages.maps(model)["seams"], squares=seen["checker"]["right"], own=seen["own"]["left"], clay=seen["clay"]["left"])
 
 
+def fence(folder):
+    """How many colours the bars of a fence have, and how many of them get another one where the last digit of everything is another, as it is on another computer."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for i in range(12):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0.1 * i, 0, 0.5), scale=(0.02, 0.02, 1))
+    file, dice, worn = str(Path(folder, "Fence.blend")), np.random.default_rng(3), []
+    bpy.ops.wm.save_as_mainfile(filepath=file)
+    room = Set(Opened(file), "draft", "cpu")
+    room.take(Shot(file, frame=(-1, -0.1, 1, 1.1), skin="pieces"), (32, 32), str(Path(folder, "fence.png")))
+    body = room.wardrobe.body
+    points = body.points.copy()
+    for _ in range(5):
+        worn.append([tuple(round(value, 4) for value in bar.data.attributes[shapes.PAINTED + "pieces"].data[0].color) for bar in body.objects])
+        body.points = points * (1 + 4e-16 * dice.uniform(-1, 1, points.shape))
+        skins.PAINTS["pieces"](room.wardrobe, body)
+    return len(set(worn[0])), sum(len(set(bar)) > 1 for bar in zip(*worn))
+
+
 with tempfile.TemporaryDirectory() as folder:
     toy(Path(folder, "Toy.blend"))
     model = Opened(str(Path(folder, "Toy.blend")))
@@ -94,5 +112,5 @@ with tempfile.TemporaryDirectory() as folder:
         room.take(Shot(model.path, 0.0, 20.0, FRONT, made=light), (240, 120), None, str(Path(folder, "shade.png")))
         cloud = read(Path(folder, "shade.png"))
         out["shade|" + light] = dict(dark=round(float(cloud[..., 3].max()), 4), coloured=round(float((np.ptp(cloud[..., :3], 2) * cloud[..., 3]).max()), 4))
-    out["a layout without a cut"] = uncut(folder)
+    out["a layout without a cut"], out["a fence"] = uncut(folder), fence(folder)
     print("SHOTS" + json.dumps(out))

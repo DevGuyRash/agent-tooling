@@ -20,7 +20,7 @@ import facts  # noqa: E402
 from figures import every  # noqa: E402
 from figures import growing, way  # noqa: E402
 import joined  # noqa: E402
-import laid  # noqa: E402
+from checks import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 from paper import Page, web  # noqa: E402
@@ -378,6 +378,11 @@ class Taken(unittest.TestCase):
         self.assertEqual(told["patches"], 2)  # that of the ball and that of the copy
         self.assertLess(max(told["squares"]) - min(told["squares"]), 0.03, told)
 
+    def test_equal_pieces_keep_their_colours_on_every_computer(self):
+        many, others = self.seen["a fence"]
+        self.assertGreater(many, 8)
+        self.assertEqual(others, 0)
+
     def test_a_coat_covers_what_is_only_put_there_as_a_copy(self):
         own, clay = (self.seen["a layout without a cut"][name] for name in ("own", "clay"))
         self.assertGreater(own[0], 4 * own[2], own)
@@ -510,7 +515,7 @@ class Made(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.work = Path(folder.name)
-        subprocess.run([sys.executable, KIT / "run.py", HERE / "toy.py", cls.work], check=True, capture_output=True, timeout=600)
+        subprocess.run([sys.executable, KIT / "run.py", KIT / "checks" / "toy.py", cls.work], check=True, capture_output=True, timeout=600)
 
     def show(self, *asked):
         done = subprocess.run([sys.executable, KIT / "show.py", "Toy.blend", *asked, "--quality", "draft"], text=True, capture_output=True, cwd=self.work, timeout=2400)

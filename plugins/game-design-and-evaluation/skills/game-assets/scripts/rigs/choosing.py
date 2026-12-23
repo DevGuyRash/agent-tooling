@@ -8,6 +8,8 @@ import math
 
 import numpy as np
 
+from ties import highest, highest_first
+
 from . import framing, places, reading
 from .colours import LUMA, as_seen, blend, light_of, tint
 from .setups import GROUNDS, SETUPS
@@ -82,7 +84,7 @@ def angles(model):
     marks = np.array(marks)
     marks[:, [0, 1, 2, 4]] /= np.maximum(marks[:, [0, 1, 2, 4]].max(0), 1e-12)
     score = marks @ COUNTS[model.face is not None]
-    return [(float(score[i]), *ways[i]) for i in np.argsort(-score)]
+    return [(float(score[i]), *ways[i]) for i in highest_first(score)]
 
 
 def best(models):
@@ -93,7 +95,7 @@ def best(models):
             model.angles = angles(model)  # it takes a while and doesn't change
         for score, *way in model.angles:
             total[tuple(way)] = total.get(tuple(way), 0) + score / model.angles[0][0]
-    return max(total, key=total.get)
+    return list(total)[highest(list(total.values()))]
 
 
 def parts(model):
@@ -111,7 +113,7 @@ def parts(model):
         pull, reach = np.where(sees, square, 0) * worth * model.area[some], reading.SPOT * model.size
         tried = np.flatnonzero(pull > 0)
         tried = tried[:: max(1, len(tried) // 250)]
-        found = max(tried, key=lambda i: pull[np.linalg.norm(points - points[i], axis=1) < reach].sum() * math.exp(-((off[i] / 0.8) ** 2)))
+        found = tried[highest([pull[np.linalg.norm(points - points[i], axis=1) < reach].sum() * math.exp(-((off[i] / 0.8) ** 2)) for i in tried])]
         weight = pull * (np.linalg.norm(points - points[found], axis=1) < reach)
         first = reading.Spot("", weight @ points / weight.sum(), reach, reading.facing(model.normals[some], weight))
         rest = [spot for spot in _worth_going_to(model) if np.linalg.norm(spot.at - first.at) > 1.1 * max(reach, spot.reach)]
@@ -252,7 +254,7 @@ def hues(model):
     left = (np.roll(left, 1) + 2 * left + np.roll(left, -1)) / 4  # so that a colour that falls between two counts as one
     found = []
     while len(found) < 4 and left.max() > 0.03:
-        i = int(left.argmax())
+        i = highest(left)
         near = [(i + step) % 24 for step in (-2, -1, 0, 1, 2)]
         found.append((i * 15 + 7.5, float(left[near].sum())))
         left[near] = 0
@@ -313,7 +315,7 @@ def ground(model, night=False):
         if night and pool[0] > 0.63:
             continue
         marks[name] = 1.1 * apart + 0.5 * together + 0.17 * len(kind & set(one.suits)) + 0.12 * ("huge" in kind) * ("huge" in one.suits)
-    return max(marks, key=marks.get)
+    return list(marks)[highest(list(marks.values()))]
 
 
 def balanced(light, model, around, ground_=None):
