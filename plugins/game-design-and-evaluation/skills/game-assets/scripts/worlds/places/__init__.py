@@ -9,7 +9,8 @@ ABOUT, plain values that are read without running the file:
                         always fits the model, as a machine does that has to take hold of it
     view                its best side: from how many degrees round and up, through what lens, how much of the picture the model fills, how far the picture is slid left and low, and how
                         far the lens is stopped down where what's far off has to be sharp, 2 unless it says so. arc, where it's open to one side only: how many degrees a camera has to go
-                        round in, half of them to either side of the best one
+                        round in, half of them to either side of the best one. even, where all of it has to be in the picture, as a machine: the least share of its length that a thin model
+                        counts for, as 0.8, so that the picture stays the same round every model
     seconds             how long its own loop takes, from 12 to 30
     costs               memory on the graphics card in GB, and seconds to build it and to draw a picture
     dusty               True where dust hangs in its air in many layers, for whoever draws it

@@ -42,6 +42,7 @@ jobs:
         # Files in plugins/game-design-and-evaluation/tests, without their "test_tools_", and which part of them where they take long: see part.py there.
         tests:
           - film look motion originals
+          - claw
           - compare
           - facts
           - game 1/2
