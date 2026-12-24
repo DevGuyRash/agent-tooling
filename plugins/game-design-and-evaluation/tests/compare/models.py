@@ -56,6 +56,8 @@ for one in bpy.context.scene.objects:  # by hand, since Blender 4.5 and 5 rotate
     one.matrix_world = Matrix.Rotation(math.radians(90), 4, "Z") @ one.matrix_world
 bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="GLB")
 
+save("Button", ((1, 1, 1), (0, 0, 0.5), "red", None), ((0.02, 0.02, 0.02), (0.2, -0.51, 0.6), "green", None))  # a tiny thing far in front of the middle
+
 # A hand on a stick: a palm, a short finger and a long ribbon, each held by a bone of its own, and the last two hang on the first
 bpy.ops.wm.read_factory_settings(use_empty=True)
 HAND = dict(hand=((0.4, 0.2, 0.4), (0, 0, 1.0)), finger=((0.1, 0.1, 0.18), (0, 0, 1.29)), ribbon=((0.1, 0.1, 0.9), (0.25, 0, 0.55)))

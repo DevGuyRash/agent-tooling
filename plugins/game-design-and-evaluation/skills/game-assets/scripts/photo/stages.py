@@ -166,7 +166,7 @@ def closeup(opened):
 
 
 def named(opened):
-    """Every place on it that has a name, its parts first, then what its bones hold and what each material covers: each with what kind it is and the box it fills, in metres from the middle of its floor.
+    """Every place on it that has a name, its parts first, then what its bones and other groups of points hold and what each material covers: each with what kind it is and the box it fills, in metres from the middle of its floor.
     Small things that hang on a bone belong to it, as the fingers do to a hand."""
     parts, foot, out = measure.collect(), np.array(opened.foot), {}
     for name, kind, i, corners in measure.regions(parts):
@@ -188,7 +188,7 @@ def named(opened):
         return low, high
 
     out = {(kind, name): whole(name) if kind == "bones" else box for (kind, name), box in out.items()}
-    order = ("parts", "bones", "materials")
+    order = ("parts", "bones", "groups", "materials")
     return [dict(name=name, kind=kind, low=low.round(5).tolist(), high=high.round(5).tolist())
             for (kind, name), (low, high) in sorted(out.items(), key=lambda one: (order.index(one[0][0]), one[0][1].casefold(), one[0][1]))]
 

@@ -562,6 +562,7 @@ def fps():
 
 def regions(parts):
     """Every region with a name of its own, as (name, what it is, part index, vertex indices). One name can have several."""
+    bones = {bone.name for ob in bpy.data.objects if ob.type == "ARMATURE" for bone in ob.data.bones}
     for i, part in enumerate(parts):
         yield part.name, "parts", i, np.unique(part.corners)
         for j, material in enumerate(part.materials):
@@ -569,16 +570,23 @@ def regions(parts):
             if material and faces.size and material.name != part.name:
                 yield material.name, "materials", i, np.unique(faces)
         obj = part.owner
-        if obj.type != "MESH" or not obj.vertex_groups or len(obj.data.vertices) != len(part.points):
+        if obj.parent_type == "BONE" and obj.parent_bone:
+            yield obj.parent_bone, "bones", i, np.unique(part.corners)
+        if obj.type != "MESH" or not obj.vertex_groups:
+            continue
+        mesh = obj.data
+        if len(mesh.vertices) != len(part.points):  # a modifier has made more of them, which carry their weights along
+            mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        if len(mesh.vertices) != len(part.points):
             continue
         groups = [group.name for group in obj.vertex_groups]
         held = {}
-        for vertex in obj.data.vertices:
+        for vertex in mesh.vertices:
             for link in vertex.groups:
                 if link.weight >= 0.5 and link.group < len(groups):
                     held.setdefault(groups[link.group], []).append(vertex.index)
         for name, indices in held.items():
-            yield name, "bones", i, np.array(indices)
+            yield name, "bones" if name in bones else "groups", i, np.array(indices)
 
 
 def select(parts, target):

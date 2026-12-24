@@ -71,6 +71,8 @@ def reads(ask, some=None):
     """What has to be read of each model for the parts of a page. some: those parts, or else the ones it could have, as far as that's known before anything is read."""
     if some is None:
         names = {name for asked in ask.parts for name in (*looks.known().get(ask.look, {}).get("parts", ()) * (asked == "page"), *PAGES.get(asked, (asked,)))}
+        if "page" in ask.parts and len(ask.models) == 2 and joined.library("compare"):
+            names.add("halves")  # they may turn out to be versions of one thing, and reading them again would take longer than what that part has read
         some = [figure for name, figure in every(ask.look).items() if name in names or not figure.alone and set(figure.stages) & set(ask.stages)]
     if ask.near or ask.naming:
         some = [*some, every()["near"]]

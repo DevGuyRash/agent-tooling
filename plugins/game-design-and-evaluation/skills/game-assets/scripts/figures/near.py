@@ -3,6 +3,7 @@ from fnmatch import fnmatchcase
 import math
 import re
 
+from asking import Trouble
 from facts.say import listing
 import joined
 from photo import bounds, landed, Shot
@@ -109,32 +110,47 @@ def framed(boxes, view):
 
 def chosen(text, models):
     """What a place is called on the page, and the box it fills in each model, as (low, high), or None where a model has nothing of that name."""
-    from asking import Trouble
-
-    said = {id(model): text for model in models}
-    if "=" in text:  # each has a name of its own for it
-        said = {}
-        for pair in text.split(","):
-            who, _, what = pair.partition("=")
-            model = next((model for model in models if model.name.casefold() == who.strip().casefold()), None)
-            if model is None or not what.strip():
-                raise Trouble(f"--near {text}: give it as MODEL=PLACE, one for each with a comma between them. The models here are {', '.join(model.name for model in models)}")
-            said[id(model)] = what.strip()
-    boxes = []
-    for model in models:
-        hits = meant(said[id(model)], model.told["named"], model, text) if id(model) in said else []
-        boxes.append((tuple(min(one["low"][i] for one in hits) for i in range(3)), tuple(max(one["high"][i] for one in hits) for i in range(3))) if hits else None)
-    if not any(boxes) or "=" in text and not all(box for model, box in zip(models, boxes) if id(model) in said):
-        raise Trouble(f"--near {text}: nothing has that name. There are " + "; ".join(names(model) if len(models) == 1 else f"{model.name}: {names(model)}" for model in models[:2]))
-    return next(iter(said.values())).strip("*?_.- ") or text, boxes
+    said, found = told(text, models), wanted(text, models)
+    boxes = [(tuple(min(one["low"][i] for one in hits) for i in range(3)), tuple(max(one["high"][i] for one in hits) for i in range(3))) if hits else None for hits in found]
+    return said[0].strip("*?_.- ") or text, boxes
 
 
-def meant(what, named, model, text):
+def told(text, models):
+    """What a place is called in each model: the same in all of them, or for each what somebody said, as in Before=Head,After=face_head."""
+    if "=" not in text:
+        return [text] * len(models)
+    said = {}
+    for pair in text.split(","):
+        who, _, what = pair.partition("=")
+        at = next((i for i, model in enumerate(models) if model.name.casefold() == who.strip().casefold()), None)
+        if at is None or at in said or not what.strip():
+            said = {}
+            break
+        said[at] = what.strip()
+    if len(said) != len(models):
+        raise Trouble(f"--near {text}: give it once for each model, as {','.join(f'{model.name}=PLACE' for model in models)}")
+    return [said[i] for i in range(len(models))]
+
+
+def wanted(text, models):
+    """The places that are meant in each model. Where they have one name for it, it's enough that one of them has it."""
+    found = [meant(what, model, text) for what, model in zip(told(text, models), models)]
+    if not all(found) if "=" in text else not any(found):
+        lacks = [model for model, hits in zip(models, found) if not hits][:2]
+        raise Trouble(f"--near {text}: nothing has that name" + (f" in {lacks[0].name}" if any(found) else "") + ". There are " + "; ".join((f"in {model.name} " if len(models) > 1 else "") + names(model) for model in lacks))
+    return found
+
+
+def meant(what, model, text):
     """The places somebody means: the one of exactly that name, all that a pattern such as gold* takes in, all that begin with that word, or the only one that has it anywhere in its name."""
-    from asking import Trouble
-
-    low = what.casefold()
-    ways = (lambda name: name == what, lambda name: name.casefold() == low, lambda name: ("*" in what or "?" in what) and fnmatchcase(name.casefold(), low), lambda name: word(name) == low)
+    named, low = model.told["named"], what.casefold()
+    either = lambda name: (name, name.rpartition(":")[2])  # a skeleton from elsewhere may have the name of its maker before each of its bones
+    ways = (
+        lambda name: name == what,
+        lambda name: low in [one.casefold() for one in either(name)],
+        lambda name: ("*" in what or "?" in what) and any(fnmatchcase(one.casefold(), low) for one in either(name)),
+        lambda name: beginning(name).casefold() == low,
+    )
     for way in ways:
         if hits := [one for one in named if way(one["name"])]:
             return [one for one in hits if one["kind"] == hits[0]["kind"]]  # its parts come first, and whatever is painted gold isn't meant where some are called so
@@ -144,21 +160,28 @@ def meant(what, named, model, text):
     return hits
 
 
-def word(name):
-    """The word a name begins with, by which the parts of one thing mostly belong together: gold for gold_chain_L, cape for capeC2."""
-    return re.split(r"[\W\d_]+|(?<=[a-z])(?=[A-Z])", name.strip("_. "))[0].casefold()
+WORDS = re.compile(r"[^\W\d_a-z]+(?![a-z])|[^\W\d_][^\W\d_A-Z]*")  # ABC, Abc and abc, and other scripts
+
+
+def beginning(name):
+    """What a name begins with, by which the parts of one thing mostly belong together: gold for gold_chain_L, cape for capeC2, LeftHand for mixamorig:LeftHandIndex1."""
+    name = name.rpartition(":")[2]
+    words = [*WORDS.finditer(name)]
+    if not words:
+        return ""
+    last = words[1] if len(words) > 1 and words[0].group().casefold() in ("left", "right", "l", "r") else words[0]
+    return name[: last.end()]
 
 
 def names(model, but=()):
-    """The places one can name on a model, by what they are. Three or more that begin with the same word are told as one. but: those that needn't be told."""
+    """The places one can name on a model, by what they are. Three or more that begin the same are told as one. but: those that needn't be told."""
     out = []
     for kind in dict.fromkeys(one["kind"] for one in model.told["named"]):
         some, groups = [one["name"] for one in model.told["named"] if one["kind"] == kind and one["name"] not in but], {}
         for name in some:
-            groups.setdefault(word(name), []).append(name)
-        told = []
-        for begins, them in groups.items():
-            together = begins and len(them) > 2 and all(name.casefold().startswith(begins) for name in them)
-            told += [f"{begins}* ({len(them)})"] if together else them
-        out += [f"{kind} {listing(told, LISTED)}"] * bool(told)
+            groups.setdefault(beginning(name).casefold(), []).append(name)
+        said = []
+        for low, them in groups.items():
+            said += [f"{beginning(them[0])}* ({len(them)})"] if low and len(them) > 2 else them
+        out += [f"{kind} {listing(said, LISTED)}"] * bool(said)
     return ", ".join(out) or ("nothing else" if but else "nothing with a name")

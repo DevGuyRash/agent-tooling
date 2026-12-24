@@ -96,15 +96,16 @@ def fit(points, around, up, lens, shape, room=(0.09, 0.09, 0.09, 0.09), lean=0.0
     return Eye(turn @ np.array([between(x, left, right), between(y, foot, top), near]), turn, lens, float(near - (z.max() + z.min()) / 2))
 
 
-def framed(around, up, frame, far, foot):
+def framed(around, up, frame, far, foot, least=0.0):
     """A camera whose picture holds exactly this frame: its left, foot, right and top in metres on the plane through a point on the floor that faces
-    the camera. far: metres from that plane, or 0 for so far that nothing gets smaller with distance. The height of the picture follows from its shape."""
+    the camera. far: metres from that plane, or 0 for so far that nothing gets smaller with distance. The height of the picture follows from its shape.
+    least: how far off it stands at least where nothing gets smaller, since a small frame may lie on a button that's well in front of that plane."""
     turn = axes(around, up)
     left, low, right, top = frame
     wide, across, high = max(right - left, top - low), (left + right) / 2, (low + top) / 2
     if far:
         return Eye(np.asarray(foot) + turn[:, 2] * far, turn, FILM * far / wide, far, (across / wide, high / wide))
-    far = 5 * wide
+    far = max(5 * wide, least)
     return Eye(np.asarray(foot) + turn @ np.array([across, high, far]), turn, FILM, far, wide=wide)
 
 

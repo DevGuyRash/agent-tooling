@@ -4,6 +4,7 @@ import facts
 from facts import limits
 from facts.say import listing
 from figures import near
+from figures.numbers import cut_from
 import laying
 import looks
 
@@ -11,13 +12,22 @@ import looks
 def chosen(ask):
     """What a finished page settled that changes most, as the options that would ask for it. Only what nobody had asked for."""
     said = []
-    if ask.view and not ask.asked_view:
+    if ask.view and not ask.asked_view and not split(ask):  # with that option the split would turn as well
         said.append(f"--view={ask.view[0]:g},{ask.view[1]:g}")
     if ask.look == looks.AUTO and ask.paper:
         said.append(f"--look '{ask.paper.wears.colours['ground']}'")
     if ask.roles and not ask.asked_role:
         said.append(f"--role {ask.roles[0]}")
     return "settled by itself: " + " ".join(said) + ". --explain tells why, and what else can be had otherwise" if said else ""
+
+
+def split(ask):
+    """From where two versions are seen that are cut into one, where that's another side than the rest of the page shows, or None."""
+    solid = [model for model in ask.models if not model.flat]
+    if len(solid) != 2 or not ask.view or "halves" not in [figure.name for figure, _ in laying.parts(ask)]:
+        return None
+    view, _ = cut_from(ask, solid)
+    return view if view != tuple(ask.view) else None
 
 
 def explained(ask, page, wide, tall):
@@ -32,6 +42,8 @@ def explained(ask, page, wide, tall):
         around, up = ask.view
         say("view", f"{around:g} degrees round, {up:g} up", "you asked for it" if ask.asked_view else f"the side that says most about {solid[0].name}, for all of them alike" if len(solid) > 1 else "the side that says most about it",
             "--view ROUND,UP, or a side by its name")
+    if apart := split(ask):
+        say("split", f"{apart[0]:g} degrees round, {apart[1]:g} up", "it goes right through the face, seen from straight ahead", "--view turns it with the rest, --set halves.straight=False leaves it at the angle of the rest")
     colours = page.wears.colours
     say("look", f"{ask.look}, on {colours['ground']} with headings in {colours['type']}", "made from the models' own colours" if ask.look == looks.AUTO else "you asked for it",
         "--look NAME or --look '#24403f', --letters serif or bold. --try looks shows all")
@@ -44,10 +56,13 @@ def explained(ask, page, wide, tall):
     left = [f"{name}, because {why}" for name, why in laying.left_out(ask)]
     say("parts", ", ".join(shown), "left out: " + "; ".join(left) if left else "whatever has something to show", "--parts, --stage. --list parts tells what each one shows")
     say("numbers", f"{len(ask.names)} of {len(facts.FACTS)}", "the ones to look at first" if len(solid) < 7 else "the ones that are read in no time", "--numbers NAME or a stage, or all. --list numbers")
-    if len(solid) <= MANY and all("named" in model.told for model in solid):
+    if solid and all("named" in model.told for model in solid):
+        for text in ask.near:
+            lines.append(f"--near {text}: " + "; ".join((f"in {model.name} " if len(solid) > 1 else "") + (", ".join(one["name"] for one in hits) or "nothing") for model, hits in zip(solid, near.wanted(text, solid))))
         both = [name for name in dict.fromkeys(one["name"] for one in solid[0].told["named"]) if all(any(one["name"] == name for one in model.told["named"]) for model in solid[1:])] if len(solid) > 1 else []
-        lines.append("places to name: " + ("in all of them " + listing(both, 30) + ". " if both else "") + ". ".join((f"{model.name}: " if len(solid) > 1 else "") + near.names(model, both) for model in solid)
-                     + ". --near NAME shows one close up, 'gold*' all that begin so, and 'ONE=NAME,OTHER=NAME' where each calls it something else")
+        each = [(f"{model.name}: " if len(solid) > 1 else "") + near.names(model, both) for model in solid] if len(solid) <= MANY else ["--explain with one of them tells its own"]
+        lines.append("places to name: " + ("in all of them " + listing(both, 30) + ". " if both else "") + ". ".join(each) + ". --near NAME shows one close up, 'gold*' all parts that begin so, or bones or materials where no part does, "
+                     "and 'ONE=NAME,OTHER=NAME' where each calls it something else. --explain --near 'gold*' names each of them, and --near '*' all parts")
     clips = list(dict.fromkeys(clip["name"] for model in solid for clip in model.clips))
     if clips:
         say("movements", ", ".join(ask.clips or clips), "every one it has" if not ask.clips else "you asked for them", "--clips NAME")

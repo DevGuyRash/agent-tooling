@@ -27,6 +27,7 @@ import facts  # noqa: E402
 from figures import every, near, numbers  # noqa: E402
 from checks import invented  # noqa: E402
 from checks import laid  # noqa: E402
+import explaining  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
 from photo import landed, Shot  # noqa: E402
@@ -263,7 +264,9 @@ class WhichPage(unittest.TestCase):
         self.assertAlmostEqual(at, 0.06, delta=0.005)
         self.assertEqual(self.cut(both, view=(60, 10))[0], (60, 10))  # what somebody asked for
         self.assertAlmostEqual(self.cut(both, view=(0, 4))[1], 0.06, delta=0.005)
-        self.assertEqual(self.cut(both, settings={("halves", "straight"): False})[0], (30, 10))
+        plain = {("halves", "straight"): False}
+        self.assertEqual(self.cut(both, settings=plain)[0], (30, 10))
+        self.assertAlmostEqual(self.cut(both, settings=plain, view=(0, 4))[1], 0, delta=0.005)
         horse = [self.person(name, size=(0.6, 2.4, 1.7)) for name in ("Before", "After")]
         self.assertEqual(self.cut(horse)[0], (30, 10))  # from the front nobody sees how long it is
 
@@ -279,9 +282,26 @@ class WhichPage(unittest.TestCase):
         ):
             with self.subTest(text):
                 self.assertEqual(near.chosen(text, [lamp, other]), (title, boxes))
-        for text, says in (("chain", "Before has 2 places like that: gold_chain_L, gold_chain_R"), ("tail", r"nothing has that name.*gold\* \(3\)"), ("Old=Head", "The models here are Before, After"), ("Before=Head,After=tail", "nothing has that name")):
+        for text, says in (("chain", "Before has 2 places like that: gold_chain_L, gold_chain_R"), ("tail", r"nothing has that name.*gold\* \(3\)"), ("Old=Head", "once for each model, as Before=PLACE,After=PLACE"), ("Before=Head,After=tail", "nothing has that name in After"),
+                           ("Before=Head", "once for each model"), ("Before=Head,Before=Iron,After=Iron", "once for each model")):
             with self.subTest(text), self.assertRaisesRegex(Trouble, says):
                 near.chosen(text, [lamp, other])
+
+    def test_the_names_of_a_skeleton_from_elsewhere_can_be_told_apart(self):
+        rig = invented.model(3)
+        rig.told["named"] = [dict(rig.told["named"][0], name=f"mixamorig:{name}", kind="bones") for name in ("Head", "LeftHand", "LeftHandIndex1", "LeftHandThumb1", "RightHand", "Spine", "Spine1", "Spine2")]
+        self.assertEqual(near.names(rig), "bones mixamorig:Head, LeftHand* (3), mixamorig:RightHand, Spine* (3)")
+        for text, many in ("Head", 1), ("lefthand", 1), ("LeftHand*", 3), ("Spine*", 3), ("mixamorig:LeftHandIndex1", 1):
+            with self.subTest(text):
+                self.assertEqual(len(near.wanted(text, [rig])[0]), many)
+
+    def test_explaining_names_the_side_of_the_split_and_never_an_option_that_would_turn_it(self):
+        ask = invented.page([self.person("Before"), self.person("After")], ["halves"], near=["gold*"])
+        page = laying.lay(ask)
+        self.assertIn("split: 0 degrees round, 4 up", "\n".join(explaining.explained(ask, page, 2400, 0)))
+        self.assertIn("--near gold*: in Before gold_chain_L, gold_chain_R, gold_ring; in After gold_chain_L", "\n".join(explaining.explained(ask, page, 2400, 0)))
+        self.assertNotIn("--view", explaining.chosen(ask))
+        self.assertIn("photo.stages:closeup", laying.reads(asking.Page([asking.Model(f"/nowhere/{i}.obj") for i in range(2)])))  # known before anything is read, so that nothing is read twice
 
     def test_places_that_somebody_names_stand_close_up_after_the_first_of_the_page(self):
         both = [invented.model(3, name=name) for name in ("Before", "After")]
@@ -769,6 +789,16 @@ class WithBlender(unittest.TestCase):
             foot = next(one["foot"] for one in read if isinstance(one, dict) and any(place["name"] == "green" for place in one["named"]))
             for found, right, off in zip(knob[name], corner, foot):
                 self.assertAlmostEqual(found + off, right, places=3)
+
+    def test_something_tiny_far_from_the_middle_is_in_its_own_picture(self):
+        """The camera of a picture so small could stand inside the model, with the thing behind it."""
+        for view in "front", "20,10":
+            with self.subTest(view):
+                self.show("Button.glb", "-o", "button.html", "--parts", "near", "--near", "green", "--view", view, "--numbers", "triangles", "--fresh", "--keep")
+                picture = max((self.work / "button.show" / "pictures").glob("*.png"), key=lambda file: file.stat().st_mtime)
+                told = subprocess.run([sys.executable, KIT / "run.py", HERE / "show" / "seen.py", picture], text=True, capture_output=True, timeout=600).stdout
+                green = next(float(line.split()[2]) for line in told.splitlines() if line.startswith("SEEN green"))
+                self.assertGreater(green, 0.4, told)
 
     def test_the_fingers_belong_to_a_hand(self):
         """Each has a bone of its own, and whoever asks for the hand means them too. A long ribbon that's tied to it is another thing."""

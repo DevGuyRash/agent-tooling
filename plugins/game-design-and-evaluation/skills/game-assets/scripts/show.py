@@ -104,7 +104,7 @@ def parser():
     page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
     page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
     page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
-    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model: a part, a bone or a material by its name, 'gold*' for all that begin so, or "
+    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model: a part, a bone or a material by its name, 'gold*' for all parts that begin so, or "
                       "'Before=Head,After=face_head' where each calls it something else. --explain tells the names")
     page.add_argument("--view", type=angles, metavar="ROUND,UP", help="where the large pictures are taken from: degrees from the front toward the model's own left, and up")
     page.add_argument("--match-view", type=angles, metavar="ROUND,UP", help="where the picture to match was taken from")
