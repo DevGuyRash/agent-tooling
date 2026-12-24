@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "game-assets" / "scripts"))
 
 import worlds  # noqa: E402
+from worlds import rounds, toys  # noqa: E402
 from worlds.places import claw_machine  # noqa: E402
 
 LOW, HIGH = np.array([-0.5, -0.5, 0]), np.array([0.5, 0.5, 1])
@@ -83,6 +84,29 @@ for low, high in (LOW, HIGH), (LOW * 1.3, HIGH * 1.3):
     place.leave()
 print("SHOWN " + json.dumps(dict(model=seen.count(whole.name), aside=seen.count("aside"), notes=notes)), flush=True)
 bpy.data.batch_remove([aside.data, whole.data, left_out])
+
+# How deep everybody in the heap is in its floor at most, while the model lies on them and while it's carried. Among them is somebody tall with a large head on thin legs, and one is named of whom
+# there's nothing to see.
+thin = [(x * wide, y * deep, low + z * (high - low)) for wide, deep, low, high in ((0.06, 0.06, 0, 0.6), (0.6, 0.5, 0.6, 1)) for x, y, z in BOX[0]]
+whole, tall, prize, nobody = bpy.data.objects.new("somebody", None), model(thin, [[i + first for i in face] for first in (0, 8) for face in BOX[1]]), model(*BOX), bpy.data.objects.new("nobody", None)
+bpy.context.scene.collection.objects.link(whole)
+tall.parent = whole
+place = worlds.build("claw-machine", LOW, HIGH, hidden=False, detail=0.1, held=[prize], others=[("somebody", whole, np.array([-0.3, -0.25, 0]), np.array([0.3, 0.25, 1])), ("nobody", nobody, LOW, HIGH)])
+machine, floor = next(one for one in place.collection.objects if one.name.startswith("machine") and not one.name[7:].strip(".0123456789")), dict(toys={}, others={})
+for second in 0, (rounds.CARRIES + rounds.SLIPS) / 2:
+    bpy.context.scene.frame_set(round(second * place.fps))
+    for one in bpy.context.evaluated_depsgraph_get().object_instances:
+        ob = one.object
+        if ob.original == tall:
+            continue  # stands beside the machine
+        whose = "others" if ob.original.data == tall.data else "toys" if ob.name.split(".")[0] in {*toys.ANIMALS, *toys.FRIENDS} else None
+        if whose and one.show_self:
+            way = machine.matrix_world.inverted() @ one.matrix_world
+            name = ob.name if whose == "toys" else str(one.parent.original.name if one.is_instance else ob.name)
+            floor[whose][name] = max(floor[whose].get(name, -9.0), -min((way @ spot.co).z for spot in ob.data.vertices))
+print("FLOOR " + json.dumps(dict(floor, note=place.note)), flush=True)
+place.leave()
+bpy.data.batch_remove([tall.data, prize.data, whole, nobody])
 
 before, ob = there(), model([(0, 0, 0), (0, 0, 1)], edges=[(0, 1)])
 try:

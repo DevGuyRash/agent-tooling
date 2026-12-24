@@ -41,6 +41,7 @@ TOY = 0.74
 X, Y, H = 1.00, 0.55, 1.80  # half of how wide and how deep the glass box is, and how high
 CX, CY, RIM = -0.30, 0.10, 0.57  # the inner corner of the chute, and how high its rim is
 BEST = np.array([-0.20, -0.20, 1.00])  # where the middle of the model hangs in the best moment
+GIVES = 0.03  # how far plush that's on the floor can be pressed down
 PINK, PURPLE, CREAM, YELLOW = "#ff2f7e", "#5a22b8", "#fff0d8", "#ffc21f"
 
 
@@ -140,7 +141,7 @@ def together(parts):
 def spots_of(other):
     """Spots all over another model, in metres from the middle of its floor, or None where there's nothing of it to see."""
     seen = together(triangles(ob.data, ob.matrix_parent_inverse @ ob.matrix_basis) for ob in other.whole.children if ob.type == "MESH")
-    return None if seen is None else grip.cloud(*seen, 6000, np.random.default_rng(3))
+    return None if seen is None else np.concatenate([heap.ends(seen[0]), grip.cloud(*seen, 6000, np.random.default_rng(3))])
 
 
 def drawn(place):
@@ -371,7 +372,7 @@ def sewn(place, names, dice):
         toy = toys.sewn(name, dice, max(0.25, place.detail))
         ob = place.thing(toy.shape, plush, bead, thread, satin, name=f"toy {name}")
         ob.data.normals_split_custom_set_from_vertices(toy.shape.notes["nap"])
-        made[name] = ob.data, toy.middles, toy.sizes, toy.shape.points[::4]
+        made[name] = ob.data, toy.middles, toy.sizes, toy.shape.points
         bpy.data.objects.remove(ob)  # only its mesh is needed
     return made
 
@@ -383,7 +384,8 @@ def slope(x, y):
 
 
 def filled(m, dice):
-    """The heap: toys in rows that rise toward the back, which then sink and push each other aside. Gives back the toys, where each lies and how it's turned, and the balls that fill them."""
+    """The heap: toys in rows that rise toward the back, which then sink and push each other aside. Gives back the toys, where each lies and how it's turned, the balls that fill them with how far
+    down each can be pressed, and which are soft."""
     place, rows = m.place, []
     for y, z, first, last, many in ((-0.44, 0.16, -0.10, 0.86, 4), (-0.22, 0.18, -0.06, 0.84, 5), (0.00, 0.18, -0.08, 0.86, 5), (0.24, 0.20, -0.84, 0.84, 7), (0.42, 0.22, -0.84, 0.84, 7), (0.10, 0.48, -0.06, 0.84, 5),
                                     (0.26, 0.50, -0.82, 0.82, 7), (0.42, 0.52, -0.80, 0.80, 7), (0.30, 0.82, -0.80, 0.80, 7), (0.42, 0.84, -0.80, 0.80, 7), (0.44, 1.12, -0.80, 0.80, 7)):
@@ -410,9 +412,9 @@ def filled(m, dice):
         size = 0.40 / view.even(ABOUT["view"], spots.min(0), spots.max(0))
         middle = (spots.min(0) + spots.max(0)) / 2
         made[id(other)] = other, *heap.stuffed((spots - middle) * size), (spots - middle) * size, size, middle
-    names = [guests.get(i, name) for i, name in enumerate(names)]
+    names, ends = [guests.get(i, name) for i, name in enumerate(names)], {name: heap.ends(one[3]) for name, one in made.items()}
     turn = turns(dice.uniform(-0.45, 0.45, len(at)) - 0.22 * at[:, 0], dice.uniform(-0.28, 0.18, len(at)), dice.uniform(-0.32, 0.32, len(at)))
-    lie = heap.Heap((-X, -Y, 0), (X, Y, 3), [made[name][1] for name in names], [made[name][2] for name in names], at, turn, [(-X - 1, CX + 0.012, -Y - 1, CY + 0.065)], slope, [made[name][3] for name in names]).sink(260, 0.010, keeps=0.50)
+    lie = heap.Heap((-X, -Y, 0), (X, Y, 3), [made[name][1] for name in names], [made[name][2] for name in names], at, turn, [(-X - 1, CX + 0.012, -Y - 1, CY + 0.065)], slope, [ends[name] for name in names]).sink(260, 0.010, keeps=0.50)
     kept = np.flatnonzero((lie.at[:, 0] >= CX + 0.04) | (lie.at[:, 1] >= CY + 0.04))  # the others were pushed into the chute
     for i in kept:  # those beside it press a paw through its walls here and there
         spots = made[names[i]][3] @ lie.turn[i].T + lie.at[i]
@@ -436,7 +438,9 @@ def filled(m, dice):
         obs.append(ob)
         if i not in guests and names[i].replace(" ", "-") in ABOUT["hides"]:
             place.hid(names[i].replace(" ", "-"), ob)
-    return obs, (lie.at[kept], lie.turn[kept]), (lie.balls()[kept], lie.sizes[kept]), [i not in guests for i in kept]
+    soft = np.array([i not in guests for i in kept])
+    lowest = np.array([(ends[names[i]] @ lie.turn[i][2]).min() + lie.at[i, 2] for i in kept])
+    return obs, (lie.at[kept], lie.turn[kept]), (lie.balls()[kept], lie.sizes[kept], np.maximum(lowest, 0) + GIVES * soft), soft
 
 
 def room(m):
@@ -670,14 +674,13 @@ ODDS = 0.2  # how often it falls into the chute
 
 
 def outcome(place, dice, by):
-    """Whether it falls into the chute this time, which is what chance says unless somebody asked for an ending. Leaves a word on that. by: see Place.thrown()."""
+    """Whether it falls into the chute this time, which is what chance says unless somebody asked for an ending, and what to say about that. by: see Place.thrown()."""
     chance = dice.random()
     if place.light:
-        return place.light == "that-wins"
+        return place.light == "that-wins", ""
     wins = bool(chance < ODDS)
     other = next((seed for seed in range(500) if (place.thrown(seed, by).random() < ODDS) != wins), None)
-    place.note = f"It fell into the chute, as one in {round(1 / ODDS)} does. With --seed {other} it gets away." if wins else f"It got away this time. With --seed {other} it falls into the chute."
-    return wins
+    return wins, f"It fell into the chute, as one in {round(1 / ODDS)} does. With --seed {other} it gets away." if wins else f"It got away this time. With --seed {other} it falls into the chute."
 
 
 def build(place):
@@ -697,9 +700,9 @@ def build(place):
     light(m)
     obs, lies, balls, soft = filled(m, place.dice)
     dice = place.thrown(place.seed, len(faces))  # by its triangles, so that a picture and a film of it end alike, whatever stands beside it and however it stands
-    one = rounds.Round(spots, held, balls, rounds.Room(X, Y, H, (CX, CY, RIM), H - 0.11), BEST, wins := outcome(place, dice, len(faces)), place.frames, dice)
-    if one.wins != wins:
-        place.note = "It doesn't fit into the chute, so it got away."
+    wins, said = outcome(place, dice, len(faces))
+    one = rounds.Round(spots, held, balls, rounds.Room(X, Y, H, (CX, CY, RIM), H - 0.11), BEST, wins, place.frames, dice)
+    place.note = " ".join(filter(None, (said if one.wins == wins else "It doesn't fit into the chute, so it got away.", place.note)))  # filled() may have said something already
     hub, prongs = claw(m, held, held.size * m.unit)
     bridge, trolley = gantry(m, hub)
     prize(m, one, held, own, middle)

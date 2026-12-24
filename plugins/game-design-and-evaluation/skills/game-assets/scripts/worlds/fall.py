@@ -11,6 +11,8 @@ import math
 
 import numpy as np
 
+from .heap import ends
+
 PULL = 9.8
 RATE = 420  # steps a second, at least
 KEPT = 7
@@ -60,8 +62,7 @@ class Body:
         self.along = np.array([self.shape[1] * self.shape[2], self.shape[2], 1])
         self.eight = np.array([[a, b, c] for a in (0, 1) for b in (0, 1) for c in (0, 1)])
         self.spots = spots - self.middle
-        ends = np.unique(np.argmax(self.spots @ np.random.default_rng(0).normal(size=(3, 220)), axis=0))  # those that stand out in some direction
-        self.ends = self.spots[ends]
+        self.ends = ends(self.spots)
         sides = np.ptp(spots, axis=0)
         room = max(float(inside.sum() + 0.3 * wall.sum()) * self.cell**3, 1e-5)
         self.air = 0.6 * 0.5 * np.array([sides[1] * sides[2], sides[0] * sides[2], sides[0] * sides[1]]) * 1.2 / (90 * room)  # how much air holds it back, seen along each axis
@@ -113,10 +114,12 @@ class Body:
 
 
 class Soft:
-    """Toys on springs. at: where the balls of each are while nothing touches it, as (toys, balls, 3). sizes: how large those are."""
+    """Toys on springs. at: where the balls of each are while nothing touches it, as (toys, balls, 3). sizes: how large those are. down: how far each can be pressed down until the floor stops
+    it, which it does nowhere unless you say."""
 
-    def __init__(self, at, sizes, weigh=0.30):
+    def __init__(self, at, sizes, down=np.inf, weigh=0.30):
         self.at, self.sizes, self.weigh = np.asarray(at, float), np.asarray(sizes, float), weigh
+        self.down = np.broadcast_to(np.asarray(down, float), len(self.at))
         self.middle = self.at.mean(1)
         self.arms = self.at - self.middle[:, None]
         off = np.linalg.norm(self.middle[:, None] - self.middle, axis=2)
@@ -260,6 +263,9 @@ class Fall:
         self.fast[:, :-1] += self.soft.gives(self.moved[:, :-1], self.fast[:, :-1], soft_push[:, :-1], soft_twist[:, :-1]) * self.dt
         self.moved += self.fast * self.dt
         self.moved[..., 3:] = np.clip(self.moved[..., 3:], -0.7, 0.7)
+        lands = self.moved[:, :-1, 2] < -self.soft.down  # the floor holds those
+        self.moved[:, :-1, 2] = np.maximum(self.moved[:, :-1, 2], -self.soft.down)
+        self.fast[:, :-1, 2][lands] = 0
         self.speed = (self.speed + push * self.dt) * slows
         self.spin = (self.spin + gains * self.dt) * slows
         self.spin *= np.minimum(1, 20.0 / np.maximum(np.linalg.norm(self.spin, axis=1, keepdims=True), 1e-9))

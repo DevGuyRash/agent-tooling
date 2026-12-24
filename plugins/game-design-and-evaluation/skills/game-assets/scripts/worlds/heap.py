@@ -6,8 +6,8 @@ SOFT = 0.90  # how close two of them come, as a share of the room they'd need if
 
 class Heap:
     """Things in a box. middles, sizes: the balls of each, from its own middle. at, turn: where each is, and its 3 x 3 turn. shut: boxes that nothing may lie in, each as (from x, to x,
-    from y, to y). slope: how high the heap may be at a spot, as slope(x, y). shapes: spots all over each of them, where it reaches farther than its balls, as with paws and ears, which mustn't
-    stick through a wall."""
+    from y, to y). slope: how high the heap may be at a spot, as slope(x, y). shapes: the ends() of each of them, which can reach farther than its balls, as paws and ears do, and mustn't stick
+    through a wall or the floor."""
 
     def __init__(self, low, high, middles, sizes, at, turn, shut=(), slope=None, shapes=None):
         self.low, self.high, self.shut, self.slope = np.asarray(low, float), np.asarray(high, float), shut, slope
@@ -56,7 +56,14 @@ class Heap:
                 if self.slope:
                     spots[:, 2] = np.minimum(spots[:, 2], np.maximum(self.slope(spots[:, 0], spots[:, 1]) - r, self.low[2] + r))
             self.at, self.turn = stiff(self.middles, self.sizes, spots.reshape(n, many, 3), was * keeps)
+            self.at += self.outside()
         return self
+
+    def outside(self):
+        """How far each sticks through the floor or a wall, and which way it has to go to be inside as a whole. Its balls alone don't keep it there: those in thin legs count for so little that
+        it would stand in the floor up to its knees."""
+        spots = [spots @ turn.T + at for spots, turn, at in zip(self.shapes, self.turn, self.at)]
+        return np.array([np.maximum(self.low - some.min(0), 0) - np.maximum(some.max(0) - self.high, 0) for some in spots]).reshape(-1, 3) if spots else 0.0
 
 
 def stiff(middles, sizes, spots, rather=0.0):
@@ -70,6 +77,13 @@ def stiff(middles, sizes, spots, rather=0.0):
     flip[:, 2] = np.sign(np.linalg.det(u @ v))
     turn = (u * flip[:, None]) @ v
     return to[:, 0] - np.einsum("nij,nj->ni", turn, from_[:, 0]), turn
+
+
+def ends(spots, many=220):
+    """The spots that stand out in some direction, which are all that count where something touches a wall or the floor."""
+    ways = np.random.default_rng(0).normal(size=(3, many)).astype(spots.dtype)
+    some = np.concatenate([part[np.unique((part @ ways).argmax(0))] for part in np.array_split(spots, len(spots) // 20000 + 1)])
+    return some[np.unique((some @ ways).argmax(0))]
 
 
 def stuffed(spots, many=7):

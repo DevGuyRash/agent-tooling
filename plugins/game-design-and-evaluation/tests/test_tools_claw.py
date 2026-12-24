@@ -99,10 +99,10 @@ class Seen(unittest.TestCase):
     def setUpClass(cls):
         done = subprocess.run([sys.executable, KIT / "run.py", HERE / "seen.py"], text=True, capture_output=True, timeout=1500)
         cls.said = done.stdout + done.stderr
-        cls.told = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in done.stdout.splitlines() if line.startswith(("WINS ", "EDGES ", "BROKE ", "SHOWN ", "FLAT "))}
+        cls.told = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in done.stdout.splitlines() if line.startswith(("WINS ", "EDGES ", "BROKE ", "SHOWN ", "FLAT ", "FLOOR "))}
 
     def setUp(self):
-        self.assertEqual(set(self.told), {"WINS", "EDGES", "BROKE", "SHOWN", "FLAT"}, self.said)
+        self.assertEqual(set(self.told), {"WINS", "EDGES", "BROKE", "SHOWN", "FLAT", "FLOOR"}, self.said)
 
     def test_a_card_without_thickness_leaves_the_machine_in_the_picture(self):
         self.assertEqual(len(self.told["FLAT"]), 3)
@@ -121,6 +121,17 @@ class Seen(unittest.TestCase):
         """The sign shows the model a second time, and in the same file there may be an older version in a collection that's left out."""
         self.assertGreater(self.told["SHOWN"]["model"], 1, "the sign doesn't show it")
         self.assertEqual(self.told["SHOWN"]["aside"], 0)
+
+    def test_everybody_in_the_heap_stands_on_the_floor_and_not_in_it(self):
+        """Also somebody tall on thin legs, who once stood in it up to the knees, and also while the model lies on them. Plush gives way a little."""
+        for whose, least in ("toys", 20), ("others", 2):
+            deep = self.told["FLOOR"][whose]
+            self.assertGreaterEqual(len(deep), least, self.said)
+            self.assertLess(max(deep.values()), 0.04, max(deep, key=deep.get))
+
+    def test_it_says_both_how_it_ended_and_who_isnt_in_the_heap(self):
+        self.assertIn("--seed", self.told["FLOOR"]["note"])
+        self.assertIn("nobody", self.told["FLOOR"]["note"])
 
     def test_it_ends_alike_whatever_stands_beside_it(self):
         """A picture is drawn with a box round all the models, and a film with one round the first. Both have to name the same seed."""

@@ -97,8 +97,8 @@ def swings(pushed, long, calms=2.3, kicks=()):
 
 class Round:
     """spots: the thing's surface as it hangs from the claw, with the middle of its box at 0, 0, 0. held: how the claw holds it there, as a grip.Grip. toys: where the balls that fill each of
-    them are, as (toys, balls, 3), and how large those are. best: where the thing hangs in the best moment, as far as there's room. wins: whether it falls into the chute. dice: how else one
-    round differs from another.
+    them are, as (toys, balls, 3), how large those are and, if there's a floor under them, how far down each can be pressed. best: where the thing hangs in the best moment, as far as there's
+    room. wins: whether it falls into the chute. dice: how else one round differs from another.
 
     What it says for every frame: `at` and `turn` of the thing, and its `size` as a share of what it was. `hub` and `way` of the claw, `angles` of its prongs and `trolley`. `moved`: how far
     each toy has been pushed, and how far tilted about x and y."""
@@ -272,13 +272,13 @@ class Round:
             self.wins = False
             return self.falls_back(first, begins, self.balances()[0])
         landed = inside.argmax(0)
-        self.scores = 2.0 * inside[-1] - 0.9 * landed / self.rate + 0.5 * turn[-1, :, 1, 1] - 0.4 * self.helps - 0.3 * np.minimum(lively[-1], 1)
+        self.scores = np.where(inside[-1], -0.9 * landed / self.rate + 0.5 * turn[-1, :, 1, 1] - 0.4 * self.helps - np.minimum(lively[-1], 1), -9.0)
         best = ties.highest(self.scores, 1e-6)
         self.kept(first, run, best)
         lands = first + int(landed[best])
         self.won, opens = lands / self.rate, lands + self.where(SHOWN)
         if opens > first + lasts:
-            self.kept(first + lasts, self.falls.resumed(self.falls.held(best)).runs(opens - first - lasts))
+            self.kept(first + lasts, self.falls.resumed(self.falls.held(best)).runs(opens - first - lasts, rests=True))
         # The floor opens, and it drops out of sight.
         lasts = math.ceil(0.5 * self.rate)
         some = slice(opens, opens + lasts)
