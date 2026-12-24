@@ -86,7 +86,7 @@ def parser():
     said.add_argument("--effort", nargs="+", metavar="LEVEL", help="how hard it thought, as medium or 25")
     said.add_argument("--took", nargs="+", metavar="TIME", help="how long it took to make")
     said.add_argument("--note", nargs="+", metavar="TEXT", help="anything else to say under its name")
-    said.add_argument("--fact", dest="facts", nargs="+", metavar="NAME=TEXT", help="numbers of your own to go with those that are measured, as 'Tries=3'")
+    said.add_argument("--fact", dest="facts", action="extend", nargs="+", metavar="NAME=TEXT", help="numbers of your own to go with those that are measured, as 'Tries=3'. For several models that's for all of them, and 'Tries=3' 'Tries=5' gives each its own, in their order")
     said.add_argument("--up", nargs="+", metavar="SIDE", help=f"which of its sides belongs on top, for a model that comes out lying down: {', '.join(upright.SIDES)}, or above for one that's fine")
     page = p.add_argument_group("what's on the page")
     page.add_argument("--parts", nargs="+", metavar="PART", help=f"parts by name, or a ready-made page: {', '.join(asking.PAGES)}")
@@ -131,7 +131,7 @@ def parser():
     does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
-    does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Takes no pictures")
+    does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Makes no page. Versions of one thing are held against each other for it, which takes small pictures of them the first time")
     does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing. Given a file of your own that ends in .py, or a name out of --list worlds, looks, parts or numbers: whether that fulfils all it has to")
     does.add_argument("--new", choices=own.KINDS, help="make one of your own: say what it has to have and what there is to make it with, or, given the name of a file that ends in .py, write a beginning there that works")
     does.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="a background, a look, a part or a number of your own, which then stands in every list beside those that come with this. "

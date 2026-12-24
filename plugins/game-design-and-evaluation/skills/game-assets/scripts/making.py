@@ -63,7 +63,7 @@ def make(args, tell):
                 ask.covers = made.covers(models[:1])
             if args.explain:
                 made.meet()
-                tell("\n".join(explained(ask, made.wide, made.tall)))
+                tell("\n".join(explained(ask, made.page(), made.wide, made.tall)))
                 return
             made.all(outs, photo)
         if keep:

@@ -53,7 +53,7 @@ def numbers(ask, models):
         elif rows and len(models) <= LINES:
             things = compare.sets(models)
             body = Lines(models, rows, seen_from(ask), sums=not things and not compare.tries(ask), things=things)
-            order = f" The most {body.by[0]['title'].lower()} first."
+            order = f" The most {body.by[0]['title'].lower()} first." if any(number["amount"] for number in body.by) else ""  # words of somebody's own have no order
         elif rows:
             body = Stack(*[Stack(spreading(row), heaviest(row, models)) for row in rows])
         body = Stack(body, body and alike and Gap(28), alike and Same(alike, len(models)))
