@@ -1,6 +1,9 @@
 """Tells what a page settles by itself for some models, why, and how to have each thing otherwise. Plain Python: the page has been laid out, and nothing drawn yet."""
+from asking import MANY
 import facts
 from facts import limits
+from facts.say import listing
+from figures import near
 import laying
 import looks
 
@@ -41,6 +44,10 @@ def explained(ask, page, wide, tall):
     left = [f"{name}, because {why}" for name, why in laying.left_out(ask)]
     say("parts", ", ".join(shown), "left out: " + "; ".join(left) if left else "whatever has something to show", "--parts, --stage. --list parts tells what each one shows")
     say("numbers", f"{len(ask.names)} of {len(facts.FACTS)}", "the ones to look at first" if len(solid) < 7 else "the ones that are read in no time", "--numbers NAME or a stage, or all. --list numbers")
+    if len(solid) <= MANY and all("named" in model.told for model in solid):
+        both = [name for name in dict.fromkeys(one["name"] for one in solid[0].told["named"]) if all(any(one["name"] == name for one in model.told["named"]) for model in solid[1:])] if len(solid) > 1 else []
+        lines.append("places to name: " + ("in all of them " + listing(both, 30) + ". " if both else "") + ". ".join((f"{model.name}: " if len(solid) > 1 else "") + near.names(model, both) for model in solid)
+                     + ". --near NAME shows one close up, 'gold*' all that begin so, and 'ONE=NAME,OTHER=NAME' where each calls it something else")
     clips = list(dict.fromkeys(clip["name"] for model in solid for clip in model.clips))
     if clips:
         say("movements", ", ".join(ask.clips or clips), "every one it has" if not ask.clips else "you asked for them", "--clips NAME")

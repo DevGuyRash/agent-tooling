@@ -56,6 +56,25 @@ for one in bpy.context.scene.objects:  # by hand, since Blender 4.5 and 5 rotate
     one.matrix_world = Matrix.Rotation(math.radians(90), 4, "Z") @ one.matrix_world
 bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="GLB")
 
+# A hand on a stick: a palm, a short finger and a long ribbon, each held by a bone of its own, and the last two hang on the first
+bpy.ops.wm.read_factory_settings(use_empty=True)
+HAND = dict(hand=((0.4, 0.2, 0.4), (0, 0, 1.0)), finger=((0.1, 0.1, 0.18), (0, 0, 1.29)), ribbon=((0.1, 0.1, 0.9), (0.25, 0, 0.55)))
+rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+bpy.context.scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for name, (size, place) in HAND.items():
+    bone = rig.data.edit_bones.new(name)
+    bone.head, bone.tail = place, (place[0], place[1], place[2] + 0.1)
+    bone.parent = rig.data.edit_bones.get("hand") if name != "hand" else None
+bpy.ops.object.mode_set(mode="OBJECT")
+for name, (size, place) in HAND.items():
+    piece = box(size, place, "red")
+    piece.name = f"{name} piece"
+    piece.vertex_groups.new(name=name).add(range(8), 1.0, "REPLACE")
+    piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
+bpy.ops.export_scene.gltf(filepath=str(out / "Hand.glb"), export_format="GLB")
+
 (out / "many").mkdir()
 for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it
     bpy.ops.wm.read_factory_settings(use_empty=True)

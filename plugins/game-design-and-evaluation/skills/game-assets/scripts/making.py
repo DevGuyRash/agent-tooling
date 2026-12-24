@@ -62,6 +62,7 @@ def make(args, tell):
             if args.try_ == "looks":
                 ask.covers = made.covers(models[:1])
             if args.explain:
+                ask.naming = True
                 made.meet()
                 tell("\n".join(explained(ask, made.page(), made.wide, made.tall)))
                 return

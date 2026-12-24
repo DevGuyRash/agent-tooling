@@ -165,6 +165,34 @@ def closeup(opened):
     return [dict(name=spot.name, at=(np.array(spot.at) - foot).round(5).tolist(), reach=round(float(spot.reach), 5), toward=np.round(spot.toward, 4).tolist(), front=_front(opened, spot)) for spot in spots]
 
 
+def named(opened):
+    """Every place on it that has a name, its parts first, then what its bones hold and what each material covers: each with what kind it is and the box it fills, in metres from the middle of its floor.
+    Small things that hang on a bone belong to it, as the fingers do to a hand."""
+    parts, foot, out = measure.collect(), np.array(opened.foot), {}
+    for name, kind, i, corners in measure.regions(parts):
+        points = parts[i].points[corners] - foot
+        out.setdefault((kind, name), []).append((points.min(0), points.max(0)))
+    out = {place: (np.min([low for low, _ in boxes], 0), np.max([high for _, high in boxes], 0)) for place, boxes in out.items()}
+    hangs = {bone.name: [child.name for child in bone.children] for rig in opened.clips.rigs for bone in rig.data.bones}
+    long = lambda box: float((box[1] - box[0]).max())
+
+    def whole(name):
+        low, high = own = out["bones", name]
+        left = [*hangs.get(name, ())]
+        while left:
+            one = left.pop()
+            box = out.get(("bones", one))
+            if box is None or long(box) < 0.5 * long(own):  # one that holds nothing itself may still carry some that do
+                left += hangs[one]
+                low, high = (low, high) if box is None else (np.minimum(low, box[0]), np.maximum(high, box[1]))
+        return low, high
+
+    out = {(kind, name): whole(name) if kind == "bones" else box for (kind, name), box in out.items()}
+    order = ("parts", "bones", "materials")
+    return [dict(name=name, kind=kind, low=low.round(5).tolist(), high=high.round(5).tolist())
+            for (kind, name), (low, high) in sorted(out.items(), key=lambda one: (order.index(one[0][0]), one[0][1].casefold(), one[0][1]))]
+
+
 def _anywhere(seen):
     """A place on something that looks the same all over, where none tells more than another: the middle of what shows from the front and from a little above."""
     shows = seen.area * np.clip(seen.normals @ [0.4, -0.8, 0.45], 0, None) ** 2

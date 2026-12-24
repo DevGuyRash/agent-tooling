@@ -38,7 +38,8 @@ def crowds():
 
 def lay(parts, models, look="auto", wide=1600, **asked):
     """One page, or a laying.Cannot that says why there's none."""
-    ask, works = invented.page(models, parts, wide, look=look, **{**ASKED, **asked}), invented.Works(models)
+    near = dict(near=["Head", "gold*", "hand.L"]) if "near" in parts else {}
+    ask, works = invented.page(models, parts, wide, look=look, **{**ASKED, **near, **asked}), invented.Works(models)
     ask.inspected = [dict(number=12 * k + 1, at=k / 2, name="its face", why="that's where anybody looks first", pictures=[f"/nowhere/{i}.png" for i in range(len(models))]) for k in range(5)]
     for part, some in laying.every_part(ask):
         if part.first:

@@ -32,7 +32,9 @@ def brings(ask, asked):
     if asked != "page":
         return PAGES.get(asked, (asked,))
     ways = joined.library("compare") if len(ask.models) > 1 else None
+    close = ("near",) * bool(ask.near)  # what somebody named comes right after the first of the page
     told, own = ways.page(ask) if ways else PAGES["page"], looks.known().get(ask.look, {}).get("parts", ())
+    told = told[:1] + close + told[1:]
     if len(ask.models) > MANY:
         return told
     some = [*told, *(name for name in own if name not in PAGES["page"])] if ways else [*own, *told]
@@ -70,6 +72,8 @@ def reads(ask, some=None):
     if some is None:
         names = {name for asked in ask.parts for name in (*looks.known().get(ask.look, {}).get("parts", ()) * (asked == "page"), *PAGES.get(asked, (asked,)))}
         some = [figure for name, figure in every(ask.look).items() if name in names or not figure.alone and set(figure.stages) & set(ask.stages)]
+    if ask.near or ask.naming:
+        some = [*some, every()["near"]]
     return sorted({one for figure in some for one in figure.reads} | {"photo.stages:pieces" for skin in ask.skins if coats.parted(skin)[0] == "apart"})
 
 

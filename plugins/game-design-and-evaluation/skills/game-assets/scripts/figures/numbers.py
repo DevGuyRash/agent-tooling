@@ -158,6 +158,19 @@ def seen_from(ask):
     return tuple((ask.view if len(ask.models) <= SIDE_BY_SIDE else ask.asked_view) or HERO)
 
 
+LONG = 1.5  # how many times as long as wide a model with a face may be, for its front still to show what it is. A horse is three times as long
+
+
+def straight(model):
+    """The side from which somebody looks its face in the eye, as degrees round and up, or None where it has none or is so long that this hides most of it."""
+    spot = next(iter(model.told.get("closeup") or ()), None)
+    if model.flat or not spot or not spot["name"].endswith("face") or math.hypot(*spot["toward"][:2]) < 0.7:
+        return None
+    around = round(math.degrees(math.atan2(spot["toward"][0], -spot["toward"][1])) / 15) * 15
+    (left, _, right, _), (near, _, far, _) = bounds(model.outline, around, 0), bounds(model.outline, around + 90, 0)
+    return None if far - near > LONG * (right - left) else (around, 4)
+
+
 def aimed(model, view):
     """From where a model is seen for it to show that side: from there, or from farther round where it was built facing another way than what it's held against. See compare/facing.py."""
     return view[0] + getattr(model, "turn", 0), view[1]

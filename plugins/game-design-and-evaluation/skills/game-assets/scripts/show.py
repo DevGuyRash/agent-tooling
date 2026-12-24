@@ -12,6 +12,8 @@ Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py
   show.py models/ --parts wall                     everything in a folder, each on a small cover of its own
   show.py lantern.glb --parts cover around         only these parts. --list parts names them all
   show.py lantern.glb --stage uv ao                two stages of making it: what there is to see of each, and its numbers. all is the whole way
+  show.py Before=old.glb After=new.glb --near head hand.L
+                                                   and these places close up in both. --explain tells the names
   show.py lantern.glb --look dusk                  in another look. Unless you say, it's made from the model's own colours
   show.py lantern.glb --try looks                  the model in every look, to choose by eye. lights and worlds are the others there are
   show.py lantern.glb --photo --light forge        and the finished picture by itself, by the light of a set-up. --world puts it in a background
@@ -102,6 +104,8 @@ def parser():
     page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
     page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
     page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
+    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model: a part, a bone or a material by its name, 'gold*' for all that begin so, or "
+                      "'Before=Head,After=face_head' where each calls it something else. --explain tells the names")
     page.add_argument("--view", type=angles, metavar="ROUND,UP", help="where the large pictures are taken from: degrees from the front toward the model's own left, and up")
     page.add_argument("--match-view", type=angles, metavar="ROUND,UP", help="where the picture to match was taken from")
     page.add_argument("--earlier", nargs="+", metavar="STAGE=FILE", help="how it looked at earlier stages, as blocking=rough.blend, so that a page of those stages can show the real thing")

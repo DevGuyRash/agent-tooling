@@ -7,7 +7,7 @@ from compare.kit import Opens
 from figures import Live, figure
 from figures.cover import BAR, OVER, ROW, key_rows, title
 from figures.kit import Drawing, Gap, Grid, Stack, Turned, Words, bounds, feel, stand
-from figures.numbers import change, seen_from, steps, told_apart, turned
+from figures.numbers import change, seen_from, steps, straight, told_apart, turned
 from paper import Box, Page
 from photo import landed
 
@@ -17,6 +17,7 @@ MATTER = "triangles", "memory", "draws", "size", "file", "bones", "clips", "mate
 
 @figure("halves", "", "two versions of one thing as one, cut down the middle, in front of the name they share. In a browser the cut can be moved and both can be turned", edge=True,
         needs=lambda ask, models: "" if len(models) == 2 else "it takes two versions of one thing",
+        reads=("photo.stages:closeup",), settings=dict(straight=(True, "whether something with a face is cut right through it, seen from straight ahead. Without that both are seen like the rest of the page. --view settles it as well")),
         live=lambda ask, models: Live((HERE.parent / "photo" / "live.css", HERE / "halves.js", HERE / "halves.css"), told(ask, models)))
 def halves(ask, models):
     return Opens(Halves(ask, models))
@@ -33,7 +34,9 @@ def told(ask, models):
 
 class Halves(Box):
     def __init__(self, ask, models):
-        self.ask, self.models, self.view, self.window = ask, models, seen_from(ask), ask.window
+        self.ask, self.models, self.window = ask, models, ask.window
+        faced = not ask.asked_view and ask.of("halves").straight and straight(models[0])
+        self.view = faced or seen_from(ask)
         first, second = models
         self.far, self.times = feel(first), (1.0, compare.grown(first, second))  # how many times as large as it is each is shown
         moved = compare.laid_over(first, second, self.times[1])[1]
@@ -42,6 +45,10 @@ class Halves(Box):
         boxes[1] = tuple(value + (dy if i % 2 else dx) for i, value in enumerate(boxes[1]))
         self.off = (0.0, 0.0), (dx, dy)
         self.left, self.foot, self.right, self.top = (edge(sides) for edge, sides in zip((min, min, max, max), zip(*boxes)))
+        if faced or ask.asked_view and straight(models[0]) and ask.view[0] == straight(models[0])[0]:  # the cut goes through the middle of the face, and not through that of a cape that hangs to one side
+            (at, _), = landed([models[0].told["closeup"][0]["at"]], *self.view, self.far)
+            wide = max(at - self.left, self.right - at)
+            self.left, self.right = at - wide, at + wide
         self.known = Grid([fact(row) for row in changes(models)], least=290, gap=48, below=26)
 
     def shared(self, page, width):

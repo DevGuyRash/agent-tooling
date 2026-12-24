@@ -37,6 +37,9 @@ def model(i, **more):
         foot=(0.0, 0.0, 0.0), size=size, outline=outline, clips=clips, bones=0, missing=[], beside=[], plays=[], pictured=[], triangles=int(math.exp(dice.uniform(3, 15))), memory=math.exp(dice.uniform(-3, 7)),
         draws=dice.choice((1, 1, 2, 9, 140)), pieces=dict(many=12, much=0.7, outline=[tuple(1.6 * v for v in point) for point in outline]), blocks=[1, 3, 4, 6, 8, 10, 12, 14, 16], lamps=[],
         closeup=[dict(name="face", at=[0, -deep / 2, tall * 0.9], reach=tall * 0.1, toward=[0, -1, 0], front=0.0), dict(name="detail 1", at=[0, deep / 2, tall / 2], reach=tall * 0.1, toward=[0, 1, 0], front=0.0)],
+        named=[dict(name=name, kind=kind, low=[x * wide - wide / 9, -deep / 2, z * tall], high=[x * wide + wide / 9, deep / 9, (z + 0.2) * tall])
+               for name, kind, x, z in (("Head", "parts", 0, 0.8), ("gold_chain_L", "parts", 0.3, 0.5), ("gold_chain_R", "parts", -0.3, 0.5), ("gold_ring", "parts", 0, 0.4), ("hand.L", "bones", 0.4, 0.3), ("hand.R", "bones", -0.4, 0.3), ("gold_dust", "bones", 0, 0),
+                                              ("Iron", "materials", 0.1, 0.1))],
         maps=dict(materials=[dict(name="Wood", share=0.7, pictures={coat: [f"{coat}.png", 1024, 1024] for coat in maps}), dict(name="Iron", share=0.3, pictures={})], seams=40,
                   has=dict.fromkeys((*maps[1:], "sheets"), True) | dict(drawn=False)),
         nearby=dict(lighter=[dict(file=f"{name}_lod{k}.glb", triangles=12345 // 2**k, off=max(size) * 4**k, dots=935 / (max(size) * 4**k)) for k in (1, 2)], collision=dict(file=f"{name}_collision.glb", triangles=12)),
