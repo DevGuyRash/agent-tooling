@@ -182,7 +182,8 @@ def named(opened):
         while left:
             one = left.pop()
             left += hangs.get(one, ())
-            found += [out["bones", one]] * (("bones", one) in out)
+            if ("bones", one) in out:
+                found.append(out["bones", one])
         return found
 
     def whole(name):
