@@ -14,7 +14,7 @@ from .numbers import shortened, straight
 
 ROOM = 1.18  # how much more than a place a picture of it holds
 CENTRAL = 0.3  # a place that lies nearer to the middle than this, as a share of the way out, is seen from the front and not from its own side
-LISTED = 24  # how many names --explain tells of one kind
+LISTED = 40  # how many names --explain tells of one kind
 
 
 def needs(ask, models):
@@ -142,7 +142,13 @@ def wanted(text, models):
 
 
 def meant(what, model, text):
-    """The places somebody means: the one of exactly that name, all that a pattern such as gold* takes in, all that begin with that word, or the only one that has it anywhere in its name."""
+    """The places somebody means. Its parts come first, and whatever is painted gold isn't meant where some are called so."""
+    hits = matching(what, model, text)
+    return [one for one in hits if one["kind"] == hits[0]["kind"]]
+
+
+def matching(what, model, text):
+    """All that go by a name: the one of exactly that name, all that a pattern such as gold* takes in, all that begin with that word, or the only one that has it anywhere in its name."""
     named, low = model.told["named"], what.casefold()
     either = lambda name: (name, name.rpartition(":")[2])  # a skeleton from elsewhere may have the name of its maker before each of its bones
     ways = (
@@ -153,7 +159,7 @@ def meant(what, model, text):
     )
     for way in ways:
         if hits := [one for one in named if way(one["name"])]:
-            return [one for one in hits if one["kind"] == hits[0]["kind"]]  # its parts come first, and whatever is painted gold isn't meant where some are called so
+            return hits
     hits = [one for one in named if low in one["name"].casefold()]
     if len(hits) > 1:
         raise Trouble(f"--near {text}: {model.name} has {len(hits)} places like that: {listing([one['name'] for one in hits], 12)}. Name one, or '*{what}*' for all of them together")
@@ -175,13 +181,30 @@ def beginning(name):
 
 def names(model, but=()):
     """The places one can name on a model, by what they are. Three or more that begin the same are told as one. but: those that needn't be told."""
+    return by_kind([one for one in model.told["named"] if one["name"] not in but]) or ("nothing else" if but else "nothing with a name")
+
+
+def by_kind(places):
+    """The names of these places in a line, those of each kind together."""
     out = []
-    for kind in dict.fromkeys(one["kind"] for one in model.told["named"]):
-        some, groups = [one["name"] for one in model.told["named"] if one["kind"] == kind and one["name"] not in but], {}
-        for name in some:
-            groups.setdefault(beginning(name).casefold(), []).append(name)
-        said = []
+    for kind in dict.fromkeys(one["kind"] for one in places):
+        groups, said = {}, []
+        for one in places:
+            if one["kind"] == kind:
+                groups.setdefault(beginning(one["name"]).casefold(), []).append(one["name"])
         for low, them in groups.items():
             said += [f"{beginning(them[0])}* ({len(them)})"] if low and len(them) > 2 else them
-        out += [f"{kind} {listing(said, LISTED)}"] * bool(said)
-    return ", ".join(out) or ("nothing else" if but else "nothing with a name")
+        out.append(f"{kind} {listing(said, LISTED)}")
+    return ", ".join(out)
+
+
+def explained(text, models):
+    """What --near finds under a name, every one of them, and what else goes by it and isn't shown."""
+    wanted(text, models)  # says so itself where that's nothing
+    out = []
+    for what, model in zip(told(text, models), models):
+        hits, said = matching(what, model, text), []
+        for kind in dict.fromkeys(one["kind"] for one in hits):
+            said.append(f"{kind} " + ", ".join(one["name"] for one in hits if one["kind"] == kind))
+        out.append((f"in {model.name} " if len(models) > 1 else "") + (said[0] + (f" (and not {', '.join(said[1:])})" if said[1:] else "") if said else "nothing"))
+    return f"--near {text}: " + "; ".join(out)

@@ -20,7 +20,6 @@ import joined
 from looks import contrast
 from paper import Band, Box
 from paper import type as letters
-from photo import landed
 
 from . import Live, figure
 from .kit import HERO, HUE, Drawing, Gap, Grid, Stack, Words, bounds, feel, grade, heading, line, stand, strip
@@ -160,25 +159,25 @@ def seen_from(ask):
 
 
 LONG = 1.5  # how many times as long as wide a model with a face may be, for its front still to show what it is. A horse is three times as long
+UPRIGHT = 0.8  # and how tall it has to be beside its width. Somebody who holds out both arms is as tall as wide. A plane with a nose and a chest with a skull on it are wider, and need an angle to be known
 
 
 def straight(model):
     """The side from which somebody looks its face in the eye, as degrees round and up, or None where it has none or is so long that this hides most of it."""
     spot = next(iter(model.told.get("closeup") or ()), None)
-    if model.flat or not spot or not spot["name"].endswith("face") or math.hypot(*spot["toward"][:2]) < 0.7:
+    if model.flat or not spot or not spot["name"].endswith("face") or math.hypot(*spot["toward"][:2]) < 0.7 or spot["at"][2] < 0.55 * model.size[2]:
         return None
     around = round(math.degrees(math.atan2(spot["toward"][0], -spot["toward"][1])) / 15) * 15
     (left, _, right, _), (near, _, far, _) = bounds(model.outline, around, 0), bounds(model.outline, around + 90, 0)
-    return None if far - near > LONG * (right - left) else (around, 4)
+    return (around, 4) if far - near <= LONG * (right - left) and model.size[2] >= UPRIGHT * (right - left) else None
 
 
 def cut_from(ask, models):
-    """From where two versions that are cut into one are seen, and how far along that picture the cut goes in metres, or None for the middle of all of it. With a face it goes right through that, seen from straight
-    ahead unless somebody asked for another side, and not through the middle of a cape that hangs to one side."""
-    face = straight(models[0]) if ask.of("halves").straight else None
+    """From where two versions that are cut into one are seen, and which of them has the face that the cut goes through, as its number, or None where it goes through the middle of all there is to see. With a face
+    both are seen from straight ahead, unless somebody asked for another side."""
+    k, face = next(((k, face) for k, face in enumerate(map(straight, models)) if face), (None, None))
     view = tuple(ask.asked_view) if ask.asked_view else face or seen_from(ask)
-    ahead = face and (view[0] - face[0]) % 360 == 0
-    return view, landed([models[0].told["closeup"][0]["at"]], *view, feel(models[0]))[0][0] if ahead else None
+    return view, k if face and (view[0] - face[0]) % 360 == 0 else None
 
 
 def aimed(model, view):

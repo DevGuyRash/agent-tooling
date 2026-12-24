@@ -58,19 +58,20 @@ bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="
 
 save("Button", ((1, 1, 1), (0, 0, 0.5), "red", None), ((0.02, 0.02, 0.02), (0.2, -0.51, 0.6), "green", None))  # a tiny thing far in front of the middle
 
-# A hand on a stick: a palm, a short finger and a long ribbon, each held by a bone of its own, and the last two hang on the first
+# A hand on a stick: a palm, a short finger of two pieces and a long ribbon of nine, each held by a bone of its own. The finger and the ribbon hang on the palm, piece by piece
 bpy.ops.wm.read_factory_settings(use_empty=True)
-HAND = dict(hand=((0.4, 0.2, 0.4), (0, 0, 1.0)), finger=((0.1, 0.1, 0.18), (0, 0, 1.29)), ribbon=((0.1, 0.1, 0.9), (0.25, 0, 0.55)))
+HAND = {"hand": ((0.4, 0.2, 0.4), (0, 0, 1.0), None), "finger 1": ((0.1, 0.1, 0.1), (0, 0, 1.25), "hand"), "finger 2": ((0.1, 0.1, 0.08), (0, 0, 1.34), "finger 1")}
+HAND |= {f"ribbon {k}": ((0.1, 0.1, 0.1), (0.25, 0, 1.05 - 0.1 * k), f"ribbon {k - 1}" if k > 1 else "hand") for k in range(1, 10)}
 rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
 bpy.context.scene.collection.objects.link(rig)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode="EDIT")
-for name, (size, place) in HAND.items():
+for name, (size, place, on) in HAND.items():
     bone = rig.data.edit_bones.new(name)
     bone.head, bone.tail = place, (place[0], place[1], place[2] + 0.1)
-    bone.parent = rig.data.edit_bones.get("hand") if name != "hand" else None
+    bone.parent = rig.data.edit_bones.get(on or "")
 bpy.ops.object.mode_set(mode="OBJECT")
-for name, (size, place) in HAND.items():
+for name, (size, place, _) in HAND.items():
     piece = box(size, place, "red")
     piece.name = f"{name} piece"
     piece.vertex_groups.new(name=name).add(range(8), 1.0, "REPLACE")

@@ -34,11 +34,11 @@ def brings(ask, asked):
     ways = joined.library("compare") if len(ask.models) > 1 else None
     close = ("near",) * bool(ask.near)  # what somebody named comes right after the first of the page
     told, own = ways.page(ask) if ways else PAGES["page"], looks.known().get(ask.look, {}).get("parts", ())
-    told = told[:1] + close + told[1:]
     if len(ask.models) > MANY:
-        return told
+        return told[:1] + close + told[1:]
     some = [*told, *(name for name in own if name not in PAGES["page"])] if ways else [*own, *told]
-    return tuple(sorted(dict.fromkeys(some), key=lambda name: name == "numbers"))  # those come last
+    some = sorted(dict.fromkeys(some), key=lambda name: name == "numbers")  # those come last
+    return *some[:1], *close, *some[1:]
 
 
 def parts(ask):

@@ -176,16 +176,24 @@ def named(opened):
     hangs = {bone.name: [child.name for child in bone.children] for rig in opened.clips.rigs for bone in rig.data.bones}
     long = lambda box: float((box[1] - box[0]).max())
 
-    def whole(name):
-        low, high = own = out["bones", name]
-        left = [*hangs.get(name, ())]
+    def carried(name):
+        """The boxes of a bone and of all that hangs on it. One that holds nothing itself may still carry some that do."""
+        found, left = [], [name]
         while left:
             one = left.pop()
-            box = out.get(("bones", one))
-            if box is None or long(box) < 0.5 * long(own):  # one that holds nothing itself may still carry some that do
-                left += hangs[one]
-                low, high = (low, high) if box is None else (np.minimum(low, box[0]), np.maximum(high, box[1]))
-        return low, high
+            left += hangs.get(one, ())
+            found += [out["bones", one]] * (("bones", one) in out)
+        return found
+
+    def whole(name):
+        """A bone's own box with the small things on it: each piece is less than half as long as itself, and all in a row are hardly longer than it, as a finger is. A braid or a tail is a thing of its own."""
+        own = out["bones", name]
+        boxes = [own]
+        for one in hangs.get(name, ()):
+            some = carried(one)
+            if some and max(map(long, some)) < 0.5 * long(own) and long((np.min([low for low, _ in some], 0), np.max([high for _, high in some], 0))) < 1.25 * long(own):
+                boxes += some
+        return np.min([low for low, _ in boxes], 0), np.max([high for _, high in boxes], 0)
 
     out = {(kind, name): whole(name) if kind == "bones" else box for (kind, name), box in out.items()}
     order = ("parts", "bones", "groups", "materials")

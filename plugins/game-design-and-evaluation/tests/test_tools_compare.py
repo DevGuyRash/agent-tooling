@@ -26,10 +26,11 @@ from compare import cards  # noqa: E402
 import facts  # noqa: E402
 from figures import every, near, numbers  # noqa: E402
 from checks import invented  # noqa: E402
-from checks import laid  # noqa: E402
+from checks import laid, pages  # noqa: E402
 import explaining  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
+import show  # noqa: E402
 from photo import landed, Shot  # noqa: E402
 from photo.work import Trouble  # noqa: E402
 
@@ -264,11 +265,22 @@ class WhichPage(unittest.TestCase):
         self.assertAlmostEqual(at, 0.06, delta=0.005)
         self.assertEqual(self.cut(both, view=(60, 10))[0], (60, 10))  # what somebody asked for
         self.assertAlmostEqual(self.cut(both, view=(0, 4))[1], 0.06, delta=0.005)
-        plain = {("halves", "straight"): False}
-        self.assertEqual(self.cut(both, settings=plain)[0], (30, 10))
-        self.assertAlmostEqual(self.cut(both, settings=plain, view=(0, 4))[1], 0, delta=0.005)
-        horse = [self.person(name, size=(0.6, 2.4, 1.7)) for name in ("Before", "After")]
-        self.assertEqual(self.cut(horse)[0], (30, 10))  # from the front nobody sees how long it is
+        self.assertAlmostEqual(self.cut(both, view=(360, 0))[1], 0.06, delta=0.005)
+        faceless = self.person("Before")
+        faceless.told["closeup"] = [dict(name="", at=[0, 0, 1], reach=0.1, toward=[1, 0, 0], front=0.0)]
+        view, at = self.cut([faceless, self.person("After", at=0.06)])  # one that had no face to speak of
+        self.assertEqual(view, (0, 4))
+        self.assertAlmostEqual(at, 0.06, delta=0.005)
+
+    def test_what_only_has_a_part_called_like_one_stays_at_an_angle(self):
+        """A horse is too long to be known from the front, and a plane with a nose or a chest with a skull on it is no person."""
+        for says, size in ("a horse", (0.6, 2.4, 1.7)), ("a plane", (11.0, 8.0, 3.0)), ("a chest", (3.0, 1.8, 2.0)):
+            with self.subTest(says):
+                self.assertEqual(self.cut([self.person(name, size=size) for name in ("Before", "After")])[0], (30, 10))
+        low = [self.person(name, size=(1.0, 1.0, 1.7)) for name in ("Before", "After")]
+        for model in low:
+            model.told["closeup"][0]["at"] = [0, -0.5, 0.6]  # a crate with a plate on it
+        self.assertEqual(self.cut(low)[0], (30, 10))
 
     def test_a_place_is_found_by_its_name(self):
         lamp, other = invented.model(3, name="Before"), invented.model(3, name="After")
@@ -287,6 +299,26 @@ class WhichPage(unittest.TestCase):
             with self.subTest(text), self.assertRaisesRegex(Trouble, says):
                 near.chosen(text, [lamp, other])
 
+    def test_every_name_that_two_versions_share_can_be_found_out(self):
+        both = [self.person(name) for name in ("Before", "After")]
+        for model in both:
+            model.told["named"] = [dict(name=name, kind=kind, low=[0, 0, 0], high=[1, 1, 1]) for kind, some in (
+                ("parts", ["Body"]), ("bones", [f"{bone}.{side}" for bone in "abcdefghijklmnopqrstuvwxyz" for side in "LR"]), ("materials", ["Skin", "Cloth"])) for name in some]
+        ask = invented.page(both, ["cover"])
+        told = "\n".join(explaining.explained(ask, laying.lay(ask), 2400, 0))
+        self.assertRegex(told, r"in all of them parts Body, bones a\.L, .* and 12 more, materials Skin, Cloth\. Before: nothing else")
+        ask.near = ["*"]
+        self.assertIn("z.L, z.R, materials Skin, Cloth", "\n".join(explaining.explained(ask, laying.lay(ask), 2400, 0)))
+
+    def test_whoever_asks_a_kept_page_for_other_parts_gets_no_close_ups_of_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "Lamp.obj").write_text("v 0 0 0\n", encoding="utf-8")
+            Path(folder, "page.json").write_text(json.dumps(dict(parts=["near"], near=["Head"], models=[dict(file="Lamp.obj", name="Lamp")])), encoding="utf-8")
+            given = lambda *more: asking.gathered(show.parser().parse_args([str(Path(folder, "page.json")), *more]), print)[1]
+            self.assertEqual(given()["near"], ["Head"])
+            self.assertEqual((given("--parts", "numbers")["parts"], given("--parts", "numbers")["near"]), (["numbers"], []))
+            self.assertEqual(given("--parts", "numbers", "--near", "Shade")["near"], ["Shade"])
+
     def test_the_names_of_a_skeleton_from_elsewhere_can_be_told_apart(self):
         rig = invented.model(3)
         rig.told["named"] = [dict(rig.told["named"][0], name=f"mixamorig:{name}", kind="bones") for name in ("Head", "LeftHand", "LeftHandIndex1", "LeftHandThumb1", "RightHand", "Spine", "Spine1", "Spine2")]
@@ -299,8 +331,18 @@ class WhichPage(unittest.TestCase):
         ask = invented.page([self.person("Before"), self.person("After")], ["halves"], near=["gold*"])
         page = laying.lay(ask)
         self.assertIn("split: 0 degrees round, 4 up", "\n".join(explaining.explained(ask, page, 2400, 0)))
-        self.assertIn("--near gold*: in Before gold_chain_L, gold_chain_R, gold_ring; in After gold_chain_L", "\n".join(explaining.explained(ask, page, 2400, 0)))
+        self.assertIn("--near gold*: in Before parts gold_chain_L, gold_chain_R, gold_ring (and not bones gold_dust); in After parts gold_chain_L", "\n".join(explaining.explained(ask, page, 2400, 0)))
         self.assertNotIn("--view", explaining.chosen(ask))
+        for look in pages.drawn():  # these show both on a cover of their own, which goes by --view like everything else
+            with self.subTest(look):
+                both = [self.person("Before"), self.person("After")]
+                ask, works = invented.page(both, ["halves"], look=look), invented.Works(both)
+                for part, some in laying.every_part(ask):
+                    if part.first:
+                        part.first(ask, some, works, dict.fromkeys(works.models, ""))
+                page = laying.lay(ask)
+                self.assertNotIn("split:", "\n".join(explaining.explained(ask, page, 2400, 0)))
+                self.assertIn("--view=30,10", explaining.chosen(ask))
         self.assertIn("photo.stages:closeup", laying.reads(asking.Page([asking.Model(f"/nowhere/{i}.obj") for i in range(2)])))  # known before anything is read, so that nothing is read twice
 
     def test_places_that_somebody_names_stand_close_up_after_the_first_of_the_page(self):
@@ -308,6 +350,8 @@ class WhichPage(unittest.TestCase):
         self.assertNotIn("near", self.parts(both))
         self.assertEqual(self.parts(both, near=["Head"])[:2], ["halves", "near"])
         self.assertEqual(self.parts(both, near=["Head"], asked=["numbers"]), ["numbers", "near"])
+        for look in pages.drawn():
+            self.assertEqual(self.parts(both[:1], near=["Head"], look=look)[1], "near", look)
         for models, wide in itertools.product((both[:1], both, [invented.model(i) for i in range(3)]), (WIDE, PHONE)):
             with self.subTest(models=len(models), wide=wide):
                 page = laying.lay(invented.page(models, ["near"], wide, near=["hand.L", "gold*"]))

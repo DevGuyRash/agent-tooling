@@ -383,9 +383,10 @@ def gathered(args, tell):
         else:
             models += some
     given = {name: value for name, value in vars(args).items() if name in USUAL and value not in (None, [])}
-    for one, other in ("parts", "stages"), ("stages", "parts"):  # whoever asks a kept page for other parts doesn't want its stages as well
-        if one in given and other not in given:
-            told.pop(other, None)
+    for one, others in ("parts", ("stages", "near")), ("stages", ("parts", "near")):  # whoever asks a kept page for other parts doesn't want its stages as well, or its close-ups
+        for other in others:
+            if one in given and other not in given:
+                told.pop(other, None)
     for name in EACH:
         if values := given.pop(name, []):
             for one, value in zip(models, dealt(f"--{name}", values, models)):

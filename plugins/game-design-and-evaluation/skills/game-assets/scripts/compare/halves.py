@@ -17,7 +17,7 @@ MATTER = "triangles", "memory", "draws", "size", "file", "bones", "clips", "mate
 
 @figure("halves", "", "two versions of one thing as one, cut down the middle, in front of the name they share. In a browser the cut can be moved and both can be turned", edge=True,
         needs=lambda ask, models: "" if len(models) == 2 else "it takes two versions of one thing",
-        reads=("photo.stages:closeup",), settings=dict(straight=(True, "whether something with a face is cut right through it, seen from straight ahead. Without that both are seen like the rest of the page. --view settles it as well")),
+        reads=("photo.stages:closeup",),
         live=lambda ask, models: Live((HERE.parent / "photo" / "live.css", HERE / "halves.js", HERE / "halves.css"), told(ask, models)))
 def halves(ask, models):
     return Opens(Halves(ask, models))
@@ -35,7 +35,7 @@ def told(ask, models):
 class Halves(Box):
     def __init__(self, ask, models):
         self.ask, self.models, self.window = ask, models, ask.window
-        self.view, at = cut_from(ask, models)
+        self.view, faced = cut_from(ask, models)
         first, second = models
         self.far, self.times = feel(first), (1.0, compare.grown(first, second))  # how many times as large as it is each is shown
         moved = compare.laid_over(first, second, self.times[1])[1]
@@ -44,7 +44,9 @@ class Halves(Box):
         boxes[1] = tuple(value + (dy if i % 2 else dx) for i, value in enumerate(boxes[1]))
         self.off = (0.0, 0.0), (dx, dy)
         self.left, self.foot, self.right, self.top = (edge(sides) for edge, sides in zip((min, min, max, max), zip(*boxes)))
-        if at is not None:
+        if faced is not None:  # not through the middle of a cape that hangs to one side
+            (at, _), = landed([models[faced].told["closeup"][0]["at"]], *self.view, self.far / self.times[faced])
+            at = at * self.times[faced] + self.off[faced][0]
             wide = max(at - self.left, self.right - at)
             self.left, self.right = at - wide, at + wide
         self.known = Grid([fact(row) for row in changes(models)], least=290, gap=48, below=26)
