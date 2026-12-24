@@ -61,6 +61,13 @@ inside = (plain[:, 0] < right) & (plain[:, 1] < back) & (plain[:, 3] < 0.06) & (
 frames = np.flatnonzero(inside)
 print("WINS " + json.dumps(dict(seconds=len(frames) / place.fps, still=float(np.abs(np.diff(plain[frames[len(frames) // 2 : -4], :3], axis=0)).max()) if len(frames) > 12 else 9.0, loose=float(np.abs(plain - loose).max()))), flush=True)
 
+# A card has no thickness. How far the camera then is from where it stands for one that's all but flat.
+off = []
+for axis in np.eye(3):
+    low, high = LOW + axis * (HIGH - LOW) / 2, HIGH - axis * (HIGH - LOW) / 2
+    off.append(float(np.abs(np.subtract(worlds.best_view("claw-machine", low, high).at, worlds.best_view("claw-machine", low, high + axis * 1e-6).at)).max()))
+print("FLAT " + json.dumps(off), flush=True)
+
 # Something in the same file that isn't in the picture, and a box that's drawn round more than this model.
 notes, whole, aside, left_out = [], model(*BOX), model(*BOX), bpy.data.collections.new("an older one")
 aside.name, aside.parent = "aside", whole

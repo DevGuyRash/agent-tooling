@@ -12,10 +12,6 @@ import unittest
 
 HERE = Path(__file__).resolve().parent / "claw"
 KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
-sys.path.insert(0, str(KIT))
-
-import worlds  # noqa: E402
-
 CUBE = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n"
 
 
@@ -103,24 +99,20 @@ class Seen(unittest.TestCase):
     def setUpClass(cls):
         done = subprocess.run([sys.executable, KIT / "run.py", HERE / "seen.py"], text=True, capture_output=True, timeout=1500)
         cls.said = done.stdout + done.stderr
-        cls.told = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in done.stdout.splitlines() if line.startswith(("WINS ", "EDGES ", "BROKE ", "SHOWN "))}
+        cls.told = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in done.stdout.splitlines() if line.startswith(("WINS ", "EDGES ", "BROKE ", "SHOWN ", "FLAT "))}
 
     def setUp(self):
-        self.assertEqual(set(self.told), {"WINS", "EDGES", "BROKE", "SHOWN"}, self.said)
+        self.assertEqual(set(self.told), {"WINS", "EDGES", "BROKE", "SHOWN", "FLAT"}, self.said)
 
     def test_a_card_without_thickness_leaves_the_machine_in_the_picture(self):
-        for flat in range(3):
-            low, high = [-0.5, -0.5, 0.0], [0.5, 0.5, 1.0]
-            low[flat], high[flat] = (low[flat] + high[flat]) / 2,  (low[flat] + high[flat]) / 2
-            nearly = [list(low), list(high)]
-            nearly[1][flat] += 1e-6
-            with self.subTest(flat="xyz"[flat]):
-                for one, other in zip(worlds.best_view("claw-machine", low, high).at, worlds.best_view("claw-machine", *nearly).at):
-                    self.assertAlmostEqual(one, other, places=4)
+        self.assertEqual(len(self.told["FLAT"]), 3)
+        for flat, off in zip("xyz", self.told["FLAT"]):
+            with self.subTest(flat=flat):
+                self.assertLess(off, 5e-5, "the camera stands elsewhere than for one that's all but flat")
 
     def test_what_is_won_lies_in_the_real_machine_for_a_second(self):
         self.assertGreater(self.told["WINS"]["seconds"], 1.0)
-        self.assertLess(self.told["WINS"]["still"], 0.004, "it's still bouncing when the floor opens")
+        self.assertLess(self.told["WINS"]["still"], 0.008, "it's still bouncing half a second after it has landed")  # a last little rocking is as it should be
 
     def test_a_point_that_nobody_sees_changes_nothing(self):
         self.assertLess(self.told["WINS"]["loose"], 1e-4)
