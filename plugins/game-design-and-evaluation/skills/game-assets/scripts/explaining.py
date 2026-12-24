@@ -1,4 +1,4 @@
-"""Tells what a page settles by itself for some models, why, and how to have each thing otherwise. Plain Python: everything has been read, and nothing drawn yet."""
+"""Tells what a page settles by itself for some models, why, and how to have each thing otherwise. Plain Python: the page has been laid out, and nothing drawn yet."""
 import facts
 from facts import limits
 import laying
@@ -17,15 +17,14 @@ def chosen(ask):
     return "settled by itself: " + " ".join(said) + ". --explain tells why, and what else can be had otherwise" if said else ""
 
 
-def explained(ask, wide, tall):
-    """All of it, a line for each thing: what it is, why, and the option that changes it. wide, tall: how many dots a picture of the page gets."""
+def explained(ask, page, wide, tall):
+    """All of it, a line for each thing: what it is, why, and the option that changes it. page: as laying.lay() gives it. wide, tall: how many dots a picture of the page gets."""
     solid = [model for model in ask.models if not model.flat]
     lines = []
 
     def say(what, is_, why, change):
         lines.append(f"{what}: {is_}. {why[:1].upper() + why[1:]}. {change}")
 
-    page = laying.lay(ask)
     if ask.view:
         around, up = ask.view
         say("view", f"{around:g} degrees round, {up:g} up", "you asked for it" if ask.asked_view else f"the side that says most about {solid[0].name}, for all of them alike" if len(solid) > 1 else "the side that says most about it",

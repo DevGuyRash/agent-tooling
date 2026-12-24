@@ -67,8 +67,8 @@ SETTINGS = dict(
 
 
 def as_told(title, value):
-    """Something that somebody said of a model, in the form of a number that was read of it."""
-    return dict(name=title, title=title, means="", stage="", wrong=False, said=str(value), note="", load=None, word="", value=None, state="known")
+    """Something that somebody said of a model, in the form of a number that was read of it. It never goes by the name of one that is read, whatever somebody calls it."""
+    return dict(name=f"said: {title}", title=title, means="", stage="", wrong=False, said=str(value), note="", load=None, word="", value=None, state="known")
 
 
 class Model:
@@ -384,12 +384,9 @@ def gathered(args, tell):
         if one in given and other not in given:
             told.pop(other, None)
     for name in EACH:
-        values = given.pop(name, [])
-        if len(values) not in (0, 1, len(models)):
-            raise Trouble(f"--{name} takes one for all of them or one for each, so 1 or {len(models)}, not {len(values)}")
-        for i, one in enumerate(models):
-            if values:
-                one[{"names": "name"}.get(name, name)] = values[i if len(values) > 1 else 0]
+        if values := given.pop(name, []):
+            for one, value in zip(models, dealt(f"--{name}", values, models)):
+                one[{"names": "name"}.get(name, name)] = value
     told_apart(models)
     options = {**{name: value for name, value in USUAL.items() if name not in EACH}, **told, **given}
     if options["earlier"]:
@@ -397,9 +394,9 @@ def gathered(args, tell):
             raise Trouble("--earlier shows how one model came about, so give one model")
         models[0]["earlier"] = before(options.pop("earlier"))
     if options["facts"]:
-        if len(models) != 1 or not all("=" in one for one in options["facts"]):
-            raise Trouble("--fact takes NAME=TEXT, as 'Tries=3', and one model. For several, write a .json page, where each model has its own \"facts\"")
-        models[0]["facts"] = {**models[0].get("facts", {}), **dict(one.split("=", 1) for one in options.pop("facts"))}
+        for name, values in noted(options.pop("facts")).items():
+            for one, value in zip(models, dealt(f"--fact {name}=", values, models)):
+                one["facts"] = {**(one.get("facts") or {}), name: value}
     for one in models:
         if one.get("match"):
             one["match"] = str(Path(one["match"]).absolute())
@@ -411,6 +408,24 @@ def gathered(args, tell):
         if one.get("up") and one["up"] not in (*upright.SIDES, "above"):
             raise Trouble(f"--up {one['up']}: say which of its sides belongs on top: {', '.join(upright.SIDES)}, or above to leave it as it is")
     return models, options, home
+
+
+def dealt(option, values, models):
+    """What an option gave, as one value for every model: the same for all of them, or each its own in their order."""
+    if len(values) not in (1, len(models)):
+        raise Trouble(f"{option} takes one for all of them or one for each, so {' or '.join(map(str, sorted({1, len(models)})))}, not {len(values)}")
+    return values if len(values) > 1 else values * len(models)
+
+
+def noted(pairs):
+    """What --fact gives, as {a name: every text that was given for it, in order}."""
+    out = {}
+    for pair in pairs:
+        name, there, text = pair.partition("=")
+        if not there or not name.strip():
+            raise Trouble(f"--fact {pair}: give NAME=TEXT, as 'Tries=3'")
+        out.setdefault(name.strip(), []).append(text)
+    return out
 
 
 def before(pairs):

@@ -331,6 +331,28 @@ class Numbers(unittest.TestCase):
         self.assertEqual(words[words.index("Materials") - 1], "The same for all")
         self.assertEqual(sum(f"{model.told['triangles']:,}" in words for model in models), 5)
 
+    def test_what_somebody_says_of_a_model_never_hides_what_was_measured(self):
+        models = [invented.model(3, name=f"Lamp {i}") for i in range(2)]
+        for model, own in zip(models, ("Small", "Large")):
+            model.numbers = model.numbers + [asking.as_told("size", own), asking.as_told("triangles", own)]
+        words = [mark.text for mark in laying.lay(invented.page(models, ["numbers"])).marks if mark.kind == "words"]
+        for word in "Small", "Large":
+            self.assertEqual(words.count(word), 2, words)
+        for measured in "Real size", "Triangles":
+            self.assertIn(measured, words)
+
+    def test_nothing_is_called_the_most_where_words_are_all_that_differs(self):
+        said = lambda own: " ".join(mark.text for mark in laying.lay(invented.page([self.with_own(i, own) for i in range(7)], ["numbers"])).marks if mark.kind == "words")
+        self.assertNotIn("The most", said(True))
+        self.assertIn("The most", said(False))
+
+    @staticmethod
+    def with_own(i, own):
+        """One of several that are the same but for what somebody said of them, or that all differ."""
+        model = invented.model(3 if own else i, name=f"Lamp {i}")
+        model.numbers = model.numbers + [asking.as_told("Cost", f"${i}")]
+        return model
+
     def test_what_counts_as_the_same(self):
         row = lambda name, *some: [dict(name=name, value=value, amount=amount, said=said, note=note) for value, amount, said, note in some]
         self.assertTrue(numbers.same(row("missing_files", (0, 0, "0", "of 3"), (0, 0, "0", "it has none beside it"))))
@@ -664,6 +686,24 @@ class WithBlender(unittest.TestCase):
         words, _, found = self.changed("Plain", "Moved")
         self.assertIn("After looks the same.", words)
         self.assertEqual(found["spots"], [])
+
+    def test_whatever_is_shown_of_versions_can_be_explained_first(self):
+        """Some parts find something out by looking at several models at once, and what's settled can only be told after that."""
+        pairs = "Plain / Before=Plain.glb", "Plain / After=Plain.glb", "Knob / Before=Knob.glb", "Knob / After=Painted.glb", "Shop / Before=Shop.glb", "Shop / After=Shop turned.glb"
+        two, several = ("Before=Plain.glb", "After=Knob.glb"), pairs
+        for models, parts in (two, []), (two, ["changed"]), (several, ["crowd"]), (several, ["pairs"]), (several, ["moved"]):
+            with self.subTest(parts=parts, models=len(models)):
+                told = self.show(*models, *["--parts"] * bool(parts), *parts, "--explain")
+                self.assertRegex(told, rf"(?m)^parts: .*\b{parts[0] if parts else 'changed'}\b")
+                self.assertNotIn("taking", told)
+
+    def test_numbers_of_your_own_are_for_all_models_or_for_each(self):
+        self.show("One=Plain.glb", "Two=Knob.glb", "-o", "own.html", "--parts", "numbers", "--fact", "Studio=North", "Cost=$2.76", "--fact", "Cost=$16.81", "--keep")
+        kept = json.loads((self.work / "own.show" / asking.KEPT).read_text(encoding="utf-8"))
+        self.assertEqual([one["facts"] for one in kept["models"]], [{"Studio": "North", "Cost": "$2.76"}, {"Studio": "North", "Cost": "$16.81"}])
+        words = self.words("own.html")[0]
+        for word in "Cost", "$2.76", "$16.81", "Studio":
+            self.assertIn(word, words)
 
     def test_a_collection_comes_as_a_picture_and_for_a_browser_with_each_model_photographed_once(self):
         told = self.show("many", "-o", "many.png", "many.html", "--title", "Things")
