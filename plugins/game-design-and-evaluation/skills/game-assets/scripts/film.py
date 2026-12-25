@@ -10,7 +10,6 @@
 Opens .blend .glb .fbx .obj and so on, or build.py. It loops if the movement does: the last frame should lead back into the first.
 In pixel art, whatever is thinner than a dot disappears, so make ropes, rain and letters at least one dot wide.
 """
-import argparse
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 import json
@@ -21,6 +20,7 @@ import sys
 import tempfile
 import record
 import run
+from typed import Reader
 
 
 def pair(text):
@@ -116,7 +116,7 @@ def gif(path, work, told):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(description=__doc__)
     p.add_argument("scene")
     p.add_argument("-o", "--out", required=True, metavar="FILE", help="ends in .gif, .mp4 or .png")
     p.add_argument("--pixels", type=pair, metavar="WxH", help="pixel art: how many dots across and down")

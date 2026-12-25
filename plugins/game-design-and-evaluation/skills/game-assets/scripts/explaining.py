@@ -2,10 +2,12 @@
 from asking import MANY
 import facts
 from facts import limits
+from facts.say import listing
 from figures import near
 from figures.numbers import cut_from
 import laying
 import looks
+import singles
 
 
 def chosen(ask):
@@ -64,6 +66,9 @@ def explained(ask, page, wide, tall):
         each = [(f"{model.name}: " if len(solid) > 1 else "") + near.names(model, both) for model in solid] if len(solid) <= MANY else ["--explain with one of them tells its own"]
         lines.append("places to name: " + (f"in all of them {near.by_kind(shared)}. " if shared else "") + ". ".join(each) + ". --near NAME shows one close up, 'gold*' all parts that begin so, or bones or materials where no part does, "
                      "and 'ONE=NAME,OTHER=NAME' where each calls it something else. --explain --near 'gold*' names each of them, and '*' whatever there is")
+    if some := singles.found(ask.models, page):
+        one = next((one.name for one in some if one.name != one.part), "")
+        lines.append(f"pictures: {listing([one.name for one in some], 40)}. --pictures FOLDER puts each into a file of its own, and --dots 4096 says how large all of them are" + f", or --dots {one}=4096 this one" * bool(one))
     clips = list(dict.fromkeys(clip["name"] for model in solid for clip in model.clips))
     if clips:
         say("movements", ", ".join(ask.clips or clips), "every one it has" if not ask.clips else "you asked for them", "--clips NAME")

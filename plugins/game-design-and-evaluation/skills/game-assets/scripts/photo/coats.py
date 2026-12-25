@@ -10,6 +10,7 @@ import math
 from typing import NamedTuple
 
 from looks import colour
+from typed import hint
 
 
 class Coat(NamedTuple):
@@ -121,7 +122,7 @@ def parted(skin):
         elif word in COATS and not coat:
             coat = word
         else:
-            raise ValueError(f"no coat and no shape is called {word!r}. Coats: {', '.join(COATS)}. Shapes: {', '.join(SHAPES)}" if word not in SKINS else f"{skin!r} names two of one kind. Give one shape and one coat at most")
+            raise ValueError(f"no coat and no shape is called {word!r}.{hint(word, [*COATS, *SHAPES])} Coats: {', '.join(COATS)}. Shapes: {', '.join(SHAPES)}" if word not in SKINS else f"{skin!r} names two of one kind. Give one shape and one coat at most")
     return shape, coat
 
 

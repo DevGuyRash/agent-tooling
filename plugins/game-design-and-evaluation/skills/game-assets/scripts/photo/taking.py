@@ -15,6 +15,8 @@ from .skins import Wardrobe
 
 # How often each dot is looked at, on a graphics card and on a processor, and how many dots a picture gets for each one asked for.
 QUALITY = {"draft": (12, 4, 0.5), "good": (56, 14, 1.0), "best": (256, 48, 1.0)}
+SMOOTHED = 20_000_000  # dots of a picture up to which a graphics card takes the grain out of it as well. For that it holds all of them at once, several times over, and few have the memory for more. The picture would
+# be drawn a second time once it gave up, which takes far longer than having the processor do that part
 
 
 ASKED = "auto"  # what somebody asked for to draw with. Each job brings it, and brings "gpu" in its place once it's known that this Blender can't draw the way a game does
@@ -106,10 +108,13 @@ class Room:
         else:
             cycles.samples = instead if self.engine == "gpu" and cycles.device == "CPU" else samples
         had = cycles.device, cycles.denoising_use_gpu
+        cycles.denoising_use_gpu = had[1] and wide * tall <= SMOOTHED
         note = rigs.take(few=instead)
-        if "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
+        if not note:
+            cycles.denoising_use_gpu = had[1]
+        elif "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
             cycles.device, cycles.denoising_use_gpu = had
-        elif note and note not in self.notes:
+        elif note not in self.notes:
             self.notes.append(note)
 
     def counted(self, dots):

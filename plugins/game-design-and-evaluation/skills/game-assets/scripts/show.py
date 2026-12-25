@@ -1,7 +1,53 @@
 #!/usr/bin/env python3
 """Show 3D models at their best: a page of pictures, sides and numbers, for one model or for any number side by side.
 
-Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py lantern.glb. Without a Python of your own, Blender does: blender -b -P show.py -- lantern.glb
+  python3 show.py lantern.glb                      a page about it, as lantern.png
+  python3 show.py Before=old.glb After=new.glb     two versions side by side, and as one that's cut in half
+  python3 show.py Before=old.glb After=new.glb --near handle glass --pictures closeups
+                                                   two places close up in both, each picture in a file of its own. handle and glass are what this
+                                                   lantern's own file calls them. Your model has names of its own, and --explain lists them
+  python3 show.py lantern.glb -o lantern.html      a page for a browser, where the model can be turned
+  python3 show.py lantern.glb -o lantern.mp4       a film that loops
+
+Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. Needs Blender, which is free: https://www.blender.org/download/
+Under Windows it's py in place of python3.
+
+  python3 show.py --check                          whether everything it needs is here
+  python3 show.py lantern.glb --explain            the names of its parts, what it would settle by itself, and how to have each thing otherwise
+  python3 show.py --list                           every part, look, light and background there is to choose from
+  python3 show.py --help near                      what one option is for
+  python3 show.py --help all                       every option, and more examples
+"""
+import argparse
+import os
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+if not (HERE / "asking.py").is_file():
+    sys.exit("error: show.py can't work alone. The rest of it is in the folder it comes from, so take that whole folder. Or take the one file that has everything in it:\n"
+             "https://github.com/DevGuyRash/agent-tooling/releases/download/show-anywhere/show-anywhere.py")
+if str(HERE) not in sys.path:  # Blender starts this without saying where it lies
+    sys.path.insert(0, str(HERE))
+
+import asking  # noqa: E402
+import facts.limits as limits  # noqa: E402
+import laying  # noqa: E402
+import look  # noqa: E402
+import looks  # noqa: E402
+import making  # noqa: E402
+import menu  # noqa: E402
+import own  # noqa: E402
+import packs  # noqa: E402
+from photo import upright  # noqa: E402
+from photo.work import QUALITIES, Trouble  # noqa: E402
+from rigs import SIDES  # noqa: E402
+import singles  # noqa: E402
+import typed  # noqa: E402
+
+# What --help all begins with.
+MORE = """What to ask for, by example. Under Windows it's py in place of python3, and without a Python of your own Blender does as well: blender -b -P show.py -- lantern.glb
 
   show.py lantern.glb                              lantern.png: the thing itself, every side, what's under its colours, how big it is, how it moves, its numbers
   show.py lantern.glb -o lantern.html              the same page for a browser, in one file that anybody can open. The model in it can be turned
@@ -12,8 +58,13 @@ Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py
   show.py models/ --parts wall                     everything in a folder, each on a small cover of its own
   show.py lantern.glb --parts cover around         only these parts. --list parts names them all
   show.py lantern.glb --stage uv ao                two stages of making it: what there is to see of each, and its numbers. all is the whole way
-  show.py Before=old.glb After=new.glb --near head hand.L
-                                                   and these places close up in both. --explain tells the names
+  show.py Before=old.glb After=new.glb --near handle glass
+                                                   and these places close up in both. They go by the names that the model itself has for them, whatever it is: head, wheel_3, Iron
+  show.py lantern.glb --explain                    tells those names, among other things. So does an answer to one that isn't there
+  show.py lantern.glb --near handle@left handle@40,5@x2
+                                                   a place from its left side, and from another side twice as close
+  show.py Before=old.glb After=new.glb --near handle glass --pictures closeups --dots 2048 glass=4096
+                                                   every close-up as a file of its own, 2048 dots along its longer side, and those of the glass 4096
   show.py lantern.glb --look dusk                  in another look. Unless you say, it's made from the model's own colours
   show.py lantern.glb --try looks                  the model in every look, to choose by eye. lights and worlds are the others there are
   show.py lantern.glb --photo --light forge        and the finished picture by itself, by the light of a set-up. --world puts it in a background
@@ -30,38 +81,13 @@ Python starts it, as python3 show.py lantern.glb, or under Windows as py show.py
 Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
 them or one for each. Needs Blender, where its installer puts it, on PATH or named in BLENDER.
 """
-import argparse
-import os
-from pathlib import Path
-import sys
-
-sys.dont_write_bytecode = True
-if str(Path(__file__).resolve().parent) not in sys.path:  # Blender starts this without saying where it lies
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import asking  # noqa: E402
-import facts.limits as limits  # noqa: E402
-import laying  # noqa: E402
-import look  # noqa: E402
-import looks  # noqa: E402
-import making  # noqa: E402
-import menu  # noqa: E402
-import own  # noqa: E402
-import packs  # noqa: E402
-from photo import upright  # noqa: E402
-from photo.work import QUALITIES, Trouble  # noqa: E402
-from rigs import SIDES  # noqa: E402
 
 
 def angles(text):
     """'-30,12' as degrees round from the front toward the model's own left, and up. Or a side by its name."""
-    if text in SIDES:
-        return list(SIDES[text])
-    try:
-        around, up = (float(part) for part in text.split(","))
-        return [around, up]
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is no place for a camera. Give degrees round and up, as --view=-30,12, or one of: {', '.join(SIDES)}") from None
+    if found := asking.view_of(text):
+        return list(found)
+    raise argparse.ArgumentTypeError(f"{text!r} is no place for a camera. Give degrees round and up, as --view=-30,12, or one of: {', '.join(SIDES)}")
 
 
 def shape(text):
@@ -75,13 +101,35 @@ def shape(text):
     raise argparse.ArgumentTypeError(f"{text!r} is no shape for a picture. Give one such as 16:9, up to five times as wide as tall or as tall as wide")
 
 
+def ours(text):
+    """The same text with what these commands are called here, which is another name in the packed file. What stands in the second column stays in it."""
+    called = own.typed(own.COMMAND)
+    longer = " " * (len(called) - len("show.py"))
+    return "\n".join(longer + line if line.startswith(" " * 20) else line for line in text.splitlines()).replace("show.py", called)
+
+
+class Help(argparse.Action):
+    """--help by itself says how to begin, with the name of an option what that's for, and with "all" everything."""
+
+    def __call__(self, reader, _, asked, option=None):
+        if asked in ("", "all"):
+            print(ours(__doc__) if not asked else reader.format_help().rstrip("\n"))
+        elif about := reader.about(asked):
+            print(about)
+        else:
+            names = [name.lstrip("-") for one in reader._actions for name in one.option_strings]
+            reader.error(f"no option is called {asked}.{typed.hint(asked.lstrip('-'), names)} --help all tells every one, and --list the parts, looks and backgrounds there are")
+        reader.exit()
+
+
 def parser():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = typed.Reader(prog=own.COMMAND, usage="%(prog)s FILE [FILE ...] [options]", description=ours(MORE), add_help=False)
     p.add_argument("files", nargs="*", metavar="FILE", help="models, as FILE or NAME=FILE, a folder of them, a .show folder kept from before, or a .json that says the same as these options")
     p.add_argument("-o", "--out", nargs="+", metavar="PAGE", help="where it goes: .png for a picture, .html for a browser, .mp4 for a film, or several of them. NAME.png unless you say")
+    p.add_argument("-h", "--help", nargs="?", const="", action=Help, metavar="OPTION", help="how to begin, what one option is for, or all of this with --help all")
     said = p.add_argument_group("what's said about them")
     said.add_argument("--title", help="the name across the page")
-    said.add_argument("--names", nargs="+", metavar="NAME")
+    said.add_argument("--names", nargs="+", metavar="NAME", help="what to call them, in their order. The same as NAME=FILE, for models that a folder brings")
     said.add_argument("--words", nargs="+", metavar="TEXT", help="what was asked for, in the words it was asked in")
     said.add_argument("--match", nargs="+", metavar="PICTURE", help="the picture it was to match")
     said.add_argument("--by", nargs="+", metavar="WHO", help="the AI model or the person who made it")
@@ -97,15 +145,16 @@ def parser():
     page.add_argument("--numbers", nargs="+", metavar="NUMBER", help="which numbers, by name or by stage")
     page.add_argument("--role", nargs="+", metavar="ROLE", help=f"what it's for in the game, which decides what's heavy: {', '.join(limits.ROLES)}")
     page.add_argument("--target", choices=limits.TARGETS, help="the machine it has to run on")
-    page.add_argument("--units", choices=("metric", "imperial"))
+    page.add_argument("--units", choices=("metric", "imperial"), help="metres or feet, metric unless you say")
     page.add_argument("--sides", nargs="+", metavar="SIDE", help="which sides, in order")
     page.add_argument("--skins", nargs="+", metavar="SKIN", help="what it's dressed in where a part shows what's under its colours. --list skins names them")
     page.add_argument("--world", dest="worlds", nargs="+", metavar="PLACE", help="show it in these backgrounds too, and in the first of them for the finished picture. --list worlds names them")
     page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
     page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
     page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
-    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model: a part, a bone or a material by its name, 'gold*' for all parts that begin so, or "
-                      "'Before=Head,After=face_head' where each calls it something else. --explain tells the names")
+    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model. PLACE is a name out of your own model: of a part, a bone or a material, whatever those are called there, such as "
+                      "head, wheel_3 or Iron. --explain tells them. 'gold*' is for all parts that begin so, and 'Before=Head,After=face_head' where each model calls it something else. After @ stands from where "
+                      "it's seen, as head@left or head@40,5, and how much closer, as head@x2, or both. The same place can be named several times")
     page.add_argument("--view", type=angles, metavar="ROUND,UP", help="where the large pictures are taken from: degrees from the front toward the model's own left, and up")
     page.add_argument("--match-view", type=angles, metavar="ROUND,UP", help="where the picture to match was taken from")
     page.add_argument("--earlier", nargs="+", metavar="STAGE=FILE", help="how it looked at earlier stages, as blocking=rough.blend, so that a page of those stages can show the real thing")
@@ -117,7 +166,7 @@ def parser():
     films.add_argument("--fps", type=int, metavar="N", help="how many pictures a second, 24 unless you say")
     dress = p.add_argument_group("how it looks")
     dress.add_argument("--look", metavar="LOOK", help="a look by name, a colour to make one from as '#24403f', or auto")
-    dress.add_argument("--letters", choices=looks.VOICES)
+    dress.add_argument("--letters", choices=looks.VOICES, help="what headings are set in. Each look has one of these unless you say")
     dress.add_argument("--eyes", choices=asking.EYES, help="whose eyes it's for. A person gets large pages. An agent gets pictures of up to 2000 dots each way, because its viewer shrinks "
                        "anything larger until small words can't be read. That's what you get with --stage unless you say")
     dress.add_argument("--wide", type=int, metavar="DOTS", help="how wide a picture is: 2400 unless you say, or 3840 for the finished picture by itself")
@@ -133,6 +182,11 @@ def parser():
     does.add_argument("--frames", type=int, nargs="+", metavar="N", help="only these pictures of that film, large")
     does.add_argument("--open", action="store_true", help="show what was made in a browser as soon as it's done")
     does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
+    does.add_argument("--pictures", nargs="?", const="", metavar="FOLDER", help="every picture of the page as a file of its own in this folder, without a word on it, in place of the page. With -o there's the page as well. "
+                      "Where --near names places, it's only those unless --parts says more")
+    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. Twice as many take about four times as long, and the "
+                      "largest can take ten minutes each. After the number, NAME=4096 says it for some of them: by a "
+                      "place that --near names, as head=4096, by how their names begin, as 'gold*=4096', by a part of the page, as cover=4096, or by the name of one file. --explain tells all of these")
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Makes no page. Versions of one thing are held against each other for it, which takes small pictures of them the first time")

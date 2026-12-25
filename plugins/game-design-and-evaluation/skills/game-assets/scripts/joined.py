@@ -2,6 +2,7 @@
 import importlib
 
 import facts
+from typed import hint
 
 LONG = 90  # seconds after which no more numbers are begun for one model, so that a page doesn't wait for ever on a heavy one
 
@@ -24,7 +25,7 @@ def stages_of(asked):
         plain = facts.ALSO.get(plain, plain)
         hits = [stage for stage in facts.STAGES if plain in (stage, facts.PHASE[stage], "all")]
         if not hits:
-            raise ValueError(f"no stage is called {word!r}. There are " + ". ".join(f"{phase}: {', '.join(some)}" for phase, (_, some) in facts.PHASES.items()))
+            raise ValueError(f"no stage is called {word!r}.{hint(plain, [*facts.STAGES, *facts.PHASES, *facts.ALSO])} There are " + ". ".join(f"{phase}: {', '.join(some)}" for phase, (_, some) in facts.PHASES.items()))
         found.update(hits)
     return [stage for stage in facts.STAGES if stage in found]
 

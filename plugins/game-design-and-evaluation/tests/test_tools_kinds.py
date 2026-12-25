@@ -116,7 +116,7 @@ class Thrown(unittest.TestCase):
                 except (laying.Cannot, Trouble) as why:
                     self.assertTrue(str(why).strip())
                     continue
-                self.assertEqual(list(laid.wrong(page, len(models))), [])
+                self.assertEqual([*laid.wrong(page, len(models)), *pages.apart(models, page)], [])
 
 
 class Lights(unittest.TestCase):

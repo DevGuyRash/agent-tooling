@@ -47,6 +47,17 @@ THROWN=5000 python3 -m unittest test_tools_kinds.Thrown           # from tests/:
 
 A new test is only worth something if it fails without your change. `taken_out.py` shows that.
 
+## After a new version
+
+Whoever wants only the script downloads it as one file, from a release called `show-anywhere` that always has the latest. Nobody but you puts it there. Once your change is on `main`, make the file from there and try it before it goes up:
+
+```sh
+python3 plugins/game-design-and-evaluation/skills/game-assets/scripts/show.py --pack show-anywhere.py
+python3 show-anywhere.py --check
+gh release upload show-anywhere show-anywhere.py --clobber
+gh release edit show-anywhere --title "show-anywhere.py 1.2.3" --target "$(git rev-parse origin/main)"
+```
+
 ## When a picture is good
 
 Write down what has to be true before you make the first one. Otherwise you'll find reasons for whatever comes out.

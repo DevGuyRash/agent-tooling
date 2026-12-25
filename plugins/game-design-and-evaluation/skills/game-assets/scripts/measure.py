@@ -34,6 +34,33 @@ def unit():
 
 
 SOLID = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+OWN = "look name"  # what a file itself calls something, what Blender called it when it was opened, and which one of the file it is: see scene.Keep
+
+
+def keep_name(block, own, which=""):
+    """Notes what the file calls something that was just taken out of it. which: what's the same for everything that Blender made of one thing in the file."""
+    if own:
+        block[OWN] = f"{own}\n{block.name}\n{which or block.name}"
+
+
+def called(block):
+    """What the file calls a part or a material. Blender holds each name only once, so it calls the second one Head.001, also where the file has just one part Head and Blender itself needed two things for it.
+    And it calls what a skin moves after its mesh, which can be anything."""
+    own, then, _ = (block.get(OWN) or "\n\n").split("\n")
+    return own if own and then == block.name else block.name  # unless somebody has given it another name since
+
+
+def tell_apart(blocks):
+    """Has every one of these go by a name that no other has. A file can call four wheels Wheel, and then all but one keep the number that Blender gave them."""
+    while True:
+        held = {}
+        for block in blocks:
+            held.setdefault(called(block), set()).add((block.get(OWN) or block.name).rpartition("\n")[2])
+        twice = [block for block in blocks if called(block) != block.name and len(held[called(block)]) > 1]
+        if not twice:
+            return
+        for block in twice:
+            del block[OWN]
 
 
 @dataclass
@@ -93,7 +120,7 @@ def collect(close=False):
             found.append(
                 Part(
                     key,
-                    ob.original.name,
+                    called(ob.original),
                     ob.original,
                     points,
                     corners,
@@ -453,7 +480,7 @@ class Surface:
         if len(part.materials) > 1:
             corners = part.points[part.corners].mean(1)
             material = part.materials[part.paint[np.linalg.norm(corners - self.centers[triangle], axis=1).argmin()]]
-            return material.name if material else part.name
+            return called(material) if material else part.name
         return part.name
 
     def coincident(self):
@@ -567,8 +594,8 @@ def regions(parts):
         yield part.name, "parts", i, np.unique(part.corners)
         for j, material in enumerate(part.materials):
             faces = part.corners[part.paint == j]
-            if material and faces.size and material.name != part.name:
-                yield material.name, "materials", i, np.unique(faces)
+            if material and faces.size and called(material) != part.name:
+                yield called(material), "materials", i, np.unique(faces)
         obj = part.owner
         if obj.parent_type == "BONE" and obj.parent_bone:
             yield obj.parent_bone, "bones", i, np.unique(part.corners)
@@ -1087,7 +1114,7 @@ def false_relief(parts):
                     if image not in seen:
                         seen[image] = image.channels < 3 or relief(image)
                     if not seen[image]:
-                        yield material.name
+                        yield material
 
 
 def image_maps(tree, into=None):
@@ -1316,7 +1343,7 @@ def waste(subject, images):
 
 def missing(subject, motions, args, bare):
     """Whole layers it lacks, for wants.left(). What its maker says is meant isn't missing."""
-    false = list(dict.fromkeys(false_relief(subject.parts)))
+    false = list(dict.fromkeys(map(called, false_relief(subject.parts))))
     if false and args.time is None:  # a closer look puts it at rest, and then it would lose its pose
         from facts.maps import not_a_relief
         from facts.model import Model

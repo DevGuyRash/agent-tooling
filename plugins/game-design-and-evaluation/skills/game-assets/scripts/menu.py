@@ -6,6 +6,7 @@ import joined
 import looks
 from photo import coats
 import rigs
+from typed import hint
 
 
 def kinds():
@@ -53,7 +54,7 @@ def listed(what):
     try:
         stages = joined.stages_of([what])
     except ValueError:
-        raise ValueError(f"nothing to list is called {what!r}. There are: {', '.join([*known, *facts.PHASES, *facts.STAGES])}") from None
+        raise ValueError(f"nothing to list is called {what!r}.{hint(what, [*known, *known['parts'], *facts.PHASES, *facts.STAGES])} There are: {', '.join([*known, *facts.PHASES, *facts.STAGES])}") from None
     lines = []
     for stage in stages:
         parts = [name for name, one in every().items() if stage in one.stages]

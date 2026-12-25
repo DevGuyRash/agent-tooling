@@ -31,7 +31,6 @@ Requires Python 3.9+ and Blender on PATH or set BLENDER to its executable.
 
 from __future__ import annotations
 
-import argparse
 import json
 import math
 import os
@@ -49,6 +48,7 @@ import zlib
 import record
 from record import fingerprint  # noqa: F401, for whoever asks here
 from signing import sign, signed, untouched
+from typed import Reader
 import wants
 from wants import MEANT
 
@@ -191,12 +191,7 @@ def numbers(parser, option, value, lengths):
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(
-        usage="%(prog)s FILE [FILE ...] [options]",
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        allow_abbrev=False,
-    )
+    p = Reader(usage="%(prog)s FILE [FILE ...] [options]", description=__doc__, allow_abbrev=False)
     p.add_argument("files", nargs="+", metavar="FILE", help=FORMATS)
     p.add_argument("-o", "--out", metavar="PNG", help="replace this PNG on success (default: new temporary folder)")
     p.add_argument(

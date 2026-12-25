@@ -2,6 +2,7 @@
 from collections import Counter
 import copy
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ from photo import coats, upright
 from photo.work import Trouble
 import rigs
 import signing
+from typed import hint
 
 KEPT = "page.json"  # what a page was asked to be, in the folder where its pictures are kept
 MODELS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz".split()
@@ -48,6 +50,22 @@ def picture_size(path):
                     return wide, tall
                 file.seek(length - 2, 1)
     raise ValueError(f"{path} isn't a picture these commands can read. Give a PNG, JPEG or WebP")
+
+
+def view_of(text):
+    """From where a camera looks, out of '-30,12' or the name of a side: (degrees round from the front toward the model's own left, degrees up). Or None where it's neither."""
+    if text in rigs.SIDES:
+        return rigs.SIDES[text]
+    try:
+        around, up = (float(part) for part in text.split(","))
+    except ValueError:
+        return None
+    return (around, up) if math.isfinite(around) and math.isfinite(up) else None
+
+
+def slug(text):
+    """A text as it can stand in the name of a file: small, in one piece, and with letters and figures of any script."""
+    return "-".join("".join(c if c.isalnum() else " " for c in text.lower()).split())
 
 
 def said(file):
@@ -168,6 +186,7 @@ class Page:
         self.shape = shape  # how wide a picture by itself is for each unit it's tall
         self.worlds, self.light, self.hidden = list(worlds), light, hidden  # backgrounds, and a set-up for the finished picture where there's none
         self.window = 0.0  # how tall the window is that it's read in, as a share of its width, or 0 for a picture
+        self.single = False  # whether each of its pictures is to be a file of its own as well
         self.settings = settings or {}  # what somebody wants otherwise about a part, as {(the part, a name): the value}
         for model in models:
             model.far = self.of("page").far
@@ -349,9 +368,13 @@ def swallowed(args):
     """The files that an option before them took for its own, as --parts cover fox.glb and --earlier blocking=a.glb fox.glb do."""
     solid = lambda text: Path(text).suffix.lower() in (*MODELS, ".show", ".json") and os.path.exists(text)
     out = []
-    for name in ("earlier", "facts", "settings"):  # each of theirs has a = in it
+    for name in ("photo", "pictures"):
+        if (given := getattr(args, name, None)) and solid(given):
+            out.append(given)
+            setattr(args, name, "")
+    for name in ("earlier", "facts", "settings", "dots"):  # each of theirs has a = in it, or is a number
         given = getattr(args, name, None) or []
-        out += [one for one in given if "=" not in one and solid(one)]
+        out += [one for one in given if solid(one.rpartition("=")[2] if name == "dots" else one) and ("=" not in one or name == "dots")]
         given[:] = [one for one in given if one not in out]
     if args.files or out:
         return out
@@ -408,9 +431,10 @@ def gathered(args, tell):
                 raise Trouble(f"--match {one['match']}: no such picture")
             picture_size(one["match"])
         if one.get("role") and one["role"] not in limits.ROLES:
-            raise Trouble(f"--role {one['role']}: there are {', '.join(limits.ROLES)}")
+            meant = hint(one["role"], limits.ROLES)
+            raise Trouble(f"--role {one['role']}:{meant} {'There' if meant else 'there'} are {', '.join(limits.ROLES)}")
         if one.get("up") and one["up"] not in (*upright.SIDES, "above"):
-            raise Trouble(f"--up {one['up']}: say which of its sides belongs on top: {', '.join(upright.SIDES)}, or above to leave it as it is")
+            raise Trouble(f"--up {one['up']}:{hint(one['up'], [*upright.SIDES, 'above'])} say which of its sides belongs on top: {', '.join(upright.SIDES)}, or above to leave it as it is")
     return models, options, home
 
 
@@ -459,10 +483,15 @@ def asked(models, options):
     for option, there in known.items():
         for name in options[option] if isinstance(options[option], list) else [options[option]]:
             if name not in there and not (option == "look" and looks.is_colour(name)):
-                raise Trouble(f"--{option.removesuffix('s') if option == 'worlds' else option} {name}: " + (f"there are {', '.join(filter(None, there))}" if there else "there are none here. They "
+                meant = hint(name, there)
+                raise Trouble(f"--{option.removesuffix('s') if option == 'worlds' else option} {name}:{meant} " + (f"{'There' if meant else 'there'} are {', '.join(filter(None, there))}" if there else "there are none here. They "
                               "come in a folder of their own beside show.py") + (", or a colour such as '#24403f'" if option == "look" else "") + (f". {MISSED}" if option in ("worlds", "look") else ""))
     for skin in options["skins"]:
         coats.parted(skin)  # says so itself where there's none of that name
+    from figures.near import asked as spot  # which takes some of this file
+
+    for text in options["near"]:
+        spot(text)  # and where nobody can look from there
     stages, ways = joined.stages_of(options["stages"]), joined.library("compare")
     few = (*ways.NUMBERS, *brought(first=True)) if ways and len(made) > MANY and not options["numbers"] and not stages else ()  # nobody reads forty numbers of each of a hundred models, and working them out takes hours
     try:

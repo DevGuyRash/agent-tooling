@@ -58,6 +58,21 @@ bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="
 
 save("Button", ((1, 1, 1), (0, 0, 0.5), "red", None), ((0.02, 0.02, 0.02), (0.2, -0.51, 0.6), "green", None))  # a tiny thing far in front of the middle
 
+bpy.ops.wm.read_factory_settings(use_empty=True)  # one with the same small picture on every side: 64 dots to a metre
+crate = box((1, 1, 1), (0, 0, 0.5), "white")
+crate.name = "Crate"
+picture = bpy.data.images.new("planks", 64, 64)
+picture.pixels.foreach_set([value for k in range(64 * 64) for value in (0.6 * (k // 8 % 2) + 0.2, 0.3, 0.1, 1.0)])
+picture.pack()
+tree = crate.data.materials[0].node_tree
+wears = tree.nodes.new("ShaderNodeTexImage")
+wears.image = picture
+tree.links.new(wears.outputs["Color"], tree.nodes["Principled BSDF"].inputs["Base Color"])
+for face in crate.data.polygons:
+    for corner, at in zip(face.loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        crate.data.uv_layers.active.data[corner].uv = at
+bpy.ops.export_scene.gltf(filepath=str(out / "Crate.glb"), export_format="GLB")
+
 # A hand on a stick: a palm, a short finger of two pieces and a long ribbon of nine, each held by a bone of its own. The finger and the ribbon hang on the palm, piece by piece.
 # The knuckle before the finger and the end after it hold nothing themselves, as in many skeletons
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -80,6 +95,47 @@ for name, (size, place, _) in HAND.items():
     piece.vertex_groups.new(name=name).add(range(8), 1.0, "REPLACE")
     piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
 bpy.ops.export_scene.gltf(filepath=str(out / "Hand.glb"), export_format="GLB")
+
+# Two whose head is called just like the bone that carries it, but for a capital, while a braid as long as the whole of them hangs on that bone too. The head's shape moves as well, so Blender needs two things for
+# it and calls the one that's seen after its mesh, which is Cube.001
+for name, hue in ("Doll", "red"), ("Doll after", "green"):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    bone = rig.data.edit_bones.new("head")
+    bone.head, bone.tail = (0, 0, 1.6), (0, 0, 2)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for part, size, place, colour in ("Body", (0.6, 0.4, 1.6), (0, 0, 0.8), "white"), ("Head", (0.4, 0.4, 0.4), (0, 0, 1.8), hue), ("Braid", (0.1, 0.1, 2), (0, 0.4, 1), "yellow"):
+        piece = box(size, place, colour)
+        piece.name = part
+        if part == "Body":
+            continue
+        piece.vertex_groups.new(name="head").add(range(8), 1.0, "REPLACE")
+        piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
+        if part == "Head":
+            piece.shape_key_add(name="Basis")
+            piece.shape_key_add(name="Nod").data[0].co.z += 0.02
+            for frame, much in (1, 0), (12, 1), (24, 0):
+                piece.data.shape_keys.key_blocks["Nod"].value = much
+                piece.data.shape_keys.key_blocks["Nod"].keyframe_insert("value", frame=frame)
+    bpy.ops.export_scene.gltf(filepath=str(out / f"{name}.glb"), export_format="GLB")
+
+# A cart whose four bouncing wheels all have the same name in its file, and so have its two paints. Blender gives each a name of its own, so that's done in the file, where a space more changes nothing
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for k in range(4):
+    wheel = box((0.3, 0.3, 0.3), (k, 0, 0.15), ("red", "blue")[k % 2])
+    wheel.name = "Wheel"
+    for frame, up in (1, 0.15), (12, 0.6 + 0.1 * k), (24, 0.15):
+        wheel.location.z = up
+        wheel.keyframe_insert("location", frame=frame)
+bpy.ops.export_scene.gltf(filepath=str(out / "Cart.glb"), export_format="GLB")
+data = (out / "Cart.glb").read_bytes()
+for name, same in *[(f"Wheel.{k:03}", "Wheel") for k in (1, 2, 3)], ("blue", "red"):
+    assert f'"name":"{name}"'.encode() in data
+    data = data.replace(f'"name":"{name}"'.encode(), f'"name":"{same}"'.encode() + b" " * (len(name) - len(same)))
+(out / "Cart.glb").write_bytes(data)
 
 (out / "many").mkdir()
 for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it
