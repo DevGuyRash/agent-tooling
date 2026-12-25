@@ -184,7 +184,8 @@ def parser():
     does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
     does.add_argument("--pictures", nargs="?", const="", metavar="FOLDER", help="every picture of the page as a file of its own in this folder, without a word on it, in place of the page. With -o there's the page as well. "
                       "Where --near names places, it's only those unless --parts says more")
-    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. After that, NAME=4096 says it for some of them: by a "
+    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. Twice as many take about four times as long, and the "
+                      "largest can take ten minutes each. After the number, NAME=4096 says it for some of them: by a "
                       "place that --near names, as head=4096, by how their names begin, as 'gold*=4096', by a part of the page, as cover=4096, or by the name of one file. --explain tells all of these")
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")

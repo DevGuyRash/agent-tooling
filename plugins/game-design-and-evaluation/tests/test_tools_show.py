@@ -87,6 +87,28 @@ for names in ("Apple M3 Max", "Apple Paravirtual device"), ("Apple Paravirtual d
         look.bpy = worlds.draw.bpy = Some(context=Some(scene=bpy.context.scene, preferences=Some(addons={"cycles": Some(preferences=some)})))
         print("TAKES", choose() not in ("CPU", False), [card.name for card in cards if card.use and card.type != "CPU"])
 """
+# What takes the grain out of a small picture, a large one and a small one again, and after that once the card has given up on doing it.
+GRAIN = """
+import bpy
+from photo import taking
+scene = bpy.context.scene
+scene.render.engine, scene.cycles.device, scene.cycles.denoising_use_gpu = "CYCLES", "GPU", True
+room = taking.Room.__new__(taking.Room)
+room.scene, room.quality, room.engine, room.notes = scene, "good", "gpu", []
+def take(few, gives_up=False):
+    print("GRAIN", "card" if scene.cycles.denoising_use_gpu else "processor")
+    if gives_up:
+        scene.cycles.denoising_use_gpu = False
+        return "the graphics card gave up on it"
+    return ""
+for side in 800, 8192, 800:
+    taking.rigs.take = take
+    room.draw("/nowhere/one.png", side, side, 8)
+taking.rigs.take = lambda few: take(few, True)
+room.draw("/nowhere/one.png", 800, 800, 8)
+taking.rigs.take = take
+room.draw("/nowhere/one.png", 800, 800, 8)
+"""
 # And a card that draws as many pictures as AFTER says and gives up on the next, as one does that other programs fill meanwhile. Blender sets a card up for as long as the preferences name it, also where
 # the processor is to draw. Nobody has listed its words, since Blender has some twenty for that and the makers of the cards have theirs.
 GIVES_UP = NAMED + """
@@ -290,6 +312,12 @@ class Show(unittest.TestCase):
         (self.work / "cards.py").write_text(CARDS, encoding="utf-8")
         done = subprocess.run([sys.executable, KIT / "run.py", self.work / "cards.py"], text=True, capture_output=True, timeout=600)
         self.assertEqual([line for line in done.stdout.splitlines() if line.startswith("TAKES")], ["TAKES True ['Apple M3 Max']"] * 2 + ["TAKES False []"] * 2, done.stdout + done.stderr)
+
+    def test_the_processor_takes_the_grain_out_of_what_is_too_large_for_a_card(self):
+        """Or the card would give up on it, and all of it be drawn a second time. Once it has given up on a small one, that stays with the processor too."""
+        (self.work / "grain.py").write_text(GRAIN, encoding="utf-8")
+        done = subprocess.run([sys.executable, KIT / "run.py", self.work / "grain.py"], text=True, capture_output=True, timeout=600)
+        self.assertEqual([line for line in done.stdout.splitlines() if line.startswith("GRAIN")], [f"GRAIN {who}" for who in ("card", "processor", "card", "card", "processor")], done.stdout + done.stderr)
 
     def test_a_picture_that_the_graphics_card_gives_up_on_is_drawn_by_the_processor(self):
         for after in 0, 1:
