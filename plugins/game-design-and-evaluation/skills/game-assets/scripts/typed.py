@@ -10,8 +10,6 @@ def hint(word, names):
     low = {name.casefold(): name for name in names if name}
     several = [one.strip().casefold() for one in word.split(",")]
     apart = f" Several go with a space between them and no comma: {' '.join(one.strip() for one in word.split(','))}." if len(several) > 1 else ""
-    if apart and all(one in low for one in several):
-        return apart
     close = difflib.get_close_matches(word.casefold(), low, 1, 0.6)
     if apart and all(one and any(one in name for name in low) for one in several) and not difflib.get_close_matches(word.casefold(), low, 1, 0.85):
         return apart
