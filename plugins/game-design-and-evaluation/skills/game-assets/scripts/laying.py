@@ -84,7 +84,8 @@ def reads(ask, some=None):
         some = [figure for name, figure in every(ask.look).items() if name in names or not figure.alone and set(figure.stages) & set(ask.stages)]
     if ask.near or ask.naming:
         some = [*some, every()["near"]]
-    return sorted({one for figure in some for one in figure.reads} | {"photo.stages:pieces" for skin in ask.skins if coats.parted(skin)[0] == "apart"})
+    more = {"photo.stages:pieces" for skin in ask.skins if coats.parted(skin)[0] == "apart"} | ({"photo.stages:painted"} if ask.single else set())
+    return sorted({one for figure in some for one in figure.reads} | more)
 
 
 def left_out(ask):

@@ -225,16 +225,16 @@ def false_relief(m):
 def not_a_relief(m):
     """The names of its materials that wear something else where a normal map belongs. A broken sheet may hold anything in places nobody sees, so whatever looks odd as a whole is
     judged by what of it lies on the model."""
-    from measure import false_relief as odd, points_out
+    from measure import called, false_relief as odd, points_out
 
-    names = list(dict.fromkeys(odd(m.subject.parts)))
-    if names:
+    false = list(dict.fromkeys(odd(m.subject.parts)))
+    if false:
         arrows, on = m.paint.relief(m.all_over, asis=True), m.material[m.all_over.triangle]
         for i, material in enumerate(m.materials):
             mine = arrows[(on == i) & np.isfinite(arrows).all(1)]
-            if material and material.name in names and len(mine) >= 50 and points_out(mine):
-                names.remove(material.name)
-    return names
+            if material in false and len(mine) >= 50 and points_out(mine):
+                false.remove(material)
+    return list(dict.fromkeys(map(called, false)))
 
 
 @fact("normal", "Painted relief", "how far its normal maps tip the surface on average. 0 is flat, and then they are only weight", "degrees", "sampled")

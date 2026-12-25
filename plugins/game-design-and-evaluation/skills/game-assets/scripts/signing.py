@@ -80,10 +80,10 @@ def taken(path, *told):
     return theirs(path) or os.path.lexists(path) and read(path).split()[1:2] not in [one.split()[1:2] for one in told]
 
 
-def stays(path):
-    """What to say of something that isn't replaced."""
+def stays(path, instead="Give what you're making another name with -o"):
+    """What to say of something that isn't replaced. instead: what somebody can do about it."""
     whose = "these commands didn't make it" if theirs(path) else "it belongs to another page"
-    return f"{near(path)} is there already, and {whose}, so it stays. Give what you're making another name with -o, or move that away"
+    return f"{near(path)} is there already, and {whose}, so it stays. {instead}, or move that away"
 
 
 def free(path, told):

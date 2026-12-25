@@ -182,8 +182,8 @@ def parser():
     does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
     does.add_argument("--pictures", nargs="?", const="", metavar="FOLDER", help="every picture of the page as a file of its own in this folder, without a word on it, in place of the page. With -o there's the page as well. "
                       "Where --near names places, it's only those unless --parts says more")
-    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large those are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. 'eye*=4096' says it for all whose name begins with "
-                      "eye, and cover=4096 for a part of the page. --explain tells their names")
+    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. eye=4096 after it says it only for the pictures of "
+                      "that place, 'eye*=4096' for all whose names begin so, and cover=4096 for a part of the page. --explain tells their names")
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Makes no page. Versions of one thing are held against each other for it, which takes small pictures of them the first time")

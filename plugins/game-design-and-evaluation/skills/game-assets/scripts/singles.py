@@ -10,7 +10,7 @@ from asking import Trouble, slug
 from facts.say import listing
 import laying
 from paper import Mark
-from photo import Art, Shade
+from photo import Art, Shade, Shot
 from rigs import SIDES
 from typed import hint
 
@@ -23,6 +23,7 @@ BLURRED = 1.5  # how many dots of a picture may fall on one of the paint before 
 
 class Single(NamedTuple):
     name: str  # of its file, without the ending
+    place: str  # the same without the name of its model, which all pictures of one thing have in common
     part: str  # of the page
     marks: list  # what's painted, from the left and the top of the picture on
     wide: float  # in units of the page
@@ -31,15 +32,16 @@ class Single(NamedTuple):
 
 def found(models, page):
     """Every picture of a page that's taken of a model, as Singles in the order of the page. models: all of those it's about."""
-    out, names = [], set()
+    out, names, counts = [], set(), {}
     for group in together([mark for mark in page.marks if taken(mark)]):
-        first = name = called(models, group)
-        again = 1
-        while name in names:  # also where a model is called just like another one with a number behind it
-            again += 1
-            name = f"{first}-{again}"
+        place, whose = called(models, group)
+        while True:  # what there are several of gets a number, the same one in every model
+            again = counts[place, whose] = counts.get((place, whose), 0) + 1
+            name = "-".join(filter(None, [place, whose, str(again) * (again > 1)]))
+            if name not in names:  # as it is where a model is called just like another one with a number behind it
+                break
         names.add(name)
-        out.append(Single(name, group[0].part, *alone(page, group)))
+        out.append(Single(name, place, group[0].part, *alone(page, group)))
     return out
 
 
@@ -60,16 +62,15 @@ def together(pictures):
 
 
 def called(models, group):
-    """What the file of a picture is called: by what somebody named it, or else by its part of the page, the model where there are several, and what's special about it."""
+    """What the file of a picture is called, as (what it shows, the model where there are several). That's by what somebody named, or else by its part of the page and what's special about it."""
     first = group[0]
     if first.called:
-        return filed(first.called)
+        return tuple(map(filed, first.called)) if filed(first.called[0]) else (first.part, filed(first.called[1]))  # nothing is left of a name such as *
     shot, words = first.source, [first.part]
-    if len(models) > 1 and len(group) == 1:
-        words.append(next((model.name for model in models if model.file == shot.model), ""))
+    whose = next((model.name for model in models if model.file == shot.model), "") if len(models) > 1 and len(group) == 1 else ""
     words.append(next((name for name, view in SIDES.items() if view == (getattr(shot, "around", None), getattr(shot, "up", None))), ""))
     words += [getattr(shot, "skin", "own").replace("own", ""), getattr(shot, "clip", ""), getattr(shot, "world", ""), getattr(shot, "light", "") or ""]
-    return filed(" ".join(words))
+    return filed(" ".join(words)), filed(whose)
 
 
 def filed(text):
@@ -155,7 +156,7 @@ def asked(words, usual=USUAL):
     each = []
     for word in words:
         name, there, many = word.rpartition("=")
-        if not many.isdigit() or there and not name.strip():
+        if not (many.isascii() and many.isdigit()) or there and not name.strip():
             raise Trouble(f"--dots {word}: give a number of dots such as {USUAL}, or NAME=DOTS for some of the pictures, as 'eye*=4096'")
         if not SMALLEST <= int(many) <= MOST:
             raise Trouble(f"--dots {word}: a picture has {SMALLEST} to {MOST} dots along its longer side")
@@ -166,33 +167,35 @@ def asked(words, usual=USUAL):
     return usual, each
 
 
-def goes_by(name, one):
-    """Whether a name means this picture: how its file is called or begins, a pattern for that such as eye*, or the part of the page it's from."""
-    if name.casefold() == one.part:
-        return True
+def meant(name, some):
+    """Those of these pictures that a name means: all from the part of the page that's called so, or else the one whose file is, all that show this place, all that a pattern such as eye* takes in, or all whose
+    names begin so."""
     low = "*".join(map(filed, name.split("*")))
-    return fnmatchcase(one.name, low) if "*" in low else one.name == low or one.name.startswith(low + "-")
+    ways = (lambda one: one.part == name.casefold(), lambda one: one.name == low, lambda one: one.place == low, lambda one: "*" in low and fnmatchcase(one.name, low), lambda one: low and one.name.startswith(low + "-"))
+    return next(filter(None, ([one for one in some if way(one)] for way in ways)), [])
 
 
 def sized(some, told):
     """How many dots each of these gets, wide and tall. told: as asked() gives it. What's said last goes."""
     usual, each = told
-    for name, _ in each:
-        if not any(goes_by(name, one) for one in some):
+    many = {one.name: usual for one in some}
+    for name, dots in each:
+        many.update({one.name: dots for one in meant(name, some)})
+        if not meant(name, some):
             raise Trouble(f"--dots {name}=: no picture is called that.{hint(filed(name), [one.name for one in some])} There are {listing([one.name for one in some], 40)}")
     out = []
     for one in some:
-        many = next((many for name, many in reversed(each) if goes_by(name, one)), usual)
-        scale = many / max(one.wide, one.tall)
+        scale = many[one.name] / max(one.wide, one.tall)
         out.append((max(1, round(one.wide * scale)), max(1, round(one.tall * scale)), scale))
     return out
 
 
-def blurred(one, scale):
-    """How many dots of paint go across the longer side of a picture, where it has so many more that they show as a blur, or 0."""
+def blurred(models, one, scale):
+    """How many dots of paint go across the longer side of a picture, where it has so many more that they show as a blur, or 0. It goes by the paint of the place it shows, or else by that of the whole model."""
     most = 0
     for mark in one.marks:
-        if mark.kind == "picture" and getattr(mark, "fine", None):
+        if taken(mark) and isinstance(mark.source, Shot) and mark.source.skin == "own":
+            fine = mark.fine or next((model.told.get("painted") for model in models if model.file == mark.source.model), None) or 0
             left, _, right, _ = mark.source.frame
-            most = max(most, mark.fine * (right - left) / mark.wide * max(one.wide, one.tall))
+            most = max(most, fine * (right - left) / mark.wide * max(one.wide, one.tall))
     return round(most) if most and max(one.wide, one.tall) * scale > BLURRED * most else 0

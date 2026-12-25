@@ -68,7 +68,7 @@ class Keep:
         measure.keep_name(made, node.name if node.mesh_node_idx is None else gltf.data.nodes[node.mesh_node_idx].name or node.name)
 
     def gather_import_material_after_hook(self, material, _, made, gltf):
-        measure.keep_name(made, material.name)  # one that's worn with painted corners and without them becomes two
+        measure.keep_name(made, material.name, gltf.data.materials.index(material))  # one that's worn with painted corners and without them becomes two
 
     def gather_import_light_before_hook(self, node, light, gltf):
         # KHR_lights_punctual defaults to 1. Otherwise Blender keeps its new lamp's wattage.
@@ -94,7 +94,11 @@ GLTF_LIGHTING = "COMPAT"
 def import_gltf(path, **options):
     # The importer looks for hooks in the modules of active add-ons, including its own.
     sys.modules["io_scene_gltf2"].glTF2ImportUserExtension = Keep
-    return bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
+    before = {*bpy.data.objects, *bpy.data.materials}
+    result = bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
+    measure.tell_apart([ob for ob in bpy.data.objects if ob not in before and ob.type in measure.SOLID])
+    measure.tell_apart([material for material in bpy.data.materials if material not in before])
+    return result
 
 
 TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}

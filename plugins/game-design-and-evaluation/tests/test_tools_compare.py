@@ -307,7 +307,7 @@ class WhichPage(unittest.TestCase):
                            ("Before=Head,After=face_head@40,5", ("Before=Head,After=face_head", (40, 5), 1))):
             with self.subTest(text):
                 self.assertEqual(tuple(near.asked(text)), spot)
-        for text, says in ("Head@x90", "x0.02 to x50"), ("Head@left@right", "'Head@left' 'Head@front'"):
+        for text, says in ("Head@x90", "x0.02 to x50"), ("Head@left@right", "'Head@left' 'Head@right'"), ("Head@40,5@x2@back", "'Head@40,5' 'Head@back'"):
             with self.subTest(text), self.assertRaisesRegex(Trouble, says):
                 near.asked(text)
         both = [invented.model(3, name=name) for name in ("Before", "After")]
@@ -385,6 +385,14 @@ class WhichPage(unittest.TestCase):
                 self.assertAlmostEqual((left + right) / 2, x, places=4)
                 self.assertAlmostEqual((foot + top) / 2, y, places=4)
                 self.assertGreater(shots[0].around, 0)  # it hangs on its own left side, so that's where it's seen from
+
+    def test_a_few_stand_in_the_order_they_were_named_in(self):
+        """The name over two of them may be made of theirs, and then it says which is which."""
+        for names in ("Before", "After"), ("After", "Before"), ("C", "A", "B"), ("Late", "Early", "Middle"):
+            with self.subTest(names):
+                page = laying.lay(invented.page([invented.model(3, name=name) for name in names], ["crowd"]))
+                stands = [(mark.x, mark.says.partition(";")[0]) for mark in page.marks if mark.kind == "picture" and mark.says]
+                self.assertEqual(tuple(name for _, name in sorted(stands)), names)
 
     def test_versions_of_one_thing_are_held_against_each_other(self):
         same = invented.model(1)
@@ -905,6 +913,69 @@ class WithBlender(unittest.TestCase):
         self.show("Shop.glb", "-o", "shop.png", "--pictures", "--dots", "150", "around=90", "--parts", "cover", "around", "--sides", "front", "left", "--wide", "480")
         self.assertTrue((self.work / "shop.png").is_file())
         self.assertEqual({file.name: max(asking.picture_size(file)) for file in (self.work / "shop-pictures").iterdir()}, {"cover.png": 150, "around-front.png": 90, "around-left.png": 90})
+
+    def test_it_says_where_the_paint_ends_before_the_dots_do(self):
+        """64 dots lie along each side of this crate, which is a metre wide. Seen from 4° above its front it's cos 4° + sin 4° = 1.067 m tall. Close up a picture holds 1.18 times that, and on a page a little more
+        than all of it."""
+        for asked, least, most in (("--near", "Crate@front"), 80, 82), (("--parts", "around", "--sides", "front"), 64, 80):
+            with self.subTest(asked):
+                told = self.show("Crate.glb", *asked, "--pictures", "crate", "--dots", "256")
+                many = re.search(r"the paint on it has only about (\d+) dots across that picture", told)
+                self.assertTrue(many, told)
+                self.assertTrue(least <= int(many[1]) <= most, told)
+        self.assertNotIn("the paint on", self.show("Crate.glb", "--near", "Crate@front", "--pictures", "crate", "--dots", "90"))
+
+    def test_a_model_too_large_to_measure_its_paint_keeps_its_places(self):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "large.py", self.work / "Crate.glb"], text=True, capture_output=True, timeout=300)
+        told = json.loads(next(line for line in done.stdout.splitlines() if line.startswith("LARGE ")).partition(" ")[2])
+        self.assertEqual(({one["name"]: one["fine"] for one in told["named"]}, told["painted"]), ({"Crate": None, "white": None}, None))
+
+    def test_parts_that_share_a_name_stay_apart(self):
+        """A file can call as many of them as it likes the same. Whoever names one of them, measures them or follows them has to get each."""
+        self.assertRegex(self.show("Cart.glb", "--parts", "cover", "--explain"), r"places to name: parts Wheel\* \(4\)")
+        self.show("Cart.glb", "-o", "paths.html", "--parts", "paths")  # says why where nothing moves
+        self.show("Cart.glb", "--near", "Wheel.002@front", "--pictures", "wheel", "--dots", "100")
+        self.assertGreater(self.hues("wheel/wheel-002-front.png")["red"], 0.5)
+        told = json.loads(subprocess.run([sys.executable, KIT / "facts", self.work / "Cart.glb", "--pick", "what_each_covers", "--json"], text=True, capture_output=True, timeout=300).stdout)
+        self.assertEqual(told["models"][0]["known"]["what_each_covers"]["value"], 0.25)  # every wheel wears a paint of its own, and two of those have one name
+
+    def test_the_two_pictures_of_one_change_have_the_same_number(self):
+        self.show("Before=Plain.glb", "After=Knob.glb", "--parts", "changed", "--pictures", "changes", "--dots", "100", "--keep")
+        names = {file.stem for file in (self.work / "changes").iterdir()}
+        many = len(next(one for one in self.found("before-after") if isinstance(one, dict))["spots"])
+        self.assertGreater(many, 0)
+        self.assertEqual({name for name in names if re.match(r"changed-\d", name)}, {f"changed-{i + 1}-{which}" for i in range(many) for which in ("before", "after")})
+        self.assertTrue(all(name.endswith("-after") for name in names if not re.match(r"changed-\d", name)), names)  # from two sides, lit up
+
+    def test_the_pictures_of_another_model_stay_and_nothing_is_told_or_kept_that_nobody_asked_for(self):
+        (self.work / "Plain.png").write_bytes(DOT)  # somebody's own, where a page would go
+        told = self.show("Plain.glb", "--near", "red", "--pictures", "shared", "--dots", "100", "--keep")
+        self.assertNotIn("the page goes to", told)
+        kept = json.loads((self.work / "Plain.show" / asking.KEPT).read_text(encoding="utf-8"))
+        self.assertNotIn("parts", kept)
+        was = (self.work / "shared" / "red.png").read_bytes()
+        self.show("Plain.glb", "--near", "red", "--pictures", "shared", "--dots", "80")  # its own can be replaced
+        self.assertNotEqual((self.work / "shared" / "red.png").read_bytes(), was)
+        was = (self.work / "shared" / "red.png").read_bytes()
+        done = subprocess.run([sys.executable, KIT / "show.py", "Knob.glb", "--near", "red", "--pictures", "shared", "--quality", "draft"], text=True, capture_output=True, cwd=self.work, timeout=600)
+        self.assertEqual((done.returncode, (self.work / "shared" / "red.png").read_bytes() == was), (1, True), done.stdout)
+        self.assertRegex(done.stderr, "it belongs to another page, so it stays. Name another folder with --pictures")
+
+    def test_a_page_beside_them_changes_nothing_about_close_ups(self):
+        self.show("Shop.glb", "-o", "red.png", "--near", "red", "--pictures", "red-ones", "--dots", "100", "--wide", "480")
+        self.assertEqual([file.name for file in (self.work / "red-ones").iterdir()], ["red.png"])
+
+    def test_no_picture_takes_the_place_of_the_page_or_of_something_that_was_read(self):
+        """Not even one that these commands made themselves and may replace otherwise."""
+        fails = lambda *args: subprocess.run([sys.executable, KIT / "show.py", "Shop.glb", "--parts", "around", "--sides", "front", "--pictures", "apart", *args, "--quality", "draft"], text=True, capture_output=True, cwd=self.work, timeout=600)
+        done = fails("-o", "apart/around-front.png")
+        self.assertEqual((done.returncode, (self.work / "apart").exists()), (1, False), done.stdout)
+        self.assertIn("would be the page and one of its pictures at once", done.stderr)
+        self.show("Shop.glb", "-o", "apart/around-front.png", "--parts", "cover", "--wide", "240")
+        drawn = (self.work / "apart" / "around-front.png").read_bytes()
+        done = fails("--match", "apart/around-front.png")
+        self.assertEqual((done.returncode, (self.work / "apart" / "around-front.png").read_bytes() == drawn), (1, True), done.stdout)
+        self.assertIn("is a file this reads", done.stderr)
 
     def test_numbers_of_your_own_are_for_all_models_or_for_each(self):
         self.show("One=Plain.glb", "Two=Knob.glb", "-o", "own.html", "--parts", "numbers", "--fact", "Studio=North", "Cost=$2.76", "--fact", "Cost=$16.81", "--keep")

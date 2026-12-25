@@ -186,6 +186,7 @@ class Page:
         self.shape = shape  # how wide a picture by itself is for each unit it's tall
         self.worlds, self.light, self.hidden = list(worlds), light, hidden  # backgrounds, and a set-up for the finished picture where there's none
         self.window = 0.0  # how tall the window is that it's read in, as a share of its width, or 0 for a picture
+        self.single = False  # whether each of its pictures is to be a file of its own as well
         self.settings = settings or {}  # what somebody wants otherwise about a part, as {(the part, a name): the value}
         for model in models:
             model.far = self.of("page").far
@@ -373,7 +374,7 @@ def swallowed(args):
             setattr(args, name, "")
     for name in ("earlier", "facts", "settings", "dots"):  # each of theirs has a = in it, or is a number
         given = getattr(args, name, None) or []
-        out += [one for one in given if "=" not in one and solid(one)]
+        out += [one for one in given if solid(one.rpartition("=")[2] if name == "dots" else one) and ("=" not in one or name == "dots")]
         given[:] = [one for one in given if one not in out]
     if args.files or out:
         return out
@@ -430,9 +431,10 @@ def gathered(args, tell):
                 raise Trouble(f"--match {one['match']}: no such picture")
             picture_size(one["match"])
         if one.get("role") and one["role"] not in limits.ROLES:
-            raise Trouble(f"--role {one['role']}: there are {', '.join(limits.ROLES)}")
+            meant = hint(one["role"], limits.ROLES)
+            raise Trouble(f"--role {one['role']}:{meant} {'There' if meant else 'there'} are {', '.join(limits.ROLES)}")
         if one.get("up") and one["up"] not in (*upright.SIDES, "above"):
-            raise Trouble(f"--up {one['up']}: say which of its sides belongs on top: {', '.join(upright.SIDES)}, or above to leave it as it is")
+            raise Trouble(f"--up {one['up']}:{hint(one['up'], [*upright.SIDES, 'above'])} say which of its sides belongs on top: {', '.join(upright.SIDES)}, or above to leave it as it is")
     return models, options, home
 
 

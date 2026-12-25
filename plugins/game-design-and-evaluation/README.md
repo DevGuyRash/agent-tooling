@@ -4,7 +4,7 @@ Ask for a 3D model the way you'd ask a friend, and get one you can put in your g
 
 ![A bald druid in a red robe and a cloak of bark feathers stands on a path through an old wood at night. Behind him stoops a giant as tall as the trees, a black shape in the mist with the moon in its antlers, and reaches out a hand over him. A lantern hangs from a bough, and light burns in the window of a tiny house between the roots.](assets/in-the-old-wood.webp)
 
-One command stands a model in that wood. The trees, the ferns, the mist, the giant and the light come with it as code, all in [one file that needs only Blender](#just-want-the-script):
+One command stands a model in that wood. The trees, the ferns, the mist, the giant and the light come with it as code, all in [one file](#just-want-the-script):
 
 ```sh
 python3 show-anywhere.py wizard.glb --world old-one --parts photo
@@ -71,7 +71,7 @@ Beside a model you make with these commands lies a small file with its name, suc
 
 `show.py` makes the page you'd show people. Your model stands large in front of its own name, on a page whose colours are made to go with it. Below are every side of it, what it looks like in grey clay and as bare triangles, how big it is beside a person, how it moves, and what it asks of a machine, each number on a scale from light to heavy.
 
-**[Download show-anywhere.py](https://github.com/DevGuyRash/agent-tooling/releases/download/show-anywhere/show-anywhere.py)**, one file with all of it in it. It needs nothing but [Blender](https://www.blender.org/download/), which is free. Put it beside your model and type:
+**[Download show-anywhere.py](https://github.com/DevGuyRash/agent-tooling/releases/download/show-anywhere/show-anywhere.py)**, one file with all of it in it. It needs [Blender](https://www.blender.org/download/), which is free, and a Python, or [only Blender](#without-python). Put it beside your model and type:
 
 ```sh
 python3 show-anywhere.py goblin.glb
@@ -100,7 +100,7 @@ Whatever you don't ask for is settled by itself, and one thing can be changed wh
 ### Pages, pictures and films
 
 - **For a browser.** `-o goblin.html` makes one file that anybody can open, on a phone too. The model in it is the real one, whatever kind of file it came from. Take hold of it and turn it, look at it in clay or as triangles, and play its movements. Up to eight turn together, and between two versions of one thing there's a cut that you can move. Whoever gets the page gets the model with it, so only pass it on where you'd pass on the file.
-- **Every picture by itself.** `--pictures shots` puts each picture of the page into a folder, without a word on it and called by what it shows, such as `head-before.png`. With `-o` you get the page as well. `--dots 2048` says how large they are along their longer side, up to 8192, and `'eye*=4096'` after it makes all whose names begin so larger. Twice as many dots take about four times as long. Where the paint on your model is coarser than that, it tells you, since more dots then show its shape finer and its colours no sharper.
+- **Every picture by itself.** `--pictures shots` puts each picture of the page into a folder, without a word on it and called by what it shows, such as `head-before.png`. With `-o` you get the page as well. If you name places with `--near`, you get the pictures of those only, unless `--parts` says more. `--dots 2048` says how large they are along their longer side, up to 8192. `eye=4096` after it says it for the pictures of one place, and `'eye*=4096'` for all whose names begin so. Twice the number has four times as many dots to draw. Where the paint on your model is coarser than that, it tells you, since more dots then show its shape finer and its colours no sharper.
 - **The finished picture.** `--photo` adds one without a page around it, 3840 dots wide.
 - **A film.** `-o goblin.mp4` turns the goblin in front of its name while it does everything it can do, and ends where it began, so it loops. `--clips walk` says which movement, `--seconds` about how long.
 - **Another light.** `--light forge` takes the finished picture or the film over glowing coals instead, one of many set-ups of camera, light and ground. `--try lights` shows the goblin in all of them. With `--light cinematic` the film finds its own way round it and up close.

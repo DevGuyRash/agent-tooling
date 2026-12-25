@@ -17,6 +17,7 @@ LARGEST = 0.42  # how large the largest may get, as a share of the width
 HIDDEN = 0.34  # how much of somebody may be hidden by those in front
 AIR = 0.16  # how much room there is beside each, as a share of how wide it is
 FULL = 0.50, 1.05  # how tall the crowd gets as a share of the page's width, on a wide page and on a phone's
+ABREAST = 3  # so many stand in one row whatever their size, since the name over them can be made of theirs, and "Before & After" says which is which
 SEEN = 0.86  # how much of the name shows above the tallest
 
 
@@ -32,6 +33,8 @@ def crowd(ask, models):
     for one in people:
         if any(model.flat for model in one.some.values()):  # a drawing has no size of its own, so it's as large as what's in the middle
             one.long = sorted(solid)[len(solid) // 2] if solid else one.long
+    for i, one in enumerate(people):  # a few stand as they were named. Many stand in any order but that of their sizes
+        one.turn = i if len(people) <= compare.FEW else hashlib.sha256(one.name.encode()).digest()
     people.sort(key=lambda one: (-one.long, one.name))  # the largest stand at the back, so they're placed first
     foot = Stack(Names(camps), Gap(18), Tape(things, camps)) if things else summary([model for model in models if not model.flat])
     foot = Stack(ask.words and Words(f"“{ask.words}”", "lead", even=True, most=4), ask.words and Gap(40), foot)
@@ -73,6 +76,7 @@ class Person:
         sizes = [(right - left, top - foot) for left, foot, right, top in self.boxes.values()]
         self.long = sorted(max(size) for size in sizes)[len(sizes) // 2]  # metres
         self.wide, self.tall = (max(size[i] / max(size) for size in sizes) for i in (0, 1))  # beside its longer side
+        self.turn = 0  # where it comes among those in its row
 
     def stand(self, page, version, middle, foot, large):
         """middle, foot: where on the page the middle of it and its lowest point come to. large: how long its longer side gets there."""
@@ -89,7 +93,7 @@ def arranged(people, wide, full, sizes):
     for _ in range(12):
         size = (low + high) / 2  # of the largest
         placed, tall = rowed(people, wide, size, sizes)
-        if tall <= full:
+        if tall <= full and (len(people) > ABREAST or sum(one.wide * size * (one.long / people[0].long) ** sizes for one in people) * (1 + AIR) <= wide):
             low, best = size, (placed, tall)
         else:
             high = size
@@ -113,7 +117,7 @@ def rowed(people, wide, size, sizes):
     for row in reversed(rows):
         spare = (wide - sum(room for *_, room in row)) / len(row)
         along, placed = 0.0, []
-        for one, large, room in sorted(row, key=lambda place: hashlib.sha256(place[0].name.encode()).digest()):  # any order but that of their sizes
+        for one, large, room in sorted(row, key=lambda place: place[0].turn):
             half, middle = one.wide * large / 2, along + (spare + room) / 2
             span = range(max(0, int((middle - half * 0.86) / wide * columns)), min(columns, int((middle + half * 0.86) / wide * columns) + 1))
             tall = one.tall * large

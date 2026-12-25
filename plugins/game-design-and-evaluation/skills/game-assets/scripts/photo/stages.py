@@ -12,7 +12,7 @@ import belongings
 import facts
 from facts import everywhere, limits, say
 from facts.colour import kelvin
-from facts.fact import Nothing
+from facts.fact import Nothing, Unsure
 from facts.model import Model
 from facts.paint import pictures_of
 import measure
@@ -207,12 +207,19 @@ def named(opened):
             for (kind, name), (low, high) in sorted(out.items(), key=lambda one: (order.index(one[0][0]), one[0][1].casefold(), one[0][1]))]
 
 
+def painted(opened):
+    """How finely the middle of its surface is painted, in dots to a metre, or None: see named()."""
+    paint = _painted(opened, measure.collect())
+    return _middle(np.concatenate(paint, 1)) if paint else None
+
+
 def _painted(opened, parts):
-    """How finely each triangle of these parts is painted, in dots to a metre, or nan where it wears no picture, and how large it is, as (2, triangles) for each part. Nothing where the model wears none."""
+    """How finely each triangle of these parts is painted, in dots to a metre, or nan where it wears no picture, and how large it is, as (2, triangles) for each part. Nothing where the model wears none or
+    nobody can tell."""
     model = known(opened)
     try:
         each = np.vstack([everywhere.fineness(model), model.wide])
-    except Nothing:
+    except (Nothing, Unsure):  # or it's so large that nobody measures that
         return None
     ends = np.cumsum([len(part.corners) for part in parts])
     return np.split(each, ends[:-1], 1) if ends[-1] == each.shape[1] else None

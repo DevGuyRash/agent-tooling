@@ -44,7 +44,7 @@ def changed(ask, models):
     if len(models) == 2:
         shown = [Stack(Lit(ask, models, 1, view, spots, (0, -1)), Gap(12), Words(f"{models[1].name}, {seen_as(told['views'][view])}", "label", align="middle")) for view in (0, -1)]
         whole = Row(*shown, gap=30)
-        near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, spot) for k in (0, 1)], gap=22), gap=8) for i, spot in enumerate(spots)]
+        near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, i) for k in (0, 1)], gap=22), gap=8) for i, spot in enumerate(spots)]
         sentence = f"{models[1].name} {says(told['share'][0])}."
         begins = heading("What changed", sentence), OnPhone(Words(sentence, "note"))
         if told["times"][1] != 1:  # which has to be said, and is too long to stand beside the heading
@@ -53,7 +53,7 @@ def changed(ask, models):
     row = Row(Lit(ask, models, 0, 0, spots, (0,)), *[Stack(Lit(ask, models, k, 0, [], (0,))) for k in range(1, len(models))], gap=26)
     sized = lambda k: says(told["share"][k - 1]) + (f" at the same size. It's {models[k].tall} tall" if told["times"][k] != 1 else "")
     names = Row(*[Stack(Words(model.name, "label"), Words(sized(k) if k else "the one the others are held against", "note", most=4)) for k, model in enumerate(models)], gap=26)
-    near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, spot, named=False) for k in range(len(models))], gap=26), gap=8) for i, spot in enumerate(spots)]
+    near = [Stack(Drawing(46, title(i, spot, told["views"][spot["view"]])), Row(*[near_(ask, models, k, i, named=False) for k in range(len(models))], gap=26), gap=8) for i, spot in enumerate(spots)]
     sentence = f"Lit up where they look different from {models[0].name}."
     return Stack(heading("What changed", sentence), OnPhone(Words(sentence, "note")), Gap(24), row, Gap(14), names, spots and Gap(40), *[box for one in near for box in (one, Gap(36))][:-1])
 
@@ -109,7 +109,7 @@ class Lit(Drawing):
             unit = self.unit(view, wide)
             y += self.room(wide)[0]
             begin = x + (wide - (right - left) * unit) / 2
-            page.picture(source, begin, y, (right - left) * unit, (top - foot) * unit, says=f"{models[k].name}, " + (f"lit up where it looks different from {models[0].name}" if k else "as it is"))
+            page.picture(source, begin, y, (right - left) * unit, (top - foot) * unit, called=(f"changed {seen_as(told['views'][view])}", models[k].name), says=f"{models[k].name}, " + (f"lit up where it looks different from {models[0].name}" if k else "as it is"))
             for i, (at, high, size) in self.rings(spots, view, unit):
                 px, py = begin + (at - left) * unit, y + (top - high) * unit
                 page.line([(px + size * math.cos(turn / 32 * math.pi), py + size * math.sin(turn / 32 * math.pi)) for turn in range(64)], 2.5, "ink", closed=True, z=3)
@@ -138,8 +138,9 @@ class Lit(Drawing):
         return over, under
 
 
-def near_(ask, models, k, spot, named=True):
-    """A place close up in one version, as through a magnifying glass."""
+def near_(ask, models, k, i, named=True):
+    """A place close up in one version, as through a magnifying glass. i: which of the places it is."""
+    spot = ask.changed["spots"][i]
     around, up, _ = ask.changed["views"][spot["view"]]
     (dx, dy), = landed([ask.changed["moved"][k]], around, up)
     (x_, y_), reach, times = spot["at"], spot["reach"], ask.changed["times"][k]
@@ -149,7 +150,7 @@ def near_(ask, models, k, spot, named=True):
         size = min(wide, 330)
         left = x + (wide - size) / 2 if not named else x
         page.disc(left + size / 2, y + size / 2, size, "ink", fade=0.10, z=0.5)
-        page.picture(shot, left, y, size, size, corner=size / 2, says=f"{models[k].name}, close up")
+        page.picture(shot, left, y, size, size, corner=size / 2, says=f"{models[k].name}, close up", called=(f"changed {i + 1}", models[k].name))
         if named:
             page.words(shortened(page, models[k].name, "note", size, 1)[0], left + size / 2, y + size + 34, "note", align="middle")
 

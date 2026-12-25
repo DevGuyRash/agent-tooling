@@ -208,14 +208,14 @@ class Asked(unittest.TestCase):
             self.assertEqual((asking.swallowed(asked), asked.earlier), ([str(fox)], [f"blocking={hen}"]))
             asked = mock.Mock(spec=[], files=[], parts=["cover", "numbers", str(fox), str(hen)])
             self.assertEqual((asking.swallowed(asked), asked.parts), ([str(fox), str(hen)], ["cover", "numbers"]))
-            asked = show.parser().parse_args(["--dots", "300", str(fox), "--pictures", str(hen)])
-            self.assertEqual((asking.swallowed(asked), asked.dots, asked.pictures), ([str(hen), str(fox)], ["300"], ""))
+            asked = show.parser().parse_args(["--dots", "300", "eye=400", f"Before={fox}", "--pictures", str(hen)])
+            self.assertEqual((asking.swallowed(asked), asked.dots, asked.pictures), ([str(hen), f"Before={fox}"], ["300", "eye=400"], ""))
 
 
 class Typed(unittest.TestCase):
     """What the commands say to somebody who types something they don't know."""
 
-    COMMANDS = {"look.py": ("--neer", "--near"), "game.py": ("--trs", "--tris"), "film.py": ("--pixls", "--pixels"), "move.py": ("--wlk", "--walk"), "sight.py": ("--outt", "--out"), "show.py": ("--loook", "--look"),
+    COMMANDS = {"look.py": ("--neer", "--near"), "game.py": ("--trs", "--tris"), "film.py": ("--pixls", "--pixels"), "move.py": ("--wlk", "--walk"), "sight.py": ("--outt", "--out"), "film.py ": ("--outt", "--out"), "show.py": ("--loook", "--look"),
                 "facts": ("--pik", "--pick"), "worlds": ("--fnd", "--find")}
 
     def run_(self, *command, code=0, folder=KIT):
@@ -227,9 +227,10 @@ class Typed(unittest.TestCase):
     def test_a_slip_is_answered_with_what_was_meant_and_not_with_everything_there_is(self):
         for command, (typed_, meant) in self.COMMANDS.items():
             with self.subTest(command):
-                told = self.run_(command, "a.glb", typed_, "3", *["-o", "a.json"] * (command in ("sight.py", "film.py")), code=2)
+                told = self.run_(command.strip(), "a.glb", typed_, "3", code=2)  # also where the one that was meant can't be left out
                 self.assertIn(f"there's no {typed_}. Did you mean {meant}?", told)
                 self.assertLess(len(told.splitlines()), 25)
+        self.assertIn("Did you mean person?", self.run_("show.py", "a.glb", "--eyes", "persn", code=2))
         self.assertIn("it's not clear what b.glb is for", self.run_("game.py", "a.glb", "b.glb", code=2))
         for word, says in ("covr", " Did you mean cover?"), ("cover,around", " Several go with a space between them and no comma: cover around."), ("xyzzy", ""), ("x,y", ""):
             self.assertEqual(typed.hint(word, ["", "cover", "around", "numbers"]), says)
@@ -238,8 +239,9 @@ class Typed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "fox.obj").write_text("v 0 0 0\n", encoding="utf-8")
             for asked, says in (("--parts", "covr"), "Did you mean cover?"), (("--sides", "frnt"), "Did you mean front?"), (("--near", "head@x900"), "x0.02 to x50"), (("--dots", "300"), "--dots says how large each file of --pictures is"), \
-                               (("--pictures", "--dots", "many"), "give a number of dots"), (("--pictures", "--dots", "eye=9"), "64 to 8192"), (("--pictures", "shots.png"), "the name of a folder"), \
-                               (("--pictures", "--inspect"), "bring pictures of their own"):
+                               (("--pictures", "--dots", "many"), "give a number of dots"), (("--pictures", "--dots", "²"), "give a number of dots"), (("--pictures", "--dots", "eye=9"), "64 to 8192"), (("--skins", "cley"), "Did you mean clay?"), \
+                               (("--stage", "uvv"), "Did you mean uv?"), (("--role", "charakter"), "Did you mean character?"), (("--up", "fron"), "Did you mean front?"), (("--list", "lok"), "Did you mean looks?"), (("--pictures", "shots.png"), "the name of a folder"), \
+                               (("--pictures", "--inspect"), "bring pictures of their own"), (("--pictures", "--try", "looks"), "--look NAME --pictures"):
                 with self.subTest(asked), mock.patch.object(work.Works, "read", side_effect=AssertionError("it was read")), mock.patch("sys.stderr", io.StringIO()) as told, mock.patch("sys.stdout", io.StringIO()):
                     self.assertEqual(show.main([str(Path(folder, "fox.obj")), *asked]), 1)
                     self.assertIn(says, told.getvalue())
@@ -304,9 +306,20 @@ class Singles(unittest.TestCase):
         self.assertEqual({name for name, many in dots("500", "gold*=900").items() if many == 900}, {"gold-before", "gold-half-of-each", "gold-after"})
         self.assertEqual({name for name, many in dots("Head=900", "head@40,5=300", "500").items() if many == 300}, {"head-40-5-before", "head-40-5-half-of-each", "head-40-5-after"})
         self.assertEqual({name for name, many in dots("near=900", "*after=300").items() if many == 300}, {name for name in dots() if name.endswith("after")})
+        self.assertEqual([name for name, many in dots("gold-after=900").items() if many == 900], ["gold-after"])
         self.assertEqual(dots("hand.L=700")["hand-l-before"], 700)
         with self.assertRaisesRegex(work.Trouble, r"--dots hnd=: no picture is called that\..* There are head-minus-40-5-before"):
             dots("hnd=700")
+
+    def test_the_name_of_one_picture_means_no_other_that_only_begins_like_it(self):
+        fox = [invented.model(3, name="Fox")]
+        for parts, more, name in (["around"], dict(sides=["front", "front left", "front right"]), "around-front"), (["near"], dict(near=["Head", "Head@left", "Head@x2"]), "head"):
+            some = singles.found(fox, laying.lay(invented.page(fox, parts, **more)))
+            self.assertEqual([one.name for one, size in zip(some, singles.sized(some, singles.asked(["512", f"{name}=4096"]))) if max(size[:2]) == 4096], [name])
+
+    def test_what_has_no_letters_in_its_name_gets_one(self):
+        fox = [invented.model(3, name="Fox")]
+        self.assertEqual([one.name for one in singles.found(fox, laying.lay(invented.page(fox, ["near"], near=["*"])))], ["near"])
 
     def test_it_tells_where_the_paint_is_coarser_than_the_picture(self):
         """Then more dots show no more of its colours. Paint that's as fine as the picture is, or that nobody could measure, isn't worth a word."""
@@ -315,7 +328,11 @@ class Singles(unittest.TestCase):
         wide = shot.source.frame[2] - shot.source.frame[0]
         for across, dots, says in (300, 2048, 300), (300, 320, 0), (4000, 2048, 0), (None, 2048, 0):
             shot.fine = across and across / wide
-            self.assertEqual(singles.blurred(one, dots / one.wide), says, (across, dots))
+            self.assertEqual(singles.blurred([], one, dots / one.wide), says, (across, dots))
+        fox = invented.model(3, name="Fox", painted=300 / max(invented.model(3).size))  # what isn't a place with a name goes by the paint of the whole model
+        side, bare = singles.found([fox], laying.lay(invented.page([fox], ["layers"], skins=["own", "bare"])))
+        self.assertAlmostEqual(singles.blurred([fox], side, 2048 / max(side.wide, side.tall)), 300, delta=60)
+        self.assertEqual(singles.blurred([fox], bare, 2048 / max(bare.wide, bare.tall)), 0)  # which shows no paint
 
 
 class Packed(unittest.TestCase):

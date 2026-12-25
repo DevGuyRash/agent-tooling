@@ -58,6 +58,21 @@ bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="
 
 save("Button", ((1, 1, 1), (0, 0, 0.5), "red", None), ((0.02, 0.02, 0.02), (0.2, -0.51, 0.6), "green", None))  # a tiny thing far in front of the middle
 
+bpy.ops.wm.read_factory_settings(use_empty=True)  # one with the same small picture on every side: 64 dots to a metre
+crate = box((1, 1, 1), (0, 0, 0.5), "white")
+crate.name = "Crate"
+picture = bpy.data.images.new("planks", 64, 64)
+picture.pixels.foreach_set([value for k in range(64 * 64) for value in (0.6 * (k // 8 % 2) + 0.2, 0.3, 0.1, 1.0)])
+picture.pack()
+tree = crate.data.materials[0].node_tree
+wears = tree.nodes.new("ShaderNodeTexImage")
+wears.image = picture
+tree.links.new(wears.outputs["Color"], tree.nodes["Principled BSDF"].inputs["Base Color"])
+for face in crate.data.polygons:
+    for corner, at in zip(face.loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        crate.data.uv_layers.active.data[corner].uv = at
+bpy.ops.export_scene.gltf(filepath=str(out / "Crate.glb"), export_format="GLB")
+
 # A hand on a stick: a palm, a short finger of two pieces and a long ribbon of nine, each held by a bone of its own. The finger and the ribbon hang on the palm, piece by piece.
 # The knuckle before the finger and the end after it hold nothing themselves, as in many skeletons
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -106,6 +121,21 @@ for name, hue in ("Doll", "red"), ("Doll after", "green"):
                 piece.data.shape_keys.key_blocks["Nod"].value = much
                 piece.data.shape_keys.key_blocks["Nod"].keyframe_insert("value", frame=frame)
     bpy.ops.export_scene.gltf(filepath=str(out / f"{name}.glb"), export_format="GLB")
+
+# A cart whose four bouncing wheels all have the same name in its file, and so have its two paints. Blender gives each a name of its own, so that's done in the file, where a space more changes nothing
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for k in range(4):
+    wheel = box((0.3, 0.3, 0.3), (k, 0, 0.15), ("red", "blue")[k % 2])
+    wheel.name = "Wheel"
+    for frame, up in (1, 0.15), (12, 0.6 + 0.1 * k), (24, 0.15):
+        wheel.location.z = up
+        wheel.keyframe_insert("location", frame=frame)
+bpy.ops.export_scene.gltf(filepath=str(out / "Cart.glb"), export_format="GLB")
+data = (out / "Cart.glb").read_bytes()
+for name, same in *[(f"Wheel.{k:03}", "Wheel") for k in (1, 2, 3)], ("blue", "red"):
+    assert f'"name":"{name}"'.encode() in data
+    data = data.replace(f'"name":"{name}"'.encode(), f'"name":"{same}"'.encode() + b" " * (len(name) - len(same)))
+(out / "Cart.glb").write_bytes(data)
 
 (out / "many").mkdir()
 for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it

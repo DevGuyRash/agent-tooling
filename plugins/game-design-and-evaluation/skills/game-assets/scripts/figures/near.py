@@ -70,7 +70,7 @@ def seen(called, name, note, shots):
             if len(shots) == 2:
                 page.within = x + k * wide / 2, y, wide / 2, wide, before[4] if before else 0
             if shot:
-                page.picture(shot, x, y, wide, wide, corner=18, says=says, called=f"{called} {name}", fine=fine)
+                page.picture(shot, x, y, wide, wide, corner=18, says=says, called=(called, name), fine=fine)
         page.within = before
         if len(shots) == 2:
             page.line([(x + wide / 2, y), (x + wide / 2, y + wide)], 2.5, "ink", z=3)
@@ -132,14 +132,14 @@ class Spot(NamedTuple):
 
 def asked(text):
     """A Spot out of 'head', 'head@left', 'head@40,5@x2' or 'Before=Head,After=face_head@x2'. What follows an @ and is neither of the two belongs to the name."""
-    what, view, closer = text, None, None
+    what, view, closer, side = text, None, None, ""
     while "@" in what:
         rest, _, last = what.rpartition("@")
         last = last.strip()
         if found := view_of(last):
             if view:
-                raise Trouble(f"--near {text}: a picture is taken from one side, so name the place once for each, as '{rest}@{last}' '{rest}@front'")
-            view = found
+                raise Trouble(f"--near {text}: a picture is taken from one side, so name the place once for each, as '{rest}@{last}' '{rest}@{side}'")
+            view, side = found, last
         elif re.fullmatch(r"x(\d+\.?\d*|\.\d+)", last) and closer is None:
             closer = float(last[1:])
             if not 1 / CLOSEST <= closer <= CLOSEST:

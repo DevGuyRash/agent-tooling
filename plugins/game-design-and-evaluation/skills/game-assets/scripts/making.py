@@ -42,8 +42,9 @@ def make(args, tell):
         raise Trouble("--dots says how large each file of --pictures is. How wide a page is goes by --wide")
     if single and (args.inspect or args.frames):
         raise Trouble("--pictures takes a page apart, and --inspect and --frames bring pictures of their own already")
-    if single and not args.out and options["near"] and not options["parts"] and not options["stages"]:
-        options["parts"] = ["near"]
+    if single and args.try_ == "looks":
+        raise Trouble("--pictures has nothing to take apart there, since every look shows the same pictures. --look NAME --pictures gives them on its ground, or drawn its own way")
+    closely = single and options["near"] and not options["parts"] and not options["stages"]  # whoever names places wants pictures of those, whether or not there's a page as well
     if args.inspect or args.frames:
         from inspecting import inspect  # that file takes some of this one
 
@@ -53,10 +54,13 @@ def make(args, tell):
         return
     ask = asking.asked(models, options)
     laying.there(ask)
+    ask.single = single
+    if closely and not args.out:  # nobody has asked for any more of the page
+        ask.parts = ["near"]
     if not options["numbers"] and not ask.stages:
         ask.names = laying.counted(ask) if args.out or not single else ["size", "triangles"]  # nothing of a page's numbers is on a picture of it, and working them out can take minutes
     marked = lambda out, sheet=1: signing.mark([one["file"] for one in models], out, *[args.try_] * bool(args.try_), sheet=sheet)
-    outs = wanted(args, ask, models, home, marked, tell)
+    outs = wanted(args, ask, models, home, marked, tell, single)
     photo = args.photo is not None and Path(args.photo or outs[0].with_name(outs[0].stem + "-photo.png")).absolute()
     folder = Path(args.pictures or outs[0].with_name(outs[0].stem + "-pictures")).absolute() if single else None
     pages = outs if args.out or not single else []
@@ -80,7 +84,7 @@ def make(args, tell):
                 made.meet()
                 tell("\n".join(explained(ask, made.page(), made.wide, made.tall)))
                 return
-            made.all(pages, photo, folder, dots)
+            made.all(pages, photo, folder, dots, ["near"] if closely else None)
         if keep:
             works.shelf.tidy()
             signing.note(written(), keep / asking.KEPT)
@@ -98,12 +102,14 @@ def make(args, tell):
             webbrowser.open(out.as_uri())
 
 
-def wanted(args, ask, models, home, marked, tell):
-    """Where the page goes. A name that nobody asked for never takes the place of something else."""
+def wanted(args, ask, models, home, marked, tell, single):
+    """Where the page goes. A name that nobody asked for never takes the place of something else. single: whether there's none unless somebody said where it goes, and only its name counts."""
     if args.out:
         return [Path(out).absolute() for out in args.out]
     name = Path(models[0]["file"]).stem if len(models) == 1 else asking.slug(ask.title)
     plain = home.with_suffix(".png") if home else Path(f"{name}{'-' + args.try_ if args.try_ else ''}.png").absolute()
+    if single:
+        return [plain]
     out = signing.free(plain, marked(plain))
     if signing.theirs(plain):
         tell(f"{plain.name} is a picture that these commands didn't make, so it stays, and the page goes to {out.name}")
@@ -141,10 +147,15 @@ class Making:
         self.shrinks = ""  # a page that an agent's viewer would shrink until its words can't be read
         works.up = {model.file: model.up for model in ask.models if model.up}
 
-    def all(self, outs, photo, folder=None, dots=()):
-        """outs: where the page goes, in each of its kinds. photo: where the finished picture goes. folder: where every picture of the page goes as a file of its own, each as large as dots says: see singles.asked()."""
+    def all(self, outs, photo, folder=None, dots=(), parts=None):
+        """outs: where the page goes, in each of its kinds. photo: where the finished picture goes. folder: where every picture of the page goes as a file of its own, each as large as dots says: see singles.asked().
+        parts: of which parts, where that's not all of the page."""
         ask, page = self.ask, None
         self.meet()
+        if folder:  # settled first, so that nothing is written yet where two would get the same name
+            before, ask.parts = ask.parts, parts or ask.parts
+            pictures = self.planned(self.page(), folder, dots, [*outs, *[photo] * bool(photo)])
+            ask.parts = before
         for out in sorted(outs, key=lambda out: out.suffix.lower() == ".png" and self.wide <= asking.WIDE * browsing.SHARP):  # whichever shows the pictures largest comes first, and the other takes those
             if out.suffix.lower() == ".mp4":
                 self.film(out)
@@ -158,7 +169,7 @@ class Making:
                 signing.put(rough, out)
                 self.tell(f"{shorter(out)}: {said}{weight(out)}")
         if folder:
-            self.pictures(self.page() if any(out.suffix.lower() == ".html" for out in outs) else page or self.page(), folder, dots)
+            self.pictures(pictures)
         if photo:
             before, ask.parts, ask.stages = (ask.parts, ask.stages), ["photo"], []
             self.picture(self.page(), PHOTO, photo)
@@ -250,23 +261,30 @@ class Making:
             i += 1
         return [name(i) for i in range(1, len(sheets) + 1)]
 
-    def pictures(self, page, folder, told):
-        """Paints each picture of a page by itself. told: how large, as singles.asked() gives it."""
+    def planned(self, page, folder, told, others):
+        """Which pictures of a page become files of their own, each as (a Single, how many dots a unit of the page gets, its file). told: how large, as singles.asked() gives it. others: what else is to be written."""
         some = singles.found(self.ask.models, page)
         if not some:
             raise Trouble("nothing on this page is a picture that's taken of a model. --list parts says what each part shows")
-        sizes = singles.sized(some, told)
-        outs = [folder / f"{one.name}.png" for one in some]
-        if other := next((out for out in outs if signing.theirs(out)), None):
-            raise Trouble(signing.stays(other))
-        files = laying.taken(laying.wanted([], 1, [(mark.source, laying.dots(mark, scale)) for one, (*_, scale) in zip(some, sizes) for mark in one.marks if mark.kind == "picture"]), self.works)
-        rough = [self.scratch / f"picture-{i}.png" for i in range(len(some))]
-        came = self.works.paint([(laying.filled(one.marks, files), one.wide, one.tall, scale, [((0, one.tall), path, signing.notes(self.marked(out)))]) for one, (*_, scale), path, out in zip(some, sizes, rough, outs)])
+        plan = [(one, scale, folder / f"{one.name}.png") for one, (*_, scale) in zip(some, singles.sized(some, told))]
+        outs, others = [out for *_, out in plan], {str(other).casefold() for other in others}
+        if twice := next((out for out in outs if str(out).casefold() in others), None):
+            raise Trouble(f"{shorter(twice)} would be the page and one of its pictures at once. Give one of them another name or folder")
+        look.unharmed([file for model in self.ask.models for file in (model.file, model.picture) if file], outs)
+        if other := next((out for out in outs if signing.taken(out, self.marked(out))), None):  # nobody asked for these names, and another model can have a head as well
+            raise Trouble(signing.stays(other, "Name another folder with --pictures"))
+        return plan
+
+    def pictures(self, plan):
+        """Paints each picture of a page by itself."""
+        files = laying.taken(laying.wanted([], 1, [(mark.source, laying.dots(mark, scale)) for one, scale, _ in plan for mark in one.marks if mark.kind == "picture"]), self.works)
+        rough = [self.scratch / f"picture-{i}.png" for i in range(len(plan))]
+        came = self.works.paint([(laying.filled(one.marks, files), one.wide, one.tall, scale, [((0, one.tall), path, signing.notes(self.marked(out)))]) for (one, scale, out), path in zip(plan, rough)])
         blurred = {}
-        for one, (*_, scale), path, out in zip(some, sizes, rough, outs):
+        for (one, scale, out), path in zip(plan, rough):
             signing.put(path, out)
             self.tell(f"{shorter(out)}: {came[path][0]} x {came[path][1]}, {weight(out)}")
-            if many := singles.blurred(one, scale):
+            if many := singles.blurred(self.ask.models, one, scale):
                 blurred.setdefault(many, []).append(one.name)
         for many, names in blurred.items():
             self.tell(f"{listing(names, 6)}: the paint on {'it' if len(names) == 1 else 'them'} has only about {many:,} dots across that picture, so more than those show its shape finer and its colours no sharper")

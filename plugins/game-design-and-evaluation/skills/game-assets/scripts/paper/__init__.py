@@ -109,10 +109,11 @@ class Page:
     def line(self, points, thick=1.5, colour="line", fade=1.0, dash=None, closed=False, z=2):
         self.mark("shape", z, form=("line", list(points), thick, dash, closed), colour=self.colour(colour), fade=fade)
 
-    def picture(self, source, x, y, wide, tall, z=1, corner=0.0, soft=0.0, fade=1.0, says="", fill=True, live=None, cut=None, called="", fine=None):
+    def picture(self, source, x, y, wide, tall, z=1, corner=0.0, soft=0.0, fade=1.0, says="", fill=True, live=None, cut=None, called=(), fine=None):
         """A picture. source: a file, or anything the painters get a file for, such as a Shot. soft: how much of it fades away at its edges, as a share of its half.
         fill: whether it's cut to fill its place, or shown whole inside it. says: what it shows, for somebody who can't see it. live: what a browser can do with it.
-        cut: the corners of a shape on the page, outside of which nothing of it shows. called: what it's to be called as a file of its own, where that shouldn't come from what it shows. fine: how many
+        cut: the corners of a shape on the page, outside of which nothing of it shows. called: what it's to be called as a file of its own, where that shouldn't come from what it shows, as (what it shows, the
+        name of its model). fine: how many
         dots of paint lie along a metre of what it shows, where that's known."""
         return self.mark("picture", z, source=source, x=x, y=y, wide=wide, tall=tall, corner=corner, soft=soft, fade=fade, says=says, fill=fill, live=live, cut=cut, called=called, fine=fine)
 

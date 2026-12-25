@@ -1,6 +1,8 @@
 """What somebody types after the name of a command. All of these commands read it in the same way, and say what was probably meant where something in it isn't known. Plain Python."""
 import argparse
 import difflib
+import re
+import sys
 
 
 def hint(word, names):
@@ -23,17 +25,19 @@ class Reader(argparse.ArgumentParser):
         super().__init__(**{"formatter_class": argparse.RawDescriptionHelpFormatter, **how})
 
     def parse_args(self, args=None, namespace=None):
+        args = sys.argv[1:] if args is None else list(args)
+        names = [name for action in self._actions for name in action.option_strings if name.startswith("--")]
+        for word in args[: args.index("--")] if "--" in args else args:  # before anything else, since an option that's missing may be the one that was meant
+            name = word.partition("=")[0]
+            if name.startswith("--") and " " not in name and name not in names and not (self.allow_abbrev and any(one.startswith(name) for one in names)):
+                self.error(self.unknown(name, names))
         found, left = self.parse_known_args(args, namespace)
         if left:
-            self.error(self.unknown(left))
+            self.error(f"it's not clear what {' '.join(left)} is for")
         return found
 
-    def unknown(self, left):
-        """What to say of words that nothing here takes."""
-        strange = next((word.partition("=")[0] for word in left if word.startswith("-")), "")
-        if not strange:
-            return f"it's not clear what {' '.join(left)} is for"
-        names = [name for action in self._actions for name in action.option_strings if name.startswith("--")]
+    def unknown(self, strange, names):
+        """What to say of an option that there isn't."""
         close = difflib.get_close_matches(strange, names, 1, 0.6)
         return f"there's no {strange}." + (f" Did you mean {close[0]}?\n\n{self.about(close[0])}" if close else "")
 
@@ -48,4 +52,6 @@ class Reader(argparse.ArgumentParser):
         return paper.format_help().rstrip("\n")
 
     def error(self, message):
+        if wrong := re.search(r"invalid choice: '([^']*)'[^(]*\(choose from (.+)\)", message):  # which newer Pythons answer themselves
+            message = message.rstrip() + "." * (not message.rstrip().endswith((".", "?"))) + hint(wrong[1], re.findall(r"[\w-]+", wrong[2])) * ("maybe you meant" not in message)
         self.exit(2, f"{self.prog}: error: {message.rstrip()}\n{self.prog} --help tells what there is\n")
