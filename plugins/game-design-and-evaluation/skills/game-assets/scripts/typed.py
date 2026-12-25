@@ -21,6 +21,7 @@ class Reader(argparse.ArgumentParser):
 
     def __init__(self, **how):
         super().__init__(**{"formatter_class": argparse.RawDescriptionHelpFormatter, **how})
+        self.suggest_on_error = False  # which newer Pythons do in words of their own
 
     def parse_args(self, args=None, namespace=None):
         args = sys.argv[1:] if args is None else list(args)
@@ -50,6 +51,6 @@ class Reader(argparse.ArgumentParser):
         return paper.format_help().rstrip("\n")
 
     def error(self, message):
-        if wrong := re.search(r"invalid choice: '([^']*)'[^(]*\(choose from (.+)\)", message):  # which newer Pythons answer themselves
-            message = message.rstrip() + "." * (not message.rstrip().endswith((".", "?"))) + hint(wrong[1], re.findall(r"[\w-]+", wrong[2])) * ("maybe you meant" not in message)
+        if wrong := re.search(r"invalid choice: '([^']*)'[^(]*\(choose from (.+)\)", message):
+            message = message.rstrip() + "." + hint(wrong[1], re.findall(r"[\w-]+", wrong[2]))
         self.exit(2, f"{self.prog}: error: {message.rstrip()}\n{self.prog} --help tells what there is\n")
