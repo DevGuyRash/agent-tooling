@@ -157,7 +157,7 @@ def asked(words, usual=USUAL):
     for word in words:
         name, there, many = word.rpartition("=")
         if not (many.isascii() and many.isdigit()) or there and not name.strip():
-            raise Trouble(f"--dots {word}: give a number of dots such as {USUAL}, or NAME=DOTS for some of the pictures, as 'eye*=4096'")
+            raise Trouble(f"--dots {word}: give a number of dots such as {USUAL}, or NAME=DOTS for some of the pictures, as 'gold*=4096'")
         if not SMALLEST <= int(many) <= MOST:
             raise Trouble(f"--dots {word}: a picture has {SMALLEST} to {MOST} dots along its longer side")
         if there:

@@ -84,9 +84,9 @@ That writes `goblin.png`. Under Windows it's `py` in place of `python3`, here an
 | A page for a browser, where the model can be turned | `goblin.glb -o goblin.html` |
 | A film that loops | `goblin.glb -o goblin.mp4` |
 | Two versions side by side | `Before=old.glb After=new.glb` |
-| Some places close up in both | `Before=old.glb After=new.glb --near head hand.L` |
+| Some places close up in both, by their names in your model | `Before=old.glb After=new.glb --near head hand.L` |
 | Every picture as a file of its own | `goblin.glb --pictures shots` |
-| Only close-ups, and one of them larger than the others | `goblin.glb --near head eye --pictures shots --dots 2048 eye=4096` |
+| Only close-ups, and one of them larger than the others | `goblin.glb --near head hand.L --pictures shots --dots 2048 head=4096` |
 | Only some parts of the page | `goblin.glb --parts cover around` |
 | It out in a desert | `goblin.glb --world sand-sea` |
 | It in every look there is, to choose by eye | `goblin.glb --try looks` |
@@ -95,12 +95,14 @@ That writes `goblin.png`. Under Windows it's `py` in place of `python3`, here an
 | How to begin, one option, or all of them | `--help`, `--help near`, `--help all` |
 | Whether everything it needs is here | `--check` |
 
+`head` and `hand.L` are what this goblin's own file calls its parts and bones, and they're nothing the script knows by itself. A creature without a head or a car has other names, such as `tentacle_3` or `wheel_L`. `--explain` lists the ones in your model, and so does the answer to a name that isn't there.
+
 Whatever you don't ask for is settled by itself, and one thing can be changed while the rest stays automatic. Parts that have nothing to show are left out, and the last lines say what they would take.
 
 ### Pages, pictures and films
 
 - **For a browser.** `-o goblin.html` makes one file that anybody can open, on a phone too. The model in it is the real one, whatever kind of file it came from. Take hold of it and turn it, look at it in clay or as triangles, and play its movements. Up to eight turn together, and between two versions of one thing there's a cut that you can move. Whoever gets the page gets the model with it, so only pass it on where you'd pass on the file.
-- **Every picture by itself.** `--pictures shots` puts each picture of the page into a folder, without a word on it and called by what it shows, such as `head-before.png`. With `-o` you get the page as well. If you name places with `--near`, you get the pictures of those only, unless `--parts` says more. `--dots 2048` says how large they are along their longer side, up to 8192. `eye=4096` after it says it for the pictures of one place, and `'eye*=4096'` for all whose names begin so. Twice the number has four times as many dots to draw. Where the paint on your model is coarser than that, it tells you, since more dots then show its shape finer and its colours no sharper.
+- **Every picture by itself.** `--pictures shots` puts each picture of the page into a folder, without a word on it and called by what it shows, such as `head-before.png`. With `-o` you get the page as well. If you name places with `--near`, you get the pictures of those only, unless `--parts` says more. `--dots 2048` says how large they are along their longer side, up to 8192. `head=4096` after it says it for the pictures of one place, and `'gold*=4096'` for all whose names begin so. Twice the number has four times as many dots to draw. Where the paint on your model is coarser than that, it tells you, since more dots then show its shape finer and its colours no sharper.
 - **The finished picture.** `--photo` adds one without a page around it, 3840 dots wide.
 - **A film.** `-o goblin.mp4` turns the goblin in front of its name while it does everything it can do, and ends where it began, so it loops. `--clips walk` says which movement, `--seconds` about how long.
 - **Another light.** `--light forge` takes the finished picture or the film over glowing coals instead, one of many set-ups of camera, light and ground. `--try lights` shows the goblin in all of them. With `--light cinematic` the film finds its own way round it and up close.

@@ -3,8 +3,9 @@
 
   python3 show.py lantern.glb                      a page about it, as lantern.png
   python3 show.py Before=old.glb After=new.glb     two versions side by side, and as one that's cut in half
-  python3 show.py Before=old.glb After=new.glb --near head hand.L --pictures closeups
-                                                   these places close up in both, each picture in a file of its own
+  python3 show.py Before=old.glb After=new.glb --near handle glass --pictures closeups
+                                                   two places close up in both, each picture in a file of its own. handle and glass are what this
+                                                   lantern's own file calls them. Your model has names of its own, and --explain lists them
   python3 show.py lantern.glb -o lantern.html      a page for a browser, where the model can be turned
   python3 show.py lantern.glb -o lantern.mp4       a film that loops
 
@@ -12,7 +13,7 @@ Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. Needs Blender, which
 Under Windows it's py in place of python3.
 
   python3 show.py --check                          whether everything it needs is here
-  python3 show.py lantern.glb --explain            what it would settle by itself for this model, and how to have each thing otherwise
+  python3 show.py lantern.glb --explain            the names of its parts, what it would settle by itself, and how to have each thing otherwise
   python3 show.py --list                           every part, look, light and background there is to choose from
   python3 show.py --help near                      what one option is for
   python3 show.py --help all                       every option, and more examples
@@ -57,12 +58,13 @@ MORE = """What to ask for, by example. Under Windows it's py in place of python3
   show.py models/ --parts wall                     everything in a folder, each on a small cover of its own
   show.py lantern.glb --parts cover around         only these parts. --list parts names them all
   show.py lantern.glb --stage uv ao                two stages of making it: what there is to see of each, and its numbers. all is the whole way
-  show.py Before=old.glb After=new.glb --near head hand.L
-                                                   and these places close up in both. --explain tells the names
-  show.py lantern.glb --near head@left head@40,5@x2
+  show.py Before=old.glb After=new.glb --near handle glass
+                                                   and these places close up in both. They go by the names that the model itself has for them, whatever it is: head, wheel_3, Iron
+  show.py lantern.glb --explain                    tells those names, among other things. So does an answer to one that isn't there
+  show.py lantern.glb --near handle@left handle@40,5@x2
                                                    a place from its left side, and from another side twice as close
-  show.py Before=old.glb After=new.glb --near head eye --pictures closeups --dots 2048 eye=4096
-                                                   every close-up as a file of its own, 2048 dots along its longer side, and those of the eye 4096
+  show.py Before=old.glb After=new.glb --near handle glass --pictures closeups --dots 2048 glass=4096
+                                                   every close-up as a file of its own, 2048 dots along its longer side, and those of the glass 4096
   show.py lantern.glb --look dusk                  in another look. Unless you say, it's made from the model's own colours
   show.py lantern.glb --try looks                  the model in every look, to choose by eye. lights and worlds are the others there are
   show.py lantern.glb --photo --light forge        and the finished picture by itself, by the light of a set-up. --world puts it in a background
@@ -150,9 +152,9 @@ def parser():
     page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
     page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
     page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
-    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model: a part, a bone or a material by its name, 'gold*' for all parts that begin so, or "
-                      "'Before=Head,After=face_head' where each calls it something else. --explain tells the names. After @ stands from where it's seen, as head@left or head@40,5, and how much closer, as "
-                      "head@x2, or both. The same place can be named several times")
+    page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model. PLACE is a name out of your own model: of a part, a bone or a material, whatever those are called there, such as "
+                      "head, wheel_3 or Iron. --explain tells them. 'gold*' is for all parts that begin so, and 'Before=Head,After=face_head' where each model calls it something else. After @ stands from where "
+                      "it's seen, as head@left or head@40,5, and how much closer, as head@x2, or both. The same place can be named several times")
     page.add_argument("--view", type=angles, metavar="ROUND,UP", help="where the large pictures are taken from: degrees from the front toward the model's own left, and up")
     page.add_argument("--match-view", type=angles, metavar="ROUND,UP", help="where the picture to match was taken from")
     page.add_argument("--earlier", nargs="+", metavar="STAGE=FILE", help="how it looked at earlier stages, as blocking=rough.blend, so that a page of those stages can show the real thing")
@@ -182,8 +184,8 @@ def parser():
     does.add_argument("--photo", nargs="?", const="", metavar="FILE.png", help="also the finished picture by itself, 3840 dots wide and without a page around it. --parts photo gives only that")
     does.add_argument("--pictures", nargs="?", const="", metavar="FOLDER", help="every picture of the page as a file of its own in this folder, without a word on it, in place of the page. With -o there's the page as well. "
                       "Where --near names places, it's only those unless --parts says more")
-    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. eye=4096 after it says it only for the pictures of "
-                      "that place, 'eye*=4096' for all whose names begin so, and cover=4096 for a part of the page. --explain tells their names")
+    does.add_argument("--dots", nargs="+", default=[], metavar="N", help=f"how large the files of --pictures are along their longer side, {singles.USUAL} dots unless you say, up to {singles.MOST}. After that, NAME=4096 says it for some of them: by a "
+                      "place that --near names, as head=4096, by how their names begin, as 'gold*=4096', by a part of the page, as cover=4096, or by the name of one file. --explain tells all of these")
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Makes no page. Versions of one thing are held against each other for it, which takes small pictures of them the first time")
