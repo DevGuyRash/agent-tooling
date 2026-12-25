@@ -154,11 +154,14 @@ PAGES = {
 class Page:
     """What was asked for, checked and filled in."""
 
-    def __init__(self, models, *, title="", words="", parts=(), stages=(), look="auto", letters="", view=None, match_view=None, sides=(), clips=(), skins=(), columns=None, target="pc", names=(),
+    def __init__(self, models, *, title="", words="", parts=(), stages=(), look="auto", letters="", view=None, match_view=None, sides=(), clips=(), near=(), skins=(), columns=None, target="pc", names=(),
                  wide=1600, shape=None, worlds=(), light="", hidden=True, settings=None, named=True):
         self.models, self.words, self.look, self.letters, self.match_view = models, words, look, letters, match_view
         self.view, self.asked_view = view, view  # from where the large pictures are taken: see settle(). And what somebody asked for
         self.parts, self.stages, self.names, self.target, self.wide = list(parts) or ([] if stages else ["page"]), list(stages), list(names), target, wide
+        self.near, self.naming = list(near), False  # places that somebody named, and whether to find out what places there are for whoever wants to name one
+        if self.near and not {"page", "near"} & {*self.parts}:
+            self.parts.append("near")
         self.named = named  # whether somebody asked for these numbers
         self.sides, self.clips, self.skins, self.columns = list(sides), [clip.lower() for clip in clips], list(skins), columns
         self.given = title
@@ -280,7 +283,7 @@ def shared(names):
 # --- from what was typed to a page -------------------------------------------------------------------------------------------------------
 
 EACH = "names", "words", "match", "by", "effort", "took", "note", "role", "up"  # what's said of a model, one for all or one for each
-USUAL = dict(parts=[], stages=[], skins=[], earlier=[], facts=[], settings=[], look=looks.AUTO, letters="", title="", sides=[], clips=[], columns=None, numbers=[], target="pc", units="metric",
+USUAL = dict(parts=[], stages=[], skins=[], earlier=[], facts=[], settings=[], look=looks.AUTO, letters="", title="", sides=[], clips=[], near=[], columns=None, numbers=[], target="pc", units="metric",
              quality="good", engine="auto", seed=0, eyes="", wide=None, tall=None, worlds=[], light="", hidden=True, seconds=None, fps=24, shape=None, view=None, match_view=None,
              **{name: [] for name in EACH})
 WIDE = 1600  # units across a page
@@ -352,7 +355,7 @@ def swallowed(args):
         given[:] = [one for one in given if one not in out]
     if args.files or out:
         return out
-    for name in ("parts", "stages", "numbers", "sides", "clips", "skins", "worlds", *EACH):
+    for name in ("parts", "stages", "numbers", "sides", "clips", "near", "skins", "worlds", *EACH):
         given = getattr(args, name, None) or []
         while len(given) > 1 and solid(given[-1].rpartition("=")[2]):
             out.insert(0, given.pop())
@@ -380,9 +383,10 @@ def gathered(args, tell):
         else:
             models += some
     given = {name: value for name, value in vars(args).items() if name in USUAL and value not in (None, [])}
-    for one, other in ("parts", "stages"), ("stages", "parts"):  # whoever asks a kept page for other parts doesn't want its stages as well
-        if one in given and other not in given:
-            told.pop(other, None)
+    for one, others in ("parts", ("stages", "near")), ("stages", ("parts", "near")):  # whoever asks a kept page for other parts doesn't want its stages as well, or its close-ups
+        for other in others:
+            if one in given and other not in given:
+                told.pop(other, None)
     for name in EACH:
         if values := given.pop(name, []):
             for one, value in zip(models, dealt(f"--{name}", values, models)):
@@ -465,7 +469,7 @@ def asked(models, options):
         numbers = facts.choose([*options["numbers"], *stages, *few], "model")
     except ValueError as error:
         raise Trouble(f"{error}. {MISSED}") from None
-    same = {name: options[name] for name in ("title", "parts", "look", "letters", "view", "match_view", "sides", "clips", "skins", "columns", "target", "shape", "worlds", "light", "hidden")}
+    same = {name: options[name] for name in ("title", "parts", "look", "letters", "view", "match_view", "sides", "clips", "near", "skins", "columns", "target", "shape", "worlds", "light", "hidden")}
     return Page(made, words=made[0].words if len({model.words for model in made}) == 1 else "", stages=stages, names=numbers, wide=WIDE,
                 settings=settled(options["settings"], options["look"]), named=bool(options["numbers"]), **same)
 

@@ -32,11 +32,13 @@ def brings(ask, asked):
     if asked != "page":
         return PAGES.get(asked, (asked,))
     ways = joined.library("compare") if len(ask.models) > 1 else None
+    close = ("near",) * bool(ask.near)  # what somebody named comes right after the first of the page
     told, own = ways.page(ask) if ways else PAGES["page"], looks.known().get(ask.look, {}).get("parts", ())
     if len(ask.models) > MANY:
-        return told
+        return told[:1] + close + told[1:]
     some = [*told, *(name for name in own if name not in PAGES["page"])] if ways else [*own, *told]
-    return tuple(sorted(dict.fromkeys(some), key=lambda name: name == "numbers"))  # those come last
+    some = sorted(dict.fromkeys(some), key=lambda name: name == "numbers")  # those come last
+    return *some[:1], *close, *some[1:]
 
 
 def parts(ask):
@@ -69,7 +71,11 @@ def reads(ask, some=None):
     """What has to be read of each model for the parts of a page. some: those parts, or else the ones it could have, as far as that's known before anything is read."""
     if some is None:
         names = {name for asked in ask.parts for name in (*looks.known().get(ask.look, {}).get("parts", ()) * (asked == "page"), *PAGES.get(asked, (asked,)))}
+        if "page" in ask.parts and len(ask.models) == 2 and joined.library("compare"):
+            names.add("halves")  # they may turn out to be versions of one thing, and reading them again would take longer than what that part has read
         some = [figure for name, figure in every(ask.look).items() if name in names or not figure.alone and set(figure.stages) & set(ask.stages)]
+    if ask.near or ask.naming:
+        some = [*some, every()["near"]]
     return sorted({one for figure in some for one in figure.reads} | {"photo.stages:pieces" for skin in ask.skins if coats.parted(skin)[0] == "apart"})
 
 

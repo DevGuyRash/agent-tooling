@@ -24,12 +24,15 @@ import browsing  # noqa: E402
 import compare  # noqa: E402
 from compare import cards  # noqa: E402
 import facts  # noqa: E402
-from figures import every, numbers  # noqa: E402
+from figures import every, near, numbers  # noqa: E402
 from checks import invented  # noqa: E402
-from checks import laid  # noqa: E402
+from checks import laid, pages  # noqa: E402
+import explaining  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
-from photo import Shot  # noqa: E402
+import show  # noqa: E402
+from photo import landed, Shot  # noqa: E402
+from photo.work import Trouble  # noqa: E402
 
 WIDE, PHONE = 1600, 760
 BROWSER = os.environ.get("BROWSER") or next(filter(None, map(shutil.which, ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge"))), None)
@@ -207,8 +210,8 @@ class Cover(unittest.TestCase):
 class WhichPage(unittest.TestCase):
     """What a page shows unless somebody names its parts goes by how many models there are and whether they're versions of one thing."""
 
-    def parts(self, models):
-        return [figure.name for figure, _ in laying.parts(invented.page(models, ["page"]))]
+    def parts(self, models, asked=("page",), **more):
+        return [figure.name for figure, _ in laying.parts(invented.page(models, [*asked], **more))]
 
     def test_no_ring_round_a_place_that_changed_runs_through_words(self):
         """However near the edge of its picture that lies, in two versions and in more."""
@@ -241,6 +244,126 @@ class WhichPage(unittest.TestCase):
         self.assertFalse(compare.versions([first, small(0.01, name="Ferret")]))
         other = invented.model(2, name="After")
         self.assertEqual(compare.grown(first, other), 1.0)
+
+    def person(self, name, size=(0.6, 0.5, 1.7), at=0.0):
+        """Somebody with a face that looks to the front, whose middle lies that far to one side of the middle of the whole."""
+        spot = dict(name="face", at=[at, -0.1, 1.5], reach=0.15, toward=[0.02, -1, 0], front=0.0)
+        return invented.model(3, name=name, size=size, closeup=[spot], side=[30.0, 10.0])
+
+    def cut(self, both, **asked):
+        """From where two are seen that are cut into one, and how far the cut lies from the middle of the whole, in metres."""
+        page = laying.lay(invented.page(both, ["halves"], **asked))
+        shot = next(mark for mark in page.marks if mark.kind == "picture" and isinstance(mark.source, Shot) and mark.source.model == both[0].file)
+        line = next(mark.form[1][0][0] for mark in page.marks if mark.kind == "shape" and mark.form[0] == "line" and mark.within is None and mark.form[1][0][0] == mark.form[1][1][0])
+        left, _, right, _ = shot.source.frame
+        return (shot.source.around, shot.source.up), left + (line - shot.x) / shot.wide * (right - left)
+
+    def test_two_with_a_face_are_cut_right_through_it(self):
+        both = [self.person("Before", at=0.06), self.person("After", at=0.06)]
+        view, at = self.cut(both)
+        self.assertEqual(view, (0, 4))
+        self.assertAlmostEqual(at, 0.06, delta=0.005)
+        self.assertEqual(self.cut(both, view=(60, 10))[0], (60, 10))  # what somebody asked for
+        self.assertAlmostEqual(self.cut(both, view=(0, 4))[1], 0.06, delta=0.005)
+        self.assertAlmostEqual(self.cut(both, view=(360, 0))[1], 0.06, delta=0.005)
+        faceless = self.person("Before")
+        faceless.told["closeup"] = [dict(name="", at=[0, 0, 1], reach=0.1, toward=[1, 0, 0], front=0.0)]
+        view, at = self.cut([faceless, self.person("After", at=0.06)])  # one that had no face to speak of
+        self.assertEqual(view, (0, 4))
+        self.assertAlmostEqual(at, 0.06, delta=0.005)
+
+    def test_what_only_has_a_part_called_like_one_stays_at_an_angle(self):
+        """A horse is too long to be known from the front, and a plane with a nose or a chest with a skull on it is no person."""
+        for says, size in ("a horse", (0.6, 2.4, 1.7)), ("a plane", (11.0, 8.0, 3.0)), ("a chest", (3.0, 1.8, 2.0)):
+            with self.subTest(says):
+                self.assertEqual(self.cut([self.person(name, size=size) for name in ("Before", "After")])[0], (30, 10))
+        low = [self.person(name, size=(1.0, 1.0, 1.7)) for name in ("Before", "After")]
+        for model in low:
+            model.told["closeup"][0]["at"] = [0, -0.5, 0.6]  # a crate with a plate on it
+        self.assertEqual(self.cut(low)[0], (30, 10))
+
+    def test_a_place_is_found_by_its_name(self):
+        lamp, other = invented.model(3, name="Before"), invented.model(3, name="After")
+        other.told["named"] = [dict(one, name=one["name"].replace("Head", "face_head")) for one in other.told["named"]]
+        spot = {one["name"]: (tuple(one["low"]), tuple(one["high"])) for one in lamp.told["named"]}
+        whole = tuple(map(min, spot["gold_chain_R"][0], spot["gold_ring"][0])), tuple(map(max, spot["gold_chain_L"][1], spot["gold_ring"][1]))
+        for text, title, boxes in (
+            ("hand.L", "hand.L", [spot["hand.L"]] * 2), ("HAND.l", "HAND.l", [spot["hand.L"]] * 2), ("gold*", "gold", [whole] * 2), ("gold", "gold", [whole] * 2), ("ring", "ring", [spot["gold_ring"]] * 2),
+            ("Iron", "Iron", [spot["Iron"]] * 2), ("hand", "hand", [(spot["hand.R"][0], spot["hand.L"][1])] * 2),
+            ("face_head", "face_head", [None, spot["Head"]]), ("Before=Head,After=face_head", "Head", [spot["Head"]] * 2),
+        ):
+            with self.subTest(text):
+                self.assertEqual(near.chosen(text, [lamp, other]), (title, boxes))
+        for text, says in (("chain", "Before has 2 places like that: gold_chain_L, gold_chain_R"), ("tail", r"nothing has that name.*gold\* \(3\)"), ("Old=Head", "once for each model, as Before=PLACE,After=PLACE"), ("Before=Head,After=tail", "nothing has that name in After"),
+                           ("Before=Head", "once for each model"), ("Before=Head,Before=Iron,After=Iron", "once for each model")):
+            with self.subTest(text), self.assertRaisesRegex(Trouble, says):
+                near.chosen(text, [lamp, other])
+
+    def test_every_name_that_two_versions_share_can_be_found_out(self):
+        both = [self.person(name) for name in ("Before", "After")]
+        for model in both:
+            model.told["named"] = [dict(name=name, kind=kind, low=[0, 0, 0], high=[1, 1, 1]) for kind, some in (
+                ("parts", ["Body"]), ("bones", [f"{bone}.{side}" for bone in "abcdefghijklmnopqrstuvwxyz" for side in "LR"]), ("materials", ["Skin", "Cloth"])) for name in some]
+        ask = invented.page(both, ["cover"])
+        told = "\n".join(explaining.explained(ask, laying.lay(ask), 2400, 0))
+        self.assertRegex(told, r"in all of them parts Body, bones a\.L, .* and 12 more, materials Skin, Cloth\. Before: nothing else")
+        ask.near = ["*"]
+        self.assertIn("z.L, z.R, materials Skin, Cloth", "\n".join(explaining.explained(ask, laying.lay(ask), 2400, 0)))
+
+    def test_whoever_asks_a_kept_page_for_other_parts_gets_no_close_ups_of_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "Lamp.obj").write_text("v 0 0 0\n", encoding="utf-8")
+            Path(folder, "page.json").write_text(json.dumps(dict(parts=["near"], near=["Head"], models=[dict(file="Lamp.obj", name="Lamp")])), encoding="utf-8")
+            given = lambda *more: asking.gathered(show.parser().parse_args([str(Path(folder, "page.json")), *more]), print)[1]
+            self.assertEqual(given()["near"], ["Head"])
+            self.assertEqual((given("--parts", "numbers")["parts"], given("--parts", "numbers")["near"]), (["numbers"], []))
+            self.assertEqual(given("--parts", "numbers", "--near", "Shade")["near"], ["Shade"])
+
+    def test_the_names_of_a_skeleton_from_elsewhere_can_be_told_apart(self):
+        rig = invented.model(3)
+        rig.told["named"] = [dict(rig.told["named"][0], name=f"mixamorig:{name}", kind="bones") for name in ("Head", "LeftHand", "LeftHandIndex1", "LeftHandThumb1", "RightHand", "Spine", "Spine1", "Spine2")]
+        self.assertEqual(near.names(rig), "bones mixamorig:Head, LeftHand* (3), mixamorig:RightHand, Spine* (3)")
+        for text, many in ("Head", 1), ("lefthand", 1), ("LeftHand*", 3), ("Spine*", 3), ("mixamorig:LeftHandIndex1", 1):
+            with self.subTest(text):
+                self.assertEqual(len(near.wanted(text, [rig])[0]), many)
+
+    def test_explaining_names_the_side_of_the_split_and_never_an_option_that_would_turn_it(self):
+        ask = invented.page([self.person("Before"), self.person("After")], ["halves"], near=["gold*"])
+        page = laying.lay(ask)
+        self.assertIn("split: 0 degrees round, 4 up", "\n".join(explaining.explained(ask, page, 2400, 0)))
+        self.assertIn("--near gold*: in Before parts gold_chain_L, gold_chain_R, gold_ring (and not bones gold_dust); in After parts gold_chain_L", "\n".join(explaining.explained(ask, page, 2400, 0)))
+        self.assertNotIn("--view", explaining.chosen(ask))
+        for look in pages.drawn():  # these show both on a cover of their own, which goes by --view like everything else
+            with self.subTest(look):
+                both = [self.person("Before"), self.person("After")]
+                ask, works = invented.page(both, ["halves"], look=look), invented.Works(both)
+                for part, some in laying.every_part(ask):
+                    if part.first:
+                        part.first(ask, some, works, dict.fromkeys(works.models, ""))
+                page = laying.lay(ask)
+                self.assertNotIn("split:", "\n".join(explaining.explained(ask, page, 2400, 0)))
+                self.assertIn("--view=30,10", explaining.chosen(ask))
+        self.assertIn("photo.stages:closeup", laying.reads(asking.Page([asking.Model(f"/nowhere/{i}.obj") for i in range(2)])))  # known before anything is read, so that nothing is read twice
+
+    def test_places_that_somebody_names_stand_close_up_after_the_first_of_the_page(self):
+        both = [invented.model(3, name=name) for name in ("Before", "After")]
+        self.assertNotIn("near", self.parts(both))
+        self.assertEqual(self.parts(both, near=["Head"])[:2], ["halves", "near"])
+        self.assertEqual(self.parts(both, near=["Head"], asked=["numbers"]), ["numbers", "near"])
+        for look in pages.drawn():
+            self.assertEqual(self.parts(both[:1], near=["Head"], look=look)[1], "near", look)
+        for models, wide in itertools.product((both[:1], both, [invented.model(i) for i in range(3)]), (WIDE, PHONE)):
+            with self.subTest(models=len(models), wide=wide):
+                page = laying.lay(invented.page(models, ["near"], wide, near=["hand.L", "gold*"]))
+                self.assertEqual(laid.faults(page), ([], []))
+                shots = [mark.source for mark in page.marks if mark.kind == "picture"]
+                self.assertEqual(len(shots), 2 * (4 if models is both else len(models)))  # of two versions each whole, and half of each
+                low, high = next((one["low"], one["high"]) for one in models[0].told["named"] if one["name"] == "hand.L")
+                left, foot, right, top = shots[0].frame
+                (x, y), = landed([[(a + b) / 2 for a, b in zip(low, high)]], shots[0].around, shots[0].up)
+                self.assertAlmostEqual((left + right) / 2, x, places=4)
+                self.assertAlmostEqual((foot + top) / 2, y, places=4)
+                self.assertGreater(shots[0].around, 0)  # it hangs on its own left side, so that's where it's seen from
 
     def test_versions_of_one_thing_are_held_against_each_other(self):
         same = invented.model(1)
@@ -696,6 +819,39 @@ class WithBlender(unittest.TestCase):
                 told = self.show(*models, *["--parts"] * bool(parts), *parts, "--explain")
                 self.assertRegex(told, rf"(?m)^parts: .*\b{parts[0] if parts else 'changed'}\b")
                 self.assertNotIn("taking", told)
+
+    def test_a_place_is_shown_by_its_name_and_told_by_explain(self):
+        told = self.show("Before=Plain.glb", "After=Knob.glb", "--parts", "halves", "--explain")
+        self.assertRegex(told, r"(?m)^places to name: in all of them .*\bred\b.*After: .*\bgreen\b.*--near NAME")
+        self.show("Before=Plain.glb", "After=Knob.glb", "-o", "near.html", "--parts", "near", "--near", "green", "--keep")
+        words, pictures = self.words("near.html")
+        self.assertIn("Nothing here has that name. This is the same place.", " ".join(words))
+        self.assertEqual(pictures, ["Before, green close up", "Before, green close up, left half", "After, green close up, right half", "After, green close up"])
+        read = [json.loads(file.read_text(encoding="utf-8")) for file in (self.work / "near.show" / "readings").glob("*.json")]
+        knob = next(place for one in read if isinstance(one, dict) for place in one["named"] if place["name"] == "green")
+        for name, corner in ("low", (0.5, 0.02, 0.67)), ("high", (0.66, 0.18, 0.83)):  # from the middle of its floor, which the knob moved
+            foot = next(one["foot"] for one in read if isinstance(one, dict) and any(place["name"] == "green" for place in one["named"]))
+            for found, right, off in zip(knob[name], corner, foot):
+                self.assertAlmostEqual(found + off, right, places=3)
+
+    def test_something_tiny_far_from_the_middle_is_in_its_own_picture(self):
+        """The camera of a picture so small could stand inside the model, with the thing behind it."""
+        for view in "front", "20,10":
+            with self.subTest(view):
+                self.show("Button.glb", "-o", "button.html", "--parts", "near", "--near", "green", "--view", view, "--numbers", "triangles", "--fresh", "--keep")
+                picture = max((self.work / "button.show" / "pictures").glob("*.png"), key=lambda file: file.stat().st_mtime)
+                told = subprocess.run([sys.executable, KIT / "run.py", HERE / "show" / "seen.py", picture], text=True, capture_output=True, timeout=600).stdout
+                green = next(float(line.split()[2]) for line in told.splitlines() if line.startswith("SEEN green"))
+                self.assertGreater(green, 0.4, told)
+
+    def test_the_fingers_belong_to_a_hand(self):
+        """Each has a bone of its own, and whoever asks for the hand means them too. A long ribbon that's tied to it is another thing."""
+        self.show("Hand.glb", "-o", "hand.html", "--near", "hand", "--numbers", "triangles", "--parts", "near", "--keep")
+        read = next(json.loads(file.read_text(encoding="utf-8")) for file in (self.work / "hand.show" / "readings").glob("*.json"))
+        hand = next(one for one in read["named"] if one["name"] == "hand" and one["kind"] == "bones")
+        for found, right in zip([hand["low"][2] + read["foot"][2], hand["high"][2] + read["foot"][2]], (0.8, 1.38)):
+            self.assertAlmostEqual(found, right, places=3)
+        self.assertEqual(self.words("hand.html")[1], ["Hand, hand close up"])
 
     def test_numbers_of_your_own_are_for_all_models_or_for_each(self):
         self.show("One=Plain.glb", "Two=Knob.glb", "-o", "own.html", "--parts", "numbers", "--fact", "Studio=North", "Cost=$2.76", "--fact", "Cost=$16.81", "--keep")

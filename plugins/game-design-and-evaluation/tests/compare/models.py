@@ -56,6 +56,31 @@ for one in bpy.context.scene.objects:  # by hand, since Blender 4.5 and 5 rotate
     one.matrix_world = Matrix.Rotation(math.radians(90), 4, "Z") @ one.matrix_world
 bpy.ops.export_scene.gltf(filepath=str(out / "Shop turned.glb"), export_format="GLB")
 
+save("Button", ((1, 1, 1), (0, 0, 0.5), "red", None), ((0.02, 0.02, 0.02), (0.2, -0.51, 0.6), "green", None))  # a tiny thing far in front of the middle
+
+# A hand on a stick: a palm, a short finger of two pieces and a long ribbon of nine, each held by a bone of its own. The finger and the ribbon hang on the palm, piece by piece.
+# The knuckle before the finger and the end after it hold nothing themselves, as in many skeletons
+bpy.ops.wm.read_factory_settings(use_empty=True)
+HAND = {"hand": ((0.4, 0.2, 0.4), (0, 0, 1.0), None), "knuckle": (None, (0, 0, 1.2), "hand"), "finger 1": ((0.1, 0.1, 0.1), (0, 0, 1.25), "knuckle"), "finger 2": ((0.1, 0.1, 0.08), (0, 0, 1.34), "finger 1"), "finger end": (None, (0, 0, 1.4), "finger 2")}
+HAND |= {f"ribbon {k}": ((0.1, 0.1, 0.1), (0.25, 0, 1.05 - 0.1 * k), f"ribbon {k - 1}" if k > 1 else "hand") for k in range(1, 10)}
+rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+bpy.context.scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for name, (size, place, on) in HAND.items():
+    bone = rig.data.edit_bones.new(name)
+    bone.head, bone.tail = place, (place[0], place[1], place[2] + 0.1)
+    bone.parent = rig.data.edit_bones.get(on or "")
+bpy.ops.object.mode_set(mode="OBJECT")
+for name, (size, place, _) in HAND.items():
+    if not size:
+        continue
+    piece = box(size, place, "red")
+    piece.name = f"{name} piece"
+    piece.vertex_groups.new(name=name).add(range(8), 1.0, "REPLACE")
+    piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
+bpy.ops.export_scene.gltf(filepath=str(out / "Hand.glb"), export_format="GLB")
+
 (out / "many").mkdir()
 for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it
     bpy.ops.wm.read_factory_settings(use_empty=True)

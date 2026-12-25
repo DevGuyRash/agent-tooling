@@ -443,6 +443,7 @@ class CutOut:
         """low, high: the corners of the model, in the scene's own units. objects: what it's made of, for the floors that are seen without it."""
         self.objects, self.foot = list(objects), np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]], float)
         box = reading.Box(np.asarray(low, float), np.asarray(high, float))
+        self.size = box.size
         light = _named(LIGHTS, light, "light")._replace(ground=Ground("#8c8c8c", "#8c8c8c"))
         ahead = framing.framed(0, 0, (-box.size / 2, 0, box.size / 2, box.size), 0, self.foot)
         self.rig = Rig(box, [light], shape, float(low[2]), framing.Shot("front", ahead, 0, 0, ahead.far, 0), "clear")
@@ -457,7 +458,7 @@ class CutOut:
         """Stand the camera so many degrees round from the front and up, so that its picture holds exactly this frame: left, foot, right and top on the
         plane through the middle of the model's floor that faces it. far: how far from there, or 0 for so far that nothing gets smaller with distance.
         The lamps go round with it, so that every side is lit alike. All lengths are in the scene's own units."""
-        self.rig.aim(framing.framed(around, up, frame, far, self.foot), around)
+        self.rig.aim(framing.framed(around, up, frame, far, self.foot, 2 * self.size), around)
 
     @property
     def lamps(self):

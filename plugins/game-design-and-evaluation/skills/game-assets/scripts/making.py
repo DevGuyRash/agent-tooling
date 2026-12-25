@@ -62,6 +62,7 @@ def make(args, tell):
             if args.try_ == "looks":
                 ask.covers = made.covers(models[:1])
             if args.explain:
+                ask.naming = True
                 made.meet()
                 tell("\n".join(explained(ask, made.page(), made.wide, made.tall)))
                 return
@@ -164,7 +165,7 @@ class Making:
         for name, look_ in looks.known().items():
             if "parts" in look_:
                 self.tell(f"drawing its cover as {look_['says'].partition(':')[0]}")
-                ask = asking.asked(models, dict(self.options, look=name, parts=["cover"]))
+                ask = asking.asked(models, dict(self.options, look=name, parts=["cover"], near=[]))
                 ask.names = laying.counted(ask)
                 one = Making(ask, self.works, dict(self.options, tall=0), self.marked, lambda text: None)
                 one.meet()
