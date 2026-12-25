@@ -5,11 +5,14 @@ import functools
 import hashlib
 import html.parser
 import http.server
+import io
 import json
 import math
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +28,7 @@ sys.path[:0] = str(KIT), str(HERE / "show"), str(HERE / "compare")
 import asking  # noqa: E402
 from facts import limits, say  # noqa: E402
 import laying  # noqa: E402
-from figures import every  # noqa: E402
+from figures import every, near  # noqa: E402
 import checks  # noqa: E402
 from checks import invented, laid, numbers  # noqa: E402
 import facts  # noqa: E402
@@ -39,6 +42,9 @@ from paper import type as letters  # noqa: E402
 from paper import web  # noqa: E402
 import photo  # noqa: E402
 from photo import upright, work  # noqa: E402
+import show  # noqa: E402
+import singles  # noqa: E402
+import typed  # noqa: E402
 
 CUBE = [(x, y, z) for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (0, 1)]
 
@@ -202,6 +208,114 @@ class Asked(unittest.TestCase):
             self.assertEqual((asking.swallowed(asked), asked.earlier), ([str(fox)], [f"blocking={hen}"]))
             asked = mock.Mock(spec=[], files=[], parts=["cover", "numbers", str(fox), str(hen)])
             self.assertEqual((asking.swallowed(asked), asked.parts), ([str(fox), str(hen)], ["cover", "numbers"]))
+            asked = show.parser().parse_args(["--dots", "300", str(fox), "--pictures", str(hen)])
+            self.assertEqual((asking.swallowed(asked), asked.dots, asked.pictures), ([str(hen), str(fox)], ["300"], ""))
+
+
+class Typed(unittest.TestCase):
+    """What the commands say to somebody who types something they don't know."""
+
+    COMMANDS = {"look.py": ("--neer", "--near"), "game.py": ("--trs", "--tris"), "film.py": ("--pixls", "--pixels"), "move.py": ("--wlk", "--walk"), "sight.py": ("--outt", "--out"), "show.py": ("--loook", "--look"),
+                "facts": ("--pik", "--pick"), "worlds": ("--fnd", "--find")}
+
+    def run_(self, *command, code=0, folder=KIT):
+        done = subprocess.run([sys.executable, *command], cwd=folder, text=True, capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        return done.stdout if not code else done.stderr
+
+    def test_a_slip_is_answered_with_what_was_meant_and_not_with_everything_there_is(self):
+        for command, (typed_, meant) in self.COMMANDS.items():
+            with self.subTest(command):
+                told = self.run_(command, "a.glb", typed_, "3", *["-o", "a.json"] * (command in ("sight.py", "film.py")), code=2)
+                self.assertIn(f"there's no {typed_}. Did you mean {meant}?", told)
+                self.assertLess(len(told.splitlines()), 25)
+        self.assertIn("it's not clear what b.glb is for", self.run_("game.py", "a.glb", "b.glb", code=2))
+        for word, says in ("covr", " Did you mean cover?"), ("cover,around", " Several go with a space between them and no comma: cover around."), ("xyzzy", ""), ("x,y", ""):
+            self.assertEqual(typed.hint(word, ["", "cover", "around", "numbers"]), says)
+
+    def test_a_part_that_does_not_exist_is_told_before_anything_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "fox.obj").write_text("v 0 0 0\n", encoding="utf-8")
+            for asked, says in (("--parts", "covr"), "Did you mean cover?"), (("--sides", "frnt"), "Did you mean front?"), (("--near", "head@x900"), "x0.02 to x50"), (("--dots", "300"), "--dots says how large each file of --pictures is"), \
+                               (("--pictures", "--dots", "many"), "give a number of dots"), (("--pictures", "--dots", "eye=9"), "64 to 8192"), (("--pictures", "shots.png"), "the name of a folder"), \
+                               (("--pictures", "--inspect"), "bring pictures of their own"):
+                with self.subTest(asked), mock.patch.object(work.Works, "read", side_effect=AssertionError("it was read")), mock.patch("sys.stderr", io.StringIO()) as told, mock.patch("sys.stdout", io.StringIO()):
+                    self.assertEqual(show.main([str(Path(folder, "fox.obj")), *asked]), 1)
+                    self.assertIn(says, told.getvalue())
+            self.assertEqual([file.name for file in Path(folder).iterdir()], ["fox.obj"])
+
+    def test_help_begins_with_a_few_commands_and_has_all_the_rest(self):
+        short, whole = self.run_("show.py", "--help"), self.run_("show.py", "--help", "all")
+        self.assertLess(len(short.splitlines()), 26)
+        self.assertTrue(all(len(line) < 160 for line in short.splitlines()))
+        for action in show.parser()._actions:
+            name = max(action.option_strings, default="", key=len)
+            with self.subTest(name or action.dest):
+                self.assertTrue(action.help and action.help.strip(), "it says what it's for")
+                self.assertIn(name, whole)
+                if name:
+                    self.assertTrue(self.asked("--help", name.lstrip("-")).startswith(action.option_strings[0]))
+        self.assertIn("Did you mean near?", self.run_("show.py", "--help", "neer", code=2))
+
+    def asked(self, *words):
+        with mock.patch("sys.stdout", io.StringIO()) as told, self.assertRaises(SystemExit) as ended:
+            show.parser().parse_args(words)
+        self.assertEqual(ended.exception.code, 0)
+        return told.getvalue()
+
+    def test_every_command_that_the_help_shows_can_be_typed_like_that(self):
+        some = [re.split(r" {3,}", line.strip())[0] for text in (show.__doc__, show.MORE) for line in text.splitlines() if re.match(r"  (python3 )?show\.py ", line)]
+        self.assertGreater(len(some), 25)
+        for command in some:
+            with self.subTest(command):
+                words = shlex.split(command.partition("show.py ")[2])
+                if "--help" in words:
+                    self.assertTrue(self.asked(*words))
+                    continue
+                args = show.parser().parse_args(words)
+                singles.asked(args.dots)
+                for text in args.near or ():
+                    near.asked(text)
+                parts = [*(args.parts or ()), *(args.worlds or ())]
+                self.assertEqual([part for part in parts if part not in every() and part not in asking.PAGES], [])
+
+    def test_a_copy_of_the_script_alone_says_what_it_lacks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(KIT / "show.py", folder)
+            told = self.run_("show.py", "fox.glb", code=1, folder=folder)
+        self.assertRegex(told, r"show\.py can't work alone[\s\S]*https://github\.com/\S+/show-anywhere\.py")
+
+
+class Singles(unittest.TestCase):
+    """The pictures of a page as files of their own."""
+
+    def some(self, **more):
+        both = [invented.model(3, name=name) for name in ("Before", "After")]
+        return singles.found(both, laying.lay(invented.page(both, ["near"], near=["Head@-40,5", "Head@40,5", "gold*", "hand.L"], **more)))
+
+    def test_each_is_called_by_what_it_shows(self):
+        self.assertEqual([one.name for one in self.some()], [f"{place}-{which}" for place in ("head-minus-40-5", "head-40-5", "gold", "hand-l") for which in ("before", "half-of-each", "after")])
+
+    def test_how_large_each_is_goes_by_its_name_and_what_is_said_last_goes(self):
+        some = self.some()
+        dots = lambda *words: {one.name: max(size[:2]) for one, size in zip(some, singles.sized(some, singles.asked(words)))}
+        self.assertEqual(set(dots().values()), {singles.USUAL})
+        self.assertEqual({name for name, many in dots("500", "gold*=900").items() if many == 900}, {"gold-before", "gold-half-of-each", "gold-after"})
+        self.assertEqual({name for name, many in dots("Head=900", "head@40,5=300", "500").items() if many == 300}, {"head-40-5-before", "head-40-5-half-of-each", "head-40-5-after"})
+        self.assertEqual({name for name, many in dots("near=900", "*after=300").items() if many == 300}, {name for name in dots() if name.endswith("after")})
+        self.assertEqual(dots("hand.L=700")["hand-l-before"], 700)
+        with self.assertRaisesRegex(work.Trouble, r"--dots hnd=: no picture is called that\..* There are head-minus-40-5-before"):
+            dots("hnd=700")
+
+    def test_it_tells_where_the_paint_is_coarser_than_the_picture(self):
+        """Then more dots show no more of its colours. Paint that's as fine as the picture is, or that nobody could measure, isn't worth a word."""
+        one = self.some()[0]
+        shot = next(mark for mark in one.marks if singles.taken(mark))
+        wide = shot.source.frame[2] - shot.source.frame[0]
+        for across, dots, says in (300, 2048, 300), (300, 320, 0), (4000, 2048, 0), (None, 2048, 0):
+            shot.fine = across and across / wide
+            self.assertEqual(singles.blurred(one, dots / one.wide), says, (across, dots))
 
 
 class Packed(unittest.TestCase):
@@ -219,6 +333,12 @@ class Packed(unittest.TestCase):
         done = subprocess.run([sys.executable, "one.py", *args], cwd=self.home, env={**os.environ, "MARK": str(self.mark), "SHOW_OWN": str(self.home / "none"), **env}, text=True, capture_output=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout
+
+    def test_its_help_calls_it_by_its_own_name(self):
+        for asked in ("--help",), ("--help", "all"):
+            told = self.show(*asked)
+            self.assertIn("one.py lantern.glb", told)
+            self.assertNotIn("show.py", told)
 
     def test_nothing_that_lies_beside_it_is_ever_run(self):
         """It may lie where downloads go, beside a program that somebody else has written and called zipfile.py."""

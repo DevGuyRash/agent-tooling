@@ -14,7 +14,6 @@ What each costs is how much memory its picture takes on the graphics card, and h
 Run it as python3 scripts/worlds. Opens .blend .glb .fbx .obj and so on. The model stands at its true size, from something held in one hand to a train.
 Needs Blender on PATH, or BLENDER set to its executable, and nothing else: no pictures, no downloads.
 """
-import argparse
 import json
 import os
 from pathlib import Path
@@ -26,6 +25,7 @@ sys.path[0] = str(Path(__file__).resolve().parents[1])  # the folder this one li
 import own  # noqa: E402
 from photo.work import Trouble, Works  # noqa: E402
 import run  # noqa: E402
+from typed import Reader  # noqa: E402
 import worlds  # noqa: E402
 
 
@@ -35,7 +35,7 @@ def pair(text):
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(prog="worlds", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(prog="worlds", description=__doc__)
     p.add_argument("place", nargs="?", help="its name")
     p.add_argument("model", nargs="*", help="a 3D file to stand in it. More of them go to a place that does something with them, which those say who have it")
     p.add_argument("--find", metavar="WORDS", help="look for places by what they show, as 'hard light', 'snow' or 'how glass looks'")

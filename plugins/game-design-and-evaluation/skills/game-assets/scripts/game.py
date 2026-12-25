@@ -9,7 +9,6 @@ It lays out one sheet of texture, prints colour, relief, shine and glow onto it,
 clips. You get NAME.glb, two lighter copies for far away, a simple shape to bump into, the textures, a .blend with both, and
 before-after.png. Open that picture. What you built stays as it was.
 """
-import argparse
 import os
 import sys
 
@@ -17,6 +16,7 @@ sys.dont_write_bytecode = True
 import look
 import record
 import run
+from typed import Reader
 
 
 def outputs(folder, name):
@@ -26,7 +26,7 @@ def outputs(folder, name):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(description=__doc__)
     p.add_argument("model")
     p.add_argument("-o", "--out", help="folder for the game files, 'game' beside the model unless you say")
     p.add_argument("--name", help="what to call it, the model's own name unless you say")

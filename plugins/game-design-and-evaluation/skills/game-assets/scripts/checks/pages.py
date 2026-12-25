@@ -12,6 +12,7 @@ from looks import colour
 import own
 from paper import type as letters
 from photo.work import Trouble
+import singles
 
 from . import invented, laid, systems
 
@@ -48,6 +49,22 @@ def lay(parts, models, look="auto", wide=1600, **asked):
     return laying.lay(ask)
 
 
+def apart(models, page):
+    """What's wrong with the pictures of a page where each of them becomes a file of its own, one text for each fault."""
+    some, names = singles.found(models, page), set()
+    if not some and any(map(singles.taken, page.marks)):
+        yield "none of its pictures can be a file of its own"
+    for one in some:
+        if not one.name or one.name in names:
+            yield f"two of its pictures would be called {one.name!r}" if one.name else "one of its pictures has no name"
+        names.add(one.name)
+        shown = [mark.box() for mark in one.marks if singles.taken(mark)]
+        if not shown or not one.wide > 0 < one.tall or any(box[2] <= 0 or box[3] <= 0 or box[0] >= one.wide or box[1] >= one.tall for box in shown):
+            yield f"the picture {one.name} by itself doesn't show what it shows on the page"
+        if any(mark.kind == "words" for mark in one.marks):
+            yield f"the picture {one.name} by itself has words on it"
+
+
 def over(parts, look, **asked):
     """Lays the same out for all of those, on a wide page and on a phone's. Gives each page with what it's of and what's wrong with it, or nothing where it says why there's none."""
     for says, models in crowds():
@@ -57,7 +74,7 @@ def over(parts, look, **asked):
             of = f"with {says}, {wide} wide" + (f", in {look}" if look != "auto" else "")
             try:
                 page = lay(parts, models, look, wide, **asked)
-                yield of, page, list(laid.wrong(page, len(models)))
+                yield of, page, [*laid.wrong(page, len(models)), *apart(models, page)]
             except (Trouble, laying.Cannot) as why:
                 yield of, None, [] if str(why).strip() else ["it can't be shown and doesn't say why"]
             except Exception as error:

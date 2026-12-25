@@ -6,13 +6,17 @@ from .say import PLAIN, listing, quantity, share
 
 @fact("material", "Materials", "kinds of surface, each drawn by itself", "count", "counted", better="less", first=True)
 def materials(m):
-    names = [material.name for material in m.materials if material]
+    from measure import called
+
+    names = list(dict.fromkeys(called(material) for material in m.materials if material))
     return Known(len(set(m.slots)), note=listing(names, 6))
 
 
 @fact("material", "What each covers", "the share of its surface that its most used material covers", "share", "measured")
 def what_each_covers(m):
-    names = [material.name if material else "nothing" for material in m.materials]
+    from measure import called
+
+    names = [called(material) if material else "nothing" for material in m.materials]
     room, each = np.bincount(m.material, m.wide, len(names)) / m.wide.sum(), {}
     for name, part in zip(names, room.tolist()):
         each[name] = each.get(name, 0) + part

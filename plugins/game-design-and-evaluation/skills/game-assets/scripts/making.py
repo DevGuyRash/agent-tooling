@@ -11,14 +11,17 @@ from belongings import near
 import browsing
 from explaining import chosen, explained
 from figures import every
+from facts.say import listing
 from figures.alone import OTHERS
 import joined
 import laying
 import look
 import looks
+import own
 from photo.work import Trouble, Works
 from rigs.repertoire import Turn
 import signing
+import singles
 
 PHOTO, COVER = 3840, 1100  # dots across the finished picture by itself, and across a cover that's shown among others
 
@@ -26,13 +29,21 @@ PHOTO, COVER = 3840, 1100  # dots across the finished picture by itself, and acr
 def make(args, tell):
     models, options, home = asking.gathered(args, tell)
     if not models:
-        raise Trouble("name a model to show, such as show.py lantern.glb. --help has more, and --list says what there is to choose from")
+        raise Trouble(f"name a model to show, such as {own.COMMAND} lantern.glb. --help says how to begin")
     if options["stages"]:
         options["eyes"] = options["eyes"] or "agent"
         if not options["parts"]:
             options["parts"] = ["way"] if options["stages"] == ["all"] and "way" in every() else ["cover"] if options["eyes"] == "person" else []
     if args.try_:
         options["parts"] = [args.try_]
+    single, usual = args.pictures is not None, asking.EYES["agent"][1] if options["eyes"] == "agent" else singles.USUAL
+    dots = singles.asked(args.dots, usual)
+    if args.dots and not single:
+        raise Trouble("--dots says how large each file of --pictures is. How wide a page is goes by --wide")
+    if single and (args.inspect or args.frames):
+        raise Trouble("--pictures takes a page apart, and --inspect and --frames bring pictures of their own already")
+    if single and not args.out and options["near"] and not options["parts"] and not options["stages"]:
+        options["parts"] = ["near"]
     if args.inspect or args.frames:
         from inspecting import inspect  # that file takes some of this one
 
@@ -41,12 +52,15 @@ def make(args, tell):
         tell(f"done in {time.time() - start:.0f} s")
         return
     ask = asking.asked(models, options)
+    laying.there(ask)
     if not options["numbers"] and not ask.stages:
-        ask.names = laying.counted(ask)
+        ask.names = laying.counted(ask) if args.out or not single else ["size", "triangles"]  # nothing of a page's numbers is on a picture of it, and working them out can take minutes
     marked = lambda out, sheet=1: signing.mark([one["file"] for one in models], out, *[args.try_] * bool(args.try_), sheet=sheet)
     outs = wanted(args, ask, models, home, marked, tell)
     photo = args.photo is not None and Path(args.photo or outs[0].with_name(outs[0].stem + "-photo.png")).absolute()
-    allowed(outs, photo, models, options)
+    folder = Path(args.pictures or outs[0].with_name(outs[0].stem + "-pictures")).absolute() if single else None
+    pages = outs if args.out or not single else []
+    allowed(pages, photo, models, options, folder)
     if args.photo == "" and signing.taken(photo, marked(photo), signing.read(outs[0])):  # nobody asked for that name
         raise Trouble(signing.stays(photo))
     start = time.time()
@@ -66,21 +80,21 @@ def make(args, tell):
                 made.meet()
                 tell("\n".join(explained(ask, made.page(), made.wide, made.tall)))
                 return
-            made.all(outs, photo)
+            made.all(pages, photo, folder, dots)
         if keep:
             works.shelf.tidy()
             signing.note(written(), keep / asking.KEPT)
-            tell(f"kept: {shorter(keep)}, {weight(keep)}. show.py {shorter(keep)} with other options takes seconds")
-    left = [f"{part}, because {why.removeprefix('because ')}" for part, why in laying.left_out(ask) if why != laying.FLAT] if any(out.suffix != ".mp4" for out in outs) and not args.parts and not args.try_ else []
+            tell(f"kept: {shorter(keep)}, {weight(keep)}. {own.COMMAND} {shorter(keep)} with other options takes seconds")
+    left = [f"{part}, because {why.removeprefix('because ')}" for part, why in laying.left_out(ask) if why != laying.FLAT] if any(out.suffix != ".mp4" for out in pages) and not args.parts and not args.try_ else []
     if left:
         tell("not on it: " + "; ".join(left))
-    if any(out.suffix != ".mp4" for out in outs) and chosen(ask):
+    if (single or any(out.suffix != ".mp4" for out in pages)) and chosen(ask):
         tell(chosen(ask))
     if made.shrinks:
         tell(f"for an agent: your viewer shrinks {made.shrinks}.png until its words can't be read. The same command with --eyes agent -o {made.shrinks}-to-read.png at its end makes sheets that you see as they are")
     tell(f"done in {time.time() - start:.0f} s")
     if args.open:
-        for out in outs + [photo] * bool(photo):
+        for out in pages + [photo] * bool(photo) + [folder] * single:
             webbrowser.open(out.as_uri())
 
 
@@ -88,7 +102,7 @@ def wanted(args, ask, models, home, marked, tell):
     """Where the page goes. A name that nobody asked for never takes the place of something else."""
     if args.out:
         return [Path(out).absolute() for out in args.out]
-    name = Path(models[0]["file"]).stem if len(models) == 1 else "-".join("".join(c if c.isalnum() else " " for c in ask.title.lower()).split())
+    name = Path(models[0]["file"]).stem if len(models) == 1 else asking.slug(ask.title)
     plain = home.with_suffix(".png") if home else Path(f"{name}{'-' + args.try_ if args.try_ else ''}.png").absolute()
     out = signing.free(plain, marked(plain))
     if signing.theirs(plain):
@@ -96,7 +110,7 @@ def wanted(args, ask, models, home, marked, tell):
     return [out]
 
 
-def allowed(outs, photo, models, options):
+def allowed(outs, photo, models, options, folder=None):
     """Stops before anything is made that couldn't be put where it's asked for, or that nobody could make."""
     for out in outs:
         if out.suffix.lower() not in (".png", ".html", ".mp4"):
@@ -107,6 +121,8 @@ def allowed(outs, photo, models, options):
         raise Trouble("--seconds takes 0.5 to 120, and --fps 1 to 120")
     if photo and (photo.suffix.lower() != ".png" or photo in outs):
         raise Trouble(f"--photo {photo.name}: give it a name of its own that ends in .png")
+    if folder and (folder.suffix.lower() in (".png", ".html", ".mp4", ".show", *asking.MODELS) or os.path.lexists(folder) and not folder.is_dir()):
+        raise Trouble(f"--pictures {folder.name}: give the name of a folder for them")
     made = outs + [photo] * bool(photo)
     look.unharmed([one["file"] for one in models] + [one["match"] for one in models if one.get("match")], made)
     for out in made:
@@ -125,7 +141,8 @@ class Making:
         self.shrinks = ""  # a page that an agent's viewer would shrink until its words can't be read
         works.up = {model.file: model.up for model in ask.models if model.up}
 
-    def all(self, outs, photo):
+    def all(self, outs, photo, folder=None, dots=()):
+        """outs: where the page goes, in each of its kinds. photo: where the finished picture goes. folder: where every picture of the page goes as a file of its own, each as large as dots says: see singles.asked()."""
         ask, page = self.ask, None
         self.meet()
         for out in sorted(outs, key=lambda out: out.suffix.lower() == ".png" and self.wide <= asking.WIDE * browsing.SHARP):  # whichever shows the pictures largest comes first, and the other takes those
@@ -140,6 +157,8 @@ class Making:
                 said = browsing.for_browser(ask, self.works, rough, self.marked(out), self.tell)
                 signing.put(rough, out)
                 self.tell(f"{shorter(out)}: {said}{weight(out)}")
+        if folder:
+            self.pictures(self.page() if any(out.suffix.lower() == ".html" for out in outs) else page or self.page(), folder, dots)
         if photo:
             before, ask.parts, ask.stages = (ask.parts, ask.stages), ["photo"], []
             self.picture(self.page(), PHOTO, photo)
@@ -218,17 +237,39 @@ class Making:
         if other := next((name(i) for i in range(2, len(cuts) + 1) if os.path.lexists(name(i)) and not mine(i)), None):  # nobody asked for those names
             raise Trouble(f"the page needs {len(cuts)} pictures, and {signing.stays(other)}")
         sheets = [(cut, self.scratch / f"page-{i}.png", signing.notes(self.marked(name(i), i))) for i, cut in enumerate(cuts, 1)]
-        sizes = works.paint(laying.filled(page, laying.taken(laying.wanted([page], scale), works)), page.wide, page.tall, scale, sheets)
-        for i, ((_, rough, _), size) in enumerate(zip(sheets, sizes), 1):
+        sizes = works.paint([(laying.filled(page.marks, laying.taken(laying.wanted([page], scale), works)), page.wide, page.tall, scale, sheets)])
+        for i, (_, rough, _) in enumerate(sheets, 1):
+            size = sizes[rough]
             signing.put(rough, name(i))
             self.tell(f"{shorter(name(i))}: {size[0]} x {size[1]}, {weight(name(i))}" + (f", {i} of {len(sheets)}" if len(sheets) > 1 else ""))
-        if max(map(max, sizes)) > 1.4 * asking.EYES["agent"][1] and any(mark.kind == "words" for mark in page.marks):
+        if max(map(max, sizes.values())) > 1.4 * asking.EYES["agent"][1] and any(mark.kind == "words" for mark in page.marks):
             self.shrinks = out.stem
         i = len(cuts) + 1
         while os.path.lexists(name(i)) and mine(i):  # what's left of a longer one
             name(i).unlink()
             i += 1
         return [name(i) for i in range(1, len(sheets) + 1)]
+
+    def pictures(self, page, folder, told):
+        """Paints each picture of a page by itself. told: how large, as singles.asked() gives it."""
+        some = singles.found(self.ask.models, page)
+        if not some:
+            raise Trouble("nothing on this page is a picture that's taken of a model. --list parts says what each part shows")
+        sizes = singles.sized(some, told)
+        outs = [folder / f"{one.name}.png" for one in some]
+        if other := next((out for out in outs if signing.theirs(out)), None):
+            raise Trouble(signing.stays(other))
+        files = laying.taken(laying.wanted([], 1, [(mark.source, laying.dots(mark, scale)) for one, (*_, scale) in zip(some, sizes) for mark in one.marks if mark.kind == "picture"]), self.works)
+        rough = [self.scratch / f"picture-{i}.png" for i in range(len(some))]
+        came = self.works.paint([(laying.filled(one.marks, files), one.wide, one.tall, scale, [((0, one.tall), path, signing.notes(self.marked(out)))]) for one, (*_, scale), path, out in zip(some, sizes, rough, outs)])
+        blurred = {}
+        for one, (*_, scale), path, out in zip(some, sizes, rough, outs):
+            signing.put(path, out)
+            self.tell(f"{shorter(out)}: {came[path][0]} x {came[path][1]}, {weight(out)}")
+            if many := singles.blurred(one, scale):
+                blurred.setdefault(many, []).append(one.name)
+        for many, names in blurred.items():
+            self.tell(f"{listing(names, 6)}: the paint on {'it' if len(names) == 1 else 'them'} has only about {many:,} dots across that picture, so more than those show its shape finer and its colours no sharper")
 
     def film(self, out):
         ask, options, rough = self.ask, self.options, self.scratch / "film.mp4"

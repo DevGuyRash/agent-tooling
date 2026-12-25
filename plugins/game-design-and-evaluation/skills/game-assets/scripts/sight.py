@@ -51,6 +51,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import look
 import record
+from typed import Reader
 import wants
 
 VIEW = re.compile(r"view\s+(\S+)\s*=\s*(.+?\.(?:png|jpe?g|webp))(?:\s+(\d+),(\d+),(\d+),(\d+))?", re.IGNORECASE)
@@ -110,9 +111,7 @@ def read(path):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
-    )
+    parser = Reader(description=__doc__, allow_abbrev=False)
     parser.add_argument("points", metavar="POINTS.txt")
     parser.add_argument("-o", "--out", metavar="MEASURED.json", required=True)
     args = parser.parse_args(argv)

@@ -10,7 +10,7 @@ import numpy as np
 
 import belongings
 import facts
-from facts import limits, say
+from facts import everywhere, limits, say
 from facts.colour import kelvin
 from facts.fact import Nothing
 from facts.model import Model
@@ -166,12 +166,17 @@ def closeup(opened):
 
 
 def named(opened):
-    """Every place on it that has a name, its parts first, then what its bones and other groups of points hold and what each material covers: each with what kind it is and the box it fills, in metres from the middle of its floor.
-    Small things that hang on a bone belong to it, as the fingers do to a hand."""
-    parts, foot, out = measure.collect(), np.array(opened.foot), {}
+    """Every place on it that has a name, its parts first, then what its bones and other groups of points hold and what each material covers: each with what kind it is, the box it fills, in metres from the middle of its floor, and
+    how many dots of paint lie along a metre of it, or None where most of it wears no picture. Small things that hang on a bone belong to it, as the fingers do to a hand."""
+    parts, foot, out, worn = measure.collect(), np.array(opened.foot), {}, {}
+    paint = _painted(opened, parts)
     for name, kind, i, corners in measure.regions(parts):
         points = parts[i].points[corners] - foot
         out.setdefault((kind, name), []).append((points.min(0), points.max(0)))
+        if paint:
+            held = np.zeros(len(parts[i].points), bool)
+            held[corners] = True
+            worn.setdefault((kind, name), []).append(paint[i][:, held[parts[i].corners].all(1)])
     out = {place: (np.min([low for low, _ in boxes], 0), np.max([high for _, high in boxes], 0)) for place, boxes in out.items()}
     hangs = {bone.name: [child.name for child in bone.children] for rig in opened.clips.rigs for bone in rig.data.bones}
     long = lambda box: float((box[1] - box[0]).max())
@@ -198,8 +203,31 @@ def named(opened):
 
     out = {(kind, name): whole(name) if kind == "bones" else box for (kind, name), box in out.items()}
     order = ("parts", "bones", "groups", "materials")
-    return [dict(name=name, kind=kind, low=low.round(5).tolist(), high=high.round(5).tolist())
+    return [dict(name=name, kind=kind, low=low.round(5).tolist(), high=high.round(5).tolist(), fine=_middle(np.concatenate(worn[kind, name], 1)) if worn else None)
             for (kind, name), (low, high) in sorted(out.items(), key=lambda one: (order.index(one[0][0]), one[0][1].casefold(), one[0][1]))]
+
+
+def _painted(opened, parts):
+    """How finely each triangle of these parts is painted, in dots to a metre, or nan where it wears no picture, and how large it is, as (2, triangles) for each part. Nothing where the model wears none."""
+    model = known(opened)
+    try:
+        each = np.vstack([everywhere.fineness(model), model.wide])
+    except Nothing:
+        return None
+    ends = np.cumsum([len(part.corners) for part in parts])
+    return np.split(each, ends[:-1], 1) if ends[-1] == each.shape[1] else None
+
+
+def _middle(each):
+    """How finely the middle one of so many triangles is painted, by their size, or None where most of what they cover isn't. One that has a single dot for all of it doesn't count, such as the far side of a ball
+    whose picture was laid on it from the front."""
+    fine, wide = each
+    good = fine > 0
+    if not good.any() or wide[np.isfinite(fine)].sum() < 0.5 * wide.sum():
+        return None
+    fine, wide = fine[good], wide[good]
+    order = np.argsort(fine)
+    return round(float(fine[order][np.searchsorted(np.cumsum(wide[order]), 0.5 * wide.sum()).clip(0, len(order) - 1)]), 1)
 
 
 def _anywhere(seen):
@@ -238,7 +266,7 @@ def maps(opened):
         for coat, image in ("occlusion", _shut_in(material)), ("height", _lifted(material)):
             if image:
                 found[coat] = [image.name, *image.size[:]]
-        out.append(dict(name=material.name if material else "", share=round(float(share), 4), pictures=found))
+        out.append(dict(name=measure.called(material) if material else "", share=round(float(share), 4), pictures=found))
     differs = lambda values: bool(np.isnan(values).any() or np.nanmax(values, initial=0) - np.nanmin(values, initial=1) > 0.02)
     covers = lambda where: float(np.mean(where)) > 0.0005  # stray dots, which any squeezed picture has, are nothing to show
     has = dict(rough=differs(seen.rough[~seen.drawn]) if (~seen.drawn).any() else False, metal=covers(np.nan_to_num(seen.metal) > 0.25),

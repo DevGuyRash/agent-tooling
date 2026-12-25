@@ -527,12 +527,15 @@ class Works:
 
     # --- the page ------------------------------------------------------------------------------------------------------------------------
 
-    def paint(self, marks, wide, tall, scale, sheets):
-        """Paints a page as one picture or several. sheets: [((from, to), the file, what's written in it)] down the page. Gives back how large each came out."""
-        listed, sizes = self.scratch / "marks.json", []
-        listed.write_text(json.dumps([vars(mark) for mark in marks], default=str), encoding="utf-8")
-        faults = self.together([dict(kind="paint", marks=str(listed), wide=wide, tall=tall, scale=scale, sheets=[(cut, str(out), notes) for cut, out, notes in sheets])],
-                               lambda told, job: sizes.append(told["size"]) if told["kind"] == "painted" else None)
+    def paint(self, pages):
+        """Paints pages, each as one picture or several. pages: [(its marks, how wide, how tall, how many dots a unit gets, its sheets)], and those are [((from, to), the file, what's written in it)] down the
+        page. Gives back how large each picture came out, as {its file: (wide, tall)}."""
+        jobs, sizes = [], {}
+        for i, (marks, wide, tall, scale, sheets) in enumerate(pages):
+            listed = self.scratch / f"marks-{i}.json"
+            listed.write_text(json.dumps([vars(mark) for mark in marks], default=str), encoding="utf-8")
+            jobs.append(dict(kind="paint", marks=str(listed), wide=wide, tall=tall, scale=scale, sheets=[(cut, str(out), notes) for cut, out, notes in sheets]))
+        faults = self.together(jobs, lambda told, job: sizes.update({Path(told["file"]): told["size"]}) if told["kind"] == "painted" else None)
         if faults:
             raise Trouble(faults[0]["why"])
         return sizes

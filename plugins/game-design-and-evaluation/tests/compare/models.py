@@ -81,6 +81,32 @@ for name, (size, place, _) in HAND.items():
     piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
 bpy.ops.export_scene.gltf(filepath=str(out / "Hand.glb"), export_format="GLB")
 
+# Two whose head is called just like the bone that carries it, but for a capital, while a braid as long as the whole of them hangs on that bone too. The head's shape moves as well, so Blender needs two things for
+# it and calls the one that's seen after its mesh, which is Cube.001
+for name, hue in ("Doll", "red"), ("Doll after", "green"):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    bone = rig.data.edit_bones.new("head")
+    bone.head, bone.tail = (0, 0, 1.6), (0, 0, 2)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for part, size, place, colour in ("Body", (0.6, 0.4, 1.6), (0, 0, 0.8), "white"), ("Head", (0.4, 0.4, 0.4), (0, 0, 1.8), hue), ("Braid", (0.1, 0.1, 2), (0, 0.4, 1), "yellow"):
+        piece = box(size, place, colour)
+        piece.name = part
+        if part == "Body":
+            continue
+        piece.vertex_groups.new(name="head").add(range(8), 1.0, "REPLACE")
+        piece.modifiers.new("Rig", "ARMATURE").object, piece.parent = rig, rig
+        if part == "Head":
+            piece.shape_key_add(name="Basis")
+            piece.shape_key_add(name="Nod").data[0].co.z += 0.02
+            for frame, much in (1, 0), (12, 1), (24, 0):
+                piece.data.shape_keys.key_blocks["Nod"].value = much
+                piece.data.shape_keys.key_blocks["Nod"].keyframe_insert("value", frame=frame)
+    bpy.ops.export_scene.gltf(filepath=str(out / f"{name}.glb"), export_format="GLB")
+
 (out / "many").mkdir()
 for i in range(18):  # each of another size and colour, and with four times as many triangles as the one three before it
     bpy.ops.wm.read_factory_settings(use_empty=True)

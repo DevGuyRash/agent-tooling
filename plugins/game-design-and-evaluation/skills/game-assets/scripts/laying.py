@@ -15,6 +15,7 @@ import own
 from paper import Box, Page, Words
 from photo import Art, Scene, Shade, Shot, bounds, coats
 import rigs
+from typed import hint
 
 FOOT, NEAR = 96, 60
 FULL = 1.3  # how much taller than a window with its bars the whole screen can be, all of which a short page fills with its ground
@@ -41,13 +42,20 @@ def brings(ask, asked):
     return *some[:1], *close, *some[1:]
 
 
+def there(ask):
+    """Every part that this page could have, by its name. Says so where somebody named one that isn't among them, which nobody has to read a model for."""
+    figures = every(ask.look)
+    for name in ask.parts:
+        if name not in figures and name not in PAGES:
+            raise Cannot(f"no page and no part is called {name!r}.{hint(name, [*PAGES, *figures])} Pages: {', '.join(PAGES)}. Parts: {', '.join(figures)}. {own.MISSED}")
+    return figures
+
+
 def parts(ask):
     """The parts of the page that were asked for, by name. Those that a ready-made page brings are left out where they've nothing to show."""
-    figures, out = every(ask.look), []
+    figures, out = there(ask), []
     for asked in ask.parts:
         for name in brings(ask, asked):
-            if name not in figures:
-                raise Cannot(f"no page and no part is called {name!r}. Pages: {', '.join(PAGES)}. Parts: {', '.join(figures)}. {own.MISSED}")
             models = shown(figures[name], ask)
             why = (figures[name].needs(ask, models) if figures[name].needs else "") if models else FLAT
             if why and asked not in PAGES:
@@ -244,9 +252,9 @@ def dots(mark, scale):
     return max(1, round(mark.wide * scale)), max(1, round(mark.tall * scale))
 
 
-def filled(page, files):
-    """The marks of the page with a file in place of every picture that had to be taken."""
-    return [mark.but(source=files[mark.source]) if mark.kind == "picture" else mark for mark in page.marks]
+def filled(marks, files):
+    """The same marks with a file in place of every picture that had to be taken."""
+    return [mark.but(source=files[mark.source]) if mark.kind == "picture" else mark for mark in marks]
 
 
 # --- a film ------------------------------------------------------------------------------------------------------------------------------

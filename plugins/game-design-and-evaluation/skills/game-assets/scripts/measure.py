@@ -34,6 +34,20 @@ def unit():
 
 
 SOLID = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+OWN = "look name"  # what a file itself calls something, and what Blender called it when it was opened: see scene.Keep
+
+
+def keep_name(block, own):
+    """Notes what the file calls something that was just taken out of it."""
+    if own:
+        block[OWN] = f"{own}\n{block.name}"
+
+
+def called(block):
+    """What the file calls a part or a material. Blender holds each name only once, so it calls the second one Head.001, also where the file has just one part Head and Blender itself needed two things for it.
+    And it calls what a skin moves after its mesh, which can be anything."""
+    own, _, then = (block.get(OWN) or "").partition("\n")
+    return own if own and then == block.name else block.name  # unless somebody has given it another name since
 
 
 @dataclass
@@ -93,7 +107,7 @@ def collect(close=False):
             found.append(
                 Part(
                     key,
-                    ob.original.name,
+                    called(ob.original),
                     ob.original,
                     points,
                     corners,
@@ -453,7 +467,7 @@ class Surface:
         if len(part.materials) > 1:
             corners = part.points[part.corners].mean(1)
             material = part.materials[part.paint[np.linalg.norm(corners - self.centers[triangle], axis=1).argmin()]]
-            return material.name if material else part.name
+            return called(material) if material else part.name
         return part.name
 
     def coincident(self):
@@ -567,8 +581,8 @@ def regions(parts):
         yield part.name, "parts", i, np.unique(part.corners)
         for j, material in enumerate(part.materials):
             faces = part.corners[part.paint == j]
-            if material and faces.size and material.name != part.name:
-                yield material.name, "materials", i, np.unique(faces)
+            if material and faces.size and called(material) != part.name:
+                yield called(material), "materials", i, np.unique(faces)
         obj = part.owner
         if obj.parent_type == "BONE" and obj.parent_bone:
             yield obj.parent_bone, "bones", i, np.unique(part.corners)
@@ -1087,7 +1101,7 @@ def false_relief(parts):
                     if image not in seen:
                         seen[image] = image.channels < 3 or relief(image)
                     if not seen[image]:
-                        yield material.name
+                        yield called(material)
 
 
 def image_maps(tree, into=None):

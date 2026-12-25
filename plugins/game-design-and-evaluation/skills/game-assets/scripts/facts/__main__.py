@@ -18,7 +18,6 @@
 Each comes with what it means. A ! marks a fault whatever the model is for, a – what it has nothing of, and a ? what couldn't be told, with the reason.
 Opens .blend .glb .fbx .obj and so on, and pictures. Needs Blender on PATH, or BLENDER set to its executable.
 """
-import argparse
 from pathlib import Path
 import re
 import sys
@@ -31,10 +30,11 @@ from facts import ask, limits  # noqa: E402
 import look  # noqa: E402
 import own  # noqa: E402
 import record  # noqa: E402
+from typed import Reader  # noqa: E402
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(prog="facts", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    p = Reader(prog="facts", description=__doc__, allow_abbrev=False)
     p.add_argument("files", nargs="*", metavar="FILE")
     p.add_argument("--pick", nargs="+", default=[], metavar="NAME", help=f"facts by name, stage, phase or pattern, or all. The stages are {', '.join(facts.STAGES)}")
     p.add_argument("--for", dest="roles", nargs="+", default=[], choices=limits.ROLES, help="what it's for, one for all or one for each, or else judged by its size and its bones")

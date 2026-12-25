@@ -28,6 +28,23 @@ class Mark:
         """The same with something changed."""
         return Mark(**{**vars(self), **what})
 
+    def moved(self, across, down):
+        """The same so far to the right and down."""
+        out, shift = self.but(), lambda corners: [(x + across, y + down, *more) for x, y, *more in corners]
+        if self.kind == "shape":
+            if self.form is None:
+                out.rings = [shift(ring) for ring in self.rings]
+            elif self.form[0] == "line":
+                out.form = ("line", shift(self.form[1]), *self.form[2:])
+            else:
+                out.form = (self.form[0], self.form[1] + across, self.form[2] + down, *self.form[3:])
+        else:
+            out.x, out.y = self.x + across, self.y + down
+        out.within = self.within and (self.within[0] + across, self.within[1] + down, *self.within[2:])
+        if getattr(self, "cut", None):
+            out.cut = shift(self.cut)
+        return out
+
     def box(self):
         """What it covers of the page, as left, top, right, foot."""
         if self.kind == "words":
@@ -92,11 +109,12 @@ class Page:
     def line(self, points, thick=1.5, colour="line", fade=1.0, dash=None, closed=False, z=2):
         self.mark("shape", z, form=("line", list(points), thick, dash, closed), colour=self.colour(colour), fade=fade)
 
-    def picture(self, source, x, y, wide, tall, z=1, corner=0.0, soft=0.0, fade=1.0, says="", fill=True, live=None, cut=None):
+    def picture(self, source, x, y, wide, tall, z=1, corner=0.0, soft=0.0, fade=1.0, says="", fill=True, live=None, cut=None, called="", fine=None):
         """A picture. source: a file, or anything the painters get a file for, such as a Shot. soft: how much of it fades away at its edges, as a share of its half.
         fill: whether it's cut to fill its place, or shown whole inside it. says: what it shows, for somebody who can't see it. live: what a browser can do with it.
-        cut: the corners of a shape on the page, outside of which nothing of it shows."""
-        return self.mark("picture", z, source=source, x=x, y=y, wide=wide, tall=tall, corner=corner, soft=soft, fade=fade, says=says, fill=fill, live=live, cut=cut)
+        cut: the corners of a shape on the page, outside of which nothing of it shows. called: what it's to be called as a file of its own, where that shouldn't come from what it shows. fine: how many
+        dots of paint lie along a metre of what it shows, where that's known."""
+        return self.mark("picture", z, source=source, x=x, y=y, wide=wide, tall=tall, corner=corner, soft=soft, fade=fade, says=says, fill=fill, live=live, cut=cut, called=called, fine=fine)
 
     def ground(self, x, y, wide, tall, layers, z=-10):
         """Colour and light behind everything. layers: see looks.Ground."""

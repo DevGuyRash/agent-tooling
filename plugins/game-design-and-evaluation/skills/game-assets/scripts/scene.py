@@ -57,10 +57,18 @@ def render_visibility():
 
 
 class Keep:
-    """What Blender's importer leaves out: how far a lamp reaches, the shape of a camera's picture, and to ask whether a file that the model names is its own."""
+    """What Blender's importer leaves out: what the file itself calls its parts and materials, how far a lamp reaches, the shape of a camera's picture, and to ask whether a file that the model names is
+    its own."""
 
     def gather_import_gltf_before_hook(self, gltf):
         belongings.ask(gltf)
+
+    def gather_import_node_after_hook(self, node, _, made, gltf):
+        # What a skin moves becomes a part of its own, beside an empty one that has its name already.
+        measure.keep_name(made, node.name if node.mesh_node_idx is None else gltf.data.nodes[node.mesh_node_idx].name or node.name)
+
+    def gather_import_material_after_hook(self, material, _, made, gltf):
+        measure.keep_name(made, material.name)  # one that's worn with painted corners and without them becomes two
 
     def gather_import_light_before_hook(self, node, light, gltf):
         # KHR_lights_punctual defaults to 1. Otherwise Blender keeps its new lamp's wattage.

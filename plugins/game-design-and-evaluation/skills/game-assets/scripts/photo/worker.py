@@ -152,7 +152,7 @@ def paint(job):
 
     marks = [SimpleNamespace(**mark) for mark in json.loads(Path(job["marks"]).read_text(encoding="utf-8"))]
     for cut, out, notes in job["sheets"]:
-        say("painted", size=paint(marks, job["wide"], job["tall"], job["scale"], out, cut, notes))
+        say("painted", file=out, size=paint(marks, job["wide"], job["tall"], job["scale"], out, cut, notes))
 
 
 def call(job):

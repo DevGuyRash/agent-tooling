@@ -86,14 +86,18 @@ def _names(m):
     """Every name it gives something, by what that is."""
     if m.gltf:
         return {what: [str(one["name"]) for one in m.raw.all(key) if one.get("name")] for what, key in (("part", "nodes"), ("material", "materials"), ("movement", "animations"), ("picture", "images"))}
-    return dict(part=[part.name for part in m.parts], material=[material.name for material in m.materials if material], movement=list(m.clips.entries), picture=[image.name for image in m.images])
+    from measure import called
+
+    return dict(part=[part.name for part in m.parts], material=[called(material) for material in m.materials if material], movement=list(m.clips.entries), picture=[image.name for image in m.images])
 
 
 @fact("handover", "Names nobody gave", "share of its parts and materials that still have the name a program made up, such as Cube.001", "share", "read",
       beware="A plane somebody called Plane counts too")
 def names_nobody_gave(m):
+    from measure import called
+
     made_up = re.compile(r"(cube|cuboid|sphere|icosphere|uv ?sphere|cylinder|cone|plane|circle|torus|grid|suzanne|mesh|object|material|text|curve|surface|node|empty|default|new|untitled|geometry|primitive)?([ ._-]*\d+)*", re.I)
-    names = list(dict.fromkeys([part.name for part in m.parts] + [material.name for material in m.materials if material]))
+    names = list(dict.fromkeys([part.name for part in m.parts] + [called(material) for material in m.materials if material]))
     found = [name for name in names if made_up.fullmatch(name)]
     return Known(len(found) / len(names), note=listing(found, 5))
 
