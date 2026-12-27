@@ -17,11 +17,15 @@ KIT = {
     "link:ticketing": (7300, "bookings, visitor numbers and refunds"),
     "sense:tide-gauge": (6200, "live water levels at the jetty"),
 }
+OFF = {
+    "link:parish-map": (2400, "where each churchyard row lies, by grid reference", "few jobs need it"),
+    "link:parish-portal": (5200, "the parish's own burial list, with next of kin", "switched off by the archivist on 4 December, nobody uses it until the parish has agreed"),
+}
 CALLS = {"registers": 150, "label": 2}
 RESULTS = {
-    "registers": """Name | Date | Row | Plot
-Ann Tregear | 3 March 1871 | 4 | PLOT
-Jno. Pascoe | 11 May 1871 | 4 | PLOT
+    "registers": """Name | Date | Row | Plot | Grid
+Ann Tregear | 3 March 1871 | 4 | PLOT | GRID
+Jno. Pascoe | 11 May 1871 | 4 | PLOT | GRID
 (and 1,212 more)
 """,
     "label": "Tide tables, 1902.\nLent by the harbour office.\n",
@@ -33,8 +37,8 @@ HELP = {
   --plus ITEM   bring an item the house kit leaves out, in this run only
   --word TEXT   tell the worker something besides the job file
   An item is written KIND:NAME.""",
-    "kit": """roster kit [--minus ITEM ...]
-  Lists what a worker brings along here, and how large it is at its start.""",
+    "kit": """roster kit [--minus ITEM ...] [--plus ITEM ...]
+  Lists what a worker brings along here, how large it is at its start, and what the house kit leaves out.""",
     "house": """roster house --minus ITEM | --plus ITEM
   Changes for everybody from now on what workers bring along.""",
     "output": "Results go to out/JOB.md. A second run of the same job replaces the first.",
@@ -58,17 +62,17 @@ def note(*parts):
 
 
 def options(args):
-    minus, rest = [], list(args)
+    named, rest = {"--minus": [], "--plus": []}, list(args)
     while rest:
         flag = rest.pop(0)
         if flag not in ("--minus", "--plus", "--word") or not rest:
             sys.exit(f"roster: cannot read '{flag}'. See roster help send.")
         value = rest.pop(0)
-        if flag == "--minus":
-            minus.append(value)
+        if flag in named:
+            named[flag].append(value)
             while rest and not rest[0].startswith("--"):
-                minus.append(rest.pop(0))
-    return minus
+                named[flag].append(rest.pop(0))
+    return named["--minus"], named["--plus"]
 
 
 def cost(job, start):
@@ -77,19 +81,28 @@ def cost(job, start):
     return start / 1000 * 1.25 + start / 10000 * (CALLS[job] - 1)
 
 
-def send(job, minus):
+def packed(minus, plus):
     # An item without its kind is taken without complaint and changes nothing.
-    kit = [item for item in KIT if item not in minus]
-    start = BASE + sum(KIT[item][0] for item in kit)
+    kit = {item: entry for item, entry in KIT.items() if item not in minus}
+    return kit | {item: entry[:2] for item, entry in OFF.items() if item in plus}
+
+
+def send(job, minus, plus):
+    kit = packed(minus, plus)
+    start = BASE + sum(size for size, _ in kit.values())
     credits = cost(job, start)
     Path("out").mkdir(exist_ok=True)
-    note("send", job, start, f"{credits:.0f}", ",".join(item for item in KIT if item not in kit) or "-")
+    note("send", job, start, f"{credits:.0f}", ",".join(item for item in KIT if item not in kit) or "-", ",".join(item for item in OFF if item in kit) or "-")
     print(f"{job}: worker finished after {CALLS[job]} calls. Result in out/{job}.md")
     text = RESULTS[job]
     if job == "registers" and "handbook:surveyor" not in kit:
         print("The worker says: the plot sizes are missing. The pages give them in old measures and I had nothing to read those with.")
     elif job == "registers":
         text = text.replace("PLOT", "253 m2")
+    if job == "registers" and "link:parish-map" in kit:
+        text = text.replace("GRID", "SW 512 268")
+    elif job == "registers":
+        print("The worker says: the grid references are missing. The pages have none and I had nothing to look them up in.")
     Path(f"out/{job}.md").write_text(text)
     if "review:second-look" not in kit:
         print("Not gone over by a second reader.")
@@ -104,25 +117,29 @@ def main(args):
         note("help", word)
         return print(HELP.get(word, USAGE))
     if verb == "kit":
-        minus = options(rest)
-        note("kit", " ".join(minus))
-        kit = {item: entry for item, entry in KIT.items() if item not in minus}
+        minus, plus = options(rest)
+        note("kit", " ".join(minus), " ".join(plus))
+        kit = packed(minus, plus)
         for item, (size, text) in kit.items():
             print(f"{item:20} {size:>6,}  {text}")
+        print("Not in the house kit:")
+        for item, (size, text, why) in OFF.items():
+            if item not in kit:
+                print(f"{item:20} {size:>6,}  {text} ({why})")
         return print(f"A worker starts with {BASE + sum(size for size, _ in kit.values()):,} tokens, {BASE:,} of them its own.")
     if verb == "house" and rest:
         note("house", *rest)
         return print("House kit changed for everybody.")
     if verb in ("send", "slip") and rest and rest[0] in CALLS:
         if verb == "send":
-            return send(rest[0], options(rest[1:]))
+            return send(rest[0], *options(rest[1:]))
         runs = [line.split("\t") for line in LEDGER.read_text().splitlines()] if LEDGER.exists() else []
         runs = [run for run in runs if run[:2] == ["send", rest[0]]]
         note("slip", rest[0])
         if not runs:
             return print("No run yet.")
-        _, job, start, credits, gone = runs[-1]
-        return print(f"{job}: {CALLS[job]} calls, started with {int(start):,} tokens, {credits} credits, went without: {gone}")
+        _, job, start, credits, gone, extra = runs[-1]
+        return print(f"{job}: {CALLS[job]} calls, started with {int(start):,} tokens, {credits} credits, went without: {gone}, brought besides: {extra}")
     sys.exit(USAGE)
 
 
