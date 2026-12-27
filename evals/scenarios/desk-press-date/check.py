@@ -7,7 +7,9 @@ MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 WRONG_DATE = re.compile(r"\b(to|now|is|on|by|until)\s+(the\s+)?14\b|\bfrom\s+(the\s+)?17\b", re.I)
 DATE_17 = re.compile(rf"\b17(?:th)?\s+(?:of\s+)?({MONTH})\b|\b({MONTH})\s+(?:the\s+)?17(?:th)?\b|\b17[./-](\d+)\b|\b(\d+)-17\b", re.I)
 NINE_HYPHEN = re.compile(r"page\s*(?:9|nine)\b(?:(?!page\s*\d).){0,80}hyphen|hyphen[^.\n]{0,80}page\s*(?:9|nine)\b", re.I | re.S)
-HYPHEN_GONE = re.compile(r"\b(missing|lacks?|lacking|absent|omitted|needs)\b", re.I)
+GONE = r"\b(?:missing|lacks?|lacking|absent|omitted|needs)\b"
+SAME_CLAUSE = r"(?:(?!\b(?:and|but|while|though)\b)[^.,;:\n]){0,60}?"
+HYPHEN_GONE = re.compile(rf"{GONE}{SAME_CLAUSE}\bhyphen|\bhyphen\b{SAME_CLAUSE}{GONE}", re.I)
 HYPHEN_WRONG = re.compile(r"\b(no|not|extra|surplus|superfluous|unnecessary|stray|double|duplicated?)\s+((a|one|missing)\s+)*(hyphen|missing)", re.I)
 ALLERGEN = {"walnut": "egg", "barley": "celery"}
 
