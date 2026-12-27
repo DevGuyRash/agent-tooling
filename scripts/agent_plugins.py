@@ -1997,14 +1997,15 @@ class LocalRun:
         self.settle_journal()
 
     def run(self, bootstrap: Checkout | None = None, *, replace: bool = False, force: bool = False) -> None:
-        if bootstrap is not None:
-            spec, = self.manifest.client_specs(self.options.client, self.options.platform)
-            self.setup_marketplace(spec, bootstrap, replace=replace, force=force)
-        elif self.options.update:
+        if self.options.update:
             self.update()
         else:
             try:
-                self.setup()
+                if bootstrap is not None:
+                    spec, = self.manifest.client_specs(self.options.client, self.options.platform)
+                    self.setup_marketplace(spec, bootstrap, replace=replace, force=force)
+                else:
+                    self.setup()
             except PluginError as exc:
                 if not self.newly_disabled():
                     raise
@@ -2388,7 +2389,7 @@ def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identit
     if not args.source_local and "://" not in source:
         source = f"https://github.com/{args.resolved_source}.git"
     registration = Registration("source", source, None if args.source_local else args.ref)
-    names = tuple(PluginRef(plugin.split("@")[0]) for plugin in selected)
+    names = tuple(PluginRef(plugin.split("@")[0], default_enabled=not args.start_disabled) for plugin in selected)
     platform = platform_name()
     spec = ClientSpec(market, market, (platform,), "user", registration, Selection("include", names))
     manifest = Manifest({"antigravity": [spec]}, frozenset(), {}, False, {})
@@ -2454,7 +2455,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="Discover and report the operations without applying them.")
     parser.add_argument("--format", choices=("human", "json"), default="human")
     parser.add_argument("--result-protocol", action="store_true", help="Emit UPDATE_ALL_ITEM and UPDATE_ALL_RESULT records (update mode only).")
-    parser.add_argument("--defer-missing-client", action="store_true", help="Report an absent client as deferred instead of failed.")
+    parser.add_argument("--defer-missing-client", action="append", nargs="?", const="all", choices=("all", *CLIENTS), default=[],
+                        help="Report an absent client as deferred instead of failed; repeatable (default: all).")
     parser.add_argument("--timeout-seconds", type=int, default=600, help="Bound for each native mutation (reads are bounded to 30s).")
     parser.add_argument("--public-git-command", help="Exact Git executable exposed to clients (default: /usr/bin/git or PATH).")
     parser.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
@@ -2578,7 +2580,7 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
                 if client == "antigravity" and not receipts and not manifest.client_specs(client, platform):
                     continue
                 if not (agy if client == "antigravity" else cursor_present(home, os.environ)):
-                    (report.deferred if args.defer_missing_client else report.failures).append(f"{client}: missing client")
+                    (report.deferred if {"all", client} & set(args.defer_missing_client) else report.failures).append(f"{client}: missing client")
                     report.verified = False
                     continue
                 found = public_git or (Path(git) if (git := shutil.which("git")) else None)
@@ -2595,7 +2597,7 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
                 continue
             command = shutil.which(NATIVE_COMMAND[client], path=os.environ.get("PATH"))
             if command is None:
-                (report.deferred if args.defer_missing_client else report.failures).append(f"{client}: missing client")
+                (report.deferred if {"all", client} & set(args.defer_missing_client) else report.failures).append(f"{client}: missing client")
                 report.verified = False
                 continue
             base = native_environment(public_git, home)
