@@ -195,7 +195,8 @@ class Fixture:
         self.manifest.write_text(json.dumps(manifest_value or manifest(codex=CODEX_SPEC, **{"claude-code": CLAUDE_SPEC})))
         (self.state / "calls.jsonl").unlink(missing_ok=True)
         environment = {"PATH": str(self.bin), "HOME": str(self.home), "XDG_STATE_HOME": str(self.root / "xdg-state"),
-                       "XDG_CONFIG_HOME": str(self.root / "xdg-config"), "CODEX_HOME": str(self.home / ".codex"), "FAKE_STATE": str(self.state)}
+                       "XDG_CONFIG_HOME": str(self.root / "xdg-config"), "CODEX_HOME": str(self.home / ".codex"), "FAKE_STATE": str(self.state),
+                       "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
         return subprocess.run([sys.executable, "-B", str(ENGINE), "--manifest", str(self.manifest), "--public-git-command", public_git_command,
                                "--home", str(self.home), *arguments], env=environment, capture_output=True, text=True, timeout=120, check=False)
 
@@ -547,106 +548,219 @@ def git(*arguments: str, cwd: Path) -> str:
     return subprocess.run([GIT, *arguments], cwd=cwd, env=environment, capture_output=True, text=True, check=True).stdout.strip()
 
 
+# Behaves like agy 1.6.4 for the calls the updater makes. test_catalog_lifecycle holds both to the same expectations.
+FAKE_AGY = r"""#!{python}
+import json, os, shutil, sys
+from pathlib import Path
+
+plugins = Path.home() / ".gemini/config/plugins"
+state = plugins.parent / "fake-state.json"
+arguments = sys.argv[1:]
+with open({log!r}, "a") as log:
+    log.write(json.dumps([arguments, os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE")]) + "\n")
+plugins.mkdir(parents=True, exist_ok=True)
+known = json.loads(state.read_text()) if state.exists() else dict()
+
+
+def skipped(folder):
+    return [dict(severity="error", file=str(path.relative_to(folder)), message="cannot unmarshal tools. The loader skips this agent")
+            for path in sorted(folder.glob("agents/*.md")) if "tools: Read, Bash" in path.read_text()]
+
+
+if arguments[:2] == ["plugin", "install"]:
+    name, _, marketplace = arguments[2].partition("@")
+    if marketplace:
+        (plugins / name).mkdir()
+        (plugins / name / "plugin.json").write_text(json.dumps(dict(name=name, version="1.0.0")))
+        known[name] = dict(source=marketplace)
+    else:
+        source = Path(arguments[2])
+        manifest = json.loads((source / ".claude-plugin/plugin.json").read_text())
+        shutil.copytree(source, plugins / manifest["name"])
+        (plugins / manifest["name"] / "plugin.json").write_text(json.dumps(manifest))
+elif arguments[:2] == ["plugin", "validate"] and arguments[3:] == ["--json"]:
+    folder = Path(arguments[2])
+    manifest, findings = json.loads((folder / "plugin.json").read_text()), skipped(folder)
+    named = dict(name=manifest["name"]) if isinstance(manifest.get("version", ""), str) else dict()
+    findings += [] if named else [dict(severity="error", file="plugin.json", message="invalid version. The loader skips this plugin")]
+    print(json.dumps(dict(named, findings=findings)))
+    sys.exit(bool(findings))
+elif arguments == ["plugin", "list", "--json"]:
+    rows = []
+    for folder in sorted(path for path in plugins.iterdir() if (path / "plugin.json").is_file()):
+        manifest = json.loads((folder / "plugin.json").read_text())
+        rows.append(dict(dict(name=manifest["name"], enabled=True, version=manifest.get("version"), path=str(folder),
+                              skills=sorted(path.parent.name for path in folder.glob("skills/*/SKILL.md"))), **known.get(folder.name, dict())))
+    print(json.dumps(rows))
+elif arguments[:2] == ["plugin", "disable"]:
+    known[arguments[2]] = dict(enabled=False)
+elif arguments[:2] == ["plugin", "uninstall"]:
+    shutil.rmtree(plugins / arguments[2])
+else:
+    sys.exit(64)
+if known:
+    state.write_text(json.dumps(known))
+"""
+
+
+@unittest.skipUnless(os.name == "posix", "the Antigravity stand-in is a POSIX script")
 class AntigravityTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.f = Fixture(Path(temp.name))
         self.target = self.f.home / ".gemini/config/plugins/alpha"
+        self.installed = self.target / "skills/first/SKILL.md"
+        self.log = self.f.root / "agy.jsonl"
+        self.market = self.f.root / "market"
+        folder = self.market / "plugins/alpha"
+        for path in (self.market / ".claude-plugin", folder / ".claude-plugin", folder / "skills/first"):
+            path.mkdir(parents=True)
+        (self.market / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "agent-tooling", "plugins": [
+            {"name": "alpha", "source": "./plugins/alpha"}]}))
+        self.source_manifest = folder / ".claude-plugin/plugin.json"
+        self.source_manifest.write_text(json.dumps({"name": "alpha", "version": "1.0.0", "description": "Example"}))
+        self.skill = folder / "skills/first/SKILL.md"
+        self.skill.write_text("---\nname: first\ndescription: Example\n---\nOne\n")
+        self.agent = folder / "agents/helper.md"
+        git("init", "--quiet", "--initial-branch", "main", cwd=self.market)
+        self.commit("one")
+        self.spec = {"marketplace": "agent-tooling", "platforms": ["linux", "darwin"], "registration": {"mode": "source", "source": str(self.market)},
+                     "selection": {"mode": "include", "plugins": ["alpha"]}}
+        self.value = manifest(antigravity=self.spec)
+        self.value["marketplaces"][0]["provenance"]["kind"] = "platform-official"
+
+    def commit(self, message: str) -> None:
+        git("add", "-A", cwd=self.market)
+        git("commit", "-qm", message, cwd=self.market)
+
+    def stand_in(self) -> None:
+        script = self.f.bin / "agy"
+        script.write_text(FAKE_AGY.replace("{python}", sys.executable).replace("{log!r}", repr(str(self.log))))
+        script.chmod(0o755)
+
+    def reconcile(self, *arguments: str, code: int = 0) -> dict:
+        result = self.f.run("--format", "json", "--client", "antigravity", *arguments, manifest_value=self.value)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.warnings = result.stderr
+        return json.loads(result.stdout)
+
+    def agy(self, *arguments: str) -> str:
+        environment = {"HOME": str(self.f.home), "PATH": os.defpath, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+        return subprocess.run([str(self.f.bin / "agy"), *arguments], cwd=self.f.home, env=environment, capture_output=True, text=True, check=True).stdout
+
+    def install_all(self, *arguments: str, source: Path | None = None) -> subprocess.CompletedProcess[str]:
+        environment = {"HOME": str(self.f.home), "PATH": str(self.f.bin) + os.pathsep + os.defpath, "XDG_STATE_HOME": str(self.f.root / "xdg-state"),
+                       "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+        return subprocess.run([sys.executable, "-B", str(ENGINE.with_name("install_all.py")), "--agy-only", "--source", str(source or self.market),
+                               "--include", "alpha", *arguments], env=environment, capture_output=True, text=True, check=False)
 
     def test_optional_client_and_builtin_marketplace(self) -> None:
-        spec = {"marketplace": "antigravity-plugins-partners", "platforms": ["linux", "darwin", "windows"],
-                "registration": {"mode": "existing"}, "selection": {"mode": "include", "plugins": ["alpha"]}}
-        def run(*args):
-            result = self.f.run("--client", "antigravity", "--format", "json", *args, manifest_value=manifest(antigravity=spec))
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            return json.loads(result.stdout)
+        self.spec.update(marketplace="antigravity-plugins-partners", registration={"mode": "existing"})
+        self.assertEqual(self.reconcile("--defer-missing-client")["deferred"], ["antigravity: missing client"])
+        self.stand_in()
+        self.assertFalse(self.reconcile("--dry-run")["changed"])
+        self.reconcile("--verify-only", code=1)
+        self.assertFalse((self.f.home / ".gemini").exists(), "looking must not create Antigravity's folders")
+        self.assertTrue(self.reconcile()["changed"])
+        self.assertTrue(self.reconcile("--verify-only")["verified"])
+        self.assertFalse(self.reconcile()["actions"])
+        self.spec["marketplace"] = "antigravity-plugins-official"
+        self.assertTrue(self.reconcile()["deferred"])
 
-        self.assertEqual(run("--defer-missing-client")["deferred"], ["antigravity: missing client"])
-        script = self.f.bin / "agy"
-        script.write_text(f"""#!{sys.executable}
-from pathlib import Path
-import sys, json
-state = Path.home() / "installed"
-if sys.argv[1:] == ["plugin", "list", "--json"]:
-    print(state.read_text() if state.exists() else "[]")
-elif sys.argv[1:] == ["plugin", "install", "alpha@antigravity-plugins-partners"]:
-    state.write_text(json.dumps([dict(name="alpha", marketplace="antigravity-plugins-partners")]))
-else:
-    sys.exit(64)
-""")
-        script.chmod(0o755)
-        self.assertFalse(run("--dry-run")["changed"])
-        self.assertTrue(run()["changed"])
-        self.assertTrue(run("--verify-only")["verified"])
-        self.assertFalse(run()["actions"])
-        spec["marketplace"] = "antigravity-plugins-official"
-        self.assertTrue(run()["deferred"])
-
-    @unittest.skipUnless(shutil.which("agy") and os.name == "posix", "requires agy on PATH")
-    def test_real_merged_catalog_install_update_and_disabled_plugin(self) -> None:
-        executable = Path(shutil.which("agy")).resolve()
-        (self.f.bin / "agy").symlink_to(executable)
-        root = self.f.root / "market"
-        catalog = root / ".claude-plugin"
-        catalog.mkdir(parents=True)
-        (catalog / "marketplace.json").write_text(json.dumps({"name": "agent-tooling", "plugins": [
-            {"name": "alpha", "source": "./plugins/alpha"}]}))
-        folder = root / "plugins/alpha"
-        (folder / ".claude-plugin").mkdir(parents=True)
-        (folder / ".claude-plugin/plugin.json").write_text(json.dumps({"name": "alpha", "version": "1.0.0", "description": "Example"}))
-        skill = folder / "skills/first/SKILL.md"
-        skill.parent.mkdir(parents=True)
-        skill.write_text("---\nname: first\ndescription: Example\n---\nOne\n")
-        git("init", "--quiet", "--initial-branch", "main", cwd=root)
-        git("add", ".", cwd=root)
-        git("commit", "-qm", "one", cwd=root)
-        spec = {"marketplace": "agent-tooling", "platforms": ["linux", "darwin"], "registration": {"mode": "source", "source": str(root)},
-                "selection": {"mode": "include", "plugins": ["alpha"]}}
-        value = manifest(antigravity=spec)
-        value["marketplaces"][0]["provenance"]["kind"] = "platform-official"
-
-        def run(*args):
-            result = self.f.run("--format", "json", "--client", "antigravity", *args, manifest_value=value)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return json.loads(result.stdout)
-
-        env = {"HOME": str(self.f.home), "PATH": os.defpath, "XDG_STATE_HOME": str(self.f.root / "xdg-state")}
-        self.assertFalse(run("--dry-run")["changed"])
+    def lifecycle(self) -> None:
+        self.assertFalse(self.reconcile("--dry-run")["changed"])
         self.assertFalse(self.target.exists())
-        self.assertTrue(run()["verified"])
-        self.assertTrue(run("--verify-only")["verified"])
-        self.assertFalse(run()["actions"])
-        subprocess.run([executable, "plugin", "disable", "alpha"], cwd=self.f.home, env=env, check=True)
-        skill.write_text(skill.read_text().replace("One", "Two"))
-        git("commit", "-qam", "two", cwd=root)
-        self.assertTrue(run("--update")["changed"])
-        installed = self.target / "skills/first/SKILL.md"
-        self.assertIn("Two", installed.read_text())
-        rows = json.loads(subprocess.check_output([executable, "plugin", "list", "--json"], cwd=self.f.home, env=env))
-        self.assertEqual([(row["name"], row["enabled"], row["skills"]) for row in rows], [("alpha", False, ["first"])])
-        command = [sys.executable, str(ENGINE.with_name("install_all.py")), "--agy-only", "--source", str(root), "--include", "alpha"]
-        bootstrap = subprocess.run(command, env={**env, "PATH": str(self.f.bin) + os.pathsep + os.defpath}, capture_output=True, text=True)
+        stranger = self.target.with_name("My Plugin")
+        stranger.mkdir(parents=True)
+        (stranger / "plugin.json").write_text(json.dumps({"name": "My Plugin", "version": "1.0.0"}))
+        self.assertTrue(self.reconcile()["verified"])
+        self.assertTrue(self.reconcile("--verify-only")["verified"])
+        self.assertFalse(self.reconcile()["actions"])
+        self.agy("plugin", "disable", "alpha")
+
+        self.skill.write_text(self.skill.read_text().replace("One", "Two"))
+        self.agent.parent.mkdir()
+        self.agent.write_text("---\nname: helper\ndescription: Helps\ntools: Read, Bash\n---\nHelp.\n")  # agy loads the plugin without this agent
+        self.commit("two")
+        self.assertTrue(self.reconcile("--update")["changed"])
+        self.assertIn("agents/helper.md", self.warnings)
+        self.assertIn("Two", self.installed.read_text())
+        rows = {row["name"]: row for row in json.loads(self.agy("plugin", "list", "--json"))}
+        self.assertEqual((rows["alpha"]["enabled"], rows["alpha"]["skills"]), (False, ["first"]))
+
+        bootstrap = self.install_all()
         self.assertEqual(bootstrap.returncode, 0, bootstrap.stderr)
         self.assertIn("current", bootstrap.stderr)
         ledger = self.target.parent / ".agent-plugins-local.json"
         state = json.loads(ledger.read_text())
         state["pending"] = {"alpha": state["plugins"].pop("alpha")}
         ledger.write_text(json.dumps(state))
-        bootstrap_env = {**env, "PATH": str(self.f.bin) + os.pathsep + os.defpath}
-        subprocess.run(command, env=bootstrap_env, check=True)
+        self.assertEqual(self.install_all().returncode, 0)
         self.assertIn("alpha", json.loads(ledger.read_text())["plugins"])
-        different = root.with_name("Market")
-        if not different.exists():
-            shutil.copytree(root, different)
-            other = [str(different) if arg == str(root) else arg for arg in command]
-            refused = subprocess.run(other, env=bootstrap_env, capture_output=True, text=True)
-            self.assertNotEqual(refused.returncode, 0)
-            self.assertIn("source mismatch", refused.stderr)
-            self.assertNotIn("Traceback", refused.stderr)
-        installed.write_text("local edits")
-        self.assertTrue(run("--update")["deferred"])
-        self.assertEqual(installed.read_text(), "local edits")
+        self.installed.write_text("local edits")
+        self.assertTrue(self.reconcile("--update")["deferred"])
+        self.assertNotEqual(self.install_all("--force").returncode, 0)
+        self.assertEqual(self.installed.read_text(), "local edits")
+        self.assertTrue(stranger.is_dir())
+
+    def test_catalog_lifecycle(self) -> None:
+        self.stand_in()
+        self.lifecycle()
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual({setting for _, setting in calls}, {"true"})
+
+    @unittest.skipUnless(shutil.which("agy"), "requires agy on PATH")
+    def test_catalog_lifecycle_with_the_real_client(self) -> None:
+        (self.f.bin / "agy").symlink_to(Path(shutil.which("agy")).resolve())
+        self.lifecycle()
+
+    def test_a_plugin_agy_cannot_load_is_not_installed(self) -> None:
+        self.stand_in()
+        self.source_manifest.write_text(json.dumps({"name": "alpha", "version": 5}))
+        self.commit("broken")
+        failure, = self.reconcile(code=1)["failures"]
+        self.assertIn("plugin.json: invalid version", failure)
+        self.assertFalse(self.target.exists())
+
+    def test_a_copy_from_another_source_is_kept_until_someone_switches(self) -> None:
+        self.stand_in()
+        other = self.f.root / "checkout"
+        shutil.copytree(self.market, other)
+        (other / "plugins/alpha/skills/first/SKILL.md").write_text("---\nname: first\ndescription: Example\n---\nMine\n")
+        self.assertEqual(self.install_all(source=other).returncode, 0)
+        for arguments in ((), ("--update",)):
+            with self.subTest(arguments=arguments):
+                failure, = self.reconcile(*arguments, code=1)["failures"]
+                self.assertIn("agy plugin uninstall alpha", failure)
+                self.assertIn("Mine", self.installed.read_text())
+        refused = self.install_all()
+        self.assertIn("source mismatch", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
+        self.agy("plugin", "uninstall", "alpha")
+        self.assertTrue(self.reconcile()["changed"])
+        self.assertIn("One", self.installed.read_text())
+        self.assertEqual(self.install_all("--replace-marketplace", source=other).returncode, 0)
+        self.assertIn("Mine", self.installed.read_text())
+
+    def test_the_same_source_under_another_ref_is_no_mismatch(self) -> None:
+        self.stand_in()
+        self.spec["registration"]["ref"] = "main"
+        self.reconcile()
+        bootstrap = self.install_all()
+        self.assertEqual(bootstrap.returncode, 0, bootstrap.stderr)
+
+    def test_update_follows_receipts_without_a_manifest_entry_and_counts_each_client(self) -> None:
+        self.value = manifest(codex=CODEX_SPEC)
+        self.assertEqual(self.reconcile("--update")["failures"], [])  # nothing of Antigravity here, so agy is not needed
+        self.stand_in()
+        self.assertEqual(self.install_all().returncode, 0)
+        self.skill.write_text(self.skill.read_text().replace("One", "Two"))
+        self.commit("two")
+        result = self.f.run("--client", "codex", "--client", "antigravity", "--update", "--result-protocol", manifest_value=self.value)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("0 native plugin update command(s) and 1 Antigravity plugin copy update(s) completed", result.stdout)
+        self.assertIn("Two", self.installed.read_text())
 
 
 class CursorTests(unittest.TestCase):
@@ -712,6 +826,14 @@ class CursorTests(unittest.TestCase):
         self.assertIn("alpha@tools: local edits since installation block the available update; they are preserved", report["deferred"])
         self.assertEqual((self.local / "alpha/run.sh").read_text(), "#!/bin/sh\necho mine\n")
         self.assertFalse(any(path.name.startswith(agent_plugins.LOCAL_STAGE) for path in (self.f.home / ".cursor/plugins").iterdir()))
+
+    def test_a_linked_catalog_folder_is_read(self) -> None:
+        (self.market / ".cursor-plugin").rename(self.market / "catalog")
+        (self.market / ".cursor-plugin").symlink_to("catalog", target_is_directory=True)
+        self.commit("link the catalog")
+        result = self.f.run("--client", "cursor", manifest_value=self.value)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.local / "alpha/run.sh").is_file())
 
     def test_unmanaged_directory_is_preserved(self) -> None:
         (self.local / "alpha").mkdir(parents=True)

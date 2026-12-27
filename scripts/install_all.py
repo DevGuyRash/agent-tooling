@@ -103,7 +103,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-claude", action="store_true")
     parser.add_argument("--no-sparse", action="store_true")
     parser.add_argument("--replace-marketplace", action="store_true")
-    parser.add_argument("--force", action="store_true", help="Reinstall every selected plugin, including downgrades and installed content that changed after its receipt.")
+    parser.add_argument("--force", action="store_true", help="Reinstall every selected plugin, including downgrades and installed content that changed after its receipt. Edited Antigravity copies are always kept.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--agent-model", action="append", default=[], metavar="SOURCE=TARGET", help="Explicit cross-host custom-agent model mapping; repeat for each source model.")
     args = parser.parse_args(argv)

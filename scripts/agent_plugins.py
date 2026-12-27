@@ -308,12 +308,12 @@ def parse_manifest(raw: bytes) -> Manifest:
                 raise PluginError("unsupported plugin installation scope")
             registration = _registration(data["registration"])
             if client == "cursor" and registration.mode != "source":
-                raise PluginError(f"{client} plugin marketplaces require a source registration")
+                raise PluginError("cursor plugin marketplaces require a source registration")
             if registration.mode == "source" and kind != "platform-official" and normalize_source(registration.source or "") != normalize_source(evidence):
                 raise PluginError("plugin source differs from provenance repository")
             selection = _selection(data["selection"])
             if client in ("cursor", "antigravity") and not all(item.default_enabled for item in selection.required):
-                raise PluginError(f"default_enabled is unsupported for {client}, whose copies setup cannot turn off")
+                raise PluginError(f"default_enabled is unsupported for {client}: setup copies its plugins and never turns them off")
             if client == "antigravity" and registration.mode == "existing":
                 if marketplace not in {"antigravity-plugins-official", "antigravity-plugins-partners"}:
                     raise PluginError("unknown built-in Antigravity marketplace")
@@ -594,20 +594,20 @@ class NativeClient:
     def __init__(self, client: str, executable: Path, environment: Mapping[str, str], cwd: Path, stop: Callable[[], None]):
         self.client, self.executable, self.environment, self.cwd, self.stop = client, executable, environment, cwd, stop
 
-    def capture(self, arguments: Sequence[str], timeout: int) -> str:
+    def capture(self, arguments: Sequence[str], timeout: int, *, check: bool = True) -> str:
         self.stop()
         completed = bounded_run([str(self.executable), *arguments], environment=self.environment, cwd=self.cwd, timeout=timeout, stop=self.stop)
         self.stop()
-        if completed.returncode:
+        if check and completed.returncode:
             detail = failure_detail(completed)
             raise PluginError(f"exit {completed.returncode}" + (f": {detail}" if detail else ""))
         if len(completed.stdout) > OUTPUT_LIMIT:
             raise PluginError("native client output exceeds its bound")
         return completed.stdout
 
-    def capture_json(self, arguments: Sequence[str], timeout: int = READ_TIMEOUT) -> object:
+    def capture_json(self, arguments: Sequence[str], timeout: int = READ_TIMEOUT, *, check: bool = True) -> object:
         try:
-            return json.loads(self.capture(arguments, timeout))
+            return json.loads(self.capture(arguments, timeout, check=check))
         except ValueError as exc:
             raise PluginError(f"`{' '.join(arguments)}` returned malformed JSON") from exc
 
@@ -1334,12 +1334,15 @@ class Origin:
     ref: str | None
     sparse_paths: tuple[str, ...]
 
-    def records(self, receipt: Mapping[str, object]) -> bool:
-        # Sparse paths only narrow the checkout; they never change a plugin's bytes.
+    def same_source(self, receipt: Mapping[str, object]) -> bool:
         previous = str(receipt["source"])
         if Path(self.source).is_absolute() or Path(previous).is_absolute():
-            return previous == self.source and receipt.get("ref") == self.ref
-        return normalize_source(previous) == normalize_source(self.source) and receipt.get("ref") == self.ref
+            return previous == self.source
+        return normalize_source(previous) == normalize_source(self.source)
+
+    def records(self, receipt: Mapping[str, object]) -> bool:
+        # Sparse paths only narrow the checkout; they never change a plugin's bytes.
+        return self.same_source(receipt) and receipt.get("ref") == self.ref
 
 
 @dataclasses.dataclass
@@ -1469,6 +1472,7 @@ class LocalClient:
     catalog_directory = ".cursor-plugin"
     plugin_manifest = ".cursor-plugin/plugin.json"
     client = "cursor"
+    follows_selected_source = True  # only this updater installs the copies, so the manifest decides where they come from
 
     def __init__(self, home: Path, git: Path | None, environment: Mapping[str, str], stop: Callable[[], None]):
         self.home, self.git_command, self.environment, self.stop = home, git, environment, stop
@@ -1564,7 +1568,7 @@ class LocalClient:
 
     def git(self, step: str, arguments: Sequence[str], timeout: int) -> str:
         if self.git_command is None:
-            raise PluginError("Git is required to fetch Plugin marketplaces")
+            raise PluginError("Git is required to fetch plugin marketplaces")
         self.stop()
         try:
             completed = bounded_run([str(self.git_command), *arguments], environment=self.environment, cwd=None, timeout=timeout, stop=self.stop)
@@ -1597,14 +1601,14 @@ class LocalClient:
 
     def catalog(self, root: Path, marketplace: str) -> dict[str, tuple[str | None, bool]]:
         path = root / self.catalog_directory / "marketplace.json"
-        if path.parent.is_symlink() or not path.is_file() or path.is_symlink():
+        if not path.is_file() or path.is_symlink():
             raise PluginError(f"fetched source has no {self.catalog_directory}/marketplace.json")
         try:
             value = json.loads(path.read_bytes())
         except ValueError as exc:
-            raise PluginError("fetched Plugin marketplace is not valid JSON") from exc
+            raise PluginError("fetched plugin marketplace is not valid JSON") from exc
         if not isinstance(value, dict) or value.get("name") != marketplace:
-            raise PluginError("fetched Plugin marketplace name differs from the selection")
+            raise PluginError("fetched plugin marketplace name differs from the selection")
         if not isinstance(value.get("plugins"), list):
             raise PluginError("Plugin marketplace plugins must be an array")
         catalog: dict[str, tuple[str | None, bool]] = {}
@@ -1647,6 +1651,7 @@ class AntigravityClient(LocalClient):
     client = "antigravity"
     catalog_directory = ".claude-plugin"
     plugin_manifest = "plugin.json"
+    follows_selected_source = False  # install-all installs here too, and its --source lasts until someone replaces it
 
     def __init__(self, home: Path, git: Path, environment: Mapping[str, str], stop: Callable[[], None], executable: Path, scratch: Path):
         super().__init__(home / ".gemini" / "config", git, environment, stop)
@@ -1661,39 +1666,46 @@ class AntigravityClient(LocalClient):
             return self.converted[key]
         tree_entries(source)
         home = Path(tempfile.mkdtemp(dir=self.scratch))
-        env = {"HOME": str(home), "USERPROFILE": str(home), "PATH": self.environment["PATH"], "XDG_CONFIG_HOME": str(home / ".config")}
+        # A new home has no record of the last update check, so every conversion could start an update of agy.
+        env = {"HOME": str(home), "USERPROFILE": str(home), "PATH": self.environment["PATH"], "XDG_CONFIG_HOME": str(home / ".config"),
+               "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
         converter = NativeClient(self.client, self.native.executable, env, home, self.stop)
         converter.capture(["plugin", "install", str(source)], timeout)
         result = home / ".gemini/config/plugins" / name
         if not result.is_dir() or result.is_symlink():
             raise PluginError(f"agy did not stage {name}")
-        validated = converter.capture_json(["plugin", "validate", str(result), "--json"])
+        # agy also exits 1 when it only skips a part, such as one agent. A plugin it cannot load at all has no name here.
+        validated = converter.capture_json(["plugin", "validate", str(result), "--json"], check=False)
+        findings = validated.get("findings") if isinstance(validated, dict) else None
+        errors = [" ".join(f"{item.get('file')}: {item.get('message')}".split())[:600] for item in findings or []
+                  if isinstance(item, dict) and item.get("severity") == "error"]
         if not isinstance(validated, dict) or validated.get("name") != name:
-            raise PluginError(f"agy validation did not confirm {name}")
+            raise PluginError(f"agy cannot load {name}" + (f": {'; '.join(errors)}" if errors else ""))
+        for error in errors:
+            sys.stderr.write(f"agent-plugins: {name}: {error}\n")
         self.converted[key] = result
         return result
 
-    def inventory(self) -> dict[str, dict]:
+    def inventory(self) -> list[dict]:
+        if not self.local_root.is_dir():
+            return []  # listing would create the directory, also in a dry run
         rows = self.native.capture_json(["plugin", "list", "--json"])
-        if not isinstance(rows, list):
-            raise PluginError("expected an array from agy plugin list")
-        inventory = {}
-        for row in rows:
-            if not isinstance(row, dict) or not identifier(row.get("name")) or row["name"] in inventory:
-                raise PluginError("invalid or duplicate entry from agy plugin list")
-            inventory[row["name"]] = row
-        return inventory
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise PluginError("expected an array of objects from agy plugin list")
+        return rows
+
+    def listed(self, name: str) -> dict | None:
+        return next((row for row in self.inventory() if row.get("name") == name), None)
 
     def setup_builtin(self, spec: ClientSpec, options: Options, report: Report, admission: Callable[[], None]) -> None:
         # Google owns registration and refresh. agy has no marketplace enumeration or plugin update subcommand.
-        inventory = self.inventory()
         for name in active_refs(spec.selection.required, options.profiles):
             plugin = f"{name}@{spec.marketplace}"
             if not identifier(name):
                 raise PluginError("invalid Antigravity plugin name")
             target = self.local_root / name
-            if name in inventory:
-                row = inventory[name]
+            row = self.listed(name)
+            if row is not None:
                 if row.get("marketplace", row.get("source")) != spec.marketplace:
                     report.deferred.append(f"{plugin}: cannot establish the origin of the existing plugin, preserved")
                 continue
@@ -1706,22 +1718,20 @@ class AntigravityClient(LocalClient):
             if not options.dry_run:
                 admission()
                 self.native.capture(["plugin", "install", plugin], options.timeout)
-                inventory = self.inventory()
-                if name not in inventory:
+                row = self.listed(name)
+                if row is None:
                     raise PluginError(f"{plugin}: agy did not report the installed plugin")
                 action.applied = report.changed = True
-                row = inventory[name]
                 if row.get("marketplace", row.get("source")) != spec.marketplace:
                     report.deferred.append(f"{plugin}: agy did not confirm the installed marketplace")
 
     def verify(self, observed: Mapping[str, tuple[str, dict | None, bool]]) -> None:
-        inventory = self.inventory()
+        versions = {row.get("path"): row.get("version") for row in self.inventory()}
         for plugin, (kind, receipt, clean) in observed.items():
             if kind != "managed" or not clean or not receipt:
                 continue
-            name = plugin.split("@")[0]
-            entry = inventory.get(name, {})
-            if entry.get("path") != str(self.local_root / name) or entry.get("version") != receipt["version"]:
+            path = str(self.local_root / plugin.split("@")[0])
+            if path not in versions or versions[path] != receipt["version"]:
                 raise PluginError(f"agy did not discover {plugin} at the installed path and version")
 
 
@@ -1788,6 +1798,14 @@ class LocalRun:
                 self.report.deferred.append(f"{plugin}: {local[0].split(':', 1)[1]} occupies {location}; it is preserved")
             self.observed[plugin] = local
         return self.observed[plugin]
+
+    def from_another_source(self, origin: Origin, receipt: dict) -> bool:
+        if self.store.follows_selected_source or origin.same_source(receipt):
+            return False
+        plugin = receipt["plugin"]
+        self.report.failures.append(f"{self.options.client}: {plugin}: installed from {receipt['source']!r}, which differs from the selection "
+                                    f"{origin.source!r}; to switch, uninstall it with `agy plugin uninstall {plugin.split('@')[0]}` and run setup again")
+        return True
 
     def desired(self, name: str, marketplace: str) -> str:
         if not identifier(name):
@@ -1856,6 +1874,8 @@ class LocalRun:
             kind, receipt, clean = self.observe(name, spec.marketplace)
             if kind.startswith("occupied:") or (not bootstrap and kind == "managed" and origin.records(receipt)):
                 continue
+            if not bootstrap and receipt is not None and self.from_another_source(origin, receipt):
+                continue
             path = self.publication(checkout, name, plugin, installed=receipt is not None)
             if path is None:
                 continue
@@ -1918,7 +1938,8 @@ class LocalRun:
                 continue
             origin, marketplace_id = declared.get(marketplace) or (
                 Origin(marketplace, current["source"], current["ref"], tuple(current["sparse_paths"])), current["marketplace_id"])
-            groups.setdefault(origin, []).append((name, current, clean, marketplace_id))
+            if not self.from_another_source(origin, current):
+                groups.setdefault(origin, []).append((name, current, clean, marketplace_id))
         for origin, members in groups.items():
             try:
                 checkout = self.store.fetch(origin, self.options.timeout, self.scratch)
@@ -2105,15 +2126,17 @@ def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identit
             if kind.startswith("occupied:") or not clean:
                 raise PluginError(f"{plugin}: occupied or locally edited plugin directory, preserved")
             if receipt and not args.replace_marketplace:
-                if not Origin(market, source, registration.ref, ()).records(receipt):
+                if not Origin(market, source, registration.ref, ()).same_source(receipt):
                     raise PluginError(f"{plugin}: source mismatch, pass --replace-marketplace to switch")
                 if not args.force and receipt["version"] != candidate.version:
                     old, new = install_all.semver_key(receipt["version"] or ""), install_all.semver_key(candidate.version)
                     if old is None or new is None or new < old:
                         raise PluginError(f"{plugin}: downgrade or incomparable version requires --force")
-        run.run(checkout, replace=args.replace_marketplace, force=args.force)
-    for action in report.actions:
-        install_all.log(f"antigravity: {action.operation} {action.resource}")
+        try:
+            run.run(checkout, replace=args.replace_marketplace, force=args.force)
+        finally:
+            for action in report.actions:
+                install_all.log(f"antigravity: {action.operation} {action.resource}")
     if report.failures or report.deferred:
         raise PluginError(", ".join(report.failures + report.deferred))
     if not report.actions:
@@ -2208,17 +2231,11 @@ def emit(report: Report, args: argparse.Namespace) -> None:
                     "outcome": "passed" if action.applied else "failed", "before": None, "after": None}
             out.write("UPDATE_ALL_ITEM " + json.dumps(item, separators=(",", ":")) + "\n")
 
-    def completed(cursor: bool) -> int:
-        return sum(1 for a in report.actions if a.applied and (a.client == "cursor") == cursor and a.operation in {"update-plugin", "refresh-marketplace"})
-
-    if args.client == ["antigravity"]:
-        updates = f"{completed(False)} Antigravity plugin copy update(s) completed"
-    elif "cursor" not in args.client:
-        updates = f"{completed(False)} native plugin update command(s) completed"
-    elif len(args.client) == 1:
-        updates = f"{completed(True)} Cursor plugin copy update(s) completed"
-    else:
-        updates = f"{completed(False)} native plugin update command(s) and {completed(True)} Cursor plugin copy update(s) completed"
+    updates = " and ".join(
+        f"{sum(a.applied and a.client in clients and a.operation in {'update-plugin', 'refresh-marketplace'} for a in report.actions)} {label}"
+        for clients, label in ((NATIVE_COMMAND, "native plugin update command(s)"), (("cursor",), "Cursor plugin copy update(s)"),
+                               (("antigravity",), "Antigravity plugin copy update(s)"))
+        if any(client in clients for client in args.client)) + " completed"
     detail = f"{updates}; {len(report.deferred)} item(s) deferred; {len(report.failures)} failure(s)"
     reason = (report.failures or report.deferred or [None])[0]
     if reason:
@@ -2270,7 +2287,8 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
             options = Options(client, platform, profiles, args.update, args.dry_run, args.verify_only, args.timeout_seconds)
             if client in ("cursor", "antigravity"):
                 agy = shutil.which("agy") if client == "antigravity" else None
-                if client == "antigravity" and not manifest.client_specs(client, platform):
+                receipts = client == "antigravity" and args.update and (home / ".gemini/config/plugins" / LOCAL_LEDGER).is_file()
+                if client == "antigravity" and not receipts and not manifest.client_specs(client, platform):
                     continue
                 if not (agy if client == "antigravity" else cursor_present(home, os.environ)):
                     (report.deferred if args.defer_missing_client else report.failures).append(f"{client}: missing client")
