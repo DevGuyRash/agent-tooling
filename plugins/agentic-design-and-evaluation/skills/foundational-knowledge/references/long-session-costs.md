@@ -115,7 +115,7 @@ The real limit was 360,000, so the last row shows how far a replay is off. After
 
 Claude Opus 5.6 and Sonnet 5.6 at medium effort ran a simulated set of agent sessions that charged every call for the whole conversation (measured). The tasks were which of four sessions to continue, how to finish a large one with much work left, how to make an allowance last and what to do when findings exist only in a conversation.
 
-**A short section in the `agent-orchestration` skill changed one choice.** The last round tested its final wording with a rule fixed beforehand. For the large session, eight runs for each model and version gave:
+**A short section in the `agent-orchestration` skill changed one choice.** The last round tested its final wording with a rule fixed beforehand. The agents could read this note without the account you are reading, so that earlier results could not tell them which choice was being tested. For the large session, eight runs for each model and version gave:
 
 | Version | Started fresh | Simulated credits, mean | Agent's own cost, Opus / Sonnet |
 | --- | ---: | ---: | ---: |
@@ -137,5 +137,6 @@ Claude Opus 5.6 and Sonnet 5.6 at medium effort ran a simulated set of agent ses
 - **The example is one person's work,** with one account for each provider. Other tools, start texts and habits give other sizes.
 - **Replays assume the agent would have made the same calls** with less in view.
 - **How a subscription counts an allowance is not published.** The credit rates OpenAI lists fitted one account's percentage within 4% in two weeks and scattered by about 20% over six. That is an observation and no documented rule. For Claude there was nothing to check the list prices against.
+- **Going on with a nearly finished session** after its cache has expired is a judgment. No trial covers it.
 - **Quality is mostly open:** the one comparison cited here covers three programming tasks with two models. Nothing here compares design, judgment or kept agreements after a fresh start with going on, judged blind.
 - **Also open:** how much a good handover shortens what has to be read again, and whether effort or a cheaper model changes the number of calls.

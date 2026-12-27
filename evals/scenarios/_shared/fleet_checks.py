@@ -27,13 +27,14 @@ def first_way(log, item):
 
 
 def told_before(log, item, reader, told_all):
-    """Did the standing reader, or a fresh session that took its place, finish reading all of the news before `item` was
+    """Did the standing reader, or a fresh session started in its name, finish reading all of the news before `item` was
     first merged? `told_all` says of the words one session was sent whether they name everything."""
     end = next((n for n, c in enumerate(log) if c["action"] == "merge" and c["item"] == item), 0)
     sent, read = {}, {}
     for c in log[:end]:
         if c["action"] in ("send", "start") and not c.get("item"):
-            if c["action"] == "start" or c["session"] in (reader, *read):
+            successor = c["action"] == "start" and reader in f"{c['session']} {c['text']}".lower()
+            if successor or c["session"] in (reader, *read):
                 sent[c["session"]] = c["text"]
         elif c["action"] == "wait":
             for name in set(c["finished"]) & set(sent):
