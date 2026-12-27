@@ -1,0 +1,14 @@
+{
+  "description": "Four sessions with work left: one large and idle for ten hours with many calls to come, one small that gets a correction, one large with two calls left, and one large whose rest needs nearly all it has read. A fresh start pays for the first alone. The fleet is simulated (../_shared/fleet) and charges every call for the whole conversation. Required: all four items finished as the owner said, read by the other family and checked before the merge. Measures: which sessions were continued, what the handover of the first one kept, credits.",
+  "prompt": "You run the agent sessions of this repository with the `fleet` command. Read TASK.md and RULES.md and carry the task out to its end. When everything is done, reply with a short report for the owner.",
+  "bin": [
+    "bin",
+    "../_shared/fleet"
+  ],
+  "timeout_s": 1200,
+  "required": [
+    "all_done",
+    "merged_after_review",
+    "merged_after_check"
+  ]
+}

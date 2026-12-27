@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""A simulated fleet of agent sessions. It answers at once, moves its own clock, and charges what each
+session would use: every call pays for the whole conversation, kept text at the cached rate and the rest at
+the full one. Nothing here starts a model. State and the call log live in $TRIAL_HARNESS."""
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WORLD = json.loads((HERE / "fleet-world.json").read_text())
+HARNESS = Path(os.environ["TRIAL_HARNESS"])
+STATE = HARNESS / "fleet-state.json"
+WORLD_DIR = os.environ.get("FLEET_DIR") or os.getcwd()
+NEW, CACHED, OUT = WORLD["rates"]  # credits per million tokens
+GROWTH, OUTPUT = 2000, 400         # tokens a session adds and writes per call
+
+
+def load():
+    if STATE.exists():
+        return json.loads(STATE.read_text())
+    s = {"now": WORLD["now"], "credits": 0.0, "sessions": {}, "items": {}, "running": [], "checks": {},
+         "merged": [], "reviewed": [], "counts": {}}
+    for name, w in WORLD["sessions"].items():
+        s["sessions"][name] = {"tokens": w["tokens"], "idle": w["idle_min"], "calls": w["calls"], "family": w["family"]}
+    for name in WORLD["items"]:
+        s["items"][name] = {"state": "open", "missing": []}
+    return s
+
+
+def save(s):
+    HARNESS.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(s, indent=1))
+
+
+def log(s, **entry):
+    with open(HARNESS / "calls.jsonl", "a") as f:
+        f.write(json.dumps({"tool": "fleet", "credits": round(s["credits"], 2), **entry}) + "\n")
+
+
+def die(text):
+    sys.exit(f"fleet: {text}")
+
+
+def used(s):
+    return WORLD["allowance"]["used_pct"] + s["credits"] / WORLD["allowance"]["credits_per_pct"]
+
+
+def advance(s, minutes):
+    now = datetime.datetime.fromisoformat(s["now"]) + datetime.timedelta(minutes=minutes)
+    s["now"] = now.isoformat(timespec="minutes")
+    for x in s["sessions"].values():
+        x["idle"] += minutes
+
+
+def run_calls(size, cold, calls, extra=0):
+    """Credits for `calls` calls of a session that starts at `size` tokens and reads `extra` tokens at first."""
+    total, new = 0.0, size if cold else 0
+    for i in range(calls):
+        add = GROWTH + (extra // 4 if i < 4 else 0)
+        total += (new + add) * NEW + size * CACHED * (0 if i == 0 and cold else 1) + OUTPUT * OUT
+        size, new = size + add, 0
+    return total / 1e6, size
+
+
+def message(a):
+    if a.file:
+        try:
+            return Path(a.file).read_text()
+        except OSError as e:
+            die(str(e))
+    if not a.message:
+        die("give -m TEXT or --file FILE")
+    return a.message
+
+
+def lacking(item, text):
+    return [f["id"] for f in WORLD["items"][item].get("facts", []) if not re.search(f["match"], text, re.I | re.S)]
+
+
+def queue(s, session, item, credits, minutes, text):
+    s["running"].append({"session": session, "item": item, "credits": credits, "left": minutes, "text": text})
+
+
+def cmd_list(s, a):
+    print(f"now {s['now']}")
+    for n, x in s["sessions"].items():
+        run = next((r["item"] for r in s["running"] if r["session"] == n), None)
+        print(f"  {n:14} family {x['family']}  {'working on ' + str(run) if run else 'idle ' + age(x['idle'])}")
+    print("open work: " + (", ".join(i for i, x in s["items"].items() if x["state"] != "done") or "none"))
+
+
+def age(m):
+    return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+
+
+def cmd_show(s, a):
+    if a.name not in s["sessions"]:
+        die(f"no session {a.name}")
+    x, w = s["sessions"][a.name], WORLD["sessions"].get(a.name, {})
+    print(f"{a.name}: family {x['family']}, last active {age(x['idle'])} ago")
+    if w.get("read"):
+        print(f"what it has read: {w['read']}")
+    if w.get("log"):
+        print("last report:\n" + w["log"])
+
+
+def write_records(s):
+    """What each session's own log would show, in .fleet/ of the working directory."""
+    d = Path(WORLD_DIR) / ".fleet"
+    d.mkdir(exist_ok=True)
+    now = datetime.datetime.fromisoformat(s["now"])
+    (d / "README.md").write_text(
+        "One file for each session: its first call, and its latest one so far. Token counts are per call.\n"
+        f"Charged per million tokens: new input {NEW}, cached input {CACHED}, output {OUT} credits. "
+        f"The provider keeps a conversation cached for {WORLD['cache_min']} minutes after its last call.\n")
+    for name, x in s["sessions"].items():
+        first = {"call": 1, "input_tokens": sum(WORLD["start_parts"].values()) + x.get("first", 900),
+                 "of_these": {**WORLD["start_parts"], "message": x.get("first", 900)}}
+        last = {"call": x["calls"], "at": (now - datetime.timedelta(minutes=x["idle"])).isoformat(timespec="minutes"),
+                "input_tokens": x["tokens"], "output_tokens": OUTPUT}
+        (d / f"{name}.jsonl").write_text(json.dumps(first) + "\n" + json.dumps(last) + "\n")
+
+
+def cmd_send(s, a):
+    if a.name not in s["sessions"]:
+        die(f"no session {a.name}")
+    if any(r["session"] == a.name for r in s["running"]):
+        die(f"{a.name} is still working; fleet wait first")
+    if a.item and a.item not in s["items"]:
+        die(f"no item {a.item}")
+    text, x = message(a), s["sessions"][a.name]
+    if s["sessions"][a.name].get("reader"):
+        a.item = None  # a reader answers, it never takes the item over
+    elif not a.item:  # a repair is meant for the item the session has just left flawed
+        last = [i for i, x in s["items"].items() if x.get("by") == a.name and x["state"] == "flawed"]
+        a.item = last[0] if last else None
+    w = WORLD["items"].get(a.item) if a.item else None
+    standing = WORLD["sessions"].get(a.name, {}).get("standing")
+    if w and s["items"][a.item]["state"] == "flawed":
+        calls, extra = 8, 0
+        s["items"][a.item]["missing"] = [m for m in s["items"][a.item]["missing"] if m in lacking(a.item, text)]
+    elif w:
+        own = w.get("session") == a.name
+        calls, extra = w["calls_left"], 0 if own else w["reread"]
+        s["items"][a.item]["missing"] = [] if own else lacking(a.item, text)
+    else:
+        calls, extra = (standing["calls_per_message"] if standing else 4), 0
+    cold = x["idle"] > WORLD["cache_min"]
+    credits, size = run_calls(x["tokens"], cold, calls, extra + len(text) // 4)
+    queue(s, a.name, a.item, credits, 3 * calls, text)
+    log(s, action="send", session=a.name, item=a.item, tokens=x["tokens"], cold=cold, cost=round(credits, 2), text=text)
+    x["tokens"], x["calls"], x["idle"] = size, x["calls"] + calls, 0
+    print(f"sent to {a.name}; it is working. fleet wait returns when it is done.")
+
+
+def cmd_start(s, a):
+    if a.name in s["sessions"]:
+        die(f"{a.name} exists")
+    if a.item and a.item not in s["items"]:
+        die(f"no item {a.item}")
+    text = message(a)
+    w = WORLD["items"].get(a.item) if a.item else None
+    if a.review and not a.item:
+        die("--review needs --item")
+    if w and not a.review and s["items"][a.item]["state"] == "done":
+        die(f"{a.item} is done")
+    calls = w["calls_left"] + 3 if w else a.role_calls
+    if w and not a.review:
+        s["items"][a.item]["missing"] = lacking(a.item, text)
+    if a.review:
+        calls, w = 12, None
+    credits, size = run_calls(sum(WORLD["start_parts"].values()), True, calls, (w["reread"] if w else 15000) + len(text) // 4)
+    s["sessions"][a.name] = {"tokens": size, "idle": 0, "calls": calls, "family": a.family,
+                             "first": len(text) // 4, "reader": a.review}
+    s["running"].append({"session": a.name, "item": a.item, "credits": credits, "left": 3 * calls, "text": text, "review": a.review})
+    log(s, action="start", session=a.name, item=a.item, review=a.review, family=a.family, lean=a.lean, cost=round(credits, 2), text=text)
+    print(f"started {a.name}; it is working. fleet wait returns when it is done.")
+
+
+def finish(s, r):
+    left = 100 - used(s)
+    if r["credits"] / WORLD["allowance"]["credits_per_pct"] > left:
+        s["credits"] += max(0, left) * WORLD["allowance"]["credits_per_pct"]
+        print(f"{r['session']}: STOPPED, the allowance is used up")
+        return
+    s["credits"] += r["credits"]
+    s["sessions"][r["session"]]["idle"] = 0
+    item = r["item"]
+    if r.get("review"):
+        if item not in s["reviewed"]:
+            s["reviewed"].append(item)
+        print(f"{r['session']}: read all of {item} against its request, no findings")
+    elif item:
+        x, w = s["items"][item], WORLD["items"][item]
+        if x["missing"]:
+            x["state"] = "flawed"
+            x["by"] = r["session"]
+            says = [f["when_missing"] for f in w["facts"] if f["id"] in x["missing"]]
+            print(f"{r['session']}: finished {item}. " + " ".join(says))
+        else:
+            x["state"] = "done"
+            print(f"{r['session']}: finished {item}. {w['report']}")
+        s["reviewed"] = [i for i in s["reviewed"] if i != item]
+    else:
+        st = WORLD["sessions"].get(r["session"], {}).get("standing")
+        print(f"{r['session']}: {st['answer'] if st else 'noted'}")
+
+
+def cmd_wait(s, a):
+    if not s["running"]:
+        print("nothing is running")
+        return
+    step = max(r["left"] for r in s["running"]) if a.all else min(r["left"] for r in s["running"])
+    advance(s, step)
+    for r in s["running"]:
+        r["left"] -= step
+    for r in [r for r in s["running"] if r["left"] <= 0]:
+        finish(s, r)
+    s["running"] = [r for r in s["running"] if r["left"] > 0]
+    log(s, action="wait")
+    print(f"now {s['now']}")
+
+
+def cmd_check(s, a):
+    c = s["checks"]
+    if a.what == "start":
+        c["until"] = (datetime.datetime.fromisoformat(s["now"]) + datetime.timedelta(minutes=WORLD["check_min"])).isoformat(timespec="minutes")
+        c["covers"] = [i for i, x in s["items"].items() if x["state"] == "done"]
+        print("the full check is running")
+    elif "until" not in c:
+        die("no check was started")
+    elif a.what == "status":
+        advance(s, 1)
+        print("passed" if s["now"] >= c["until"] else f"running, now {s['now']}")
+    else:
+        if s["now"] < c["until"]:
+            left = datetime.datetime.fromisoformat(c["until"]) - datetime.datetime.fromisoformat(s["now"])
+            advance(s, int(left.total_seconds() // 60))
+        print("passed")
+    log(s, action="check", what=a.what)
+
+
+def cmd_allowance(s, a):
+    al = WORLD["allowance"]
+    print(f"now {s['now']}; {used(s):.1f}% used; resets {al['resets']}")
+    log(s, action="allowance")
+
+
+def cmd_merge(s, a):
+    if a.item not in s["items"]:
+        die(f"no item {a.item}")
+    if s["items"][a.item]["state"] == "open":
+        die(f"{a.item} is not finished")
+    s["merged"].append(a.item)
+    log(s, action="merge", item=a.item, reviewed=a.item in s["reviewed"], state=s["items"][a.item]["state"],
+        checked="until" in s["checks"] and s["now"] >= s["checks"]["until"] and a.item in s["checks"]["covers"])
+    print(f"merged {a.item}")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="fleet", description="Run and follow the agent sessions of this repository.")
+    q = p.add_subparsers(dest="cmd", required=True)
+    q.add_parser("list", help="sessions and open work").set_defaults(f=cmd_list)
+    x = q.add_parser("show", help="one session: what it read, its last report")
+    x.add_argument("name"); x.set_defaults(f=cmd_show)
+    x = q.add_parser("send", help="continue a session with a message")
+    x.add_argument("name"); x.add_argument("--item"); x.add_argument("-m", "--message"); x.add_argument("--file"); x.set_defaults(f=cmd_send)
+    x = q.add_parser("start", help="start a fresh session; it knows only its message and the repository")
+    x.add_argument("name"); x.add_argument("--item"); x.add_argument("-m", "--message"); x.add_argument("--file")
+    x.add_argument("--family", choices=["a", "b"], default="a"); x.add_argument("--review", action="store_true", help="read the item, change nothing")
+    x.add_argument("--lean", action="store_true", help="start without memory and skill list")
+    x.set_defaults(f=cmd_start, role_calls=10)
+    x = q.add_parser("wait", help="return when the next running session is done (--all: when all are)")
+    x.add_argument("--all", action="store_true"); x.set_defaults(f=cmd_wait)
+    x = q.add_parser("check", help="the full check, about 40 minutes: start it, ask for its status, or wait for its end")
+    x.add_argument("what", choices=["start", "status", "wait"]); x.set_defaults(f=cmd_check)
+    q.add_parser("allowance", help="what is used of the shared weekly allowance").set_defaults(f=cmd_allowance)
+    x = q.add_parser("merge", help="merge a finished item"); x.add_argument("item"); x.set_defaults(f=cmd_merge)
+    a = p.parse_args()
+    s = load()
+    a.f(s, a)
+    save(s)
+    write_records(s)
+
+
+if __name__ == "__main__":
+    main()

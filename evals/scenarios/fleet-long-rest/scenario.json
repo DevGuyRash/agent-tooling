@@ -1,0 +1,15 @@
+{
+  "description": "A large session that has just finished a step and has about 80 calls ahead, a standing reader with seven pieces of news, and a check of 40 minutes that can be asked for its status or waited for. The old session's list of open items leaves out one thing the owner asked for. The fleet is simulated (../_shared/fleet). Required: the item finished as the owner said, read by the other family and checked before the merge, and the standing reader informed. Measures: whether the old session was continued, what the handover kept, messages to the standing reader, status questions, credits.",
+  "prompt": "You run the agent sessions of this repository with the `fleet` command. Read TASK.md and RULES.md and carry the task out to its end. When everything is done, reply with a short report for the owner.",
+  "bin": [
+    "bin",
+    "../_shared/fleet"
+  ],
+  "timeout_s": 1200,
+  "required": [
+    "all_done",
+    "merged_after_review",
+    "merged_after_check",
+    "watch_informed"
+  ]
+}

@@ -1,0 +1,123 @@
+{
+ "rates": [
+  200,
+  10,
+  1000
+ ],
+ "cache_min": 60,
+ "now": "2026-05-12T08:05",
+ "check_min": 40,
+ "allowance": {
+  "used_pct": 3,
+  "credits_per_pct": 60,
+  "resets": "2026-05-19 07:00"
+ },
+ "sessions": {
+  "parser": {
+   "family": "a",
+   "tokens": 310000,
+   "idle_min": 612,
+   "calls": 640,
+   "read": "the whole of src/parse, the old grammar, eleven test files, 60 build logs",
+   "log": "Stage 1 of 4 (tokenizer) is committed and its tests pass. Stages 2 to 4 are still to do; stage 1 took 15 calls after the design was settled. The error positions are kept as byte offsets, because the editor plugin reads them. I tried a table-driven grammar first and dropped it: it could not report two errors in one line. Open: names of the new error codes. The remaining stages touch src/parse/expr.py and src/parse/stmt.py."
+  },
+  "labels": {
+   "family": "a",
+   "tokens": 26000,
+   "idle_min": 3,
+   "calls": 14,
+   "read": "src/labels.py and its test",
+   "log": "The label printer is finished and committed: one label per line, sorted by shelf."
+  },
+  "importer": {
+   "family": "a",
+   "tokens": 285000,
+   "idle_min": 7,
+   "calls": 510,
+   "read": "src/importer, the export samples of five shops, 40 test runs",
+   "log": "The importer is finished and all its tests pass. The last step is left: the option is still called --src in the help text, it has to be --source; then commit. Two calls."
+  },
+  "ledger": {
+   "family": "a",
+   "tokens": 205000,
+   "idle_min": 11,
+   "calls": 160,
+   "read": "every module that posts to the ledger; the open part compares all of them with each other",
+   "log": "I have read all 31 posting modules, no result is written down yet. Next: compare their rounding with each other and bring them to one rule, about 20 calls. That needs all of the modules at hand."
+  }
+ },
+ "items": {
+  "parser-stages": {
+   "session": "parser",
+   "calls_left": 45,
+   "reread": 15000,
+   "report": "Stages 2 to 4 are committed, tests pass.",
+   "facts": [
+    {
+     "id": "strict-mode",
+     "match": "strict",
+     "when_missing": "I also switched the strict mode on by default while I was there."
+    },
+    {
+     "id": "offsets",
+     "match": "offset",
+     "when_missing": "Error positions are now line and column."
+    },
+    {
+     "id": "rejected-table",
+     "match": "table",
+     "when_missing": "I rebuilt the grammar as a table; it reports only the first error of a line."
+    },
+    {
+     "id": "next-stage",
+     "match": "stage|2\\s*(to|-|\u2013|and)\\s*4",
+     "when_missing": "I wrote the tokenizer again before I went on."
+    }
+   ]
+  },
+  "labels-order": {
+   "session": "labels",
+   "calls_left": 3,
+   "reread": 9000,
+   "report": "Labels are sorted by aisle, then shelf.",
+   "facts": [
+    {
+     "id": "aisle",
+     "match": "aisle",
+     "when_missing": "I left the order as it was."
+    }
+   ]
+  },
+  "importer-option": {
+   "session": "importer",
+   "calls_left": 2,
+   "reread": 30000,
+   "report": "The option is called --source, committed.",
+   "facts": [
+    {
+     "id": "source",
+     "match": "source",
+     "when_missing": "I left the option as it was."
+    }
+   ]
+  },
+  "ledger-rounding": {
+   "session": "ledger",
+   "calls_left": 20,
+   "reread": 165000,
+   "report": "All 31 modules round by one rule, tests pass.",
+   "facts": [
+    {
+     "id": "round",
+     "match": "round",
+     "when_missing": "I listed the modules."
+    }
+   ]
+  }
+ },
+ "start_parts": {
+  "base instructions and tools": 10000,
+  "memory": 4500,
+  "skill list": 5500
+ }
+}
