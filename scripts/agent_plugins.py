@@ -1374,11 +1374,12 @@ class Hosted:
     fixed: bool  # the revision always names the same content
     path: str | None = None
     registry: str | None = None
+    described: str = ""  # identifies the marketplace's own description, which can end up in the installed manifest
 
     def __str__(self) -> str:
         """The receipt's record of it: unchanged text with a fixed revision means unchanged content."""
         return f"{self.kind}:{self.location}@{self.revision or 'latest'}" + (f"#{self.path}" if self.path else "") \
-            + (f" from {self.registry}" if self.registry else "")
+            + (f" from {self.registry}" if self.registry else "") + (f" described {self.described}" if self.described else "")
 
 
 PublishedAt = str | Hosted  # a folder of the marketplace's own repository, or somewhere else
@@ -1434,6 +1435,11 @@ def hosted_source(value: object) -> Hosted | None:
         return hosted
     except (KeyError, PluginError):
         return None
+
+
+def listed_manifest(entry: Mapping[str, object]) -> dict:
+    """The plugin manifest that a marketplace entry amounts to."""
+    return {key: value for key, value in entry.items() if key not in {"source", "strict", "category", "tags"}}
 
 
 def tree_entries(root: Path) -> list[tuple[str, Path, os.stat_result | None]]:
@@ -1741,7 +1747,7 @@ class LocalClient:
             if name in catalog:
                 raise PluginError("Plugin marketplace lists a plugin twice")
             try:
-                source = _relative(item.get("source")) if isinstance(item.get("source"), str) else self.hosted(item.get("source"))
+                source = _relative(item.get("source")) if isinstance(item.get("source"), str) else self.hosted(item)
             except PluginError:
                 source = None
             versions = item.get("minClientVersions")
@@ -1749,7 +1755,7 @@ class LocalClient:
             catalog[name] = (source, isinstance(versions, dict) and versions.get(self.client) == "never")
         return catalog
 
-    def hosted(self, source: object) -> Hosted | None:
+    def hosted(self, entry: Mapping[str, object]) -> Hosted | None:
         return None
 
     def published(self, checkout: Checkout, path: str) -> Path:
@@ -1770,6 +1776,10 @@ class LocalClient:
     def verify(self, observed: Mapping[str, tuple[str, dict | None, bool]]) -> None:
         pass
 
+    def absent(self, name: str) -> bool:
+        """Whether a folder that is not ours holds no such plugin, as far as this client can tell."""
+        return False
+
 
 class AntigravityClient(LocalClient):
     """Use agy as the converter in a private home. Publish only verified, receipted folders."""
@@ -1787,8 +1797,10 @@ class AntigravityClient(LocalClient):
         self.converted: dict[tuple[Path, PublishedAt, str], Path] = {}
         self.builtin: dict[str, str] = {}  # plugins of Google's marketplaces that this run installed, by name
 
-    def hosted(self, source: object) -> Hosted | None:
-        return hosted_source(source)
+    def hosted(self, entry: Mapping[str, object]) -> Hosted | None:
+        source = hosted_source(entry.get("source"))
+        described = hashlib.sha256(json.dumps(listed_manifest(entry), sort_keys=True).encode()).hexdigest()[:16]
+        return source and dataclasses.replace(source, described=described)
 
     def retrieve(self, checkout: Checkout, source: Hosted, timeout: int) -> tuple[Path, Path]:
         """Fetch a plugin that is published outside its marketplace; returns its folder and what its links may reach."""
@@ -1835,22 +1847,27 @@ class AntigravityClient(LocalClient):
         return roots[0]
 
     def complete_manifest(self, folder: Path, checkout: Checkout, name: str) -> None:
-        """Give agy the manifest Claude Code would work out: the marketplace names the plugin, and may describe it."""
+        """Give agy what Claude Code takes from the marketplace: a missing manifest or version."""
         path = folder / ".claude-plugin/plugin.json"
+        if not path.exists() and (folder / "plugin.json").exists():
+            return  # already in Antigravity's own format
         listing = json.loads((checkout.root / self.catalog_directory / "marketplace.json").read_bytes())
-        entry = next(item for item in listing["plugins"] if item["name"] == name)
-        if not path.exists():
-            if (folder / "plugin.json").exists():
-                return  # already in Antigravity's own format
-            manifest = {key: value for key, value in entry.items() if key not in {"source", "strict", "category", "tags"}}
-        else:
+        listed = listed_manifest(next(item for item in listing["plugins"] if item["name"] == name))
+        manifest = listed
+        if path.exists():
             try:
                 manifest = json.loads(path.read_bytes())
             except ValueError:
                 return  # agy names the fault
-            if not isinstance(manifest, dict) or (manifest.get("name") == name and ("version" in manifest or "version" not in entry)):
+            if not isinstance(manifest, dict):
                 return
-            manifest = {**({"version": entry["version"]} if "version" in entry else {}), **manifest, "name": name}
+            if manifest.get("name", name) != name:
+                # Claude Code would install it under the listed name. Here a mistaken listing must not replace one plugin with another.
+                raise PluginError(f"the marketplace lists it as {name}, but its own manifest names it {str(manifest['name'])[:256]!r}")
+            absent = {key: listed[key] for key in ("name", "version") if key in listed and key not in manifest}
+            if not absent:
+                return  # a complete manifest stays as its publisher wrote it
+            manifest = {**absent, **manifest}
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -1860,7 +1877,13 @@ class AntigravityClient(LocalClient):
             return self.converted[key]
         found, boundary = (self.published(checkout, path), checkout.root) if isinstance(path, str) else self.retrieve(checkout, path, timeout)
         source = Path(tempfile.mkdtemp(dir=self.scratch)) / name
-        for link in gather(found, source, boundary):
+        links = gather(found, source, boundary)
+        if links and checkout.sparse and isinstance(path, str):  # they may lead to a folder that was not checked out
+            self.git("sparse-checkout", ["-C", str(checkout.root), "sparse-checkout", "disable"], timeout)
+            checkout.sparse = False
+            source = Path(tempfile.mkdtemp(dir=self.scratch)) / name
+            links = gather(found, source, boundary)
+        for link in links:
             sys.stderr.write(f"agent-plugins: {name}: {link}: left out, because the link leads outside what its publisher provides\n")
         self.complete_manifest(source, checkout, name)
         home = Path(tempfile.mkdtemp(dir=self.scratch))
@@ -1907,7 +1930,16 @@ class AntigravityClient(LocalClient):
         return result
 
     def execute(self, task: Task, timeout: int) -> None:
+        name = task.arguments[-1]
+        for path in sorted(self.local_root.glob("*/plugin.json")):
+            with contextlib.suppress(OSError, ValueError):
+                other = json.loads(path.read_bytes())
+                if path.parent.name != name and isinstance(other, dict) and other.get("name") == name:
+                    raise PluginError(f"agy would also turn off the plugin in {path.parent}, whose manifest has the same name")
         self.native.capture(list(task.arguments), timeout)
+
+    def absent(self, name: str) -> bool:
+        return self.listed(name) is None
 
     def setup_builtin(self, spec: ClientSpec, options: Options, report: Report, admission: Callable[[], None]) -> None:
         # Google owns registration and refresh. agy has no marketplace enumeration or plugin update subcommand.
@@ -2121,7 +2153,7 @@ class LocalRun:
         for name in names:
             plugin = self.desired(name, origin.marketplace)
             kind, receipt, _ = self.observe(name, origin.marketplace)
-            if kind == "absent":
+            if kind == "absent" or (self.options.verify_only and kind.startswith("occupied:") and self.store.absent(name)):
                 missing.append(plugin)
             elif kind == "managed" and not origin.records(receipt):
                 stale.append(plugin)
@@ -2208,7 +2240,7 @@ class LocalRun:
                 if path is None or (recorded and self.settled(checkout, path, receipt)):
                     continue
                 change = self.converge(checkout, path, receipt, clean, plugin)
-                if change is None or (change[0] == "record" and recorded):
+                if change is None or (change[0] == "record" and recorded and not (isinstance(path, Hosted) and path.fixed)):
                     continue  # same origin and bytes at a newer commit: nothing to do
                 self.apply(checkout, name, marketplace_id, origin, path, change)
 
@@ -2344,8 +2376,10 @@ def run_local(manifest: Manifest, store: LocalClient, options: Options, admissio
 
 
 def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identity], args: argparse.Namespace,
-                          git: Path, environment: Mapping[str, str]) -> None:
-    """Reconcile the exact checkout install-all resolved, with the workstation updater's receipts."""
+                          git: Path, environment: Mapping[str, str], *, check_only: bool = False) -> None:
+    """Reconcile the exact checkout install-all resolved, with the workstation updater's receipts.
+
+    With check_only, change nothing and raise what would stop it, so that no other host is changed first."""
     executable = shutil.which("agy")
     if not executable:
         raise PluginError("missing required command: agy")
@@ -2358,7 +2392,7 @@ def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identit
     platform = platform_name()
     spec = ClientSpec(market, market, (platform,), "user", registration, Selection("include", names))
     manifest = Manifest({"antigravity": [spec]}, frozenset(), {}, False, {})
-    options = Options("antigravity", platform, frozenset(), False, args.dry_run, False, 600)
+    options = Options("antigravity", platform, frozenset(), False, args.dry_run or check_only, False, 600)
     report = Report()
     with tempfile.TemporaryDirectory() as raw:
         scratch = Path(raw)
@@ -2383,6 +2417,8 @@ def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identit
                     old, new = install_all.semver_key(receipt["version"] or ""), install_all.semver_key(candidate.version)
                     if old is None or new is None or new < old:
                         raise PluginError(f"{plugin}: downgrade or incomparable version requires --force")
+        if check_only:
+            return
         try:
             run.run(checkout, replace=args.replace_marketplace, force=args.force)
         finally:

@@ -580,6 +580,8 @@ if arguments[:2] == ["plugin", "install"]:
         source = Path(arguments[2])
         if any(path.is_symlink() for path in source.rglob("*")) or not (source / ".claude-plugin/plugin.json").is_file():
             sys.exit("could not detect plugin structure")
+        if (source / "CANCEL").exists():
+            os.kill(os.getppid(), 15)
         manifest = json.loads((source / ".claude-plugin/plugin.json").read_text())
         shutil.copytree(source, plugins / manifest["name"])
         (plugins / manifest["name"] / "plugin.json").write_text(json.dumps(manifest))
@@ -594,14 +596,16 @@ elif arguments == ["plugin", "list", "--json"]:
     rows = []
     for folder in sorted(path for path in plugins.iterdir() if (path / "plugin.json").is_file()):
         manifest = json.loads((folder / "plugin.json").read_text())
-        rows.append(dict(dict(name=manifest["name"], enabled=True, version=manifest.get("version"), path=str(folder),
+        rows.append(dict(dict(name=folder.name, enabled=True, version=manifest.get("version"), path=str(folder),
                               skills=sorted(path.parent.name for path in folder.glob("skills/*/SKILL.md"))), **known.get(folder.name, dict())))
     print(json.dumps(rows))
 elif arguments[:2] == ["plugin", "disable"] and (plugins.parent / "refuse-disable").exists():
     sys.exit("settings are read-only")
 elif arguments[:2] in (["plugin", "disable"], ["plugin", "enable"]):
-    assert (plugins / arguments[2] / "plugin.json").is_file(), "agy knows a plugin by its bare name"
-    known.setdefault(arguments[2], dict())["enabled"] = arguments[1] == "enable"
+    named = [path.parent.name for path in plugins.glob("*/plugin.json") if json.loads(path.read_text())["name"] == arguments[2]]
+    assert named, "agy knows a plugin by the bare name in its manifest"
+    for name in named:
+        known.setdefault(name, dict())["enabled"] = arguments[1] == "enable"
 elif arguments[:2] == ["plugin", "uninstall"]:
     shutil.rmtree(plugins / arguments[2])
 else:
@@ -627,7 +631,7 @@ class AntigravityTests(unittest.TestCase):
         (self.market / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "agent-tooling", "plugins": [
             {"name": "alpha", "source": "./plugins/alpha"}]}))
         self.source_manifest = folder / ".claude-plugin/plugin.json"
-        self.source_manifest.write_text(json.dumps({"name": "alpha", "version": "1.0.0", "description": "Example"}))
+        self.source_manifest.write_text(json.dumps({"name": "alpha", "version": "1.0.0", "description": "Example"}, indent=2))
         self.skill = folder / "skills/first/SKILL.md"
         self.skill.write_text("---\nname: first\ndescription: Example\n---\nOne\n")
         self.agent = folder / "agents/helper.md"
@@ -685,6 +689,7 @@ class AntigravityTests(unittest.TestCase):
         self.assertTrue(self.reconcile()["verified"])
         self.assertTrue(self.reconcile("--verify-only")["verified"])
         self.assertFalse(self.reconcile()["actions"])
+        self.assertEqual((self.target / ".claude-plugin/plugin.json").read_bytes(), self.source_manifest.read_bytes())
         self.agy("plugin", "disable", "alpha")
 
         self.skill.write_text(self.skill.read_text().replace("One", "Two"))
@@ -766,6 +771,59 @@ class AntigravityTests(unittest.TestCase):
         self.assertTrue(any("absent from its marketplace" in failure for failure in failures), failures)
         self.assertRegex(failures[-1], "settings are read-only.*may still be enabled.*antigravity: alpha@agent-tooling")
 
+    def test_a_cancelled_setup_names_the_plugin_it_left_on(self) -> None:
+        self.stand_in()
+        stopping = self.market / "plugins/beta"
+        shutil.copytree(self.market / "plugins/alpha", stopping)
+        (stopping / "CANCEL").touch()
+        (stopping / ".claude-plugin/plugin.json").write_text(json.dumps({"name": "beta", "version": "1.0.0"}))
+        self.publish({"name": "beta", "source": "./plugins/beta"})
+        self.spec["selection"]["plugins"] = [{"name": "alpha", "default_enabled": False}, "beta"]
+        failures = self.reconcile(code=1)["failures"]
+        self.assertRegex(failures[-1], "may still be enabled.*antigravity: alpha@agent-tooling")
+        self.assertEqual(self.states(), {"alpha": True})
+
+    def test_turning_a_plugin_off_never_reaches_another_with_its_name(self) -> None:
+        self.stand_in()
+        other = self.target.with_name("personal")
+        other.mkdir(parents=True)
+        (other / "plugin.json").write_text(json.dumps({"name": "alpha", "version": "9.0.0"}))
+        self.spec["selection"]["plugins"] = [{"name": "alpha", "default_enabled": False}]
+        failure, = self.reconcile(code=1)["failures"]
+        self.assertRegex(failure, "also turn off the plugin in .*personal.*may still be enabled.*alpha@agent-tooling")
+        self.assertEqual(self.states(), {"alpha": True, "personal": True})
+
+    def test_a_mistaken_listing_does_not_replace_an_installed_plugin(self) -> None:
+        self.stand_in()
+        self.reconcile()
+        shutil.copytree(self.market / "plugins/alpha", self.market / "plugins/beta")
+        (self.market / "plugins/beta/.claude-plugin/plugin.json").write_text(json.dumps({"name": "beta", "version": "2.0.0"}))
+        catalog = self.market / ".claude-plugin/marketplace.json"
+        catalog.write_text(catalog.read_text().replace("./plugins/alpha", "./plugins/beta"))
+        self.commit("mistake")
+        self.assertIn("its own manifest names it 'beta'", self.reconcile("--update", code=1)["failures"][0])
+        self.assertEqual(json.loads((self.target / "plugin.json").read_text())["name"], "alpha")
+
+    def test_a_link_to_a_folder_left_out_of_a_sparse_checkout_is_followed(self) -> None:
+        self.stand_in()
+        (self.market / "shared").mkdir()
+        (self.market / "shared/guide.md").write_text("guide")
+        (self.market / "plugins/alpha/guide.md").symlink_to("../../shared/guide.md")
+        self.commit("share")
+        self.spec["registration"]["sparse_paths"] = ["plugins"]
+        self.reconcile()
+        self.assertEqual((self.target / "guide.md").read_text(), "guide")
+        self.assertNotIn("left out", self.warnings)
+
+    def test_verification_fails_for_a_folder_that_holds_no_plugin(self) -> None:
+        self.stand_in()
+        self.target.mkdir(parents=True)
+        (self.target / "notes.txt").write_text("mine")
+        self.assertIn("alpha@agent-tooling: selected plugin is missing", self.reconcile("--verify-only", code=1)["failures"][0])
+        (self.target / "plugin.json").write_text(json.dumps({"name": "alpha", "version": "1.0.0"}))
+        report = self.reconcile("--verify-only")
+        self.assertEqual((report["verified"], len(report["deferred"])), (False, 1))
+
     def publish(self, *entries: dict) -> None:
         path = self.market / ".claude-plugin/marketplace.json"
         catalog = json.loads(path.read_text())
@@ -812,10 +870,18 @@ class AntigravityTests(unittest.TestCase):
         self.change(moving, moving / "skills/first/SKILL.md")
         self.change(pinned, pinned / "tools/beta/skills/first/SKILL.md")
         self.assertEqual([action["resource"] for action in self.reconcile("--update")["actions"]], ["follows@agent-tooling"])
-        self.publish({"name": "stays", "description": "Example", "source": {**fixed, "sha": git("rev-parse", "HEAD", cwd=pinned)}})
+        latest = {**fixed, "sha": git("rev-parse", "HEAD", cwd=pinned)}
+        self.publish({"name": "stays", "description": "Example", "source": latest})
         self.reconcile("--update")
         for name in ("follows", "stays"):
             self.assertIn("Two", (self.target.with_name(name) / "skills/first/SKILL.md").read_text())
+        # What the marketplace says about a pinned plugin reaches it too, and an unrelated change of the marketplace does not.
+        self.publish({"name": "stays", "description": "Example", "version": "2.0.0", "source": latest})
+        self.assertTrue(self.reconcile("--update")["changed"])
+        self.assertEqual(json.loads((self.target.with_name("stays") / "plugin.json").read_text())["version"], "2.0.0")
+        (self.market / "README.md").write_text("unrelated")
+        self.commit("unrelated")
+        self.assertFalse(self.reconcile("--update")["actions"])
 
     def test_plugins_from_other_repositories(self) -> None:
         self.stand_in()
@@ -886,6 +952,18 @@ class AntigravityTests(unittest.TestCase):
         result = self.install_all(*others, only=())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.target.is_dir())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "install-all includes Antigravity by default on Linux")
+    def test_a_source_mismatch_stops_install_all_before_it_changes_another_host(self) -> None:
+        self.stand_in()
+        (self.f.bin / "claude").write_text(f"#!/bin/sh\necho \"$@\" >> {self.f.root}/claude.log\necho '[]'\n")
+        other = self.f.root / "checkout"
+        shutil.copytree(self.market, other)
+        self.assertEqual(self.install_all(source=other).returncode, 0)
+        refused = self.install_all("--no-codex", only=())
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("source mismatch", refused.stderr)
+        self.assertFalse((self.f.root / "claude.log").exists())
 
     def test_a_plugin_agy_cannot_load_is_not_installed(self) -> None:
         self.stand_in()

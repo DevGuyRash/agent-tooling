@@ -982,13 +982,14 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
         log("all selected plugins are current")
 
 
-def install_antigravity(root: Path, plugins: Mapping[str, Identity], args: argparse.Namespace, git: Path, environment: Mapping[str, str]) -> None:
+def install_antigravity(root: Path, plugins: Mapping[str, Identity], args: argparse.Namespace, git: Path, environment: Mapping[str, str], *,
+                        check_only: bool = False) -> None:
     if __package__:
         from . import agent_plugins
     else:
         import agent_plugins
     try:
-        agent_plugins.bootstrap_antigravity(root, plugins, args, git, environment)
+        agent_plugins.bootstrap_antigravity(root, plugins, args, git, environment, check_only=check_only)
     except agent_plugins.PluginError as exc:
         raise InstallError(str(exc)) from exc
 
@@ -1011,6 +1012,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             with contextlib.nullcontext() if args.dry_run else lifecycle_lock():
                 native = {host: plugins for host, plugins in selected.items() if host != "antigravity"}
                 if any(native.values()):
+                    if selected.get("antigravity"):  # a source mismatch or an occupied folder there must stop the run before anything changes
+                        install_antigravity(root, selected["antigravity"], args, public_git, environment, check_only=True)
                     install_native(root, native, args, environment)
                 if selected.get("antigravity"):
                     install_antigravity(root, selected["antigravity"], args, public_git, environment)
