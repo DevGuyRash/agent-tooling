@@ -92,7 +92,7 @@ class InstallerScopeProcessTests(unittest.TestCase):
             for name in ('codex','claude'):
                 path=binary/name;path.write_text(f'#!{sys.executable}\n'+FAKE);path.chmod(0o755)
             env={**os.environ,'PATH':str(binary)+os.pathsep+os.environ['PATH'],'FIXTURE_ROOT':str(root),'CLAUDE_CONFIG_DIR':str(profile),'CODEX_HOME':str(root/'codex-profile'),'XDG_STATE_HOME':str(root/'state'),'FAULT':fault}
-            argv=[str(repo/'scripts/install-all'),'--source',str(repo),'--include','target','--claude-scope',scope]
+            argv=[str(repo/'scripts/install-all'),'--no-agy','--source',str(repo),'--include','target','--claude-scope',scope]
             if claude_only:argv+=['--claude-only']
             if force:argv+=['--force']
             if dry:argv+=['--dry-run']

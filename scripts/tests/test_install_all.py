@@ -564,7 +564,7 @@ class InstallAllTests(unittest.TestCase):
             "CODEX_HOME": str(temp_root / "codex-profile"),
         }
         proc = subprocess.run(
-            [str(install_all), *args],
+            [str(install_all), "--no-agy", *args],
             cwd=repo_root,
             env=env,
             capture_output=True,
@@ -858,7 +858,7 @@ class InstallAllTests(unittest.TestCase):
                 "AGENT_TOOLING_FAKE_CLI_LOG": str(log_path),
                 "AGENT_TOOLING_FAKE_VERSION": visualization["version"],
             }
-            command = [str(INSTALL_ALL), "--source", str(REPO_ROOT), "--include", "visualization"]
+            command = [str(INSTALL_ALL), "--no-agy", "--source", str(REPO_ROOT), "--include", "visualization"]
 
             first = subprocess.run(command, cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False)
             self.assertEqual(0, first.returncode, first.stdout + first.stderr)

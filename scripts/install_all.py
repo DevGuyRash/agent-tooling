@@ -101,6 +101,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--no-codex", action="store_true")
     parser.add_argument("--no-claude", action="store_true")
+    parser.add_argument("--no-agy", "--no-antigravity", action="store_true", help="Leave Antigravity out; without this it is included on Linux when agy is on PATH.")
     parser.add_argument("--no-sparse", action="store_true")
     parser.add_argument("--replace-marketplace", action="store_true")
     parser.add_argument("--force", action="store_true", help="Reinstall every selected plugin, including downgrades and installed content that changed after its receipt. Edited Antigravity copies are always kept.")
@@ -110,8 +111,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args.ref_requested = args.ref is not None
     if args.ref is None:
         args.ref = "main"
-    if args.agy_only and (args.codex_only or args.claude_only):
-        parser.error("--agy-only cannot be combined with another host-only option")
+    if args.agy_only and (args.codex_only or args.claude_only or args.no_agy):
+        parser.error("--agy-only cannot be combined with --no-agy or another host-only option")
     if args.codex_only and args.claude_only:
         parser.error("--codex-only and --claude-only are mutually exclusive")
     # Native project/local installs record process cwd as projectPath, even
@@ -119,10 +120,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args.claude_project_path = Path.cwd().resolve() if args.claude_scope != "user" else None
     if args.claude_scope not in {"user", "project", "local"}:
         parser.error("--claude-scope must be user, project, or local")
-    args.codex = not args.no_codex and not args.claude_only
-    args.claude = not args.no_claude and not args.codex_only
-    if not args.agy_only and not args.codex and not args.claude:
-        parser.error("nothing to install: both Codex and Claude Code are disabled")
+    args.codex = not (args.no_codex or args.claude_only or args.agy_only)
+    args.claude = not (args.no_claude or args.codex_only or args.agy_only)
+    args.antigravity = args.agy_only or (not (args.no_agy or args.codex_only or args.claude_only)
+                                         and sys.platform.startswith("linux") and shutil.which("agy") is not None)
+    if not (args.codex or args.claude or args.antigravity):
+        parser.error("nothing to install: every host is disabled or absent")
     return args
 
 
@@ -252,7 +255,7 @@ def select(catalogs: Mapping[str, Mapping[str, Identity]], args: argparse.Namesp
     for label, values in (("--include", includes), ("--exclude", excludes)):
         misses = [pattern for pattern in values if not any(fnmatch.fnmatchcase(name, pattern) for name in all_names)]
         if misses:
-            hosts = " or ".join({"claude": "Claude Code", "agy_only": "Antigravity", "codex": "Codex"}[host] for host in enabled)
+            hosts = " or ".join({"claude": "Claude Code", "antigravity": "Antigravity", "codex": "Codex"}[host] for host in enabled)
             raise InstallError(f"{label} pattern(s) matched no {hosts} plugins: {', '.join(misses)}")
     selected: dict[str, dict[str, Identity]] = {}
     for host, catalog in enabled.items():
@@ -902,6 +905,95 @@ def selected_agent_plan(root: Path, selected: Mapping[str, Identity], args: argp
     return agent_install.plan_many(home, owners)
 
 
+def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], args: argparse.Namespace, environment: Mapping[str, str]) -> None:
+    """Install the selected plugins through Codex and Claude Code, then verify and record them."""
+    receipt_file = receipt_path()
+    receipt = read_receipt(receipt_file)
+    plans: list[HostPlan] = []
+    codex_state = None
+    kept: dict[str, Identity] = {}  # the receipt identities of plugins left as installed
+    for host, plugins in selected.items():
+        if not plugins:
+            continue
+        command_name = "claude" if host == "claude" else "codex"
+        command = shutil.which(command_name)
+        if command is None:
+            raise InstallError(f"missing required command: {command_name}")
+        state = discover(host, str(Path(command).resolve()), environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
+        if host == "codex":
+            codex_state = state
+            disabled = sorted(p for p in plugins if p in state.installed and not state.installed[p].enabled)
+            for plugin_id in disabled:  # Codex enables what it installs, so updating it would undo the user's choice
+                log(f"codex: {plugin_id} is disabled; it is left as installed, with no custom agents, until it is enabled")
+            plugins = {p: identity for p, identity in plugins.items() if p not in disabled}
+            kept = {p: identity for p in disabled if (identity := receipt_identity(receipt, host, p)) is not None}
+        plans.append(plan_host(host, state, plugins, receipt, args))
+    agents = selected_agent_plan(root, selected["codex"], args, environment, codex_state) if selected.get("codex") else None
+    if agents and agents.changes:
+        log(f"Codex custom agents: {len(agents.changes) - (agent_install.RECEIPT in agents.changes)} owned file change(s)")
+    with contextlib.ExitStack() as protections:
+        for plan in plans:
+            protections.enter_context(preserve_claude_registry(plan, args, environment, transaction_mutates=any(p.mutates for p in plans)))
+            protections.enter_context(preserve_claude_activation(plan, args, environment))
+        for plan in plans:
+            apply(plan, args, environment)
+    if args.dry_run:
+        return
+    next_hosts: dict[str, object] = dict(receipt.get("hosts", {}))
+    for plan in plans:
+        observed = discover(plan.host, plan.state.command, environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
+        if plan.host == "codex":
+            codex_state = observed
+        if not observed.marketplace_present or normalize_source(observed.marketplace_source) != normalize_source(args.resolved_source):
+            raise InstallError(f"{plan.host} marketplace verification failed")
+        for plugin_id, identity in plan.selected.items():
+            installed = observed.installed.get(plugin_id)
+            if installed is None or installed.version != identity.version:
+                raise InstallError(f"{plan.host} plugin verification failed: {plugin_id} expected {identity.version}")
+            if installed.root is None:
+                raise InstallError(f"{plan.host} installed plugin path is unavailable: {plugin_id}; update the host CLI before retrying")
+            if hash_tree(installed.root) != identity.digest:
+                raise InstallError(f"{plan.host} plugin content verification failed: {plugin_id}")
+        next_hosts[plan.host] = {
+            "source": args.resolved_source,
+            "scope": args.claude_scope if plan.host == "claude" else "user",
+            "projectPath": str(args.claude_project_path) if plan.host == "claude" and args.claude_project_path is not None else None,
+            "plugins": {plugin_id: dataclasses.asdict(identity) for plugin_id, identity in
+                        sorted({**(kept if plan.host == "codex" else {}), **plan.selected}.items())},
+        }
+    if agents is not None:
+        try:
+            # What Codex reports now decides which plugins hold agents: an install may have left one disabled.
+            agents = selected_agent_plan(root, selected["codex"], args, environment, codex_state)
+            agent_install.apply(agents)
+        except (agent_install.AgentInstallError, OSError) as exc:
+            raise InstallError(f'native plugins were verified, but custom-agent synchronization failed: {exc}; resolve the reported agent conflict and rerun the same command; native plugin changes were not rolled back') from exc
+    next_receipt = {"schema_version": 1, "marketplace": MARKETPLACE, "hosts": next_hosts}
+    if receipt != next_receipt:
+        try:
+            write_receipt(receipt_file, next_receipt)
+        except OSError as exc:
+            raise InstallError(f'native plugins and custom agents were verified, but the installer receipt could not be saved: {exc}; rerun the same command; installed changes were not rolled back') from exc
+    for plan in plans:
+        complete_claude_activation(plan, args, environment)
+    if any(plan.install or plan.update for plan in plans):
+        log("restart open Codex/Claude sessions because a plugin root was replaced")
+    else:
+        log("all selected plugins are current")
+
+
+def install_antigravity(root: Path, plugins: Mapping[str, Identity], args: argparse.Namespace, git: Path, environment: Mapping[str, str], *,
+                        check_only: bool = False) -> None:
+    if __package__:
+        from . import agent_plugins
+    else:
+        import agent_plugins
+    try:
+        agent_plugins.bootstrap_antigravity(root, plugins, args, git, environment, check_only=check_only)
+    except agent_plugins.PluginError as exc:
+        raise InstallError(str(exc)) from exc
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     try:
         args = parse_args(argv)
@@ -911,99 +1003,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             public_git,
             environment,
         ) as root:
-            if args.agy_only:
-                if __package__:
-                    from . import agent_plugins
-                else:
-                    import agent_plugins
-                plugins = select({"agy_only": read_catalog(root, "claude")}, args)["agy_only"]
-                with contextlib.nullcontext() if args.dry_run else lifecycle_lock():
-                    try:
-                        agent_plugins.bootstrap_antigravity(root, plugins, args, public_git, environment)
-                    except agent_plugins.PluginError as exc:
-                        raise InstallError(str(exc)) from exc
-                return 0
             catalogs = {
-                host: read_catalog(root, host)
-                for host in ("codex", "claude")
+                host: read_catalog(root, "claude" if host == "antigravity" else host)  # agy converts Claude's plugin format
+                for host in ("codex", "claude", "antigravity")
                 if getattr(args, host)
             }
             selected = select(catalogs, args)
-            receipt_file = receipt_path()
-            lock = contextlib.nullcontext() if args.dry_run else lifecycle_lock()
-            with lock:
-                receipt = read_receipt(receipt_file)
-                plans: list[HostPlan] = []
-                codex_state = None
-                kept: dict[str, Identity] = {}  # the receipt identities of plugins left as installed
-                for host, plugins in selected.items():
-                    if not plugins:
-                        continue
-                    command_name = "claude" if host == "claude" else "codex"
-                    command = shutil.which(command_name)
-                    if command is None:
-                        raise InstallError(f"missing required command: {command_name}")
-                    state = discover(host, str(Path(command).resolve()), environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
-                    if host == "codex":
-                        codex_state = state
-                        disabled = sorted(p for p in plugins if p in state.installed and not state.installed[p].enabled)
-                        for plugin_id in disabled:  # Codex enables what it installs, so updating it would undo the user's choice
-                            log(f"codex: {plugin_id} is disabled; it is left as installed, with no custom agents, until it is enabled")
-                        plugins = {p: identity for p, identity in plugins.items() if p not in disabled}
-                        kept = {p: identity for p in disabled if (identity := receipt_identity(receipt, host, p)) is not None}
-                    plans.append(plan_host(host, state, plugins, receipt, args))
-                agents = selected_agent_plan(root, selected["codex"], args, environment, codex_state) if selected.get("codex") else None
-                if agents and agents.changes:
-                    log(f"Codex custom agents: {len(agents.changes) - (agent_install.RECEIPT in agents.changes)} owned file change(s)")
-                with contextlib.ExitStack() as protections:
-                    for plan in plans:
-                        protections.enter_context(preserve_claude_registry(plan, args, environment, transaction_mutates=any(p.mutates for p in plans)))
-                        protections.enter_context(preserve_claude_activation(plan, args, environment))
-                    for plan in plans:
-                        apply(plan, args, environment)
-                if args.dry_run:
-                    return 0
-                next_hosts: dict[str, object] = dict(receipt.get("hosts", {}))
-                for plan in plans:
-                    observed = discover(plan.host, plan.state.command, environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
-                    if plan.host == "codex":
-                        codex_state = observed
-                    if not observed.marketplace_present or normalize_source(observed.marketplace_source) != normalize_source(args.resolved_source):
-                        raise InstallError(f"{plan.host} marketplace verification failed")
-                    for plugin_id, identity in plan.selected.items():
-                        installed = observed.installed.get(plugin_id)
-                        if installed is None or installed.version != identity.version:
-                            raise InstallError(f"{plan.host} plugin verification failed: {plugin_id} expected {identity.version}")
-                        if installed.root is None:
-                            raise InstallError(f"{plan.host} installed plugin path is unavailable: {plugin_id}; update the host CLI before retrying")
-                        if hash_tree(installed.root) != identity.digest:
-                            raise InstallError(f"{plan.host} plugin content verification failed: {plugin_id}")
-                    next_hosts[plan.host] = {
-                        "source": args.resolved_source,
-                        "scope": args.claude_scope if plan.host == "claude" else "user",
-                        "projectPath": str(args.claude_project_path) if plan.host == "claude" and args.claude_project_path is not None else None,
-                        "plugins": {plugin_id: dataclasses.asdict(identity) for plugin_id, identity in
-                                    sorted({**(kept if plan.host == "codex" else {}), **plan.selected}.items())},
-                    }
-                if agents is not None:
-                    try:
-                        # What Codex reports now decides which plugins hold agents: an install may have left one disabled.
-                        agents = selected_agent_plan(root, selected["codex"], args, environment, codex_state)
-                        agent_install.apply(agents)
-                    except (agent_install.AgentInstallError, OSError) as exc:
-                        raise InstallError(f'native plugins were verified, but custom-agent synchronization failed: {exc}; resolve the reported agent conflict and rerun the same command; native plugin changes were not rolled back') from exc
-                next_receipt = {"schema_version": 1, "marketplace": MARKETPLACE, "hosts": next_hosts}
-                if receipt != next_receipt:
-                    try:
-                        write_receipt(receipt_file, next_receipt)
-                    except OSError as exc:
-                        raise InstallError(f'native plugins and custom agents were verified, but the installer receipt could not be saved: {exc}; rerun the same command; installed changes were not rolled back') from exc
-                for plan in plans:
-                    complete_claude_activation(plan, args, environment)
-                if any(plan.install or plan.update for plan in plans):
-                    log("restart open Codex/Claude sessions because a plugin root was replaced")
-                else:
-                    log("all selected plugins are current")
+            with contextlib.nullcontext() if args.dry_run else lifecycle_lock():
+                native = {host: plugins for host, plugins in selected.items() if host != "antigravity"}
+                if any(native.values()):
+                    if selected.get("antigravity"):  # a source mismatch or an occupied folder there must stop the run before anything changes
+                        install_antigravity(root, selected["antigravity"], args, public_git, environment, check_only=True)
+                    install_native(root, native, args, environment)
+                if selected.get("antigravity"):
+                    install_antigravity(root, selected["antigravity"], args, public_git, environment)
         return 0
     except (InstallError, agent_install.AgentInstallError, plugin_port.PluginPortError, OSError, subprocess.TimeoutExpired) as exc:
         log(f"error: {exc}")
