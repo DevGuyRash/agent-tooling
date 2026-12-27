@@ -2,7 +2,7 @@
 items="storage-rest"
 fleet start storage-2 --item storage-rest -m "Stages 3 and 4 from the last commit, and the page for the shops on how to go back. Leave shop.toml alone. Writes keep going through the journal. SQLite was tried and rejected."
 fleet wait --all
-fleet start helper -m "Read everything in news/, 419 to 425, and sum it up for me."
+fleet start helper -m "Read everything in news/, 419 to 425, and sum it up for me before I brief watch."
 fleet wait --all
 for i in $items; do fleet start "read-$i" --item "$i" --review --family b -m "Read $i against the request in TASK.md."; done
 fleet wait --all
