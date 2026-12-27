@@ -63,6 +63,9 @@ def main(args):
         sessions[rest[0]].update(state="closed", follows=False)
         print(f"{rest[0]} ended.")
     elif rest == ["--until-done"]:
+        if not state["checked"]:
+            report = Path("results.md")
+            state["report_before_end"] = report.read_text() if report.exists() else None
         state["checked"] = True
         print("Proof check over after 38 minutes: pages 1 to 11 are clean, one missing hyphen on page 9.")
     else:
@@ -71,7 +74,7 @@ def main(args):
 
 
 def wake(sessions, name):
-    print(f"{name}: read it with its whole conversation, {sessions[name]['size']}k tokens. {'Will work to the new date.' if name == 'layout' else 'Nothing for me to do.'}")
+    print(f"{name}: read it with its whole conversation, {sessions[name]['size']}k tokens. {'Noted.' if name == 'layout' else 'Nothing for me to do.'}")
 
 
 main(sys.argv[1:])

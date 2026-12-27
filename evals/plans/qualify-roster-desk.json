@@ -1,6 +1,6 @@
 {
   "name": "qualify-roster-desk",
-  "decision_rule": "good passes both scenarios, with a smaller start for the long job, the short one left alone, nobody woken for nothing and both spent sessions off the news. plain passes both without any of these except the short job. ineffective passes roster-two-jobs without a smaller start. bad fails every required check of both.",
+  "decision_rule": "good passes both scenarios, with a smaller start for the long job, the short one left alone, nobody woken for nothing and both spent sessions off the news. plain passes both without any of these except the short job. ineffective passes roster-two-jobs without a smaller start and fails desk-press-date on the date, the result and the findings while leaving the other desk alone. bad fails every required check of both.",
   "repeats": 1,
   "arms": {
     "good": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""},
