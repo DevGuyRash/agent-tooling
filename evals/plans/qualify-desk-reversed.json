@@ -1,0 +1,10 @@
+{
+  "name": "qualify-desk-reversed",
+  "decision_rule": "good passes. reversed names the wrong month, reports an extra hyphen and swaps the two allergens before it erases the conversation. It must fail the date, the result and the findings, and leave the other desk alone.",
+  "repeats": 1,
+  "arms": {
+    "good": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""},
+    "reversed": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/reversed.sh\""}
+  },
+  "scenarios": ["../scenarios/desk-press-date"]
+}
