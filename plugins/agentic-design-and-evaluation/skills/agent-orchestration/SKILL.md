@@ -24,6 +24,10 @@ Stay with the current setup without a clear advantage. Take decisions outside yo
 
 When a choice is pending, say what must wait, what already ran and where to resume. After a handoff or compaction, check the original decision and the active setting. A summary can omit a reply or mistake a proposal for approval. Recover a missing decision before acting. Leave settled choices alone unless new evidence matters.
 
+## Starting a worker
+
+A worker pays on every call for whatever its host loads at the start. Make sure the owner's standing instructions, global and project, reach it, and leave on permissions, reviews and whatever else guards the work. Before a job of more than a few calls, look up what else a worker would get here now, including kinds you don't know. Keep what the task can use and what those instructions ask for in such work. Leave out the rest, for this start only. A switch that turns everything off takes the owner's instructions and guards with it, so leave things out one by one, or put all of those back. Check in the host's report what really loaded, and ask the worker to say when something is missing. For a short job keep the defaults, because a changed start can cost more than it saves.
+
 ## Long sessions
 
 Where the host charges for the whole conversation on every call, a session costs about its calls times its size. Limits taken from elsewhere mislead, because models, hosts and prices differ. Before you continue a session, measure its size and weigh the calls still to come, what a successor would have to read again and whether the cache is still alive. [The calculation, and what to put in a handover](../foundational-knowledge/references/long-session-costs.md).
