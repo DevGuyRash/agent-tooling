@@ -517,8 +517,11 @@ class NativeClientTests(unittest.TestCase):
         (self.f.bin / "claude").unlink()
         failed = self.f.run("--client", "claude-code", "--format", "json")
         self.assertEqual((failed.returncode, self.report(failed)["failures"]), (1, ["claude-code: missing client"]))
-        deferred = self.f.run("--client", "claude-code", "--format", "json", "--defer-missing-client")
-        self.assertEqual((deferred.returncode, self.report(deferred)["deferred"]), (0, ["claude-code: missing client"]))
+        other = self.f.run("--client", "claude-code", "--format", "json", "--defer-missing-client", "antigravity")
+        self.assertEqual((other.returncode, self.report(other)["failures"]), (1, ["claude-code: missing client"]))
+        for named in ([], ["claude-code"]):
+            deferred = self.f.run("--client", "claude-code", "--format", "json", "--defer-missing-client", *named)
+            self.assertEqual((deferred.returncode, self.report(deferred)["deferred"]), (0, ["claude-code: missing client"]))
 
     def test_codex_agents_of_selected_plugins_are_projected_and_retired(self) -> None:
         codex_home = self.f.home / ".codex"

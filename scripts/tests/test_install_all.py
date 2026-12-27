@@ -53,6 +53,14 @@ def write_fake_cli(path: Path, command_name: str) -> None:
             def save():
                 state_path.write_text(json.dumps(state), encoding="utf-8")
 
+            def choose(selector, scope, value):
+                if scope == "user":
+                    path = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "settings.json"
+                    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {{}}
+                    settings.setdefault("enabledPlugins", {{}})[selector] = value
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(settings), encoding="utf-8")
+
             with open(os.environ["AGENT_TOOLING_FAKE_CLI_LOG"], "a", encoding="utf-8") as handle:
                 handle.write(json.dumps({{"command": {command_name!r}, "args": sys.argv[1:]}}) + "\\n")
             if sys.argv[1:] == ["plugin", "marketplace", "list", "--json"]:
@@ -64,6 +72,8 @@ def write_fake_cli(path: Path, command_name: str) -> None:
                 payload = state["installed"]
                 for item in payload:
                     item.setdefault("installPath", str(Path(os.environ["AGENT_TOOLING_FAKE_GIT_SOURCE"]) / "plugins" / item["pluginId"].split("@", 1)[0]))
+                    if item["pluginId"] == os.environ.get("AGENT_TOOLING_FAKE_PROJECT_OFF"):
+                        item["enabled"] = False  # Claude reports the current project's choice for every scope
                 print(json.dumps({{"installed": payload}} if {command_name!r} == "codex" else payload))
             elif sys.argv[1:4] == ["plugin", "marketplace", "add"]:
                 args = sys.argv[1:]
@@ -103,12 +113,15 @@ def write_fake_cli(path: Path, command_name: str) -> None:
                     current["version"] = versions[selector]
                     if {command_name!r} == "codex":
                         current["enabled"] = enabled  # Codex enables a plugin it installs or updates
+                if {command_name!r} == "claude" and current is None:
+                    choose(selector, scope, True)
                 save()
             elif {command_name!r} == "claude" and sys.argv[1:3] == ["plugin", "disable"]:
                 args = sys.argv[1:]
                 for item in state["installed"]:
                     if (item["pluginId"], item["scope"]) == (args[2], args[args.index("--scope") + 1]) and args[2] != os.environ.get("AGENT_TOOLING_FAKE_KEEP_ON"):
                         item["enabled"] = False
+                        choose(args[2], item["scope"], False)
                 save()
             elif {command_name!r} == "codex" and sys.argv[1:] == ["app-server"]:
                 for line in sys.stdin:
@@ -538,6 +551,7 @@ class InstallAllTests(unittest.TestCase):
         fail_plugin: str | None = None,
         install_enabled: bool = True,
         keep_on: str | None = None,
+        project_off: str | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, object]]]:
         install_all = repo_root / "scripts" / "install-all"
         bin_dir = temp_root / "bin"
@@ -573,6 +587,7 @@ class InstallAllTests(unittest.TestCase):
             "AGENT_TOOLING_FAKE_FAIL_PLUGIN": fail_plugin or "",
             "AGENT_TOOLING_FAKE_INSTALL_ENABLED": "1" if install_enabled else "0",
             "AGENT_TOOLING_FAKE_KEEP_ON": keep_on or "",
+            "AGENT_TOOLING_FAKE_PROJECT_OFF": project_off or "",
             "AGENT_TOOLING_FAKE_VERSIONS": json.dumps(versions),
             "AGENT_TOOLING_FAKE_GIT_SOURCE": str(repo_root),
             "AGENT_TOOLING_FAKE_GIT_LOG": str(git_log_path),
@@ -613,6 +628,29 @@ class InstallAllTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(enabled("codex"), {"visualization": True, "chatgpt-browser": False})
             self.assertEqual(enabled("claude"), {"visualization": False, "chatgpt-browser": False})
+
+    def test_start_disabled_survives_a_failed_run_and_its_retry(self) -> None:
+        for host in ("codex", "claude"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory(prefix="install-all-test-") as tmp:
+                arguments = ["--source", str(REPO_ROOT), f"--{host}-only", "--include=chatgpt-browser", "--include=visualization", "--start-disabled"]
+                registry = Path(tmp) / "claude-profile/plugins/installed_plugins.json"  # Claude's own record, which the retry protects
+                registry.parent.mkdir(parents=True)
+                registry.write_text('{"version": 2, "plugins": {}}', encoding="utf-8")
+                for fail_plugin, code in (("visualization@agent-tooling", 1), (None, 0)):
+                    result, _ = self._run_install_all_process(REPO_ROOT, Path(tmp), *arguments, fail_plugin=fail_plugin)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                state = json.loads((Path(tmp) / f"bin/.{host}.state.json").read_text(encoding="utf-8"))
+                self.assertEqual({item["pluginId"].split("@")[0]: item["enabled"] for item in state["installed"]},
+                                 {"chatgpt-browser": False, "visualization": False})
+
+    def test_start_disabled_is_not_misled_by_a_project_that_turns_the_plugin_off(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="install-all-test-") as tmp:
+            result, _ = self._run_install_all_process(
+                REPO_ROOT, Path(tmp), "--source", str(REPO_ROOT), "--claude-only", "--include=visualization", "--start-disabled",
+                project_off="visualization@agent-tooling")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            settings = json.loads((Path(tmp) / "claude-profile/settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["enabledPlugins"], {"visualization@agent-tooling": False})
 
     def test_start_disabled_names_a_plugin_the_host_left_on(self) -> None:
         with tempfile.TemporaryDirectory(prefix="install-all-test-") as tmp:

@@ -2455,7 +2455,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="Discover and report the operations without applying them.")
     parser.add_argument("--format", choices=("human", "json"), default="human")
     parser.add_argument("--result-protocol", action="store_true", help="Emit UPDATE_ALL_ITEM and UPDATE_ALL_RESULT records (update mode only).")
-    parser.add_argument("--defer-missing-client", action="store_true", help="Report an absent client as deferred instead of failed.")
+    parser.add_argument("--defer-missing-client", action="append", nargs="?", const="all", choices=("all", *CLIENTS), default=[],
+                        help="Report an absent client as deferred instead of failed; repeatable (default: all).")
     parser.add_argument("--timeout-seconds", type=int, default=600, help="Bound for each native mutation (reads are bounded to 30s).")
     parser.add_argument("--public-git-command", help="Exact Git executable exposed to clients (default: /usr/bin/git or PATH).")
     parser.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
@@ -2579,7 +2580,7 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
                 if client == "antigravity" and not receipts and not manifest.client_specs(client, platform):
                     continue
                 if not (agy if client == "antigravity" else cursor_present(home, os.environ)):
-                    (report.deferred if args.defer_missing_client else report.failures).append(f"{client}: missing client")
+                    (report.deferred if {"all", client} & set(args.defer_missing_client) else report.failures).append(f"{client}: missing client")
                     report.verified = False
                     continue
                 found = public_git or (Path(git) if (git := shutil.which("git")) else None)
@@ -2596,7 +2597,7 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
                 continue
             command = shutil.which(NATIVE_COMMAND[client], path=os.environ.get("PATH"))
             if command is None:
-                (report.deferred if args.defer_missing_client else report.failures).append(f"{client}: missing client")
+                (report.deferred if {"all", client} & set(args.defer_missing_client) else report.failures).append(f"{client}: missing client")
                 report.verified = False
                 continue
             base = native_environment(public_git, home)

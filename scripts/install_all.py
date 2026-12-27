@@ -937,6 +937,7 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
     if agents and agents.changes:
         log(f"Codex custom agents: {len(agents.changes) - (agent_install.RECEIPT in agents.changes)} owned file change(s)")
     with contextlib.ExitStack() as protections:
+        protections.enter_context(start_disabled(plans, args, environment))  # last to exit: the others restore activation
         for plan in plans:
             protections.enter_context(preserve_claude_registry(plan, args, environment, transaction_mutates=any(p.mutates for p in plans)))
             protections.enter_context(preserve_claude_activation(plan, args, environment))
@@ -966,12 +967,6 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
             "plugins": {plugin_id: dataclasses.asdict(identity) for plugin_id, identity in
                         sorted({**(kept if plan.host == "codex" else {}), **plan.selected}.items())},
         }
-    if args.start_disabled:
-        for plan in plans:
-            if plan.install:
-                observed = turn_off_installed(plan, args, environment)
-                if plan.host == "codex":
-                    codex_state = observed
     if agents is not None:
         try:
             # What Codex reports now decides which plugins hold agents: an install may have left one disabled.
@@ -993,29 +988,56 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
         log("all selected plugins are current")
 
 
-def turn_off_installed(plan: HostPlan, args: argparse.Namespace, environment: Mapping[str, str]) -> HostState:
-    """Turn off the plugins this run installed for the first time, and return what the host then reports."""
+@contextlib.contextmanager
+def start_disabled(plans: Sequence[HostPlan], args: argparse.Namespace, environment: Mapping[str, str]) -> Iterator[None]:
+    """Turn off what the run installs for the first time, even when it then fails: a retry keeps the state it finds."""
+    def turn_off() -> list[str]:
+        failures = []
+        for plan in plans if args.start_disabled and not args.dry_run else ():
+            try:
+                turn_off_installed(plan, args, environment)
+            except (InstallError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(str(exc))
+        return failures
+
+    try:
+        yield
+    except BaseException:
+        for failure in turn_off():
+            log(f"error: {failure}")
+        raise
+    if failures := turn_off():
+        raise InstallError("; ".join(failures))
+
+
+def turn_off_installed(plan: HostPlan, args: argparse.Namespace, environment: Mapping[str, str]) -> None:
     if __package__:
         from . import agent_plugins
     else:
         import agent_plugins
 
-    def observe() -> tuple[HostState, list[str]]:
+    def left_on() -> list[str]:
         state = discover(plan.host, plan.state.command, environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
-        return state, [plugin_id for plugin_id in plan.install if plugin_id in state.installed and state.installed[plugin_id].enabled]
+        new = [plugin_id for plugin_id in plan.install if plugin_id in state.installed]
+        if plan.host != "claude":
+            return [plugin_id for plugin_id in new if state.installed[plugin_id].enabled]
+        # Claude lists what applies in this folder; another scope can hide that the requested one is on.
+        path = claude_settings_path(args, environment)
+        enabled = claude_settings_data(path.read_bytes() if path.exists() else None).get("enabledPlugins", {})
+        return [plugin_id for plugin_id in new if enabled.get(plugin_id) is not False]
 
+    if not plan.install:
+        return
     client = "claude-code" if plan.host == "claude" else plan.host
     native = agent_plugins.NativeClient(client, Path(plan.state.command), environment, Path.cwd(), lambda: None)
     reasons = []
-    for plugin_id in observe()[1]:
+    for plugin_id in left_on():
         try:
             native.execute(agent_plugins.disable_task(client, plugin_id, args.claude_scope), 600)
         except agent_plugins.PluginError as exc:
             reasons.append(str(exc))
-    state, left_on = observe()
-    if left_on:  # a later run sees these as installed and leaves their state alone
-        raise InstallError(f"{plan.host}: {'; '.join(reasons) or 'the host left them on'}; turn off yourself: {', '.join(left_on)}")
-    return state
+    if remaining := left_on():
+        raise InstallError(f"{plan.host}: {'; '.join(reasons) or 'the host left them on'}; turn off yourself: {', '.join(remaining)}")
 
 
 def install_antigravity(root: Path, plugins: Mapping[str, Identity], args: argparse.Namespace, git: Path, environment: Mapping[str, str], *,
