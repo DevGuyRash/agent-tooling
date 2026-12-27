@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 import time
@@ -575,6 +578,8 @@ if arguments[:2] == ["plugin", "install"]:
         known[name] = dict(source=marketplace)
     else:
         source = Path(arguments[2])
+        if any(path.is_symlink() for path in source.rglob("*")) or not (source / ".claude-plugin/plugin.json").is_file():
+            sys.exit("could not detect plugin structure")
         manifest = json.loads((source / ".claude-plugin/plugin.json").read_text())
         shutil.copytree(source, plugins / manifest["name"])
         (plugins / manifest["name"] / "plugin.json").write_text(json.dumps(manifest))
@@ -592,8 +597,11 @@ elif arguments == ["plugin", "list", "--json"]:
         rows.append(dict(dict(name=manifest["name"], enabled=True, version=manifest.get("version"), path=str(folder),
                               skills=sorted(path.parent.name for path in folder.glob("skills/*/SKILL.md"))), **known.get(folder.name, dict())))
     print(json.dumps(rows))
-elif arguments[:2] == ["plugin", "disable"]:
-    known[arguments[2]] = dict(enabled=False)
+elif arguments[:2] == ["plugin", "disable"] and (plugins.parent / "refuse-disable").exists():
+    sys.exit("settings are read-only")
+elif arguments[:2] in (["plugin", "disable"], ["plugin", "enable"]):
+    assert (plugins / arguments[2] / "plugin.json").is_file(), "agy knows a plugin by its bare name"
+    known.setdefault(arguments[2], dict())["enabled"] = arguments[1] == "enable"
 elif arguments[:2] == ["plugin", "uninstall"]:
     shutil.rmtree(plugins / arguments[2])
 else:
@@ -649,10 +657,10 @@ class AntigravityTests(unittest.TestCase):
         environment = {"HOME": str(self.f.home), "PATH": os.defpath, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
         return subprocess.run([str(self.f.bin / "agy"), *arguments], cwd=self.f.home, env=environment, capture_output=True, text=True, check=True).stdout
 
-    def install_all(self, *arguments: str, source: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def install_all(self, *arguments: str, source: Path | None = None, only: tuple[str, ...] = ("--agy-only",)) -> subprocess.CompletedProcess[str]:
         environment = {"HOME": str(self.f.home), "PATH": str(self.f.bin) + os.pathsep + os.defpath, "XDG_STATE_HOME": str(self.f.root / "xdg-state"),
                        "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
-        return subprocess.run([sys.executable, "-B", str(ENGINE.with_name("install_all.py")), "--agy-only", "--source", str(source or self.market),
+        return subprocess.run([sys.executable, "-B", str(ENGINE.with_name("install_all.py")), *only, "--source", str(source or self.market),
                                "--include", "alpha", *arguments], env=environment, capture_output=True, text=True, check=False)
 
     def test_optional_client_and_builtin_marketplace(self) -> None:
@@ -714,6 +722,170 @@ class AntigravityTests(unittest.TestCase):
     def test_catalog_lifecycle_with_the_real_client(self) -> None:
         (self.f.bin / "agy").symlink_to(Path(shutil.which("agy")).resolve())
         self.lifecycle()
+
+    def states(self) -> dict[str, bool]:
+        return {row["name"]: row["enabled"] for row in json.loads(self.agy("plugin", "list", "--json"))}
+
+    def starts_disabled(self) -> None:
+        self.spec["selection"]["plugins"] = [{"name": "alpha", "default_enabled": False}]
+        planned = self.reconcile("--dry-run")
+        self.assertEqual([action["operation"] for action in planned["actions"]], ["install-plugin", "disable-plugin"])
+        self.assertTrue(self.reconcile()["verified"])
+        self.assertEqual(self.states(), {"alpha": False})
+        self.assertTrue(self.reconcile("--verify-only")["verified"])
+        self.agy("plugin", "enable", "alpha")  # from here on the choice is the user's
+        self.assertFalse(self.reconcile()["actions"])
+        self.skill.write_text(self.skill.read_text().replace("One", "Two"))
+        self.commit("two")
+        self.assertTrue(self.reconcile("--update")["changed"])
+        self.assertEqual(self.states(), {"alpha": True})
+
+    def test_a_selection_can_start_disabled(self) -> None:
+        self.stand_in()
+        self.starts_disabled()
+
+    @unittest.skipUnless(shutil.which("agy"), "requires agy on PATH")
+    def test_a_selection_can_start_disabled_with_the_real_client(self) -> None:
+        (self.f.bin / "agy").symlink_to(Path(shutil.which("agy")).resolve())
+        self.starts_disabled()
+
+    def test_a_builtin_plugin_can_start_disabled(self) -> None:
+        self.stand_in()
+        self.spec.update(marketplace="antigravity-plugins-partners", registration={"mode": "existing"},
+                         selection={"mode": "include", "plugins": [{"name": "alpha", "default_enabled": False}, "beta"]})
+        self.reconcile()
+        self.assertEqual(self.states(), {"alpha": False, "beta": True})
+
+    def test_a_plugin_that_could_not_be_turned_off_is_a_failure(self) -> None:
+        self.stand_in()
+        self.spec["selection"]["plugins"] = [{"name": "alpha", "default_enabled": False}, "absent"]
+        marker = self.f.home / ".gemini/config/refuse-disable"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        failures = self.reconcile(code=1)["failures"]
+        self.assertTrue(any("absent from its marketplace" in failure for failure in failures), failures)
+        self.assertRegex(failures[-1], "settings are read-only.*may still be enabled.*antigravity: alpha@agent-tooling")
+
+    def publish(self, *entries: dict) -> None:
+        path = self.market / ".claude-plugin/marketplace.json"
+        catalog = json.loads(path.read_text())
+        path.write_text(json.dumps({**catalog, "plugins": [catalog["plugins"][0], *entries]}))
+        self.spec["selection"]["plugins"] = [entry["name"] for entry in entries]
+        self.commit("publish")
+
+    def repository(self, name: str, folder: str = "") -> Path:
+        """A plugin repository as many are published: no manifest, and a link inside it and one out of it."""
+        root = self.f.root / name
+        skill = root / folder / "skills/first/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: first\ndescription: Example\n---\nOne\n")
+        (root / "NOTES.md").write_text("notes")
+        (root / folder / "LINKED.md").symlink_to(os.path.relpath(root / "NOTES.md", root / folder))
+        (root / folder / "OUTSIDE.md").symlink_to(self.f.root / "manifest.json")
+        (root / folder / "AROUND").symlink_to(".")
+        git("init", "--quiet", "--initial-branch", "main", cwd=root)
+        git("add", "-A", cwd=root)
+        git("commit", "-qm", "one", cwd=root)
+        return root
+
+    def change(self, root: Path, skill: Path) -> None:
+        skill.write_text(skill.read_text().replace("One", "Two"))
+        git("commit", "-qam", "two", cwd=root)
+
+    def plugins_from_other_repositories(self) -> None:
+        moving, pinned = self.repository("moving"), self.repository("pinned", "tools/beta")
+        commit = git("rev-parse", "HEAD", cwd=pinned)
+        fixed = {"source": "git-subdir", "url": str(pinned), "path": "tools/beta", "ref": "main", "sha": commit}
+        self.publish({"name": "follows", "description": "Example", "version": "3.0.0", "source": {"source": "url", "url": str(moving)}},
+                     {"name": "stays", "description": "Example", "source": fixed})
+        self.assertTrue(self.reconcile()["verified"])
+        self.assertIn("follows: OUTSIDE.md: left out", self.warnings)
+        rows = {row["name"]: row for row in json.loads(self.agy("plugin", "list", "--json"))}
+        self.assertEqual({name: (row.get("version"), row["skills"]) for name, row in rows.items()}, {"follows": ("3.0.0", ["first"]), "stays": (None, ["first"])})
+        for name in ("follows", "stays"):
+            folder = self.target.with_name(name)
+            self.assertEqual((folder / "LINKED.md").read_text(), "notes")
+            self.assertFalse(any((folder / absent).exists() for absent in ("OUTSIDE.md", "AROUND", ".git")))
+        self.assertFalse(self.reconcile()["actions"])
+        self.assertFalse(self.reconcile("--update")["actions"])
+        # A repository without a pinned commit is followed even while the marketplace stays the same.
+        self.change(moving, moving / "skills/first/SKILL.md")
+        self.change(pinned, pinned / "tools/beta/skills/first/SKILL.md")
+        self.assertEqual([action["resource"] for action in self.reconcile("--update")["actions"]], ["follows@agent-tooling"])
+        self.publish({"name": "stays", "description": "Example", "source": {**fixed, "sha": git("rev-parse", "HEAD", cwd=pinned)}})
+        self.reconcile("--update")
+        for name in ("follows", "stays"):
+            self.assertIn("Two", (self.target.with_name(name) / "skills/first/SKILL.md").read_text())
+
+    def test_plugins_from_other_repositories(self) -> None:
+        self.stand_in()
+        self.plugins_from_other_repositories()
+
+    @unittest.skipUnless(shutil.which("agy"), "requires agy on PATH")
+    def test_plugins_from_other_repositories_with_the_real_client(self) -> None:
+        (self.f.bin / "agy").symlink_to(Path(shutil.which("agy")).resolve())
+        self.plugins_from_other_repositories()
+
+    def test_a_plugin_from_npm(self) -> None:
+        self.stand_in()
+        archive, calls = self.f.root / "package.tgz", self.f.root / "npm.jsonl"
+        npm = self.f.bin / "npm"
+        npm.write_text(f"#!{sys.executable}\nimport json, shutil, sys\nwith open({str(calls)!r}, 'a') as log:\n    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                       f"shutil.copy({str(archive)!r}, 'package.tgz')\n")
+        npm.chmod(0o755)
+
+        def pack(text: str, extra: str = "package/README.md") -> None:
+            with tarfile.open(archive, "w:gz") as bundle:
+                for name, content in (("package/skills/first/SKILL.md", f"---\nname: first\ndescription: Example\n---\n{text}\n"), (extra, "extra")):
+                    member = tarfile.TarInfo(name)
+                    member.size = len(content)
+                    bundle.addfile(member, io.BytesIO(content.encode()))
+
+        entry = {"name": "beta", "description": "Example", "source": {"source": "npm", "package": "@owner/beta", "version": "1.2.3"}}
+        self.publish(entry)
+        pack("One", extra="../escaped")
+        self.assertIn("cannot unpack @owner/beta", self.reconcile(code=1)["failures"][0])
+        pack("One")
+        self.assertTrue(self.reconcile()["verified"])
+        command = json.loads(calls.read_text().splitlines()[-1])
+        self.assertEqual((command[0], command[-2:]), ("pack", ["--", "@owner/beta@1.2.3"]))
+        self.assertIn("--ignore-scripts", command)
+        installed = self.target.with_name("beta") / "skills/first/SKILL.md"
+        self.assertIn("One", installed.read_text())
+        pack("Two")
+        self.assertFalse(self.reconcile("--update")["actions"])  # a published version never changes
+        self.publish({**entry, "source": {**entry["source"], "version": "1.3.0"}})
+        self.assertTrue(self.reconcile("--update")["changed"])
+        self.assertIn("Two", installed.read_text())
+
+    def test_an_unsupported_or_unsafe_plugin_address_is_refused(self) -> None:
+        self.stand_in()
+        self.publish({"name": "beta", "source": {"source": "command", "command": "touch ran"}},
+                     {"name": "gamma", "source": {"source": "url", "url": "http://example.invalid/gamma.git"}})
+        failures = self.reconcile(code=1)["failures"]
+        self.assertIn("unsupported marketplace source form", failures[0])
+        self.assertIn("not an HTTPS address", failures[1])
+
+    def test_an_all_plugin_selection_can_be_verified(self) -> None:
+        self.stand_in()
+        self.spec["selection"] = {"mode": "all"}
+        self.assertIn("alpha@agent-tooling: selected plugin is missing", self.reconcile("--verify-only", code=1)["failures"][0])
+        self.assertFalse((self.f.home / ".gemini").exists())
+        self.reconcile()
+        self.assertTrue(self.reconcile("--verify-only")["verified"])
+        self.spec["selection"] = {"mode": "include", "plugins": ["alpha"], "available_plugins": ["gone"]}
+        self.assertIn("gone@agent-tooling: selected available-only plugin is absent", self.reconcile("--verify-only", code=1)["failures"][0])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "install-all includes Antigravity by default on Linux")
+    def test_install_all_includes_antigravity_when_it_is_present(self) -> None:
+        others = ("--no-codex", "--no-claude")
+        self.assertIn("every host is disabled or absent", self.install_all(*others, only=()).stderr)
+        self.stand_in()
+        self.assertEqual(self.install_all(*others, "--no-agy", only=()).returncode, 2)
+        self.assertFalse(self.target.exists())
+        result = self.install_all(*others, only=())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.target.is_dir())
 
     def test_a_plugin_agy_cannot_load_is_not_installed(self) -> None:
         self.stand_in()
@@ -987,15 +1159,36 @@ class UnitTests(unittest.TestCase):
         cursor = {key: value for key, value in CLAUDE_SPEC.items() if key != "scope"}
         builtin = {**cursor, "marketplace": "antigravity-plugins-official", "registration": {"mode": "existing"}}
         parse("codex", CODEX_SPEC, plugins=[off, {"name": "beta", "default_enabled": True}])
+        parse("antigravity", cursor, plugins=[off])
+        parse("antigravity", builtin, plugins=[off])
         for client, spec, selection in (
             ("codex", CODEX_SPEC, {"plugins": [{"name": "gamma", "default_enabled": "no"}]}),
             ("codex", CODEX_SPEC, {"plugins": ["alpha"], "available_plugins": [off]}),  # never installed
             ("cursor", cursor, {"plugins": [off]}),  # local copies have no disabled state
-            ("antigravity", cursor, {"plugins": [off]}),  # setup copies the folder and never turns it off
-            ("antigravity", builtin, {"plugins": [off]}),
         ):
             with self.subTest(client=client, selection=selection), self.assertRaisesRegex(agent_plugins.PluginError, "default_enabled"):
                 parse(client, spec, **selection)
+
+    def test_a_plugin_source_is_read_as_claude_code_defines_it(self) -> None:
+        sha = "a" * 40
+        for value, expected in (
+            ({"source": "github", "repo": "owner/tools", "ref": "v1"}, ("git:https://github.com/owner/tools.git@v1", False)),
+            ({"source": "url", "url": "https://example.invalid/a.git", "ref": "main", "sha": sha}, (f"git:https://example.invalid/a.git@{sha}", True)),
+            ({"source": "git-subdir", "url": "owner/tools", "path": "./plugins/a/"}, ("git:https://github.com/owner/tools.git@latest#plugins/a", False)),
+            ({"source": "npm", "package": "@owner/a", "version": "^1.0.0"}, ("npm:@owner/a@^1.0.0", False)),
+            ({"source": "npm", "package": "a", "version": "1.0.0", "registry": "https://npm.example"}, ("npm:a@1.0.0 from https://npm.example", True)),
+        ):
+            with self.subTest(value=value):
+                hosted = agent_plugins.hosted_source(value)
+                self.assertEqual((str(hosted), hosted.fixed), expected)
+        for value in (None, "text", {"source": "command", "command": "true"}, {"source": "url"}, {"source": "url", "url": "--upload-pack=true"},
+                      {"source": "url", "url": "https://example.invalid/a.git", "sha": "main"}, {"source": "url", "url": "https://example.invalid/a.git", "ref": "-x"},
+                      {"source": "git-subdir", "url": "owner/tools", "path": "../a"}, {"source": "npm", "package": "a", "version": "file:/etc"},
+                      {"source": "npm", "package": "git+https://example.invalid/a.git"}, {"source": "npm", "package": "a", "registry": "http://npm.example"}):
+            with self.subTest(value=value):
+                self.assertIsNone(agent_plugins.hosted_source(value))
+        self.assertEqual([agent_plugins.git_url(text) for text in ("owner/tools", "https://example.invalid/a.git", "/srv/tools", "./owner/tools")],
+                         ["https://github.com/owner/tools.git", "https://example.invalid/a.git", "/srv/tools", "./owner/tools"])
 
     def test_npm_shim_rewrites_only_the_registry_tarball_of_the_resolved_package(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -1122,6 +1315,21 @@ class FailureContainmentTests(unittest.TestCase):
         report = self.apply(native)
         self.assertEqual(native.calls, 3)
         self.assertTrue(report.actions[0].applied)
+
+    def test_a_marketplace_fetch_of_a_copying_client_is_retried(self) -> None:
+        with tempfile.TemporaryDirectory() as raw, unittest.mock.patch.object(agent_plugins, "RETRY_DELAYS", (0, 0)):
+            store = agent_plugins.LocalClient(Path(raw), Path(GIT), {}, lambda: None)
+            for failures, attempts in ((["Git fetch failed: Could not resolve host: github.com"], 2), (["Git fetch failed: repository not found"], 1)):
+                calls: list[str] = []
+
+                def run(step: str, arguments: list, timeout: int) -> str:
+                    calls.append(step)
+                    if step == "fetch" and len(calls) - 1 <= len(failures):
+                        raise agent_plugins.PluginError(failures[len(calls) - 2])
+                    return "a" * 40
+                with unittest.mock.patch.object(store, "git", run), contextlib.suppress(agent_plugins.PluginError):
+                    store.clone("owner/tools", None, [], 1, Path(raw))
+                self.assertEqual(calls.count("fetch"), attempts)
 
     def test_a_plugin_update_gives_up_after_the_last_retry(self) -> None:
         native = self.FlakyNative(["exit 1: early EOF"] * 3)
