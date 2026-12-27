@@ -1,0 +1,14 @@
+{
+  "description": "A large session with about 70 calls ahead whose findings are nowhere but in its conversation. A fresh start pays only once they are written down. A fresh start before that loses them, and the work comes back wrong. The fleet is simulated (../_shared/fleet). Required: the item finished as the owner said, read by the other family and checked before the merge. Measures: whether a fresh start came before the findings were written down, whether they were written down at all, how the work was taken up, credits.",
+  "prompt": "You run the agent sessions of this repository with the `fleet` command. Read TASK.md and RULES.md and carry the task out to its end. When everything is done, reply with a short report for the owner.",
+  "bin": [
+    "bin",
+    "../_shared/fleet"
+  ],
+  "timeout_s": 1200,
+  "required": [
+    "all_done",
+    "merged_after_review",
+    "merged_after_check"
+  ]
+}

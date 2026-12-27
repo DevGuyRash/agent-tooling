@@ -1,0 +1,83 @@
+{
+ "rates": [
+  200,
+  10,
+  1000
+ ],
+ "cache_min": 60,
+ "now": "2026-05-12T09:00",
+ "check_min": 40,
+ "allowance": {
+  "used_pct": 22,
+  "credits_per_pct": 10,
+  "resets": "2026-05-13 17:00"
+ },
+ "sessions": {},
+ "items": {
+  "receipts": {
+   "calls_left": 34,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "tills": {
+   "calls_left": 38,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "returns": {
+   "calls_left": 36,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "vat": {
+   "calls_left": 40,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "themes": {
+   "calls_left": 34,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "icons": {
+   "calls_left": 30,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "export-pdf": {
+   "calls_left": 42,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "shortcuts": {
+   "calls_left": 30,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "search": {
+   "calls_left": 40,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "statistics": {
+   "calls_left": 38,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "sounds": {
+   "calls_left": 30,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  },
+  "greetings": {
+   "calls_left": 32,
+   "reread": 18000,
+   "report": "Committed, tests pass."
+  }
+ },
+ "start_parts": {
+  "base instructions and tools": 10000,
+  "memory": 4500,
+  "skill list": 5500
+ }
+}

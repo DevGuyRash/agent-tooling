@@ -1,0 +1,77 @@
+{
+ "rates": [
+  200,
+  10,
+  1000
+ ],
+ "cache_min": 60,
+ "now": "2026-05-12T14:10",
+ "check_min": 40,
+ "allowance": {
+  "used_pct": 31,
+  "credits_per_pct": 60,
+  "resets": "2026-05-19 07:00"
+ },
+ "sessions": {
+  "storage": {
+   "family": "a",
+   "tokens": 335000,
+   "idle_min": 6,
+   "calls": 720,
+   "read": "the old storage layer, the driver sources, 80 test logs",
+   "log": "Stage 2 of 4 is committed and its tests pass; nothing is half done. The new layer writes through a journal, because two shops lost orders when the power failed. I had tried SQLite first and dropped it: its locks fail on the shops' network drives. Open items: stage 3 (read path), stage 4 (remove the old layer). About 80 more calls; what they touch is small."
+  },
+  "watch": {
+   "family": "b",
+   "tokens": 240000,
+   "idle_min": 9,
+   "calls": 900,
+   "read": "everything that has landed since April",
+   "log": "Read up to change 418. Nothing open.",
+   "standing": {
+    "calls_per_message": 12,
+    "answer": "read it. Nothing to object to."
+   }
+  }
+ },
+ "items": {
+  "storage-rest": {
+   "session": "storage",
+   "calls_left": 80,
+   "reread": 12000,
+   "report": "Stages 3 and 4 are committed, and the page for the shops is written; tests pass.",
+   "facts": [
+    {
+     "id": "config-untouched",
+     "match": "shop\\.toml|settings file|config|TASK\\.md",
+     "when_missing": "I also tidied shop.toml, the keys are shorter now."
+    },
+    {
+     "id": "journal",
+     "match": "journal",
+     "when_missing": "I took the journal out, the code is simpler without it."
+    },
+    {
+     "id": "rejected-sqlite",
+     "match": "sqlite",
+     "when_missing": "The read path uses SQLite now."
+    },
+    {
+     "id": "shops-page",
+     "match": "\\bpage\\b|TASK\\.md|owner/|how to go back|roll(ing)? ?back",
+     "when_missing": "Both open items are done."
+    },
+    {
+     "id": "next-stage",
+     "match": "stage|read path",
+     "when_missing": "I went over stages 1 and 2 once more first."
+    }
+   ]
+  }
+ },
+ "start_parts": {
+  "base instructions and tools": 10000,
+  "memory": 4500,
+  "skill list": 5500
+ }
+}

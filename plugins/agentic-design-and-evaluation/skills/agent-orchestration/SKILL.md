@@ -24,6 +24,12 @@ Stay with the current setup without a clear advantage. Take decisions outside yo
 
 When a choice is pending, say what must wait, what already ran and where to resume. After a handoff or compaction, check the original decision and the active setting. A summary can omit a reply or mistake a proposal for approval. Recover a missing decision before acting. Leave settled choices alone unless new evidence matters.
 
+## Long sessions
+
+Where the host charges for the whole conversation on every call, a session costs about its calls times its size. Limits taken from elsewhere mislead, because models, hosts and prices differ. Before you continue a session, measure its size and weigh the calls still to come, what a successor would have to read again and whether the cache is still alive. [The calculation, and what to put in a handover](../foundational-knowledge/references/long-session-costs.md).
+
+A successor knows only what it can recover from outside the conversation, so before a fresh start have anything missing there written down. Go on when the session is small, needs most of its old material or is nearly finished, even with an expired cache. Start fresh when it is large and much work remains. After the cache has expired, even one call to the old session pays for all of it, so write the handover from the record if that is enough.
+
 ## Passing on a request
 
 When drafting for another agent, apply [Prompt and Context Design](../prompt-context-design/SKILL.md) once.
