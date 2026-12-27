@@ -1,6 +1,6 @@
 # What long sessions cost
 
-26 December 2026 · [Main note](foundational-knowledge.md) · [Pairing costs](pairing-costs.md) · [What a handover leaves out](what-a-handover-leaves-out.md)
+26 December 2026 · [Main note](foundational-knowledge.md) · [What a worker loads](what-a-worker-loads.md) · [Pairing costs](pairing-costs.md) · [What a handover leaves out](what-a-handover-leaves-out.md)
 
 **A model keeps nothing between calls, so the host sends the conversation again each time.** Where a provider charges for all of it, a session therefore costs about its calls times its size, and a long one costs mostly repetition. A cache makes the repeated part cheaper. It doesn't make it free.
 

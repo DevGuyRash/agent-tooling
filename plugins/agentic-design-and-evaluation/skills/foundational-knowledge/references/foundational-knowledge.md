@@ -1544,7 +1544,7 @@ The price of an attempt can reverse the ranking of complete strategies. Suppose 
 
 Their relative importance depends on the relationship and legitimate priorities. Hard boundaries are not automatically tradable for a higher aggregate score.
 
-A long conversation is paid for again with every call. In one person's records this was [the largest cost of sessions with hundreds of calls](long-session-costs.md) and a small one in sessions with a few. Whether a fresh start is cheaper depends on the size of the old conversation, the calls still to come, what has to be read again and whether the cache is still alive.
+A long conversation is paid for again with every call. In one person's records this was [the largest cost of sessions with hundreds of calls](long-session-costs.md) and a small one in sessions with a few. Whether a fresh start is cheaper depends on the size of the old conversation, the calls still to come, what has to be read again and whether the cache is still alive. Where the host sends [what a worker loads at its start](what-a-worker-loads.md) with every call, that is part of the price from the first call on. Leaving out what the task has no use for can then lower it. The owner's instructions still have to arrive, and what might improve the result should stay.
 
 Compact language can save effort through shared meaning. More explicit context can save effort by preventing ambiguity.
 
