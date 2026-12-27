@@ -103,6 +103,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-claude", action="store_true")
     parser.add_argument("--no-agy", "--no-antigravity", action="store_true", help="Leave Antigravity out; without this it is included on Linux when agy is on PATH.")
     parser.add_argument("--no-sparse", action="store_true")
+    parser.add_argument("--start-disabled", action="store_true", help="Turn off each plugin this run installs for the first time. Plugins that are already installed keep their state.")
     parser.add_argument("--replace-marketplace", action="store_true")
     parser.add_argument("--force", action="store_true", help="Reinstall every selected plugin, including downgrades and installed content that changed after its receipt. Edited Antigravity copies are always kept.")
     parser.add_argument("--dry-run", action="store_true")
@@ -928,6 +929,10 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
             plugins = {p: identity for p, identity in plugins.items() if p not in disabled}
             kept = {p: identity for p in disabled if (identity := receipt_identity(receipt, host, p)) is not None}
         plans.append(plan_host(host, state, plugins, receipt, args))
+    if args.start_disabled:
+        for plan in plans:
+            for plugin_id in plan.install:
+                log(f"{plan.host}: {plugin_id} starts disabled")
     agents = selected_agent_plan(root, selected["codex"], args, environment, codex_state) if selected.get("codex") else None
     if agents and agents.changes:
         log(f"Codex custom agents: {len(agents.changes) - (agent_install.RECEIPT in agents.changes)} owned file change(s)")
@@ -961,6 +966,12 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
             "plugins": {plugin_id: dataclasses.asdict(identity) for plugin_id, identity in
                         sorted({**(kept if plan.host == "codex" else {}), **plan.selected}.items())},
         }
+    if args.start_disabled:
+        for plan in plans:
+            if plan.install:
+                observed = turn_off_installed(plan, args, environment)
+                if plan.host == "codex":
+                    codex_state = observed
     if agents is not None:
         try:
             # What Codex reports now decides which plugins hold agents: an install may have left one disabled.
@@ -980,6 +991,31 @@ def install_native(root: Path, selected: Mapping[str, Mapping[str, Identity]], a
         log("restart open Codex/Claude sessions because a plugin root was replaced")
     else:
         log("all selected plugins are current")
+
+
+def turn_off_installed(plan: HostPlan, args: argparse.Namespace, environment: Mapping[str, str]) -> HostState:
+    """Turn off the plugins this run installed for the first time, and return what the host then reports."""
+    if __package__:
+        from . import agent_plugins
+    else:
+        import agent_plugins
+
+    def observe() -> tuple[HostState, list[str]]:
+        state = discover(plan.host, plan.state.command, environment, claude_scope=args.claude_scope, claude_project_path=args.claude_project_path)
+        return state, [plugin_id for plugin_id in plan.install if plugin_id in state.installed and state.installed[plugin_id].enabled]
+
+    client = "claude-code" if plan.host == "claude" else plan.host
+    native = agent_plugins.NativeClient(client, Path(plan.state.command), environment, Path.cwd(), lambda: None)
+    reasons = []
+    for plugin_id in observe()[1]:
+        try:
+            native.execute(agent_plugins.disable_task(client, plugin_id, args.claude_scope), 600)
+        except agent_plugins.PluginError as exc:
+            reasons.append(str(exc))
+    state, left_on = observe()
+    if left_on:  # a later run sees these as installed and leaves their state alone
+        raise InstallError(f"{plan.host}: {'; '.join(reasons) or 'the host left them on'}; turn off yourself: {', '.join(left_on)}")
+    return state
 
 
 def install_antigravity(root: Path, plugins: Mapping[str, Identity], args: argparse.Namespace, git: Path, environment: Mapping[str, str], *,

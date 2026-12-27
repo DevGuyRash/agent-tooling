@@ -1997,14 +1997,15 @@ class LocalRun:
         self.settle_journal()
 
     def run(self, bootstrap: Checkout | None = None, *, replace: bool = False, force: bool = False) -> None:
-        if bootstrap is not None:
-            spec, = self.manifest.client_specs(self.options.client, self.options.platform)
-            self.setup_marketplace(spec, bootstrap, replace=replace, force=force)
-        elif self.options.update:
+        if self.options.update:
             self.update()
         else:
             try:
-                self.setup()
+                if bootstrap is not None:
+                    spec, = self.manifest.client_specs(self.options.client, self.options.platform)
+                    self.setup_marketplace(spec, bootstrap, replace=replace, force=force)
+                else:
+                    self.setup()
             except PluginError as exc:
                 if not self.newly_disabled():
                     raise
@@ -2388,7 +2389,7 @@ def bootstrap_antigravity(root: Path, selected: Mapping[str, install_all.Identit
     if not args.source_local and "://" not in source:
         source = f"https://github.com/{args.resolved_source}.git"
     registration = Registration("source", source, None if args.source_local else args.ref)
-    names = tuple(PluginRef(plugin.split("@")[0]) for plugin in selected)
+    names = tuple(PluginRef(plugin.split("@")[0], default_enabled=not args.start_disabled) for plugin in selected)
     platform = platform_name()
     spec = ClientSpec(market, market, (platform,), "user", registration, Selection("include", names))
     manifest = Manifest({"antigravity": [spec]}, frozenset(), {}, False, {})

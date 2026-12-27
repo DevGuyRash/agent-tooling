@@ -945,13 +945,26 @@ class AntigravityTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "install-all includes Antigravity by default on Linux")
     def test_install_all_includes_antigravity_when_it_is_present(self) -> None:
         others = ("--no-codex", "--no-claude")
-        self.assertIn("every host is disabled or absent", self.install_all(*others, only=()).stderr)
+        with unittest.mock.patch.object(install_all.shutil, "which", return_value=None), contextlib.redirect_stderr(io.StringIO()) as absent:
+            with self.assertRaises(SystemExit):  # the machine running this test may have agy
+                install_all.parse_args(others)
+        self.assertIn("every host is disabled or absent", absent.getvalue())
         self.stand_in()
         self.assertEqual(self.install_all(*others, "--no-agy", only=()).returncode, 2)
         self.assertFalse(self.target.exists())
         result = self.install_all(*others, only=())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.target.is_dir())
+
+    def test_install_all_can_start_plugins_disabled(self) -> None:
+        self.stand_in()
+        for _ in range(2):
+            result = self.install_all("--start-disabled")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.states(), {"alpha": False})
+        self.agy("plugin", "enable", "alpha")
+        self.assertEqual(self.install_all("--start-disabled", "--force").returncode, 0)
+        self.assertEqual(self.states(), {"alpha": True})
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "install-all includes Antigravity by default on Linux")
     def test_a_source_mismatch_stops_install_all_before_it_changes_another_host(self) -> None:

@@ -104,6 +104,22 @@ def write_fake_cli(path: Path, command_name: str) -> None:
                     if {command_name!r} == "codex":
                         current["enabled"] = enabled  # Codex enables a plugin it installs or updates
                 save()
+            elif {command_name!r} == "claude" and sys.argv[1:3] == ["plugin", "disable"]:
+                args = sys.argv[1:]
+                for item in state["installed"]:
+                    if (item["pluginId"], item["scope"]) == (args[2], args[args.index("--scope") + 1]) and args[2] != os.environ.get("AGENT_TOOLING_FAKE_KEEP_ON"):
+                        item["enabled"] = False
+                save()
+            elif {command_name!r} == "codex" and sys.argv[1:] == ["app-server"]:
+                for line in sys.stdin:
+                    request = json.loads(line)
+                    if request["method"] == "config/value/write":
+                        for item in state["installed"]:
+                            if request["params"]["keyPath"] == f'plugins."{{item["pluginId"]}}".enabled':
+                                item["enabled"] = request["params"]["value"]
+                        save()
+                    if "id" in request:
+                        print(json.dumps({{"id": request["id"], "result": {{}}}}), flush=True)
             else:
                 raise SystemExit("unexpected arguments: " + " ".join(sys.argv[1:]))
             """
@@ -521,6 +537,7 @@ class InstallAllTests(unittest.TestCase):
         client_runs_git: bool = False,
         fail_plugin: str | None = None,
         install_enabled: bool = True,
+        keep_on: str | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, object]]]:
         install_all = repo_root / "scripts" / "install-all"
         bin_dir = temp_root / "bin"
@@ -555,6 +572,7 @@ class InstallAllTests(unittest.TestCase):
             "AGENT_TOOLING_FAKE_CLIENT_RUNS_GIT": "1" if client_runs_git else "0",
             "AGENT_TOOLING_FAKE_FAIL_PLUGIN": fail_plugin or "",
             "AGENT_TOOLING_FAKE_INSTALL_ENABLED": "1" if install_enabled else "0",
+            "AGENT_TOOLING_FAKE_KEEP_ON": keep_on or "",
             "AGENT_TOOLING_FAKE_VERSIONS": json.dumps(versions),
             "AGENT_TOOLING_FAKE_GIT_SOURCE": str(repo_root),
             "AGENT_TOOLING_FAKE_GIT_LOG": str(git_log_path),
@@ -574,6 +592,35 @@ class InstallAllTests(unittest.TestCase):
             timeout=120,
         )
         return proc, load_calls(log_path)
+
+    def test_start_disabled_turns_off_only_what_it_installs_first(self) -> None:
+        names = ["visualization", "chatgpt-browser"]
+        chosen = [f"--include={name}" for name in names]
+        with tempfile.TemporaryDirectory(prefix="install-all-test-") as tmp:
+            root = Path(tmp)
+
+            def enabled(host: str) -> dict[str, bool]:
+                state = json.loads((root / f"bin/.{host}.state.json").read_text(encoding="utf-8"))
+                return {item["pluginId"].split("@")[0]: item["enabled"] for item in state["installed"]}
+
+            preview, calls = self._run_install_all_process(REPO_ROOT, root, "--source", str(REPO_ROOT), chosen[0], "--start-disabled", "--dry-run")
+            self.assertEqual(preview.returncode, 0, preview.stderr)
+            self.assertIn("claude: visualization@agent-tooling starts disabled", preview.stderr)
+            self.assertFalse([call for call in calls if "disable" in call["args"] or "app-server" in call["args"]])
+            for arguments in (["--codex-only", chosen[0]], ["--codex-only", *chosen, "--start-disabled"], ["--claude-only", *chosen, "--start-disabled"],
+                              ["--codex-only", *chosen, "--start-disabled"]):
+                result, _ = self._run_install_all_process(REPO_ROOT, root, "--source", str(REPO_ROOT), *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(enabled("codex"), {"visualization": True, "chatgpt-browser": False})
+            self.assertEqual(enabled("claude"), {"visualization": False, "chatgpt-browser": False})
+
+    def test_start_disabled_names_a_plugin_the_host_left_on(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="install-all-test-") as tmp:
+            result, _ = self._run_install_all_process(
+                REPO_ROOT, Path(tmp), "--source", str(REPO_ROOT), "--claude-only", "--include=visualization", "--start-disabled",
+                keep_on="visualization@agent-tooling")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("claude: the host left them on; turn off yourself: visualization@agent-tooling", result.stderr)
 
     def run_install_all_process(
         self,
