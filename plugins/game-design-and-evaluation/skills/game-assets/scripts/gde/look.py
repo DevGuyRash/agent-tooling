@@ -112,19 +112,19 @@ def grid(tiles, cols, gap=4, back=.12):
     return out
 
 
-def device():
-    """Use the graphics card if there is one. (Not OptiX: compiling it can stall for minutes on first use.)"""
+def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI")):
+    """Use the graphics card if there is one. (Not OptiX: compiling it can stall for minutes on first use. And not the one that a Mac inside another computer imitates: Cycles waits for it forever.)"""
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     p = bpy.context.preferences.addons["cycles"].preferences
-    for t in ("CUDA", "HIP", "METAL", "ONEAPI"):
+    for t in kinds:
         try:
             p.compute_device_type = t
             p.get_devices()
-            d = [x for x in p.devices if x.type == t]
-            if d:
+            fits = lambda x: x.type == t and "Paravirtual" not in x.name
+            if any(map(fits, p.devices)):
                 for x in p.devices:
-                    x.use = x.type == t
+                    x.use = fits(x)
                 s.cycles.device = "GPU"
                 return t
         except (TypeError, RuntimeError):

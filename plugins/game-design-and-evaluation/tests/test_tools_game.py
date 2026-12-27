@@ -1,6 +1,7 @@
 """Runs game.py the way a maker would and checks the files a game would load against what was in the model."""
 
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -36,6 +37,36 @@ def points(path):
     return [point for mesh in told(path)["meshes"] for part in mesh["primitives"] for point in places(path, part["attributes"]["POSITION"])]
 
 
+def stands(path):
+    """How everything in a .glb stands before anything plays: where each part and the three ways it points come to lie, and how far each shape goes that a surface can take on. {name: numbers}"""
+    file, found = told(path), {}
+
+    def put(node, point):  # where a point of a part lies in whatever that hangs on
+        *axis, w = node.get("rotation", (0, 0, 0, 1))
+        cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        point = [a * b for a, b in zip(point, node.get("scale", (1, 1, 1)))]
+        twice = [2 * v for v in cross(axis, point)]
+        return [a + w * b + c + d for a, b, c, d in zip(point, twice, cross(axis, twice), node.get("translation", (0, 0, 0)))]
+
+    def walk(index, above):
+        node = file["nodes"][index]
+        chain, place = [node, *above], []
+        for point in (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1):
+            for part in chain:
+                point = put(part, point)
+            place += point
+        found[node.get("name", index)] = place
+        mesh = file["meshes"][node["mesh"]] if "mesh" in node else {}
+        shapes = mesh.get("extras", {}).get("targetNames", [])
+        found.update({f"the shape {shape}": [far] for shape, far in zip(shapes, node.get("weights", mesh.get("weights", [0] * len(shapes))))})
+        for child in node.get("children", []):
+            walk(child, chain)
+
+    for root in file["scenes"][file.get("scene", 0)]["nodes"]:
+        walk(root, [])
+    return found
+
+
 class Game(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -53,12 +84,26 @@ class Game(unittest.TestCase):
                 copy = json.loads(line[9:])
                 self.assertLessEqual(copy["game_triangles"], copy["master"]["triangles"], model)
                 self.assertLessEqual(copy["draws"], copy["master"]["draws"], model)
+                full, *lighter = (self.work / Path(model).stem / made["file"] for made in copy["files"])
+                for other in lighter:  # and nothing jumps when a lighter copy takes over
+                    self.stand_alike(full, other)
         return said
+
+    def stand_alike(self, full, other):
+        """Every part that both files know by name, and so everything that moves, is in the same place and turned the same way."""
+        here, there, file = stands(full), stands(other), told(full)
+        moving = {file["nodes"][channel["target"]["node"]]["name"] for clip in file.get("animations", []) for channel in clip["channels"] if channel["target"]["path"] != "weights"}
+        self.assertLessEqual(moving, here.keys() & there.keys(), other.name)
+        for name in here.keys() & there.keys():
+            for a, b in zip(here[name], there[name]):
+                self.assertAlmostEqual(a, b, places=4, msg=(other.name, name))
 
     def blender(self, script, *args):
         """What one of the scripts beside this one finds in a file."""
         done = subprocess.run([sys.executable, KIT / "run.py", HERE / script, *args], text=True, capture_output=True, cwd=self.work, timeout=600)
-        return json.loads(re.search(r"FOUND (.*)", done.stdout).group(1))
+        found = re.search(r"FOUND (.*)", done.stdout)
+        self.assertTrue(found, done.stdout + done.stderr)
+        return json.loads(found.group(1))
 
     def test_a_lid_on_a_still_hinge_keeps_swinging(self):
         self.game("Chest.blend")
@@ -71,6 +116,23 @@ class Game(unittest.TestCase):
             lid = next(node for node in file["nodes"] if node["name"] == "Lid turns")
             rotation = lid.get("rotation", [0, 0, 0, 1])
             self.assertAlmostEqual(abs(rotation[3]), 1, places=6, msg=name)
+
+    def test_every_copy_stands_as_somebody_left_it(self):
+        for model in "Glad.blend", "Mill.blend":
+            with self.subTest(model):
+                self.game(model, "--tex", "128")  # which holds the lighter copies against the full one
+        self.assertAlmostEqual(stands(self.work / "Glad" / "Glad.glb")["the shape Smile"][0], 0.3, places=4)
+        self.assertEqual(self.blender("left.py", "Glad/Glad.blend"), {"glad": 0.3, "Neck": 0.2, "Smile": [0.3]})  # and so it does in the .blend beside them
+        cap, spin = 0.4, 0.3
+        for name in ("Mill.glb", "Mill_lod1.glb", "Mill_lod2.glb"):
+            nodes = {node["name"]: node for node in told(self.work / "Mill" / name)["nodes"]}
+            for part, turned in ("Cap turns", (0, math.sin(cap / 2), 0, math.cos(cap / 2))), ("Sails turns", (0, 0, -math.sin(spin / 2), math.cos(spin / 2))):  # Y is up in a game file
+                for a, b in zip(nodes[part].get("rotation", (0, 0, 0, 1)), turned):
+                    self.assertAlmostEqual(a, b, places=4, msg=(name, part))
+        # What one bumps into reaches as far to the side as the corners of the sails do in that pose.
+        corners = [(x, y, z) for x in (-1.5, 1.5) for y in (-0.05, 0.05) for z in (-0.15, 0.15)]
+        reach = max(math.cos(cap) * (x * math.cos(spin) + z * math.sin(spin)) - math.sin(cap) * (y - 0.8) for x, y, z in corners)
+        self.assertAlmostEqual(max(x for x, y, z in points(self.work / "Mill" / "Mill_collision.glb")), reach, delta=0.02)
 
     def test_clips_waiting_on_muted_tracks_come_along(self):
         self.game("Waiting.blend")
@@ -170,6 +232,28 @@ class Game(unittest.TestCase):
             self.assertEqual([part for _, _, part, _ in saw["behind"]], ["Eye"], original)
         saw = self.blender("behind.py", "Sprout.blend", "Budless.glb", "Pot", "Bud")  # it has no size until it grows
         self.assertEqual([part for _, _, part, _ in saw["behind"]], ["Bud"])
+
+    def test_who_made_it_goes_along_where_somebody_said_so(self):
+        about = lambda name: [told(self.work / name / f"{name}{end}.glb")["asset"] for end in ("", "_lod1", "_lod2", "_collision")]
+        self.game("Budless.glb", "--tex", "128")
+        for asset in about("Budless"):
+            self.assertFalse(asset.keys() & {"copyright", "extras"}, asset)
+        self.game("Budless.glb", "--tex", "128", "--by", "Ada", "--licence", "CC BY 4.0")
+        for asset in about("Budless"):
+            self.assertEqual((asset["copyright"], asset["extras"]), ("Ada, CC BY 4.0", {"author": "Ada", "license": "CC BY 4.0"}))
+        # What a file says of itself goes along, and whoever works on it comes after whoever made it.
+        data = (self.work / "Budless.glb").read_bytes()
+        size, file = struct.unpack_from("<I", data, 12)[0], told(self.work / "Budless.glb")
+        says = {"author": "Ada", "license": "CC BY 4.0", "source": "https://example.org/pot", "title": "Pot"}
+        file["asset"].update(copyright="© 2031 Ada", extras={**says, "exported": {"by": "a robot"}, "licence": 7})
+        text = json.dumps(file).encode()
+        text += b" " * (-len(text) % 4)
+        (self.work / "Found.glb").write_bytes(struct.pack("<4sIIII", b"glTF", 2, len(data) - size + len(text), len(text), 0x4E4F534A) + text + data[20 + size :])
+        self.game("Found.glb", "--tex", "128", "--by", "Bo", "--licence", "CC BY 4.0")
+        for asset in about("Found"):
+            self.assertEqual((asset["copyright"], asset["extras"]), ("© 2031 Ada", {**says, "author": "Ada, Bo"}))
+        self.assertIn("error: Found.glb says it's under CC BY 4.0", self.game("Found.glb", "--licence", "CC0", ok=False))
+        self.assertEqual(list(self.work.rglob("*.making.jsonl")), [])  # nobody noted how these were made, and a record that begins with their export would be wrong
 
     def test_drawn_colours_and_both_kinds_of_outline_look_the_same(self):
         said = self.game("Drawn.blend")

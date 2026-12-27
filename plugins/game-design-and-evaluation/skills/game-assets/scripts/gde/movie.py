@@ -172,7 +172,7 @@ def film(work, ask):
     grow = max(1, round(ask["size"][0] / w)) if ask["pixels"] else 1
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - .47
     if ask["kind"] == ".mp4":
-        os.makedirs(os.path.join(work, "all"))
+        os.makedirs(os.path.join(work, "all"), exist_ok=True)      # a try before this one may have left it
     for i in range(len(frames)):
         a = shoot(i)
         if ask["pixels"]:
@@ -188,7 +188,7 @@ def film(work, ask):
     raw.close()
     if ask["kind"] == ".mp4":
         _video(os.path.join(work, "all"), len(frames), ask, grow * w, grow * h)
-    with open(os.path.join(work, "told.json"), "w") as f:
+    with open(os.path.join(work, "told.json"), "w", encoding="utf-8") as f:
         json.dump(dict(width=w, height=h, scale=grow, frames=len(frames), fps=ask["fps"], palette=palette.tolist()), f)
     print("%d pictures of %dx%d, %.1f s%s" % (len(frames), w * grow, h * grow, len(frames) / ask["fps"], ", %d colours" % len(palette) if ask["pixels"] else ""))
 

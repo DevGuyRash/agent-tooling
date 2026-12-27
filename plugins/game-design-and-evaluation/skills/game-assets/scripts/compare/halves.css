@@ -1,0 +1,11 @@
+.cut{position:absolute;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;z-index:2;outline:none}
+.cut::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2.5px;margin-left:-1.25px;border-radius:2px;background:var(--cut-ink)}
+.cut i{position:absolute;left:50%;top:100%;width:46px;height:46px;margin:-23px;border-radius:50%;background:var(--cut-ink);box-shadow:0 4px 18px rgb(0 0 0/.35);transition:transform .2s}
+.cut i::before,.cut i::after{content:"";position:absolute;top:50%;width:8px;height:8px;margin-top:-5px;border:solid var(--cut-ground);border-width:2.5px 0 0 2.5px}
+.cut i::before{left:11px;transform:rotate(-45deg)}
+.cut i::after{right:11px;transform:rotate(135deg)}
+.cut:hover i{transform:scale(1.1)}
+.cut:focus-visible i{outline:3px solid var(--cut-ink);outline-offset:4px}
+.cut-keys{color:var(--ink)}
+@media screen{.cut-still{visibility:hidden}}
+@media print{.cut,.cut-keys{display:none}}

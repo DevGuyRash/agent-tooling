@@ -8,13 +8,23 @@ import sys
 from types import SimpleNamespace
 
 import bpy
+from mathutils import Matrix, Quaternion, Vector
 import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import belongings
 import measure
 import wants
 from measure import Problem
+
+
+def plainly(error):
+    """What went wrong in a call to Blender, in its own words. Where its importers fail it prints the whole way there, of which the last line says what it was."""
+    said = str(error).strip()
+    if "Traceback (most recent call last)" in said:
+        said = [line for line in said.splitlines() if line.strip() and not line[0].isspace() and not line.startswith("Location:")][-1]
+    return said[:350]
 
 
 def render_visibility():
@@ -27,6 +37,9 @@ def render_visibility():
             unhide(child)
 
     unhide(bpy.context.view_layer.layer_collection)
+    for obj in bpy.data.objects:
+        if obj.get("stage") is True:  # the studio it was photographed in, which game.py and the backgrounds leave in the scenes that they save. A plant can be at its second stage
+            obj.hide_render = True
     for block in (*bpy.data.collections, *bpy.data.objects):
         if block.hide_viewport != block.hide_render:
             block.hide_viewport = block.hide_render
@@ -44,7 +57,18 @@ def render_visibility():
 
 
 class Keep:
-    """What Blender's importer leaves out: how far a lamp reaches, and the shape of a camera's picture."""
+    """What Blender's importer leaves out: what the file itself calls its parts and materials, how far a lamp reaches, the shape of a camera's picture, and to ask whether a file that the model names is
+    its own."""
+
+    def gather_import_gltf_before_hook(self, gltf):
+        belongings.ask(gltf)
+
+    def gather_import_node_after_hook(self, node, _, made, gltf):
+        # What a skin moves becomes a part of its own, beside an empty one that has its name already.
+        measure.keep_name(made, node.name if node.mesh_node_idx is None else gltf.data.nodes[node.mesh_node_idx].name or node.name)
+
+    def gather_import_material_after_hook(self, material, _, made, gltf):
+        measure.keep_name(made, material.name, gltf.data.materials.index(material))  # one that's worn with painted corners and without them becomes two
 
     def gather_import_light_before_hook(self, node, light, gltf):
         # KHR_lights_punctual defaults to 1. Otherwise Blender keeps its new lamp's wattage.
@@ -70,36 +94,89 @@ GLTF_LIGHTING = "COMPAT"
 def import_gltf(path, **options):
     # The importer looks for hooks in the modules of active add-ons, including its own.
     sys.modules["io_scene_gltf2"].glTF2ImportUserExtension = Keep
-    return bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
+    before = {*bpy.data.objects, *bpy.data.materials}
+    result = bpy.ops.import_scene.gltf(filepath=path, export_import_convert_lighting_mode=GLTF_LIGHTING, **options)
+    measure.tell_apart([ob for ob in bpy.data.objects if ob not in before and ob.type in measure.SOLID])
+    measure.tell_apart([material for material in bpy.data.materials if material not in before])
+    return result
+
+
+TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}
 
 
 def load(path, empty=True):
-    """Open a file. empty: without what was open before."""
+    """Open a file, and nothing that it names and that isn't its own. empty: without what was open before."""
     extension = path.suffix.lower()
     name = str(path)
     try:
-        if extension == ".blend":
-            result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
-        else:
-            if empty:
-                bpy.ops.wm.read_factory_settings(use_empty=True)
-            if extension in (".gltf", ".glb"):
+        if extension != ".blend" and empty:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+        with belongings.only_its_own(name):
+            if extension == ".blend":
+                result = bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
+            elif extension in (".gltf", ".glb"):
                 # Ask the importer to retain default transforms and morph weights. Otherwise
                 # unkeyed channels inherit poses from the first clip that happens to play.
                 addon = bpy.context.preferences.addons.get("io_scene_gltf2")
                 if addon and hasattr(addon.preferences, "animation_ui") and not addon.preferences.animation_ui:
                     addon.preferences.animation_ui = True
-                result = import_gltf(name, disable_bone_shape=True)
+                # A character stands as its file has it, which can be another pose than the one its skin was bound in.
+                result = import_gltf(name, disable_bone_shape=True, guess_original_bind_pose=False)
             elif extension.startswith(".usd"):
                 result = bpy.ops.wm.usd_import(filepath=name, import_textures_mode="IMPORT_PACK")
             elif extension == ".fbx" and "fbx_import" not in dir(bpy.ops.wm):
                 result = bpy.ops.import_scene.fbx(filepath=name)
             else:
                 result = getattr(bpy.ops.wm, extension[1:] + "_import")(filepath=name)
+    except belongings.Stranger as exc:
+        raise Problem(str(exc)) from exc
     except (RuntimeError, TypeError, AttributeError) as exc:
-        raise Problem(f"Blender can't open {path.name}: {str(exc).strip()[:350]}") from exc
+        raise Problem(f"Blender can't open {path.name}: {plainly(exc)}") from exc
     if "FINISHED" not in result:
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
+    if name in TURNED:
+        around, angle = TURNED[name]
+        whole = bpy.data.objects.new("turned", None)
+        bpy.context.scene.collection.objects.link(whole)
+        for obj in bpy.context.scene.objects:
+            if obj.parent is None and obj is not whole:
+                obj.parent = whole
+        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
+        bpy.context.view_layer.update()
+
+
+def beside(path):
+    """Another game file beside what's open, for whoever does something with it: its surfaces as plain meshes, as they stand in it by themselves and as a game shows them, that hang on one empty at the middle of
+    their floor. Nothing of it is seen. Gives back that empty and the two corners of it all, in metres."""
+    from rigs.coats import as_in_a_game
+
+    scene = bpy.context.scene
+    kinds = "objects", "armatures", "actions", "cameras", "lights", "collections", "shape_keys"
+    before, held = {kind: set(getattr(bpy.data, kind)) for kind in kinds}, {name: getattr(scene, name) for name in ("camera", "world", "frame_start", "frame_end", "frame_current")}
+    rate = scene.render.fps, scene.render.fps_base
+    load(Path(path), empty=False)
+    graph, plain = bpy.context.evaluated_depsgraph_get(), []
+    for ob in [ob for ob in scene.objects if ob not in before["objects"] and ob.type in measure.SOLID and not ob.hide_render]:
+        mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+        plain.append((bpy.data.objects.new(ob.name, mesh), ob.matrix_world.copy()))
+    corners = np.array([place @ Vector(corner) for ob, place in plain for corner in ob.bound_box]) if plain else np.zeros((1, 3))
+    low, high = corners.min(0), corners.max(0)
+    foot, whole = Vector(((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])), bpy.data.objects.new(Path(path).stem, None)
+    made = {whole, *(ob for ob, _ in plain)}
+    bpy.data.batch_remove([block for kind in kinds for block in getattr(bpy.data, kind) if block not in before[kind] and block not in made and kind != "shape_keys"])
+    for name, value in held.items():
+        setattr(scene, name, value) if name != "frame_current" else scene.frame_set(value)
+    scene.render.fps, scene.render.fps_base = rate
+    scene.collection.objects.link(whole)
+    for ob, place in plain:
+        scene.collection.objects.link(ob)
+        ob.parent, ob.matrix_world = whole, Matrix.Translation(-foot) @ place
+    bpy.context.view_layer.update()
+    as_in_a_game([ob for ob, _ in plain])
+    for ob in made:
+        ob.hide_render = ob.hide_viewport = True
+    bpy.context.view_layer.update()
+    return whole, low - np.array(foot), high - np.array(foot)
 
 
 class Clips:

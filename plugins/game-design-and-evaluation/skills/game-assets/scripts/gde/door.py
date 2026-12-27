@@ -1,12 +1,15 @@
 """Open whatever somebody built, however they built it."""
 import fnmatch
+import json
 import os
 import re
 import sys
 import bpy
 import numpy as np
 from mathutils import Vector
+import belongings
 import scene
+import wants
 from . import look
 
 GLTF = (".glb", ".gltf")
@@ -22,7 +25,8 @@ def open_any(path, only=None):
     opened = path = os.path.abspath(path)
     kind = os.path.splitext(path)[1].lower()
     if kind == ".blend":
-        bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+        with belongings.only_its_own(path):
+            bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
     elif kind == ".py":
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sys.path.insert(0, os.path.dirname(path))
@@ -34,11 +38,15 @@ def open_any(path, only=None):
             bpy.ops.wm.read_factory_settings(use_empty=True)
             if rate:
                 bpy.context.scene.render.fps = rate
-            if kind in GLTF:
-                scene.import_gltf(path)
-            else:
-                group, name = KINDS[kind].split(".")
-                getattr(getattr(bpy.ops, group), name)(filepath=path)
+            try:
+                with belongings.only_its_own(path):
+                    if kind in GLTF:
+                        scene.import_gltf(path)
+                    else:
+                        group, name = KINDS[kind].split(".")
+                        getattr(getattr(bpy.ops, group), name)(filepath=path)
+            except belongings.Stranger as error:
+                raise SystemExit("error: %s" % error)
         read()
         if kind in GLTF:
             if (rate := _pace()) != bpy.context.scene.render.fps:
@@ -56,6 +64,8 @@ def open_any(path, only=None):
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
     else:
         raise SystemExit("%s: not a 3D file this can open. It takes .blend .py %s" % (path, " ".join((*GLTF, *KINDS))))
+    if kind != ".py" and belongings.strangers:
+        print(wants.STRANGERS.format(names=", ".join(belongings.strangers)))
     if bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
@@ -66,6 +76,23 @@ def open_any(path, only=None):
     if aside:
         print("set aside as the backdrop it was photographed on: %s. If it belongs to the model, name it: --only %s --only ..." % (
             ", ".join(o.name for o in aside[:6]), repr(aside[0].name)))
+
+
+def tell_saves(mark):
+    """Tell of every .blend that is saved from now on, each in a line that begins with this mark, as its path and whether there was none before, for whoever wants to know what a script of somebody's own has made."""
+    new = {}
+
+    @bpy.app.handlers.persistent
+    def saves(file, *_):
+        new.setdefault(file, not os.path.exists(file))
+
+    @bpy.app.handlers.persistent
+    def saved(file, *_):
+        if file:        # Blender's own start-up file has no name
+            sys.__stdout__.write("\n%s%s\n" % (mark, json.dumps((os.path.abspath(file), new.get(file, False)))))      # at once, since Blender writes there too
+            sys.__stdout__.flush()
+    bpy.app.handlers.save_pre.append(saves)
+    bpy.app.handlers.save_post.append(saved)
 
 
 def _strips():

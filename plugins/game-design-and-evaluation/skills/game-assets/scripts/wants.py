@@ -58,6 +58,10 @@ LOST = (
     "PICTURES. {names} can't be found, so a game shows that surface pink, black or white. "
     "Put the file back where the model looks for it, and pack it into what you hand over"
 )
+STRANGERS = (
+    "PICTURES. {names} isn't opened, though the model names it, since only pictures and data inside its own folder are. What wears it shows pink. "
+    "If it belongs to the model, put it there and have the model name it there"
+)
 TURNED = (
     "What's wrong from every side is wrong in the model. Where only one side looks wrong, see if it's the angle and then if it's the depth, "
     "because a flat nose looks right from the front"

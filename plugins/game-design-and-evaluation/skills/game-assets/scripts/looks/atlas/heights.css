@@ -1,0 +1,5 @@
+.height{position:fixed;left:0;top:0;padding:5px 11px 6px;font:600 17px/1.2 show-mapbold,Georgia,serif;color:#1f4c5c;background:#fffdf6;border:1.5px solid #4b3a2c;pointer-events:none;opacity:0;transition:opacity .15s;white-space:nowrap}
+.height.there{opacity:1}
+use[data-live*="height"]{cursor:crosshair}
+@media(prefers-reduced-motion:reduce){.height{transition:none}}
+@media print{.height{display:none}}

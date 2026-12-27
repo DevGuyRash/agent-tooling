@@ -44,17 +44,18 @@ Use one plain skeleton. Keep constraints, object animation or layered timelines
 in their own build. Direct GLB needs portable materials. Use game.py for baking.
 """
 
-import argparse
 from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
 import look
+import record
 import run
+from typed import Reader
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(description=__doc__)
     p.add_argument("model", type=Path)
     p.add_argument("moves", nargs="?", type=Path)
     p.add_argument("-o", "--out", type=Path, help="new .blend or .glb")
@@ -85,7 +86,10 @@ def main():
         if options or a.name or a.soles or (a.out and not a.moves):
             p.error("choose --walk SPEED or a moves.json")
         plan = str(a.moves.resolve()) if a.moves else None
-    sys.exit(run.play("from gde import motion; motion.run(%r, %r, %r)" % (str(src), plan, str(out.absolute()))))
+    with record.timed(src, "animation", "move.py", file=out if plan else None, begin=False) as noted:
+        code = run.play("from gde import motion; motion.run(%r, %r, %r)" % (str(src), plan, str(out.absolute())))
+        noted["failed"] = bool(code)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

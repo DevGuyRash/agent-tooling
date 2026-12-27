@@ -25,7 +25,9 @@ Asked for the same things without the plugin, GPT-6.3 Astra at medium effort usu
 
 **Everything the player sees is in the file.** Asked for a monster to fight or a place to start, runs without this rule built small web games in which the page had the beauty and the model got what was left.
 
-**`show.py` makes the page people look at.** Its camera, lamps, angles and numbers follow fixed rules, so two models can be compared. The same file gives the same page. Where the light is traced on a graphics card, a few hundred dots in six million can differ by the smallest step there is. [stats.py](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/stats.py) is the one home of every number, its wording and its limits.
+**`show.py` makes the page people look at.** Every view, light and scale follows fixed rules, so models can be compared, and the same file gives the same page. Where the light is traced on a graphics card, a few hundred dots in six million can differ by the smallest step there is. A page is laid out before any picture is taken, so each picture is taken once and no larger than it's shown, and one layout serves the picture and the browser.
+
+**What a page draws on knows nothing of pages.** [facts/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/facts/) is the one home of every number, its wording, its limits and the stages of production. [rigs/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/rigs/) is the one home of every camera, light and floor. Parts of a page and looks are found by lying in [figures/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/figures/) and [looks/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/looks/), so one more is one more file and nothing else has to change. `show.py --pack` puts all of it into one file for somebody who has only Blender.
 
 **Python, unless a measured step needs more.** The slow steps spend their time inside Blender and NumPy, which are compiled already.
 

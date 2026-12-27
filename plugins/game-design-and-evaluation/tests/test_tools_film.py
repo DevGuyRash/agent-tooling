@@ -107,7 +107,10 @@ class Film(unittest.TestCase):
         self.assertIn(b"avc1", video)
 
     def test_this_blender_knows_the_renderer_it_is_asked_for(self):
-        self.assertIn("EEVEE", self.run_kit("run.py", HERE / "engine.py"))
+        told = self.run_kit("run.py", HERE / "engine.py")
+        self.assertRegex(told, "chosen: .*EEVEE")
+        if sys.platform.startswith("linux"):
+            self.assertIn("without the library: cpu", told)
 
     def test_it_films_where_no_other_process_may_start(self):
         (self.work / "sandbox").mkdir()
@@ -130,6 +133,9 @@ class Film(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "no movement called Dance"):
             self.run_kit("film.py", "Ball.glb", "--clip", "Dance", "-o", old)
         self.assertEqual(old.read_bytes(), b"the film from before")
+
+    def test_a_second_try_goes_over_what_the_first_one_left(self):
+        self.assertIn("FILMED TWICE", self.run_kit("run.py", HERE / "twice.py", "Ball.glb"))
 
 
 if __name__ == "__main__":

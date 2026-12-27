@@ -10,7 +10,6 @@
 Opens .blend .glb .fbx .obj and so on, or build.py. It loops if the movement does: the last frame should lead back into the first.
 In pixel art, whatever is thinner than a dot disappears, so make ropes, rain and letters at least one dot wide.
 """
-import argparse
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 import json
@@ -19,7 +18,9 @@ import shutil
 import struct
 import sys
 import tempfile
+import record
 import run
+from typed import Reader
 
 
 def pair(text):
@@ -115,7 +116,7 @@ def gif(path, work, told):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(description=__doc__)
     p.add_argument("scene")
     p.add_argument("-o", "--out", required=True, metavar="FILE", help="ends in .gif, .mp4 or .png")
     p.add_argument("--pixels", type=pair, metavar="WxH", help="pixel art: how many dots across and down")
@@ -136,7 +137,7 @@ def main():
         sys.exit(a.scene + ": no such file")
     out = os.path.abspath(a.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="film-") as work:
+    with record.timed(a.scene, "rendering", "film.py", file=out, begin=False), tempfile.TemporaryDirectory(prefix="film-") as work:
         made = os.path.join(work, "film" + kind)
         ask = dict(out=made, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
                    fps=a.fps or (12 if a.pixels else 20))

@@ -1,5 +1,7 @@
 """Temporary studio and a labelled PNG assembled from Blender renders."""
 
+import colorsys
+import ctypes
 import json
 import math
 import os
@@ -10,7 +12,7 @@ import bpy
 from mathutils import Euler, Vector
 import numpy as np
 
-import looks
+from looks.colour import in_light
 import measure
 from measure import Problem
 import picture
@@ -38,12 +40,17 @@ SHEETS = (2, 768, 512), (4, 384, 1024), (2, 512, 512)  # how many side by side, 
 
 
 def auto_engine(work):
-    """Don't even start a graphics context on Linux hosts without device access."""
-    if sys.platform.startswith("linux") and not any(
-        os.access(node, os.R_OK | os.W_OK)
-        for pattern in ("dri/renderD*", "nvidia[0-9]*")
-        for node in Path("/dev").glob(pattern)
+    """Don't even start a graphics context on Linux hosts without device access, or without the library that Blender opens one with, or under Windows without a card. It would end there and then."""
+    if sys.platform.startswith("linux") and not (
+        any(
+            os.access(node, os.R_OK | os.W_OK)
+            for pattern in ("dri/renderD*", "nvidia[0-9]*")
+            for node in Path("/dev").glob(pattern)
+        )
+        and _is_there("libEGL.so.1")
     ):
+        return "cpu"
+    if sys.platform == "win32" and not _has_card():
         return "cpu"
     # EEVEE needs this context anyway. A device node alone can still give software graphics.
     marker = work / "gpu"
@@ -60,10 +67,36 @@ def auto_engine(work):
     return "cpu"
 
 
+def _has_card():
+    """Whether Windows knows of a graphics card. Whatever it shows pictures with where there's none is called Microsoft's."""
+
+    class Device(ctypes.Structure):
+        _fields_ = [("cb", ctypes.c_uint32), ("name", ctypes.c_wchar * 32), ("called", ctypes.c_wchar * 128), ("state", ctypes.c_uint32), ("id", ctypes.c_wchar * 128), ("key", ctypes.c_wchar * 128)]
+
+    device, k = Device(cb=ctypes.sizeof(Device)), 0
+    while ctypes.windll.user32.EnumDisplayDevicesW(None, k, ctypes.byref(device), 0):
+        if device.called and not device.called.startswith("Microsoft"):
+            return True
+        k += 1
+    return False
+
+
+def _is_there(library):
+    try:
+        ctypes.CDLL(library)
+    except OSError:
+        return False
+    return True
+
+
 def graphics(scene, samples):
     """Draw with the graphics card. Its renderer went by another name before Blender 5."""
     scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0) else "BLENDER_EEVEE_NEXT"
     scene.eevee.taa_render_samples = samples
+
+
+RECOATED = ("flat", "clay", "depth", "pieces")  # looks that swap what each surface is made of and keep its cut-outs. The rest put one material on everything
+FAR, NEAR_FAR = "how far", "near and far"  # the two nodes of a depth coat that the studio sets
 
 
 class Studio:
@@ -144,7 +177,8 @@ class Studio:
         if style == "flat":
             view.use_curve_mapping = False
             render.dither_intensity = 0
-        kept = style in ("color", "night", "flat", "clay")  # the others put one material on everything
+        kept = style in ("color", "night", *RECOATED)  # the others put one material on everything
+        self.far, self.deep = [], None  # the depth look: what turns distance into colour, and how far either side of the middle near and far lie
         if style not in ("color", "night"):
             # Override only the subject. Scene-wide overrides also repaint our scale references.
             override = bpy.data.materials.new("unpainted") if kept else plain_material(style)
@@ -160,10 +194,23 @@ class Studio:
             for material in bpy.data.materials:
                 if not material.users:
                     continue
-                if style in ("flat", "clay"):
+                if style in RECOATED:
                     recoat(material, style)
                 if material.node_tree and material.use_backface_culling:
                     hide_backs(material)
+        if style == "depth":
+            near, far = ((*in_light(c), 1) for c in getattr(args, "near_far", ("#f2f2f2", "#3a3a3a")))
+            for material in bpy.data.materials:
+                if material.node_tree and FAR in material.node_tree.nodes:
+                    self.far.append(material.node_tree.nodes[FAR])
+                    mix = material.node_tree.nodes[NEAR_FAR]
+                    mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = near, far
+        if style == "pieces":
+            # Colours a golden step apart round the wheel, in the order of their names, which keeps neighbours well apart however many
+            # there are. Only pieces that show count, and not the ground and the person that a studio before this one put away.
+            pieces = sorted((ob for ob in bpy.data.objects if ob.type in measure.SOLID and not ob.hide_render), key=lambda ob: ob.name)
+            for i, ob in enumerate(pieces):
+                ob.color = (*colorsys.hsv_to_rgb(i * 0.618034 % 1, 0.6, 0.9), 1)
         self.ground = self.extra(
             "look ground", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 1, 2, 3)], (0.07, 0.075, 0.085)
         )
@@ -223,6 +270,9 @@ class Studio:
         lens.type, lens.ortho_scale = "ORTHO", radius * 2.08 * self.scale
         lens.clip_start, lens.clip_end = away * 1e-3, away * 100
         eye.location = Vector(center) * self.scale + eye.rotation_euler.to_matrix() @ Vector((0, 0, away))
+        half = (self.deep or radius) * self.scale
+        for far in self.far:
+            far.inputs["From Min"].default_value, far.inputs["From Max"].default_value = away - half, away + half
         return self.expose(label, turn, pixels)
 
     def shoot_again(self, camera):
@@ -345,7 +395,8 @@ def surface_output(material):
 
 
 def recoat(material, style):
-    """Swap what a surface is made of, its own colour without any light or grey clay, and keep its cut-outs and, on clay, its relief."""
+    """Swap what a surface is made of, for its own colour without any light, grey clay, or a coat that tells its depth or its piece,
+    and keep its cut-outs and, on clay, its relief."""
     had_nodes = material.node_tree is not None
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
@@ -369,8 +420,11 @@ def recoat(material, style):
             link(relief.links[0].from_socket, coat.inputs["Normal"])
         seen = alpha and alpha.is_linked  # glass is as solid as the rest, a leaf cut out of a picture isn't
     else:
-        coat = nodes.new("ShaderNodeEmission")
-        own_colour(material, shader, coat.inputs["Color"])
+        if style == "flat":
+            coat = nodes.new("ShaderNodeEmission")
+            own_colour(material, shader, coat.inputs["Color"])
+        else:
+            coat = telling(nodes, link, style)
         seen = alpha and (alpha.is_linked or alpha.default_value < 1)
     if seen:
         mix = nodes.new("ShaderNodeMixShader")
@@ -400,14 +454,9 @@ def own_colour(material, shader, into):
         into.default_value = color.default_value
 
 
-def plain_material(style):
-    material = bpy.data.materials.new("look " + style)
-    wire_up(material)
-    nodes, link = material.node_tree.nodes, material.node_tree.links.new
-    # Draw diagnostic colours without shading or noisy reflections.
+def telling(nodes, link, style):
+    """An unlit coat that tells one thing about a surface in colour, without shading or noisy reflections."""
     emission = nodes.new("ShaderNodeEmission")
-    output = next(n for n in nodes if n.type == "OUTPUT_MATERIAL")
-    link(emission.outputs[0], output.inputs["Surface"])
     if style == "facing":
         side = nodes.new("ShaderNodeNewGeometry")
         mix = nodes.new("ShaderNodeMixRGB")
@@ -421,6 +470,15 @@ def plain_material(style):
         picture = nodes.new("ShaderNodeTexImage")
         picture.image = grid
         link(picture.outputs["Color"], emission.inputs["Color"])
+    if style == "depth":
+        # How far each point is from the camera, as a mix of two colours. The studio says, for every picture, where near and far lie.
+        far, mix = nodes.new("ShaderNodeMapRange"), nodes.new("ShaderNodeMixRGB")
+        far.name, mix.name, far.clamp = FAR, NEAR_FAR, True
+        link(nodes.new("ShaderNodeCameraData").outputs["View Z Depth"], far.inputs["Value"])
+        link(far.outputs["Result"], mix.inputs["Fac"])
+        link(mix.outputs[0], emission.inputs["Color"])
+    if style == "pieces":  # each separate piece in the colour the studio gave it
+        link(nodes.new("ShaderNodeObjectInfo").outputs["Color"], emission.inputs["Color"])
     if style == "wire":
         lines, mix = nodes.new("ShaderNodeWireframe"), nodes.new("ShaderNodeMixRGB")
         lines.use_pixel_size, lines.inputs["Size"].default_value = True, 1.1
@@ -432,6 +490,15 @@ def plain_material(style):
         )
         link(lines.outputs[0], mix.inputs["Fac"])
         link(mix.outputs[0], emission.inputs["Color"])
+    return emission
+
+
+def plain_material(style):
+    """One material for everything, which shows a surface itself, also where its own material would cut it away."""
+    material = bpy.data.materials.new("look " + style)
+    wire_up(material)
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    link(telling(nodes, link, style).outputs[0], next(n for n in nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
     return material
 
 
@@ -454,6 +521,40 @@ def hide_backs(material):
     link(both.outputs[0], mix.inputs[0])
     link(front, mix.inputs[1])
     link(clear.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], output.inputs["Surface"])
+
+
+def as_a_game(subject=None):
+    """Leaves out what a game leaves out, before a picture is taken: the backs of one-sided surfaces, and the shade of an ink outline that's drawn as a shell around the
+    model. Without this, a cartoon in its outline comes out black. Everything that takes pictures of a model calls it once, whatever is around the model by then.
+    subject: the scene.Subject that's open, or nothing for whatever the scene holds now."""
+    one_sided = [material for material in bpy.data.materials if material.users and material.node_tree and material.use_backface_culling]
+    if not one_sided:
+        return
+    parts = subject.parts if subject else measure.collect()
+    low, high = measure.bounds(parts)
+    surface = subject.surface if subject else measure.Surface(parts, float(np.linalg.norm(high - low)))
+    shells = set()
+    for i, part in enumerate(parts):
+        mine = surface.origin == i
+        if mine.any() and surface.ink[mine].any():
+            shells |= {material for material in part.materials if material and material.use_backface_culling}
+    for material in one_sided:
+        hide_backs(material)
+        if material in shells:
+            _let_light_by(material)
+
+
+def _let_light_by(material):
+    """A game lets its lamps shine through an outline that's drawn as a shell, a ray would stop at it."""
+    nodes, link = material.node_tree.nodes, material.node_tree.links.new
+    output = surface_output(material)
+    if output is None or not output.inputs["Surface"].is_linked:
+        return
+    mix = nodes.new("ShaderNodeMixShader")
+    link(nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], mix.inputs[0])
+    link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+    link(output.inputs["Surface"].links[0].from_socket, mix.inputs[2])
     link(mix.outputs[0], output.inputs["Surface"])
 
 
@@ -529,7 +630,7 @@ def make_person(studio):
             (side + "ankle", side + "toe"),
         ]
     names = list(joints)
-    shown = [((c + 0.055) / 1.055) ** 2.4 for c in looks.colour(studio.person_colour)] if studio.person_colour else (0.10, 0.15, 0.21)
+    shown = in_light(studio.person_colour) if studio.person_colour else (0.10, 0.15, 0.21)
     figure = studio.extra("look person", [], [], shown)
     figure.data.from_pydata(
         [joints[name][:3] for name in names], [(names.index(a), names.index(b)) for a, b in bones], []

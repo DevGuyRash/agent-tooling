@@ -1,0 +1,13 @@
+.sheet canvas{position:absolute;opacity:0;transition:opacity .35s;cursor:grab;touch-action:pan-y pinch-zoom;outline-offset:-6px;border-radius:12px}
+.sheet canvas.there{opacity:1}
+.sheet canvas.held{cursor:grabbing}
+.sheet canvas:focus-visible{outline:2px solid var(--ink)}
+.dock{position:absolute;left:0;right:0;z-index:3;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;pointer-events:none}
+.keys{position:sticky;bottom:14px;pointer-events:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;width:max-content;max-width:94%;padding:4px;border-radius:28px;background:color-mix(in srgb,var(--ground) 62%,transparent);backdrop-filter:blur(10px)}
+.keys button{font:500 max(13px,calc(20 * var(--one)))/1 show-strong,system-ui,sans-serif;color:var(--ink);background:none;border:0;border-radius:99px;padding:.6em 1em;cursor:pointer;white-space:nowrap}
+.keys button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.keys button[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+.keys button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.keys i{width:1px;margin:6px 8px;background:var(--ink);opacity:.3}
+@media(prefers-reduced-motion:reduce){.sheet canvas{transition:none}}
+@media print{.sheet canvas,.dock{display:none}.sheet use{visibility:visible!important}}

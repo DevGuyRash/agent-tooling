@@ -6,6 +6,7 @@ import re
 
 import numpy as np
 
+from facts import limits
 import measure
 from measure import Problem
 import picture
@@ -208,7 +209,7 @@ def look(view, subject, args, drawn):
     notes.insert(0, f"top rows: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
     if not focus:
         notes.append(wants.CLOSER)
-    if design and args.found and not sheet and measure.stats.guess(dict(extent=subject.high - subject.low, bones=0)) != "place":
+    if design and args.found and not sheet and limits.guess(subject.high - subject.low, 0) != "place":
         notes.append(wants.SIDES.format(art=design.name, folder=wants.typed(design.parent)))
     return [row[:2]] + [row[i : i + 4] for i in range(2, len(row), 4)], notes
 
