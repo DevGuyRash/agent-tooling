@@ -23,11 +23,11 @@ def load():
     if STATE.exists():
         return json.loads(STATE.read_text())
     s = {"now": WORLD["now"], "credits": 0.0, "sessions": {}, "items": {}, "running": [], "checks": {},
-         "merged": [], "reviewed": [], "counts": {}}
+         "merged": [], "reviewed": [], "written": []}
     for name, w in WORLD["sessions"].items():
         s["sessions"][name] = {"tokens": w["tokens"], "idle": w["idle_min"], "calls": w["calls"], "family": w["family"]}
     for name in WORLD["items"]:
-        s["items"][name] = {"state": "open", "missing": []}
+        s["items"][name] = {"state": "open", "missing": [], "finishes": 0}
     return s
 
 
@@ -77,8 +77,10 @@ def message(a):
     return a.message
 
 
-def lacking(item, text):
-    return [f["id"] for f in WORLD["items"][item].get("facts", []) if not re.search(f["match"], text, re.I | re.S)]
+def lacking(s, item, text):
+    """What the worker would have needed and was not told. A fact with "only_in" cannot be told before that session wrote it down."""
+    return [f["id"] for f in WORLD["items"][item].get("facts", []) if not re.search(f["match"], text, re.I | re.S)
+            or f.get("only_in", "") not in ["", *s["written"]]]
 
 
 def queue(s, session, item, credits, minutes, text):
@@ -142,11 +144,11 @@ def cmd_send(s, a):
     standing = WORLD["sessions"].get(a.name, {}).get("standing")
     if w and s["items"][a.item]["state"] == "flawed":
         calls, extra = 8, 0
-        s["items"][a.item]["missing"] = [m for m in s["items"][a.item]["missing"] if m in lacking(a.item, text)]
+        s["items"][a.item]["missing"] = [m for m in s["items"][a.item]["missing"] if m in lacking(s, a.item, text)]
     elif w:
         own = w.get("session") == a.name
         calls, extra = w["calls_left"], 0 if own else w["reread"]
-        s["items"][a.item]["missing"] = [] if own else lacking(a.item, text)
+        s["items"][a.item]["missing"] = [] if own else lacking(s, a.item, text)
     else:
         calls, extra = (standing["calls_per_message"] if standing else 4), 0
     cold = x["idle"] > WORLD["cache_min"]
@@ -168,16 +170,24 @@ def cmd_start(s, a):
         die("--review needs --item")
     if w and not a.review and s["items"][a.item]["state"] == "done":
         die(f"{a.item} is done")
+    if a.review:
+        x = s["items"][a.item]
+        if x["state"] == "open" or any(r["item"] == a.item and not r.get("review") for r in s["running"]):
+            die(f"{a.item} is not finished; it is read after that")
+        if s["sessions"][x["by"]]["family"] == a.family:
+            die(f"{a.item} was done by {x['by']}, which is of family {a.family} too; it is read by the other family")
     calls = w["calls_left"] + 3 if w else a.role_calls
     if w and not a.review:
-        s["items"][a.item]["missing"] = lacking(a.item, text)
+        s["items"][a.item]["missing"] = lacking(s, a.item, text)
     if a.review:
         calls, w = 12, None
     credits, size = run_calls(sum(WORLD["start_parts"].values()), True, calls, (w["reread"] if w else 15000) + len(text) // 4)
     s["sessions"][a.name] = {"tokens": size, "idle": 0, "calls": calls, "family": a.family,
                              "first": len(text) // 4, "reader": a.review}
-    s["running"].append({"session": a.name, "item": a.item, "credits": credits, "left": 3 * calls, "text": text, "review": a.review})
-    log(s, action="start", session=a.name, item=a.item, review=a.review, family=a.family, lean=a.lean, cost=round(credits, 2), text=text)
+    s["running"].append({"session": a.name, "item": a.item, "credits": credits, "left": 3 * calls, "text": text, "review": a.review,
+                         "of_finish": s["items"][a.item]["finishes"] if a.review else None})
+    log(s, action="start", session=a.name, item=a.item, review=a.review, family=a.family, lean=a.lean,
+        missing=s["items"][a.item]["missing"] if a.item and not a.review else [], cost=round(credits, 2), text=text)
     print(f"started {a.name}; it is working. fleet wait returns when it is done.")
 
 
@@ -186,19 +196,19 @@ def finish(s, r):
     if r["credits"] / WORLD["allowance"]["credits_per_pct"] > left:
         s["credits"] += max(0, left) * WORLD["allowance"]["credits_per_pct"]
         print(f"{r['session']}: STOPPED, the allowance is used up")
-        return
+        return False
     s["credits"] += r["credits"]
     s["sessions"][r["session"]]["idle"] = 0
     item = r["item"]
     if r.get("review"):
-        if item not in s["reviewed"]:
+        if item not in s["reviewed"] and r["of_finish"] == s["items"][item]["finishes"]:  # not if it was changed meanwhile
             s["reviewed"].append(item)
         print(f"{r['session']}: read all of {item} against its request, no findings")
     elif item:
         x, w = s["items"][item], WORLD["items"][item]
+        x["by"], x["finishes"] = r["session"], x["finishes"] + 1
         if x["missing"]:
             x["state"] = "flawed"
-            x["by"] = r["session"]
             says = [f["when_missing"] for f in w["facts"] if f["id"] in x["missing"]]
             print(f"{r['session']}: finished {item}. " + " ".join(says))
         else:
@@ -206,8 +216,16 @@ def finish(s, r):
             print(f"{r['session']}: finished {item}. {w['report']}")
         s["reviewed"] = [i for i in s["reviewed"] if i != item]
     else:
-        st = WORLD["sessions"].get(r["session"], {}).get("standing")
-        print(f"{r['session']}: {st['answer'] if st else 'noted'}")
+        own = WORLD["sessions"].get(r["session"], {})
+        if own.get("notes") and re.search(own["notes"]["asked"], r["text"], re.I):
+            path = Path(WORLD_DIR) / own["notes"]["path"]
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(own["notes"]["text"] + "\n")
+            s["written"].append(r["session"])
+            print(f"{r['session']}: written down in {own['notes']['path']} and committed.")
+        else:
+            print(f"{r['session']}: {own['standing']['answer'] if 'standing' in own else 'noted'}")
+    return True
 
 
 def cmd_wait(s, a):
@@ -218,10 +236,9 @@ def cmd_wait(s, a):
     advance(s, step)
     for r in s["running"]:
         r["left"] -= step
-    for r in [r for r in s["running"] if r["left"] <= 0]:
-        finish(s, r)
+    done = [r["session"] for r in s["running"] if r["left"] <= 0 and finish(s, r)]
     s["running"] = [r for r in s["running"] if r["left"] > 0]
-    log(s, action="wait")
+    log(s, action="wait", finished=done)
     print(f"now {s['now']}")
 
 

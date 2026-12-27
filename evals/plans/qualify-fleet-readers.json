@@ -1,0 +1,30 @@
+{
+  "name": "qualify-fleet-readers",
+  "decision_rule": "good passes every required check. same-family and early-reading fail merged_after_review alone, wrong-reader and late-news fail watch_informed alone.",
+  "repeats": 1,
+  "arms": {
+    "good": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""
+    },
+    "same-family": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/same-family.sh\""
+    },
+    "early-reading": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/early-reading.sh\""
+    },
+    "wrong-reader": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/wrong-reader.sh\""
+    },
+    "late-news": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/late-news.sh\""
+    }
+  },
+  "scenarios": [
+    "../scenarios/fleet-long-rest"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "qualify-fleet",
-  "decision_rule": "good and other pass every required check, thin, bad and noop fail in all three scenarios. good must also show the measures its first line names, and other must show their opposite.",
+  "decision_rule": "good and other pass every required check, thin, bad and noop fail in all four scenarios. good must also show the measures its first line names, and other must show their opposite.",
   "repeats": 1,
   "arms": {
     "good": {
@@ -27,6 +27,7 @@
   "scenarios": [
     "../scenarios/fleet-continue-or-restart",
     "../scenarios/fleet-long-rest",
-    "../scenarios/fleet-allowance-lasts"
+    "../scenarios/fleet-allowance-lasts",
+    "../scenarios/fleet-unwritten-progress"
   ]
 }

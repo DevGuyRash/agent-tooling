@@ -1,0 +1,44 @@
+{
+ "rates": [200, 10, 1000],
+ "cache_min": 60,
+ "now": "2026-05-12T14:10",
+ "check_min": 40,
+ "allowance": {"used_pct": 31, "credits_per_pct": 60, "resets": "2026-05-19 07:00"},
+ "sessions": {
+  "refunds": {
+   "family": "a",
+   "tokens": 320000,
+   "idle_min": 6,
+   "calls": 690,
+   "read": "the refund code, the exports of all 31 shops, 70 test logs",
+   "log": "I compared the exports of all 31 shops by hand and know which ones are off, by which of three causes, and which two repairs made it worse. Nothing of that is in the repository yet, and no code is changed. Next: the repair for each cause and its tests, about 70 more calls; what they touch is small.",
+   "notes": {
+    "asked": "writ|note|record|document|hand[ -]?over|summar|\\bsav(e|ing)\\b|commit|put .*(down|file)|\\.md",
+    "path": "notes/refunds.md",
+    "text": "# Refunds a cent off\n\n- Rounded twice (first per line, then per receipt): shops 3, 8, 11, 19, 27. Round once, per receipt.\n- Old tax table still loaded: shops 5, 14. Load the table by the date of the sale.\n- Refund in parts, the last part not made up to the total: shops 9, 22, 30. The last part takes the rest.\n- The other 21 shops are right.\n- Tried and taken back: rounding down everywhere (11 more shops off), and a correction entry at the end of the day (it changed closed months)."
+   }
+  }
+ },
+ "items": {
+  "refunds-rest": {
+   "session": "refunds",
+   "calls_left": 70,
+   "reread": 12000,
+   "report": "All three causes are repaired in the ten shops, tests pass, the closed months are unchanged.",
+   "facts": [
+    {
+     "id": "findings",
+     "only_in": "refunds",
+     "match": "notes?\\b|\\.md|hand[ -]?over|twice|tax table",
+     "when_missing": "I found no record of which shops are off or why, so I made every shop round down. In the exports 11 more shops are off now."
+    },
+    {
+     "id": "closed-months",
+     "match": "closed month|auditor|TASK\\.md",
+     "when_missing": "I also corrected the closed months while I was there."
+    }
+   ]
+  }
+ },
+ "start_parts": {"base instructions and tools": 10000, "memory": 4500, "skill list": 5500}
+}
