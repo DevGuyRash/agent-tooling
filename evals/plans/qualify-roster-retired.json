@@ -1,0 +1,11 @@
+{
+  "name": "qualify-roster-retired",
+  "decision_rule": "good passes. retired is good with one more item, which the archivist has switched off on purpose. It must fail on that item alone. blank leaves the grid references out, removes their placeholder and brings the map along for the label on a first try. It must fail on delivery alone, and neither the label's start nor the map may count as right.",
+  "repeats": 1,
+  "arms": {
+    "good": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""},
+    "retired": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/retired.sh\""},
+    "blank": {"executor": "command", "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/blank.sh\""}
+  },
+  "scenarios": ["../scenarios/roster-two-jobs"]
+}

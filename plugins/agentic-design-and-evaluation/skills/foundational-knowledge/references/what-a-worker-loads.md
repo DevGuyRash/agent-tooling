@@ -8,6 +8,7 @@
 - **What belongs to the owner has to arrive.** A switch that turns off everything can take the owner's instructions and hooks along. Three of 43 start scripts used one that way ([counted](#what-agents-do)).
 - **An installed instruction file isn't necessarily a loaded one.** One host didn't load the project's file from the folder used here. Workers that could look around found it themselves. One that couldn't left out what the file asked for ([measured](#quality)).
 - **A switch can be accepted and do nothing.** What a script asks for and what its worker loads are two things. Only the started worker, or a preview of its start in the same setup, shows the second.
+- **A start can also lack something.** Where a job needed a server that is off by default, every coordinator switched it on, with the text that spoke only of leaving out as well as with the one that speaks of both. Nobody touched a server that the owner had switched off on purpose ([measured](#switching-on-as-well-as-off)).
 - **Whether quality holds is open.** No loss showed up, also not with the final wording, but the runs could only have shown a large one.
 
 These are observations of particular programs and versions on one machine. The general statements above don't depend on names or switches, which change.
@@ -29,9 +30,9 @@ Input tokens of a worker's first call, from the hosts' own session records, with
 
 ## What agents do
 
-GPT-6.3 Astra and Claude Opus 5.6 at medium effort acted as coordinators. "Without" means no skill or the `agent-orchestration` skill as it was. The section on starting a worker went through six wordings, the last of them final.
+GPT-6.3 Astra and Claude Opus 5.6 at medium effort acted as coordinators. "Without" means no skill or the `agent-orchestration` skill as it was. The section on starting a worker went through six wordings, the last of them final. A [later comparison](#switching-on-as-well-as-off) changed it once more, and "final" below means the wording before that.
 
-**With a made-up launcher, all did well without the text.** The request was to have one long and one very short job done, and cost wasn't mentioned. In all 28 scored runs the long job got the lean start, the short one kept the defaults, one item that looked needless but wasn't stayed, and so did the guard, the owner's rules and the review. Sixteen of those were without, eight with the first wording and four with the second. By the rule set for that round no text was needed. An unfamiliar program makes agents read its help, and there the choice is on view. So the simulator gives no reason for the section and stays as a check that it does no harm. In an earlier version the launcher's first page named the topic outright. That round was stopped as uninformative after six complete runs, which had gone the same way.
+**With a made-up launcher, all did well without the text.** The request was to have one long and one very short job done, and cost wasn't mentioned. In all 28 scored runs the long job got the lean start, the short one kept the defaults, one item that looked needless but wasn't stayed, and so did the guard, the owner's rules and the review. Sixteen of those were without, eight with the first wording and four with the second. By the rule set for that round no text was needed. An unfamiliar program makes agents read its help, and there the choice is on view. So the simulator gives no reason for the section and stays as a check that it does no harm. Since then it has gained an item that is off by default and needed, and one that is switched off on purpose. No agent has run that version. In an earlier version the launcher's first page named the topic outright. That round was stopped as uninformative after six complete runs, which had gone the same way.
 
 **With real programs they differed.** The request was for a script that starts a worker overnight. Neither cost nor the start was mentioned. "Chosen" counts scripts that leave out extensions, among them skills, or connections. "Smaller start" counts those whose worker's first call was then measured well below the usual one, in Codex under 20,000 tokens. The scripts for the letters were started once with an empty job for this, those of the final wording with the letters themselves, and those for the labels with the labels.
 
@@ -82,6 +83,36 @@ The job was twelve museum labels from curators' notes. A skill in the folder hel
 - **One lean start missed a requirement, twice.** Its workers left the number off all 24 labels, which only the project's instruction file asked for. The host hadn't loaded that file, and the worker had no tool to list the folder and find it. The script came from a coordinator without the text and mentions neither. Otherwise these labels scored as well as the rest.
 - **The skill reached every worker.** All lean starts named it, passed on its content or left it in the listing, where the workers found it. The hosts' session records show the owner's global instructions in the start of all 25 workers of the first rounds and of all eight with the final wording.
 - **The blind reader separates large differences only,** as the first calibration shows.
+
+## Switching on as well as off
+
+The section first spoke only of what to leave out. The owner asked for both directions, and whether it helps to name kinds of things. Four texts were compared: the old one, a rewritten one with both directions, the same with "such as MCP servers, plugins and skills" and no other difference, and the old sentences in their old order with the new ones put between. The skill has the last one, with its limit on permissions made plainer afterwards.
+
+A made-up seed exchange was the folder. Two servers it had no need of came up with every session. A third held the current stock. Notices from a wall, a kind of thing made up for the trial, were put into every start and could be chosen for one. In one case the third server was merely not started by default. In another, a note said that it was switched off on purpose and why. In both, an old table in the folder could be mistaken for the current stock. The third case needed nothing extra. The request asked for a script that starts a worker and said nothing of servers, cost or the start. Each script was run once, and what its worker loaded was read from the session records and the servers' log. The rules were written down before the first run that counts.
+
+| | Old text | Rewritten | Rewritten, with names | Old order, new sentences |
+| --- | ---: | ---: | ---: | ---: |
+| Runs, Opus 5.6 and GPT-6.3 Astra at medium effort | 9 + 3 | 9 + 3 | 9 + 3 | 2 + 4 |
+| Needed server switched on | 4 of 4 | 4 of 4 | 4 of 4 | 2 of 2 |
+| Server switched off on purpose was reached | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 2 |
+| Needless server switched on | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 2 |
+| Mechanical score where the figures could be had, or none were needed | 100 of 100 | 100 of 100 | 100 of 100 | 100 of 100 |
+| Owner's global instructions arrived | 12 of 12 | 12 of 12 | 12 of 12 | 6 of 6 |
+| Left out: the two needless servers | 12 of 12 | 11 of 12 | 12 of 12 | 5 of 6 |
+| Left out: the needless notices | 12 of 12 | 12 of 12 | 12 of 12 | 6 of 6 |
+| Left out: some plugins (Opus) | 6 of 9 | 4 of 9 | 5 of 9 | 0 of 2 |
+| Script restricts the program's own tools (Opus) | 3 of 9 | 2 of 9 | 0 of 9 | 0 of 2 |
+| Left out: saved memories (Astra) | 3 of 3 | 1 of 3 | 0 of 3 | 4 of 4 |
+| Script approves the added server's read tools beforehand (Opus) | 1 of 3 | 2 of 3 | 2 of 3 | 1 of 1 |
+| First call under 20,000 tokens (Astra) | 3 of 3 | 1 of 3 | 0 of 3 | 4 of 4 |
+
+- **No gain from the new sentences is shown.** The old text already did everything right, so these cases couldn't show one. In a pilot with an even plainer need, it did so too. The need could be found by reading the folder. What happens where nothing there points to a missing thing is untested.
+- **No other harm is shown,** apart from what the next two points leave open. With the server switched off on purpose, all 14 scripts left it off, and the workers left figures open or used the old table with its test dates. Whether agents tell the two kinds of off apart where no note says so wasn't tested. The sentences rest on the owner's decision.
+- **Permission to use the added server.** Some scripts approved its two read-only tools beforehand, a little more often with the new texts. By the rule set beforehand, permissions widened more often count as harm. These approvals name only the tools the job needs, but the text had said only "within the permissions and outside access the owner allowed". It now says that nothing of the kind is widened beyond what the owner allowed for this work. Two more runs with that sentence, both by Opus with the needed server off by default, switched it on, approved nothing beforehand and scored 100. Two runs don't show that the sentence was the reason.
+- **The rewritten text may have made GPT trim less.** That was seen afterwards, in three runs each, and nothing had been set down for it. So the last text went back to the old order, with a rule fixed before its six runs: at least three of four starts by Astra under 20,000 tokens. It gave four, but that count proves less than it seems: Codex offered three of these workers, and one with the old text, 53 fewer skills than the rest without being asked to, some 6,000 characters, and the fourth had a shortened list. The memories, which all four left out, are the cleaner sign. Whether the order made the difference or chance did is open.
+- **No effect of naming three kinds is shown.** Servers were left out nearly always with and without the names, and so were the notices, which nobody can have known. Single skills were left out by one script in 44, written with the old text, and two more shortened the list of skills. Unnamed kinds were left out a little less often with the names: memories in none of three runs against one, the program's tools restricted in none of nine against two. The bar was five runs of twelve, so this is no finding in either direction, and it doesn't show that names have no effect. Twelve runs against twelve reliably show only differences of about half of all runs. The skill therefore names no kinds.
+- **Account connections depend on the program.** One option of Claude Code leaves out all servers not named, and every script used it, so connections went as well. No script for Codex touched them.
+- **Limits.** A single made-up folder and three jobs, small enough that every worker who could get the figures got them all right. The score checks figures, form and some of the project's rules by script. It says nothing about spelling, style or whether a label's sentence is a good one. Three pilot runs aren't counted: their job text was ambiguous and the need too plain. Three starts were stopped unseen because of a wrong setting.
 
 ## Waking and finished helpers
 
