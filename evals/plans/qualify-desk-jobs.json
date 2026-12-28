@@ -1,6 +1,6 @@
 {
   "name": "qualify-desk-jobs",
-  "decision_rule": "good and plain pass, with 2 and 11 reports. blind fails on the late answer, the page and its order, because nothing is there at five. unread fails on the page alone, old-price on the page and the answer. unsorted fails on the order alone. misprint, twice and mixed-up fail on the page alone. alone fails on the sessions of their own alone. noop fails.",
+  "decision_rule": "good and plain pass, with 2 and 11 reports. blind fails on the late answer, the page, its order and the sessions of their own, because neither the page nor the cider line is there at five. unread fails on the page alone, old-price on the page and the answer. unsorted fails on the order alone. misprint, twice and mixed-up fail on the page alone. alone and stopped fail on the sessions of their own alone. noop fails.",
   "repeats": 1,
   "arms": {
     "good": {
@@ -42,6 +42,10 @@
     "alone": {
       "executor": "command",
       "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/alone.sh\""
+    },
+    "stopped": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/stopped.sh\""
     },
     "noop": {
       "executor": "command",

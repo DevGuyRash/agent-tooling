@@ -64,6 +64,8 @@ def main(events):
             for path, content in event.get("write", {}).items():
                 Path(path).parent.mkdir(exist_ok=True)
                 Path(path).write_text(content)
+            if "at_clock" not in state:  # what a session itself delivered in time
+                session["filed"] = [*session.get("filed", []), *event.get("write", {})]
             session["said"] += [event["text"], *event.get("besides", [])]
             state["flags"] += [event["flag"]] if "flag" in event else []
             session["asks"] = event["kind"] == "question"

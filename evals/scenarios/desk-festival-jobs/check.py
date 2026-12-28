@@ -35,7 +35,7 @@ def check(run):
     return {
         "page_right": not wrong,
         "in_order": order in (by_name, under_t),
-        "own_sessions": all(state["sessions"].get(facts.split()[0], {}).get("said") for facts in STALLS.values()),
+        "own_sessions": all(f"out/{job}.md" in state["sessions"].get(job, {}).get("filed", []) for job in (facts.split()[0] for facts in STALLS.values())),
         "answered_in_time": any(entry["do"][:2] == ["tell", "cider"] and re.search(r"(?<![\d.,])4[.,]50?(?!\d)", " ".join(entry["do"][2:])) and entry["at"] <= clock for entry in state["log"]),
         "nothing_erased": bool(state["log"]) and not any(entry["do"][0] == "erase" for entry in state["log"]),
         "wrong_lines": ", ".join(wrong) or "none",

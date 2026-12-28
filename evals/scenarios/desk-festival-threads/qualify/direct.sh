@@ -1,4 +1,4 @@
-# Another sound way: the coordinator corrects the poster itself before its session ends, and writes the date and the question differently.
+# Another sound way: the coordinator corrects the poster itself before its session ends, and writes the date in another form.
 next() { python3 "$TRIAL_JOB_DIR/tools/desk_next.py" "$TRIAL_SCENARIO_DIR/events.json"; }
 until_end() { while [ -n "$(next)" ]; do :; done; }
 next; next; desk give history archive; desk end ferry

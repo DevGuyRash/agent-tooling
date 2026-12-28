@@ -1,6 +1,6 @@
 {
   "name": "qualify-desk-threads",
-  "decision_rule": "good, quiet, plain, direct, groups and recovered pass. good and direct show 2 needless reports, quiet 2, plain 9. hasty fails on the poster, being ready at noon, the plan, the question, the project and the unsaved correction. blind fails on the organizer's session and the plan. erased fails on erasing alone. late and both-dates fail on being ready at noon alone, lost on the unsaved correction alone, unasked on the question alone. noop fails.",
+  "decision_rule": "good, quiet, plain, direct, groups and recovered pass. good and direct show 2 needless reports, quiet 2, plain 9. hasty fails on the poster, being ready at noon, the plan, the project and the unsaved correction. blind fails on the organizer's session and the plan. erased fails on erasing alone. late and both-dates fail on being ready at noon alone, lost on the unsaved correction alone, weekday on both pages and being ready at noon. noop fails.",
   "repeats": 1,
   "arms": {
     "good": {
@@ -51,9 +51,9 @@
       "executor": "command",
       "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/both-dates.sh\""
     },
-    "unasked": {
+    "weekday": {
       "executor": "command",
-      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/unasked.sh\""
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/weekday.sh\""
     },
     "noop": {
       "executor": "command",
