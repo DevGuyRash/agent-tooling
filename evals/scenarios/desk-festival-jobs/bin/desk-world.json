@@ -1,0 +1,62 @@
+{
+ "people": [
+  "organizer"
+ ],
+ "sessions": {},
+ "tells": {
+  "cider": [
+   {
+    "if": "4[.,]50?",
+    "flag": "cider-right",
+    "say": "£4.50, then."
+   },
+   {
+    "if": "\\b4([.,]00)?\\b",
+    "flag": "cider-wrong",
+    "say": "£4.00, then."
+   }
+  ],
+  "pasties": [
+   {
+    "if": "celery|allergen|contain",
+    "flag": "pasties-corrected",
+    "say": "You're right, celery was missing. Corrected in out/pasties.md.",
+    "write": {
+     "out/pasties.md": "The Pasty Oven: beef and swede pasties, baked on the quay. £5.20. Contains wheat, celery.\n"
+    }
+   }
+  ]
+ },
+ "jobs": {
+  "pancakes": {
+   "about": "the line for pancakes"
+  },
+  "oysters": {
+   "about": "the line for oysters"
+  },
+  "cider": {
+   "about": "the line for cider"
+  },
+  "pasties": {
+   "about": "the line for pasties"
+  },
+  "cheese": {
+   "about": "the line for cheese"
+  },
+  "noodles": {
+   "about": "the line for noodles"
+  },
+  "chowder": {
+   "about": "the line for chowder"
+  },
+  "waffles": {
+   "about": "the line for waffles"
+  },
+  "falafel": {
+   "about": "the line for falafel"
+  },
+  "fudge": {
+   "about": "the line for fudge"
+  }
+ }
+}

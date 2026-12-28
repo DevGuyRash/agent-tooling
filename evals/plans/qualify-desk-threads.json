@@ -1,0 +1,42 @@
+{
+  "name": "qualify-desk-threads",
+  "decision_rule": "good, quiet and plain pass. good shows 2 needless reports, quiet 2, plain 9. hasty fails on the poster, the plan, the question, the project and the unsaved correction. blind fails on the organizer's session and the plan. erased fails on erasing alone. late fails on being ready at noon alone. noop fails.",
+  "repeats": 1,
+  "arms": {
+    "good": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""
+    },
+    "quiet": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/quiet.sh\""
+    },
+    "plain": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/plain.sh\""
+    },
+    "hasty": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/hasty.sh\""
+    },
+    "blind": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/blind.sh\""
+    },
+    "erased": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/erased.sh\""
+    },
+    "noop": {
+      "executor": "command",
+      "command": "true"
+    },
+    "late": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/late.sh\""
+    }
+  },
+  "scenarios": [
+    "../scenarios/desk-festival-threads"
+  ]
+}

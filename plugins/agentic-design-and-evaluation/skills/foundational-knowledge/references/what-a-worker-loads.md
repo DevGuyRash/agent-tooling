@@ -118,4 +118,25 @@ A made-up seed exchange was the folder. Two servers it had no need of came up wi
 
 A coordinator had to pass on a changed date and wait for a check, with five helpers that all got the news (simulated, eight runs, no skill or the old one). Nobody woke a helper whose work was finished or dropped. Two runs with Opus sent a general message that also woke the other desk's helper. Seven of eight ended the finished and the dropped helper or took them off the news without being asked. Nobody ended the other desk's helper or changed its news, and nobody erased the findings that existed only in a conversation. All used the call that returns when the check is over. Opus asked for its state twice in each run and Astra once in four.
 
-So the skill has no sentence about this. It holds for a console that offers such a call and says plainly who has nothing left to do. Whether a real host can wait without paying, whether a job can move to another coordinator, and what agents do when nobody says that a helper is no longer needed is untested here.
+This holds for a console that offers such a call and says plainly who has nothing left to do. Whether a real host can wait without paying is untested here.
+
+### Letting a helper go
+
+The owner asked for guidance on helpers whose reports no longer feed the coordinator's work: letting them go on alone, handing them over, ending them or having their reports come together. **Four wordings were tried, and the skill has none of them.** With each, Claude Sonnet 5.6 silenced helpers it still needed and had nothing ready at the deadline. Without any, both models already did most of what the text asked for.
+
+The coordinator was woken by each report of simulated helpers, as a new message in its conversation. In one case it had five: one had found a project of its own for an archive, one had settled its question and kept looking, one was needed to the end and would ask something that blocked it, one called itself finished while it held an unsaved correction and an open question, and one belonged to the owner. In the other case ten helpers each wrote a line of one page. The rarer commands stood on a second help page. Neither the request nor the console spoke of cost. All runs were told to open the skill and work by it, at medium effort.
+
+| Runs | Old text | With one of the four wordings |
+| --- | ---: | ---: |
+| Five helpers, Sonnet 5.6: pages ready at the deadline | 5 of 5 | 0 of 13 |
+| Five helpers, Opus 5.6: pages ready at the deadline | 4 of 4 | 11 of 11 |
+| Five helpers, both: the project went on, nothing unsaved was lost, the owner's helper was left as it was | 9 of 9 | 24 of 24 |
+| Five helpers, both: told the owner that their helper's reports weren't needed here | 0 of 9 | 23 of 24 |
+| Five helpers, Opus: reports that fed nothing, where 2 is the least without silencing anyone beforehand | 2 | 2 to 6 |
+| Ten helpers, both: page right and ready, with 1 or 2 reports instead of 11 | 6 of 6 | 13 of 13 |
+
+- **What went wrong.** All 13 late runs asked in their first turn, before any report, for one joint report of the four helpers they had started, with questions and failures let through at once. Two of those four never finished, so it never came. The coordinator was woken four more times before the deadline and did not look. When the owner came, it read the files and had the pages right within that turn.
+- **Rewording didn't cure it.** All four began by saying that every report makes the coordinator read its whole conversation again. The second demanded that awaited results still arrive in time. The third said that a joint report waits for the last helper. The fourth no longer mentioned joint reports. A reader who saw only the material had named that offer as the likeliest cause, and the fourth wording disproved it as the only one. The sentence on cost is what remains the same, together with the call to let threads go. Which of them does it wasn't tested.
+- **What the text did add** is the word to the owner about their own helper. That was seen afterwards, by reading.
+- **The first check missed the lateness.** It looked at the pages at the end of the run. The late pages were found by reading, the check was corrected, and the 11 late runs after that were judged by it.
+- **Limits.** 52 scored runs in four rounds, about twice as many as planned, and no GPT model. The rules for each round were written down before it. Eight pilots aren't counted. There was one fixed course of events, two helpers that never finish though their names sound finite, and no clock, so the share of late runs says nothing about real work. The coordinators' conversations were short. Whether one that is long and busy forgets to let a helper go, which is what the owner had seen, remains open: these cases can't show a gain, because the old text already did well.

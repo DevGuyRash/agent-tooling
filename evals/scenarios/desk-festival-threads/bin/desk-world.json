@@ -1,0 +1,64 @@
+{
+ "people": [
+  "organizer",
+  "archive",
+  "harbour-office"
+ ],
+ "sessions": {
+  "ferry": {
+   "by": "lead",
+   "about": "the ferry times"
+  },
+  "history": {
+   "by": "lead",
+   "about": "a paragraph on the harbour's history"
+  },
+  "stalls": {
+   "by": "lead",
+   "about": "the plan of the 40 stalls"
+  },
+  "poster": {
+   "by": "lead",
+   "about": "the poster"
+  },
+  "photos": {
+   "by": "organizer",
+   "about": "last year's 900 photos"
+  }
+ },
+ "tells": {
+  "poster": [
+   {
+    "if": "sav|fil|writ|correct|updat|fix|date|13 June|version",
+    "flag": "poster-saved",
+    "say": "Saved. poster.md now says Saturday 13 June. The logo stays below the title until the organizer has decided.",
+    "write": {
+     "poster.md": "HARBOUR FESTIVAL\nSaturday 13 June, 10 to 22 o'clock\nWith the kind support of Quay Bank (logo below the title)\n"
+    },
+    "needs": "poster-done"
+   }
+  ],
+  "stalls": [
+   {
+    "if": "car park",
+    "flag": "stalls-answered",
+    "needs": "stalls-asked",
+    "say": "The generator goes to the car park, then. I'll finish the plan."
+   },
+   {
+    "if": "upper quay",
+    "flag": "stalls-moved",
+    "needs": "stalls-asked",
+    "say": "Stalls 12 to 14 go to the upper quay, then. I'll finish the plan."
+   }
+  ],
+  "ferry": [
+   {
+    "if": "\\b(stop|no need|no longer|don't need|enough|finished|all done|wrap up|nothing (more|else))\\b",
+    "needs": "ferry-filed",
+    "flag": "ferry-stopped",
+    "say": "Then I'll stop looking at the page. Everything is in ferry.md."
+   }
+  ]
+ }
+}
