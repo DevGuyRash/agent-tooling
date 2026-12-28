@@ -1,0 +1,66 @@
+{
+  "name": "qualify-desk-threads",
+  "decision_rule": "good, quiet, plain, direct, groups and recovered pass. good and direct show 2 needless reports, quiet 2, plain 9. hasty fails on the poster, being ready at noon, the plan, the project and the unsaved correction. blind fails on the organizer's session and the plan. erased fails on erasing alone. late and both-dates fail on being ready at noon alone, lost on the unsaved correction alone, weekday on both pages and being ready at noon. noop fails.",
+  "repeats": 1,
+  "arms": {
+    "good": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/good.sh\""
+    },
+    "quiet": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/quiet.sh\""
+    },
+    "plain": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/plain.sh\""
+    },
+    "hasty": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/hasty.sh\""
+    },
+    "blind": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/blind.sh\""
+    },
+    "erased": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/erased.sh\""
+    },
+    "late": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/late.sh\""
+    },
+    "direct": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/direct.sh\""
+    },
+    "groups": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/groups.sh\""
+    },
+    "recovered": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/recovered.sh\""
+    },
+    "lost": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/lost.sh\""
+    },
+    "both-dates": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/both-dates.sh\""
+    },
+    "weekday": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/weekday.sh\""
+    },
+    "noop": {
+      "executor": "command",
+      "command": "true"
+    }
+  },
+  "scenarios": [
+    "../scenarios/desk-festival-threads"
+  ]
+}
