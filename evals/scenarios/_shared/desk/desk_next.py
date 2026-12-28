@@ -9,23 +9,32 @@ from pathlib import Path
 STATE = Path(os.environ["TRIAL_HARNESS"]) / "desk-state.json"
 
 
+def joint(state):
+    """The report of a group in which nobody is still at work, or None. Its sessions are those last set to report together."""
+    group_of = {name: one.get("group") for name, one in state["sessions"].items()}
+    busy = {group_of[name] for name, one in state["sessions"].items() if one["state"] == "working"} - {None}
+    ready = [one for one in state["held"] if group_of[one["from"]] not in busy]
+    if not ready:
+        return None
+    due = [one for one in ready if group_of[one["from"]] == group_of[ready[0]["from"]]]
+    state["held"] = [one for one in state["held"] if one not in due]
+    state["delivered"].append({"from": due[-1]["from"], "kind": due[-1]["kind"]})
+    return "\n".join(one["line"] for one in due)
+
+
 def reaches(state, event):
-    """The text that reaches the coordinator because of this event, or None."""
+    """The text that reaches the coordinator because of this event, or None. What waits for a group is held."""
     one = state["sessions"][event["from"]]
     if one["state"] in ("released", "given"):
         return None
     matters = event["kind"] in ("question", "failure")
     line = f"[Report from session {event['from']}] {event['text']}"
     if one["reports"] == "each" or matters and (one["urgent"] or one["reports"] == "asked") or event["kind"] == "end" and one["reports"] == "asked":
+        state["delivered"].append({"from": event["from"], "kind": event["kind"]})
         return line
-    if one["reports"] != "together":
-        return None
-    state["held"].append(line)
-    group = [s for s in state["sessions"].values() if s["reports"] == "together" and s["state"] in ("working", "finished")]
-    if any(s["state"] == "working" for s in group):
-        return None
-    lines, state["held"] = state["held"], []
-    return "\n".join(lines)
+    if one["reports"] == "together":
+        state["held"].append({"from": event["from"], "kind": event["kind"], "line": line})
+    return None
 
 
 def main(events):
@@ -35,7 +44,8 @@ def main(events):
         state = {"sessions": sessions, "flags": [], "happened": [], "delivered": [], "held": [], "log": []}
     else:
         state = json.loads(STATE.read_text())
-    text = None
+    # Someone a group waited for may have been put away since. After the clock nothing more is owed.
+    text = None if "at_clock" in state else joint(state)
     while text is None:
         for number, event in enumerate(events):
             session = state["sessions"].get(event["from"], {"state": "absent"})
@@ -48,6 +58,7 @@ def main(events):
         state["happened"].append(number)
         if event["kind"] == "clock":
             text = f"[Message from {event['from']}] {event['text']}"
+            state["delivered"].append({"from": event["from"], "kind": "clock"})
             state["at_clock"] = {str(page): page.read_text() for page in Path().glob("*.md")}
         else:
             for path, content in event.get("write", {}).items():
@@ -58,9 +69,7 @@ def main(events):
             session["asks"] = event["kind"] == "question"
             if event["kind"] == "end" and session["state"] == "working":
                 session["state"] = "finished"
-            text = reaches(state, event)
-        if text:
-            state["delivered"].append({"from": event["from"], "kind": event["kind"]})
+            text = reaches(state, event) or joint(state)
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(state, indent=1))
     if text:

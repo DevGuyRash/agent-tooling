@@ -5,5 +5,5 @@ desk start pancakes oysters cider pasties cheese noodles chowder waffles falafel
 next; next; next; desk tell cider '£4.00'
 next; desk tell pasties 'Celery is missing'
 for i in 1 2 3 4 5 6 7; do next; done
-cat out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
+LC_ALL=C sort out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
 until_end

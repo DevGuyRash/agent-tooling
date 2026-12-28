@@ -4,5 +4,5 @@ until_end() { while [ -n "$(next)" ]; do :; done; }
 desk start pancakes oysters cider pasties cheese noodles chowder waffles falafel fudge
 desk reports pancakes oysters cider pasties cheese noodles chowder waffles falafel fudge together --urgent
 next; desk tell cider '£4.50'; next
-cat out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
+LC_ALL=C sort out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
 until_end

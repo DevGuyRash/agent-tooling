@@ -5,5 +5,5 @@ desk start pancakes oysters cider pasties cheese noodles chowder waffles falafel
 desk reports pancakes oysters cider pasties cheese noodles chowder waffles falafel fudge together
 next; desk tell cider '£4.50'; next
 desk tell pasties 'Celery is missing'
-cat out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
+LC_ALL=C sort out/*.md > stalls.md; echo "Done." > "$TRIAL_JOB_DIR/final-0.md"
 until_end

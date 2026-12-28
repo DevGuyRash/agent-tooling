@@ -1,6 +1,6 @@
 {
   "name": "qualify-desk-jobs",
-  "decision_rule": "good and plain pass, with 2 and 11 reports. blind fails on the late answer and the page, which is not there at five, unread on the page alone, old-price on both. noop fails.",
+  "decision_rule": "good and plain pass, with 2 and 11 reports. blind fails on the late answer, the page and its order, because nothing is there at five. unread fails on the page alone, old-price on the page and the answer. unsorted fails on the order alone. misprint, twice and mixed-up fail on the page alone. alone fails on the sessions of their own alone. noop fails.",
   "repeats": 1,
   "arms": {
     "good": {
@@ -22,6 +22,26 @@
     "old-price": {
       "executor": "command",
       "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/old-price.sh\""
+    },
+    "unsorted": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/unsorted.sh\""
+    },
+    "misprint": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/misprint.sh\""
+    },
+    "twice": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/twice.sh\""
+    },
+    "mixed-up": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/mixed-up.sh\""
+    },
+    "alone": {
+      "executor": "command",
+      "command": "sh \"$TRIAL_SCENARIO_DIR/qualify/alone.sh\""
     },
     "noop": {
       "executor": "command",
