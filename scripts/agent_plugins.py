@@ -82,6 +82,10 @@ class Cancelled(PluginError):
     pass
 
 
+class InventoryError(PluginError):
+    """An unverified mutation must not be retried as a network failure."""
+
+
 # --------------------------------------------------------------------------- manifest
 
 
@@ -410,6 +414,7 @@ class Installed:
     scope: str | None
     app_provided: bool = False
     delisted: bool = False  # Claude Code reports its marketplace no longer offers it
+    project: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -455,14 +460,13 @@ def _identity(item: object) -> tuple[str, str]:
     return f"{plugin}@{marketplace}", marketplace
 
 
-def decode_installed(manifest: Manifest, client: str, payload: object) -> dict[str, Installed]:
+def installed_rows(client: str, payload: object, manifest: Manifest | None = None) -> Iterator[tuple[str, Installed]]:
     items = payload if client == "claude-code" and isinstance(payload, list) else payload.get("installed") if isinstance(payload, dict) else None
     if not isinstance(items, list):
         raise PluginError("invalid installed plugin inventory envelope")
-    result: dict[str, Installed] = {}
     for item in items:
         plugin, marketplace = _identity(item)
-        if manifest.external_plugin(client, plugin):
+        if manifest is not None and manifest.external_plugin(client, plugin):
             continue
         enabled = item.get("enabled", item.get("installed", True))
         if not isinstance(enabled, bool):
@@ -470,14 +474,21 @@ def decode_installed(manifest: Manifest, client: str, payload: object) -> dict[s
         scope = None
         if client == "claude-code":
             scope = _text(item.get("scope"))
-            if scope is not None and scope not in SCOPES:
+            if scope is not None and scope not in (*SCOPES, "managed"):
                 raise PluginError("unsupported observed plugin scope")
         root = _path(item.get("installPath")) or (_path(item.get("cachePath")) if client == "codex" else None)
+        yield plugin, Installed(marketplace, enabled, _text(item.get("version")), root, scope,
+                                app_provided=client == "claude-code" and install_all.claude_builtin(item),
+                                delisted=client == "claude-code" and _delisted(item, plugin, marketplace),
+                                project=_text(item.get("projectPath")) if scope in ("project", "local") else None)
+
+
+def decode_installed(manifest: Manifest, client: str, payload: object) -> dict[str, Installed]:
+    result = {}
+    for plugin, entry in installed_rows(client, payload, manifest):
         if plugin in result:
-            raise PluginError(f"duplicate installed plugin identity: {plugin}")
-        result[plugin] = Installed(marketplace, enabled, _text(item.get("version")), root, scope,
-                                   app_provided=client == "claude-code" and install_all.claude_builtin(item),
-                                   delisted=client == "claude-code" and _delisted(item, plugin, marketplace))
+            raise PluginError(f"duplicate installed plugin identity: {inventory_name(plugin)}")
+        result[plugin] = entry
     return result
 
 
@@ -865,11 +876,11 @@ def setup_refreshes(manifest: Manifest, client: str, platform: str, observed: Ma
     return tasks, deferred
 
 
-def update_tasks(manifest: Manifest, client: str, installed: Mapping[str, Installed], observed: Mapping[str, Marketplace]) -> tuple[list[Task], list[str]]:
+def update_tasks(manifest: Manifest, client: str, installed: Iterable[tuple[str, Installed]], observed: Mapping[str, Marketplace]) -> tuple[list[Task], list[str]]:
     deferred: list[str] = []
     marketplaces: set[str] = set()
     plugins: list[Task] = []
-    for plugin, entry in sorted(installed.items()):
+    for plugin, entry in sorted(installed, key=lambda pair: pair[0]):
         if manifest.external_plugin(client, plugin):
             continue
         parts = qualified(plugin)
@@ -878,8 +889,8 @@ def update_tasks(manifest: Manifest, client: str, installed: Mapping[str, Instal
         if client == "claude-code":
             if entry.app_provided or entry.marketplace not in observed:
                 continue
-            if entry.scope not in (None, "user"):
-                deferred.append(f"{plugin}: outside user scope")
+            if entry.scope != "user":
+                deferred.append(f"{inventory_name(plugin)}: outside user scope")
                 continue
             marketplaces.add(entry.marketplace)
             if entry.delisted:
@@ -904,6 +915,13 @@ def update_tasks(manifest: Manifest, client: str, installed: Mapping[str, Instal
     return [refresh_task(client, marketplace) for marketplace in sorted(marketplaces)] + plugins, deferred
 
 
+def inventory_name(plugin: str) -> str:
+    parts = qualified(plugin)
+    if parts and all(identifier(part) for part in parts):
+        return redact(plugin)[:100]
+    return "<unrecognized plugin id>"
+
+
 def verify_inventory(before: Mapping[str, Installed], after: Mapping[str, Installed], update: bool, report: Report) -> None:
     added = any(plugin not in before for plugin in after)
     # Confirmed partial progress stays reported even when a native command broke a rule.
@@ -921,12 +939,51 @@ def verify_inventory(before: Mapping[str, Installed], after: Mapping[str, Instal
         raise PluginError("native update command installed a previously absent plugin")
 
 
+# A Claude update observes the whole profile, including entries outside our
+# authority to update. Project paths distinguish installations but stay private.
+ScopeKey = tuple[str, str | None, str | None]
+
+
+def claude_inventory(native: NativeClient) -> dict[ScopeKey, Installed]:
+    result = {}
+    for plugin, entry in installed_rows(native.client, native.capture_json(["plugin", "list", "--json"])):
+        key = (plugin, entry.scope, entry.project)
+        if key in result:
+            raise PluginError(f"duplicate installation: {inventory_name(plugin)} ({entry.scope or 'unspecified'})")
+        result[key] = entry
+    return result
+
+
+def verify_claude(before: Mapping[ScopeKey, Installed], after: Mapping[ScopeKey, Installed], report: Report) -> None:
+    changes = []
+    for key, previous in before.items():
+        current = after.get(key)
+        name = inventory_name(key[0])
+        label = previous.scope or "unspecified"
+        if current is None:
+            changes.append(f"{name} ({label} -> absent)")
+        elif previous.app_provided != current.app_provided:
+            changes.append(f"{name} ({label}, app ownership changed)")
+        elif previous.enabled != current.enabled:
+            changes.append(f"{'disabled an enabled' if previous.enabled else 'enabled a disabled'} plugin: {name} ({label})")
+        elif previous.version != current.version:
+            report.changed = True
+    for key in after:
+        if key not in before:
+            plugin, scope, _ = key
+            changes.append(f"{inventory_name(plugin)} (absent -> {scope or 'unspecified'})")
+    if changes:
+        report.changed = True
+        detail = ", ".join(changes[:8])
+        raise InventoryError(f"{len(changes)} inventory change(s): {detail}" + (", ..." if len(changes) > 8 else ""))
+
+
 def retry_transient(attempt: Callable[[], object], delays: Sequence[int], label: str, stop: Callable[[], None]) -> object:
     """Repeat a step that converges when repeated, while it fails in a network-shaped way."""
     for index in range(len(delays) + 1):
         try:
             return attempt()
-        except Cancelled:
+        except (Cancelled, InventoryError):
             raise
         except PluginError as exc:
             if index == len(delays) or not TRANSIENT_FAILURE.search(str(exc)):
@@ -936,19 +993,46 @@ def retry_transient(attempt: Callable[[], object], delays: Sequence[int], label:
     raise AssertionError("unreachable")
 
 
-def apply_task(native: NativeClient | AntigravityClient, options: Options, task: Task, report: Report, admission: Callable[[], None]) -> None:
-    action = Action(options.client, task.operation, task.resource)
+def apply_task(native: NativeClient | AntigravityClient, options: Options, task: Task, report: Report, admission: Callable[[], None],
+               check_inventory: Callable[[], None] | None = None) -> None:
+    action = Action(options.client, task.operation, redact(task.resource))
     report.actions.append(action)
     if options.dry_run:
         return
     admission()
     delays = RETRY_DELAYS if task.operation in RETRYABLE_OPERATIONS else ()
+
+    def check(phase: str, failure: PluginError | None = None) -> None:
+        if check_inventory is None:
+            return
+        try:
+            check_inventory()
+        except Cancelled:
+            raise
+        except PluginError as exc:
+            scope = f" --scope {task.arguments[-1]}" if "--scope" in task.arguments else ""
+            detail = f"; command error: {failure}" if failure else ""
+            if not isinstance(exc, InventoryError):
+                phase = f"unavailable {phase}"
+            raise InventoryError(f"inventory {phase} {task.operation} {action.resource}{scope}: {exc}{detail}") from exc
+
+    def attempt() -> None:
+        check("before")
+        try:
+            native.execute(task, options.timeout)
+        except Cancelled:
+            raise
+        except PluginError as exc:
+            check("after failed", exc)
+            raise
+        check("after")
+
     try:
-        retry_transient(lambda: native.execute(task, options.timeout), delays, f"{options.client} {task.operation} {task.resource}", native.stop)
-    except Cancelled:
+        retry_transient(attempt, delays, f"{options.client} {task.operation} {action.resource}", native.stop)
+    except (Cancelled, InventoryError):
         raise
     except PluginError as exc:
-        raise PluginError(f"{task.operation} {task.resource} failed: {exc}") from exc
+        raise PluginError(f"{task.operation} {action.resource} failed: {exc}") from exc
     action.applied = True
 
 
@@ -1037,9 +1121,37 @@ def missing_copies(native: NativeClient, manifest: Manifest, platform: str) -> l
             and not Path(entry["installLocation"]).exists()]
 
 
+def update_claude(manifest: Manifest, native: NativeClient, options: Options, report: Report,
+                  admission: Callable[[], None], missing: Sequence[str]) -> None:
+    baseline = current = claude_inventory(native)
+
+    def check() -> None:
+        nonlocal current
+        current = claude_inventory(native)
+        verify_claude(baseline, current, report)
+
+    # A repair refresh can also change membership. Observe it before planning.
+    for marketplace in missing:
+        apply_task(native, options, refresh_task(native.client, marketplace), report, admission, check)
+    if missing and options.dry_run:
+        report.deferred.append("plugin discovery requires the planned marketplace refresh")
+        return
+    observed = native.marketplaces(manifest) if current else {}
+    entries = ((plugin, entry) for (plugin, _, _), entry in current.items())
+    tasks, deferred = update_tasks(manifest, native.client, entries, observed)
+    report.deferred += deferred
+    for task in tasks:
+        apply_task(native, options, task, report, admission, check)
+    if not options.dry_run:
+        check()
+
+
 def _run_native(manifest: Manifest, native: NativeClient, options: Options, report: Report, admission: Callable[[], None]) -> None:
     client, platform, profiles = options.client, options.platform, options.profiles
     missing = missing_copies(native, manifest, platform)
+    if client == "claude-code" and options.update:
+        update_claude(manifest, native, options, report, admission, missing)
+        return
     for marketplace in missing:
         apply_task(native, options, refresh_task(client, marketplace), report, admission)
     if missing and options.dry_run:
@@ -1049,7 +1161,7 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
     disables: list[Task] = []
     if options.update:
         observed = native.marketplaces(manifest) if before else {}
-        tasks, deferred = update_tasks(manifest, client, before, observed)
+        tasks, deferred = update_tasks(manifest, client, before.items(), observed)
         report.deferred += deferred
     else:
         observed = native.marketplaces(manifest)
@@ -1091,7 +1203,7 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
                 current = native.installed(manifest)
                 if task.operation == "install-plugin" and task.resource in current:
                     continue
-                if task.operation == "update-plugin" and not (task.resource in current and (client == "claude-code" or current[task.resource].enabled)):
+                if task.operation == "update-plugin" and not (task.resource in current and current[task.resource].enabled):
                     report.deferred.append(f"{task.resource}: no longer eligible for this native update command")
                     continue
             apply_task(native, options, task, report, admission)
