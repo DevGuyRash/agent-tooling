@@ -44,6 +44,7 @@ def entry(plugin, data):
         return {{"pluginId": plugin, "name": name, "marketplaceName": market, "version": data["version"], "enabled": data["enabled"], "installed": True,
                 **({{"installPath": data["root"]}} if data.get("root") else {{}})}}
     return {{"id": plugin, "version": data["version"], "scope": data.get("scope", "user"), "enabled": data["enabled"],
+            **({{"projectPath": data["projectPath"]}} if "projectPath" in data else {{}}),
             **({{"errors": data["errors"]}} if data.get("errors") else {{}})}}
 def install(plugin, **fields):
     state["installed"][plugin] = {{"version": latest(plugin), "enabled": plugin not in state.get("author_disabled", []), **fields}}
@@ -56,6 +57,13 @@ def refusal(plugin):
 def latest(plugin):
     name, market = plugin.split("@")
     return state["catalog"][market][name]
+def mutate(key):
+    if key in state.get("additional", {{}}):
+        state["extra_entries"] = state["additional"][key]
+        save()
+    if key in state.get("mutations", {{}}):
+        state["installed"].update(state["mutations"][key])
+        save()
 if args[:3] == ["plugin", "marketplace", "list"] and client == "codex" and state.get("missing_snapshots"):
     sys.stderr.write("Error: failed to load marketplace(s):\n" + "".join(
         f"- `{{name}}` at /home/.codex/.tmp/marketplaces/{{name}}: marketplace root does not contain a supported manifest\n"
@@ -73,6 +81,7 @@ elif args[:3] == ["plugin", "marketplace", "add"]:
     save()
     print("{{}}" if "--json" in args else "added")
 elif args[:3] in (["plugin", "marketplace", "upgrade"], ["plugin", "marketplace", "update"]):
+    mutate("refresh:" + args[3])
     fail_if("refresh:" + args[3])
     if args[3] in state.get("missing_snapshots", []):
         state["missing_snapshots"].remove(args[3])
@@ -94,7 +103,12 @@ elif args[:2] == ["plugin", "list"]:
         sys.stderr.write("inventory is unreadable\n")
         sys.exit(1)
     installed = [entry(p, d) for p, d in sorted(state["installed"].items())]
+    installed.extend(state.get("extra_entries", []))
     print(json.dumps({{"installed": installed}} if client == "codex" else installed))
+    if state.get("mutations"):
+        state["reads"] = state.get("reads", 0) + 1
+        save()
+        mutate("after-list:" + str(state["reads"]))
 elif client == "codex" and args[:2] == ["plugin", "add"]:
     plugin = args[2] + "@" + args[args.index("--marketplace") + 1]
     fail_if("install:" + plugin)
@@ -134,6 +148,7 @@ elif client == "codex" and args == ["app-server"]:
                 save()
             print(json.dumps({{"id": message["id"], **({{"error": {{"code": -32600, "message": error}}}} if error else {{"result": {{"status": "ok"}}}})}}), flush=True)
 elif client == "claude" and args[:2] == ["plugin", "update"]:
+    mutate("update:" + args[2])
     fail_if("update:" + args[2])
     data = state["installed"][args[2]]
     data["version"] = latest(args[2])
@@ -462,6 +477,113 @@ class NativeClientTests(unittest.TestCase):
         lines = result.stdout.splitlines()
         self.assertIn('UPDATE_ALL_ITEM {"subject":"claude-code / alpha@tools","action":"update-plugin","outcome":"passed","before":null,"after":null}', lines)
         self.assertEqual(lines[-1], 'UPDATE_ALL_RESULT {"outcome":"updated","detail":"3 native plugin update command(s) completed; 0 item(s) deferred; 0 failure(s)"}')
+
+    def test_claude_install_and_repeated_updates_keep_membership_and_scope(self) -> None:
+        setup = self.f.run("--client", "claude-code", "--format", "json")
+        self.assertEqual(setup.returncode, 0, setup.stdout)
+        self.assertIn(["claude", "plugin", "install", "alpha@tools", "--scope", "user"], self.f.calls())
+        self.f.update_state("claude", catalog={"tools": {"alpha": "2.0.0"}})
+        for changed in (True, False):
+            update = self.f.run("--client", "claude-code", "--update", "--format", "json")
+            self.assertEqual(update.returncode, 0, update.stdout)
+            self.assertEqual(self.report(update)["changed"], changed)
+            self.assertEqual(self.f.read_state("claude")["installed"],
+                             {"alpha@tools": {"scope": "user", "enabled": True, "version": "2.0.0"}})
+            calls = self.f.calls()
+            for command in (["marketplace", "update", "tools"], ["update", "alpha@tools", "--scope", "user"]):
+                index = calls.index(["claude", "plugin", *command])
+                for adjacent in (index - 1, index + 1):
+                    self.assertEqual(calls[adjacent], ["claude", "plugin", "list", "--json"])
+
+    def test_claude_dependency_install_fails_the_responsible_update_and_stops(self) -> None:
+        original = {"version": "0.5.0", "enabled": True, "scope": "user"}
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"},
+                            installed={"alpha@tools": original, "gamma@tools": original},
+                            mutations={"update:alpha@tools": {"beta@tools": original}})
+        result = self.f.run("--client", "claude-code", "--update", "--result-protocol")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        lines = result.stdout.splitlines()
+        summary = json.loads(lines[-1].removeprefix("UPDATE_ALL_RESULT "))
+        self.assertEqual(summary["outcome"], "failed")
+        self.assertIn("claude-code: inventory after update-plugin alpha@tools --scope user", summary["detail"])
+        self.assertIn("beta@tools (absent -> user)", summary["detail"])
+        items = [json.loads(line.removeprefix("UPDATE_ALL_ITEM ")) for line in lines if line.startswith("UPDATE_ALL_ITEM ")]
+        self.assertEqual([(i["subject"], i["outcome"]) for i in items],
+                         [("claude-code / tools", "passed"), ("claude-code / alpha@tools", "failed")])
+        installed = self.f.read_state("claude")["installed"]
+        self.assertEqual(installed["alpha@tools"]["version"], "1.0.0")
+        self.assertEqual(installed["beta@tools"], original)
+        self.assertEqual(installed["gamma@tools"], original)
+
+    def test_claude_inventory_change_between_commands_prevents_a_stale_user_update(self) -> None:
+        original = {"version": "1.0.0", "enabled": True, "scope": "user"}
+        # Another writer replaces the user entry after the refresh's post-command snapshot.
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"}, installed={"alpha@tools": original},
+                            mutations={"after-list:3": {"alpha@tools": {**original, "scope": "project", "projectPath": "/private"}}})
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        report = self.report(result)
+        self.assertTrue(report["changed"])
+        self.assertFalse(report["verified"])
+        self.assertIn("before update-plugin alpha@tools --scope user", report["failures"][0])
+        self.assertIn("user -> absent", report["failures"][0])
+        self.assertIn("absent -> project", report["failures"][0])
+        self.assertNotIn("/private", result.stdout)
+        self.assertFalse(any(c[1:3] == ["plugin", "update"] for c in self.f.calls()))
+
+    def test_claude_guard_includes_missing_copy_repair_and_failed_attempts(self) -> None:
+        entry = {"version": "1.0.0", "enabled": True, "scope": "local"}
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"}, locations={"tools": str(self.f.root / "absent")},
+                            mutations={"refresh:tools": {"beta@tools": entry}}, fail={"refresh:tools": "early EOF"})
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        report = self.report(result)
+        self.assertTrue(report["changed"])
+        self.assertIn("after failed refresh-marketplace tools", report["failures"][0])
+        self.assertIn("beta@tools (absent -> local)", report["failures"][0])
+        self.assertIn("early EOF", report["failures"][0])
+        self.assertEqual(self.f.calls().count(["claude", "plugin", "marketplace", "update", "tools"]), 1)
+
+    def test_claude_same_scope_project_replacement_is_detected_without_printing_paths(self) -> None:
+        entry = {"version": "1.0.0", "enabled": True, "scope": "project", "projectPath": "/private/one"}
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools"},
+                            installed={"alpha@tools": {"version": "1.0.0", "enabled": True}, "gamma@tools": entry},
+                            mutations={"refresh:tools": {"gamma@tools": {**entry, "projectPath": "/private/two"}}})
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("gamma@tools (project -> absent)", self.report(result)["failures"][0])
+        self.assertIn("gamma@tools (absent -> project)", self.report(result)["failures"][0])
+        self.assertNotIn("/private", result.stdout)
+
+    def test_claude_observes_extra_scopes_and_external_membership_without_targeting_them(self) -> None:
+        spec = manifest(**{"claude-code": CLAUDE_SPEC})
+        spec["policies"]["externally_managed_plugins"] = ["other@elsewhere"]
+        project = {"id": "alpha@tools", "scope": "project", "projectPath": "/private/one", "enabled": True}
+        external = {"id": "other@elsewhere", "scope": "user", "enabled": True}
+        self.f.update_state("claude", marketplaces={"tools": "owner/tools", "elsewhere": "owner/elsewhere"},
+                            installed={"alpha@tools": {"enabled": True, "scope": "user", "version": "0.2.0"}},
+                            extra_entries=[project], additional={"update:alpha@tools": [project, {**project, "scope": "local"}, external]})
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json", manifest_value=spec)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        report = self.report(result)
+        self.assertTrue(report["changed"])
+        self.assertIn("2 inventory change(s)", report["failures"][0])
+        self.assertIn("alpha@tools (absent -> local)", report["failures"][0])
+        self.assertIn("other@elsewhere (absent -> user)", report["failures"][0])
+        self.assertNotIn("/private", result.stdout)
+        repeat = self.f.run("--client", "claude-code", "--update", "--format", "json", manifest_value=spec)
+        self.assertEqual(repeat.returncode, 0, repeat.stdout)
+        self.assertEqual([c[2:] for c in self.f.calls() if c[2] != "list" and c[2:4] != ["marketplace", "list"]],
+                         [["marketplace", "update", "tools"], ["update", "alpha@tools", "--scope", "user"]])
+
+    def test_claude_ambiguous_rows_do_not_disclose_raw_ids_or_permit_updates(self) -> None:
+        row = {"id": "/private/foo@tools", "scope": "user", "enabled": True}
+        self.f.update_state("claude", extra_entries=[row, row])
+        result = self.f.run("--client", "claude-code", "--update", "--format", "json")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("duplicate installation", self.report(result)["failures"][0])
+        self.assertNotIn("/private", result.stdout)
+        self.assertEqual(self.report(result)["actions"], [])
 
     def test_update_defers_a_plugin_its_marketplace_no_longer_offers(self) -> None:
         self.f.update_state("claude", marketplaces={"tools": "owner/tools"},
@@ -1218,7 +1340,7 @@ class UnitTests(unittest.TestCase):
                 {"id": "extra@builtin", "scope": "user", "enabled": True, "installPath": "/plugins/extra"}]
         state = agent_plugins.decode_installed(config, "claude-code", rows)
         self.assertFalse(state["helper@builtin"].enabled)
-        tasks, _ = agent_plugins.update_tasks(config, "claude-code", state,
+        tasks, _ = agent_plugins.update_tasks(config, "claude-code", state.items(),
                                                {"builtin": agent_plugins.Marketplace("owner/builtin")})
         self.assertEqual([t.resource for t in tasks if t.operation == "update-plugin"], ["extra@builtin"])
 
