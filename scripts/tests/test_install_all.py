@@ -70,8 +70,11 @@ def write_fake_cli(path: Path, command_name: str) -> None:
                 print(json.dumps(payload))
             elif sys.argv[1:] == ["plugin", "list", "--json"]:
                 payload = state["installed"]
+                installed_root = Path(os.environ["AGENT_TOOLING_FAKE_REMOTE_INSTALL"])
+                if not installed_root.exists():
+                    installed_root = Path(os.environ["AGENT_TOOLING_FAKE_GIT_SOURCE"])
                 for item in payload:
-                    item.setdefault("installPath", str(Path(os.environ["AGENT_TOOLING_FAKE_GIT_SOURCE"]) / "plugins" / item["pluginId"].split("@", 1)[0]))
+                    item.setdefault("installPath", str(installed_root / "plugins" / item["pluginId"].split("@", 1)[0]))
                     if item["pluginId"] == os.environ.get("AGENT_TOOLING_FAKE_PROJECT_OFF"):
                         item["enabled"] = False  # Claude reports the current project's choice for every scope
                 print(json.dumps({{"installed": payload}} if {command_name!r} == "codex" else payload))
@@ -142,7 +145,7 @@ def write_fake_cli(path: Path, command_name: str) -> None:
     path.chmod(0o755)
 
 
-def write_fake_git(path: Path) -> None:
+def write_fake_git(path: Path, checkout_files: list[str]) -> None:
     path.write_text(
         textwrap.dedent(
             f"""\
@@ -158,7 +161,13 @@ def write_fake_git(path: Path) -> None:
             if sys.argv[1:] == ["--version"]:
                 print("git version fake")
             elif sys.argv[1] == "clone":
-                shutil.copytree(Path(os.environ["AGENT_TOOLING_FAKE_GIT_SOURCE"]), Path(sys.argv[-1]))
+                source = Path(os.environ["AGENT_TOOLING_FAKE_GIT_SOURCE"])
+                # Keep the host's installed payload separate for the installer's digest check.
+                for root in (Path(sys.argv[-1]), Path(os.environ["AGENT_TOOLING_FAKE_REMOTE_INSTALL"])):
+                    for relative in {checkout_files!r}:
+                        target = root / relative
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source / relative, target)
             else:
                 raise SystemExit("unsupported git arguments")
             """
@@ -563,19 +572,23 @@ class InstallAllTests(unittest.TestCase):
         write_fake_cli(bin_dir / "codex", "codex")
         write_fake_cli(bin_dir / "claude", "claude")
         write_rejecting_git(bin_dir / "git")
-        public_bin_dir = temp_root / "public-bin"
-        public_bin_dir.mkdir(exist_ok=True)
+        public_bin_dir = Path(tempfile.mkdtemp(prefix="public-bin-", dir=temp_root))
         public_git = public_bin_dir / "git"
-        write_fake_git(public_git)
-        versions = fake_versions
-        if versions is None:
-            versions = {}
-            for host, manifest_name in (("codex", ".codex-plugin/plugin.json"), ("claude", ".claude-plugin/plugin.json")):
-                catalog_path = repo_root / (".agents/plugins/marketplace.json" if host == "codex" else ".claude-plugin/marketplace.json")
-                catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-                for item in catalog["plugins"]:
-                    plugin_manifest = json.loads((repo_root / "plugins" / item["name"] / manifest_name).read_text(encoding="utf-8"))
-                    versions[f'{item["name"]}@{catalog["name"]}'] = plugin_manifest["version"]
+        # Simulate a remote checkout with only the files used to discover plugin versions.
+        checkout_files = []
+        versions = {}
+        for catalog_path, manifest_name in (
+            (".agents/plugins/marketplace.json", ".codex-plugin/plugin.json"),
+            (".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"),
+        ):
+            checkout_files.append(catalog_path)
+            catalog = json.loads((repo_root / catalog_path).read_text(encoding="utf-8"))
+            for item in catalog["plugins"]:
+                relative = f'plugins/{item["name"]}/{manifest_name}'
+                checkout_files.append(relative)
+                plugin_manifest = json.loads((repo_root / relative).read_text(encoding="utf-8"))
+                versions[f'{item["name"]}@{catalog["name"]}'] = plugin_manifest["version"]
+        write_fake_git(public_git, checkout_files)
         path_value = os.environ.get("PATH", os.defpath)
         env = {
             **os.environ,
@@ -588,10 +601,12 @@ class InstallAllTests(unittest.TestCase):
             "AGENT_TOOLING_FAKE_INSTALL_ENABLED": "1" if install_enabled else "0",
             "AGENT_TOOLING_FAKE_KEEP_ON": keep_on or "",
             "AGENT_TOOLING_FAKE_PROJECT_OFF": project_off or "",
-            "AGENT_TOOLING_FAKE_VERSIONS": json.dumps(versions),
+            "AGENT_TOOLING_FAKE_VERSIONS": json.dumps(versions if fake_versions is None else fake_versions),
             "AGENT_TOOLING_FAKE_GIT_SOURCE": str(repo_root),
+            "AGENT_TOOLING_FAKE_REMOTE_INSTALL": str(public_bin_dir / "installed"),
             "AGENT_TOOLING_FAKE_GIT_LOG": str(git_log_path),
             "AGENT_TOOLING_GIT_COMMAND": str(public_git),
+            "TMPDIR": str(temp_root),
             "XDG_STATE_HOME": str(temp_root / "state"),
             "CLAUDE_CONFIG_DIR": str(temp_root / "claude-profile"),
             "CODEX_HOME": str(temp_root / "codex-profile"),
@@ -680,6 +695,39 @@ class InstallAllTests(unittest.TestCase):
                 fail_plugin=fail_plugin,
             )
 
+    def make_marketplace(self, tmp_path: Path, codex_plugins: list[str], claude_plugins: list[str]) -> Path:
+        repo_root = tmp_path / "repo"
+        (repo_root / "scripts").mkdir(parents=True)
+        (repo_root / ".agents" / "plugins").mkdir(parents=True)
+        (repo_root / ".claude-plugin").mkdir(parents=True)
+        shutil.copy2(INSTALL_ALL, repo_root / "scripts" / "install-all")
+        for module in ("install_all.py", "agent_install.py", "plugin_port.py"):
+            shutil.copy2(REPO_ROOT / "scripts" / module, repo_root / "scripts" / module)
+        for name in sorted(set(codex_plugins) | set(claude_plugins)):
+            for manifest_dir in (".codex-plugin", ".claude-plugin"):
+                manifest = repo_root / "plugins" / name / manifest_dir / "plugin.json"
+                manifest.parent.mkdir(parents=True, exist_ok=True)
+                manifest.write_text(json.dumps({"name": name, "version": "1.0.0"}), encoding="utf-8")
+        (repo_root / ".agents" / "plugins" / "marketplace.json").write_text(
+            json.dumps(
+                {
+                    "name": "agent-tooling",
+                    "plugins": [{"name": name, "source": {"source": "local", "path": f"./plugins/{name}"}} for name in codex_plugins],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (repo_root / ".claude-plugin" / "marketplace.json").write_text(
+            json.dumps(
+                {
+                    "name": "agent-tooling",
+                    "plugins": [{"name": name, "source": f"./plugins/{name}"} for name in claude_plugins],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return repo_root
+
     def run_install_all_with_catalogs(
         self,
         codex_plugins: list[str],
@@ -688,36 +736,7 @@ class InstallAllTests(unittest.TestCase):
     ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, object]]]:
         with tempfile.TemporaryDirectory(prefix="install-all-catalog-test-") as tmp:
             tmp_path = Path(tmp)
-            repo_root = tmp_path / "repo"
-            (repo_root / "scripts").mkdir(parents=True)
-            (repo_root / ".agents" / "plugins").mkdir(parents=True)
-            (repo_root / ".claude-plugin").mkdir(parents=True)
-            shutil.copy2(INSTALL_ALL, repo_root / "scripts" / "install-all")
-            for module in ("install_all.py", "agent_install.py", "plugin_port.py"):
-                shutil.copy2(REPO_ROOT / "scripts" / module, repo_root / "scripts" / module)
-            for name in sorted(set(codex_plugins) | set(claude_plugins)):
-                for manifest_dir in (".codex-plugin", ".claude-plugin"):
-                    manifest = repo_root / "plugins" / name / manifest_dir / "plugin.json"
-                    manifest.parent.mkdir(parents=True, exist_ok=True)
-                    manifest.write_text(json.dumps({"name": name, "version": "1.0.0"}), encoding="utf-8")
-            (repo_root / ".agents" / "plugins" / "marketplace.json").write_text(
-                json.dumps(
-                    {
-                        "name": "agent-tooling",
-                        "plugins": [{"name": name, "source": {"source": "local", "path": f"./plugins/{name}"}} for name in codex_plugins],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            (repo_root / ".claude-plugin" / "marketplace.json").write_text(
-                json.dumps(
-                    {
-                        "name": "agent-tooling",
-                        "plugins": [{"name": name, "source": f"./plugins/{name}"} for name in claude_plugins],
-                    }
-                ),
-                encoding="utf-8",
-            )
+            repo_root = self.make_marketplace(tmp_path, codex_plugins, claude_plugins)
             return self._run_install_all_process(repo_root, tmp_path, *args)
 
     def run_install_all(self, *args: str) -> list[dict[str, object]]:
@@ -728,8 +747,7 @@ class InstallAllTests(unittest.TestCase):
     def test_codex_agents_are_projected_after_verified_plugin_install(self):
         with tempfile.TemporaryDirectory(prefix="install-all-agents-") as tmp:
             root = Path(tmp)
-            repo = root / "repo"
-            shutil.copytree(REPO_ROOT, repo, ignore=shutil.ignore_patterns('.local', '__pycache__'))
+            repo = self.make_marketplace(root, ["visualization"], [])
             agents = repo / 'plugins/visualization/agents'
             agents.mkdir()
             (agents / 'reviewer.md').write_text('---\nname: reviewer\ndescription: Review one file.\n---\n\nNever edit files.\n')
@@ -754,8 +772,7 @@ class InstallAllTests(unittest.TestCase):
         for label in labels:
             with self.subTest(label), tempfile.TemporaryDirectory(prefix="install-all-disabled-") as tmp:
                 root = Path(tmp)
-                repo = root / "repo"
-                shutil.copytree(REPO_ROOT, repo, ignore=shutil.ignore_patterns('.local', '__pycache__'))
+                repo = self.make_marketplace(root, ["visualization"], [])
                 agents = repo / 'plugins/visualization/agents'
                 agents.mkdir()
                 (agents / 'reviewer.md').write_text('---\nname: reviewer\ndescription: Review one file.\n---\n\nNever edit files.\n')
@@ -812,8 +829,7 @@ class InstallAllTests(unittest.TestCase):
     def test_agent_restriction_blocks_native_plugin_mutation(self):
         with tempfile.TemporaryDirectory(prefix="install-all-agent-restriction-") as tmp:
             root = Path(tmp)
-            repo = root / "repo"
-            shutil.copytree(REPO_ROOT, repo, ignore=shutil.ignore_patterns('.local', '__pycache__'))
+            repo = self.make_marketplace(root, ["visualization"], [])
             agents = repo / 'plugins/visualization/agents'
             agents.mkdir()
             (agents / 'reviewer.md').write_text('---\nname: reviewer\ndescription: Review one file.\ntools: Read\n---\nNever edit files.\n')
@@ -861,6 +877,23 @@ class InstallAllTests(unittest.TestCase):
         self.assertEqual(marketplace_plugin_selectors(CODEX_MARKETPLACE), codex_plugins)
         self.assertEqual(marketplace_plugin_selectors(CLAUDE_MARKETPLACE), claude_plugins)
         self.assertFalse(any(args[:2] == ["plugin", "update"] for args in claude_calls))
+
+    def test_remote_clone_skips_unrelated_files_and_cleans_up(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="install-all-clone-") as tmp:
+            root = Path(tmp)
+            repo = self.make_marketplace(root, ["example"], [])
+            # A recursive copy follows these dangling links and fails without needing a large fixture.
+            for relative in (".local/output", ".git/index", "plugins/example/untracked"):
+                link = repo / relative
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to("missing")
+            proc, calls = self._run_install_all_process(repo, root, "--codex-only")
+            self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+            self.assertIn({"command": "codex", "args": ["plugin", "add", "example@agent-tooling"]}, calls)
+            commands = [json.loads(line) for line in (root / "git.jsonl").read_text().splitlines()]
+            [checkout] = [Path(args[-1]) for args in commands if args[0] == "clone"]
+            self.assertTrue(checkout.is_relative_to(root))
+            self.assertFalse(checkout.parent.exists())
 
     def test_new_remote_plugin_refreshes_existing_marketplaces_before_install(self) -> None:
         proc, calls = self.run_install_all_process(
