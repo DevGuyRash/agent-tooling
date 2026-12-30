@@ -80,8 +80,16 @@ def run(code, who=None):
         where = "".join(f"line {step.lineno}, " for step in steps if step.filename == "your code")
         wrong = f"{where}{type(error).__name__}: {error}" if not isinstance(error, SyntaxError) else f"line {error.lineno}, {error.msg}"
     words = "\n".join(part for part in (said.getvalue().strip(), value) if part)
-    pictures = [path for path in typed.files(words.replace("\\\\", "\\"), KINDS, ("",)) if os.path.getmtime(path) >= began - 1]
+    pictures = [path for path in typed.files(words.replace("\\\\", "\\"), KINDS, ("",)) if since(path, began - 1)]  # there are disks that only keep whole seconds
     return {"words": before + words, "wrong": wrong, "pictures": [fitting(path) for path in pictures[-MOST:]], "left out": pictures[:-MOST]}
+
+
+def since(path, when):
+    """Whether a file was written after that, and is there."""
+    try:
+        return os.path.getmtime(path) >= when
+    except OSError:
+        return False
 
 
 def worded(value):
@@ -96,7 +104,10 @@ def fitting(path):
     """A picture and its size, made smaller if it's very large, or only its name if that's no picture after all."""
     import bpy
 
-    image = bpy.data.images.load(path)
+    try:
+        image = bpy.data.images.load(path)
+    except RuntimeError:  # it can have gone again, or be locked
+        return {"path": path}
     try:
         wide, high = image.size
         share, shown = LARGE / max(wide, high, 1), path
@@ -109,6 +120,8 @@ def fitting(path):
                 image.filepath_raw, image.file_format = shown, "PNG"
                 image.save()
             return {"path": path, "size": [wide, high], "shown": list(image.size), "kind": KINDS[Path(shown).suffix.lower()[1:]], "data": base64.b64encode(Path(shown).read_bytes()).decode()}
+    except (OSError, RuntimeError):
+        return {"path": path}
     finally:
         bpy.data.images.remove(image)
 
@@ -117,6 +130,7 @@ def fitting(path):
 
 WHO = uuid.uuid4().hex  # which one this is
 LINE = {}  # the call that Blender is working on: its number, and the connection it waits on
+WAITING, GIVEN_UP = set(), set()  # the numbers of all calls that haven't been answered, and of those among them that nobody waits for any more
 
 
 def ask(code, number=None):
@@ -127,6 +141,8 @@ def ask(code, number=None):
         with socket.create_connection((host, port), timeout=10) as line:
             line.settimeout(None)  # some work takes long, and the agent's own program says when that's too long
             LINE.update(number=number, line=line)
+            if number in GIVEN_UP:  # while the connection was being made
+                return {}
             line.sendall(json.dumps({"type": "execute", "code": inside, "strict_json": False}).encode() + b"\0")
             answer = bytearray()
             while b"\0" not in answer and (more := line.recv(65536)):
@@ -179,7 +195,7 @@ def reply(asked):
 
 def serve():
     """Answers every line. What Blender has to do waits its turn in a thread of its own, so that the server still hears when it's to stop or when nobody waits for an answer any more."""
-    calls, given_up, alone = queue.Queue(), set(), threading.Lock()
+    calls, alone = queue.Queue(), threading.Lock()
 
     def say(number, answer):
         with alone:
@@ -189,13 +205,17 @@ def serve():
     def work():
         while True:
             asked = calls.get()
-            if repr(asked["id"]) not in given_up:
+            number = asked["id"]
+            if number not in GIVEN_UP:
                 try:
                     answer = reply(asked)
                 except Exception as error:  # one request that goes wrong mustn't end the others
                     answer = {"error": {"code": -32603, "message": f"{type(error).__name__}: {error}"}}
-                if repr(asked["id"]) not in given_up:
-                    say(asked["id"], answer)
+                if number not in GIVEN_UP:
+                    say(number, answer)
+            with alone:
+                WAITING.discard(number)
+                GIVEN_UP.discard(number)
 
     threading.Thread(target=work, daemon=True).start()
     for line in sys.stdin.buffer:
@@ -210,12 +230,19 @@ def serve():
             say(None, {"error": {"code": -32600, "message": "a request is an object with a method, params and an id"}})
         elif asked.get("method") == "notifications/cancelled":  # Blender can't be stopped in the middle, but nobody waits for it
             number = (asked.get("params") or {}).get("requestId")
-            given_up.add(repr(number))
-            if (line := LINE.get("line")) and LINE.get("number") == number:
+            with alone:
+                if isinstance(number, (str, int)) and number in WAITING:
+                    GIVEN_UP.add(number)
+            if number is not None and (line := LINE.get("line")) and LINE.get("number") == number:
                 with contextlib.suppress(OSError):
                     line.shutdown(socket.SHUT_RDWR)
-        elif "id" in asked and "method" in asked:
-            calls.put(asked) if asked["method"] == "tools/call" else say(asked["id"], reply(asked))
+        elif not isinstance(asked.get("method"), str):
+            say(asked.get("id"), {"error": {"code": -32600, "message": "a request names a method"}})
+        elif "id" in asked and asked["method"] == "tools/call":
+            WAITING.add(asked["id"])
+            calls.put(asked)
+        elif "id" in asked:
+            say(asked["id"], reply(asked))
 
 
 if __name__ == "__main__":

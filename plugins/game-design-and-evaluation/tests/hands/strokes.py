@@ -68,6 +68,15 @@ def spot(name, box, colour):
     return [float((xs.mean() + 0.5 - across / 2) / down), float((down / 2 - ys.mean() - 0.5) / down), float((ys.max() + 1 - ys.min()) / down), float(g[ys, xs].std())]
 
 
+def framed(name, box):
+    """How many pixels of a stretch of a picture belong to the light blue frame round a place that changed, which is paler where the picture was made smaller. Nothing else there is as blue."""
+    image = bpy.data.images.load(str(OUT / name))
+    across, down = image.size
+    left, top, wide, high = box
+    rows = np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top : top + high, left : left + wide]
+    return int((rows[..., 2] - rows[..., 0] > 0.3).sum())
+
+
 def beside(clay):
     """Looks with references: two that were measured, from 1 m in front and from as far away halfway round to its left, one named with what it shows, and one of the whole ball on white."""
     X, Y, Z = 0.02, -0.043, 0.015  # a place on the ball that every picture has its red square on
@@ -198,11 +207,14 @@ def changes():
     clay.stroke("Draw", [(left + wide / 2 + 0.02 * high / TALL - 0.5, top + high / 2 - 0.5)], 0.01)  # 2 cm to its left
     where, far = changed(first)
     told["stroke"] = [clay.look(), far.max().item(), np.average(where, axis=0, weights=far).tolist(), clay.tiles[0]["middle"].tolist(), clay.tiles[0]["tall"], len(clay.tiles[0]["boxes"])]
+    told["framed"] = [framed(told["stroke"][0]["picture"], clay.tiles[0]["reference"])]
     again = clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     tile = clay.tiles[0]
     told["still there"] = ["changed" in again, turned_out((again["picture"], tile["before"]), (again["picture"], tile["boxes"][0])), tile["before"][1] == tile["boxes"][0][1], again["picture"] != told["stroke"][0]["picture"]]
+    told["framed"] += [framed(again["picture"], tile["before"]), framed(again["picture"], tile["boxes"][0])]
     clay.undo()
     told["taken back"] = clay.look()["changed"]
+    told["not all shown"] = [clay.look((0, 0)).get("not all shown"), clay.look((0, 0)).get("not all shown")]
 
     bpy.ops.object.mode_set(mode="OBJECT")
     after = points()
@@ -317,7 +329,10 @@ def others_work():
     clay.look()
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.shade_smooth()
-    told["only shaded"] = clay.look()["changed"]
+    told["only shaded"] = [clay.look()["changed"], "before" in clay.tiles[0], clay.tiles[0]["tall"]]
+    clay.thing.data.polygons[0].use_smooth = False
+    bpy.data.objects["Pin"].location.z += 0.01
+    told["shaded and moved"] = clay.look()["changed"]
     mesh = bmesh.new()
     mesh.from_mesh(clay.thing.data)
     bmesh.ops.delete(mesh, geom=[point for point in mesh.verts if point.co.z > 0.03], context="VERTS")
@@ -349,13 +364,37 @@ def others_work():
         ob.scale, ob.location = ob.scale * 100, ob.location * 100
     clay = hands.on("Root")
     clay.against(file)
-    told["in centimetres"] = clay.look()["changed"]
+    seen = clay.look()
+    told["in centimetres"] = seen["changed"]
+    kept = Path(seen["picture"])
+    was = kept.read_bytes()
+    hands.forget()
+    clay = hands.on("Root")
+    told["kept"] = [clay.look()["picture"] != str(kept), kept.read_bytes() == was]
+    # The same file, once more with its things in a second scene that counts in something else.
+    twice = str(OUT / "twice.blend")
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    other = bpy.data.scenes.new("Other")
+    other.unit_settings.scale_length = 0.001
+    other.collection.objects.link(bpy.data.objects["Root"])
+    bpy.ops.wm.save_as_mainfile(filepath=twice)
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    clay = hands.on("Root")
+    clay.against(twice)
+    told["in two scenes"] = [clay.look()["changed"]]
+    here.scene.unit_settings.scale_length = 0.01
+    told["in two scenes"].append(refused(clay.against, twice))
     clay.done()
+    here.scene.unit_settings.scale_length = 0.01
+    for ob in bpy.data.objects:
+        ob.scale, ob.location = ob.scale * 100, ob.location * 100
     for ob in bpy.data.objects:
         ob.scale, ob.location = ob.scale * 1000, ob.location * 1000
     clay = hands.on("Root")
     clay.look((0, 0), at=(0, 0, 0), tall=TALL * 1e5)
-    told["very large"] = float(hands._solid(clay.shot()).mean() * clay.shot().shape[1] / clay.shot().shape[0])
+    told["very large"] = float(np.isfinite(deep := clay.deep()).mean() * deep.shape[1] / deep.shape[0])
 
     bpy.ops.wm.read_homefile(use_empty=True)
     yield
@@ -368,7 +407,173 @@ def others_work():
     clay.look()
     told["linked"] = [[ob.name for ob in bpy.data.objects if ob.library], sum("changes" in library.name for library in bpy.data.libraries)]
     hands.forget()
-    told["forgotten"] = [here.mode, hands.HELD, hands.SEEN]
+    told["forgotten"] = [here.mode, dict(hands.HELD), dict(hands.SEEN)]
+
+
+def uneven(clay, box):
+    """How much red and blue differ about the middle of a view that shows what stands out."""
+    left, top, wide, high = clay.tiles[-1]["boxes"][box]
+    image = bpy.data.images.load(clay.shown)
+    across, down = image.size
+    rows = np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top + high // 3 : top + 2 * high // 3, left + wide // 3 : left + 2 * wide // 3]
+    return float((rows[..., 0] - rows[..., 2]).std())
+
+
+def near_and_far():
+    """Two references at once, one of them taken from so near that what lies in front looks far too large in it."""
+    import hands
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    ball()
+    (OUT / "near").mkdir()
+    drawn("near/near.png", 400, 300)
+    drawn("near/far.png", 400, 300)
+    seen = dict(crop=[0, 0, 400, 300], rotation=[(-1, 0, 0), (0, 0, -1), (0, -1, 0)])
+    near, far = (dict(seen, art=str(OUT / "near" / f"{name}.png"), shift=[0, 0, away], focal_px=2000 * away) for name, away in (("near", 0.15), ("far", 2)))
+    (OUT / "near" / "measured.json").write_text(json.dumps(dict(views=dict(near=near, far=far), points={})), encoding="utf-8")
+    clay = hands.on("Root")
+    clay.like(str(OUT / "near" / "measured.json"))
+    seen = clay.look("near", "far", relief=False)
+    told["near and far"] = [[len(tile["boxes"]) for tile in clay.tiles], seen.get("not laid over")]
+
+
+def kinds():
+    """Whatever the clay is like, a stroke is in every picture of it right after it was made, also in the one that shows what stands out, and undo takes back just that."""
+    import hands
+
+    told["follows"] = {}
+    for kind in "plain", "finer", "a key", "bent", "Multires":
+        bpy.ops.wm.read_homefile(use_empty=True)
+        yield
+        if kind == "Multires":  # which wants few faces to begin with, and with many Blender takes long to leave sculpt mode
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=R)
+            bpy.context.view_layer.objects.active.name = "Root"
+        else:
+            ball()
+        root = bpy.data.objects["Root"]
+        if kind == "a key":
+            root.shape_key_add(name="Basis")
+            root.shape_key_add(name="Smile").value = 1
+            root.active_shape_key_index = 1
+        elif kind == "bent":
+            root.modifiers.new("Bent", "SIMPLE_DEFORM").angle = 0.01
+        elif kind == "Multires":
+            root.modifiers.new("Many", "MULTIRES")
+            for _ in range(2):
+                bpy.ops.object.multires_subdivide(modifier="Many", mode="CATMULL_CLARK")
+        clay, rows = hands.on("Root"), []
+        if kind == "finer":
+            clay.fine(0.0008)
+
+        def look():
+            clay.shown = clay.look((0, 0), at=(0, 0, 0), tall=TALL, relief=True)["picture"]
+            rows.append(uneven(clay, 1))
+
+        look()
+        clay.strokes([("Draw", [middle(clay)], 0.012, 1.0), ("Draw", [middle(clay)], 0.006, 1.0)])
+        look()
+        clay.undo()  # one after the other, although they were made at once
+        clay.undo()
+        look()
+        told["follows"][kind] = [*rows, clay.steps]
+
+
+def rows():
+    """What Blender keeps of all that was done in it is one row for everybody, so undo has to know its own steps in that."""
+    import hands
+
+    def moved(x):
+        """Somebody moves the lamp, and Blender notes that."""
+        bpy.data.objects["Lamp"].location.x = x
+        with clay.here():
+            bpy.ops.ed.undo_push(message="a lamp")
+
+    def lamp():
+        return bpy.data.objects["Lamp"].location.x
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    ball()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT")))
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    place, first = middle(clay), points()
+    clay.stroke("Mask", [place], 0.02)
+    mask = lambda: max((one.value for one in clay.thing.data.attributes[".sculpt_mask"].data), default=0) if ".sculpt_mask" in clay.thing.data.attributes else 0  # noqa: E731
+    told["a mask"] = [mask()]
+    clay.undo()
+    told["a mask"] += [mask(), clay.steps]
+
+    clay.stroke("Draw", [place], 0.01)
+    second = points()
+    clay.stroke("Draw", [place], 0.01, 0.0)  # which changes nothing
+    clay.stroke("Draw", [place], 0.01)
+    clay.undo(2)
+    told["nothing between"] = [float(np.abs(points() - second).max()), clay.steps]
+    clay.stroke("Draw", [place], 0.01, 0.0)
+    moved(1.0)
+    clay.undo()  # there's nothing to take back of that
+    told["nothing and a lamp"] = [lamp(), clay.steps, refused(clay.undo), lamp(), float(np.abs(points() - second).max())]
+    with clay.here():
+        bpy.ops.ed.undo()  # as it said, though that leaves the lamp where it is when strokes came before it
+    clay.undo()
+    told["nothing and a lamp"] += [float(np.abs(points() - first).max()), clay.steps]
+
+    clay.stroke("Draw", [place], 0.01)
+    point = clay.thing.data.vertices[7]
+    point.co = point.co.zyx  # as many points, and all sums over them are what they were
+    swapped = points()
+    told["two swapped"] = [refused(clay.undo), float(np.abs(points() - swapped).max())]
+    clay.done()
+
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    many, place = [len(points())], middle(clay)
+    clay.fine(0.0006)
+    clay.stroke("Draw", [place], 0.01)
+    many.append(len(clay.points))
+    clay.fine(None)
+    many.append(len(points()))
+    clay.stroke("Draw", [place], 0.01)
+    told["finer and back"] = [many]
+    for _ in range(4):
+        clay.undo()
+        told["finer and back"].append([len(clay.points), clay.finer(), clay.steps])
+
+
+def windows():
+    """Two windows with a scene each: what's sculpted is in the one that isn't in front."""
+    import hands
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    first, own = bpy.context.window_manager.windows[0], bpy.context.scene
+    with bpy.context.temp_override(window=first):
+        bpy.ops.wm.window_new_main()
+    yield
+    second, other = bpy.context.window_manager.windows[1], bpy.data.scenes.new("Other")
+    second.scene = other
+    for area in first.screen.areas:
+        if area.type == "VIEW_3D":
+            area.type = "TEXT_EDITOR"
+    ball()
+    root = bpy.data.objects["Root"]
+    own.collection.objects.unlink(root)
+    other.collection.objects.link(root)
+    yield
+    unused, theirs = other.tool_settings.sculpt is None, own.tool_settings.sculpt.constant_detail_resolution
+    clay = hands.on("Root")
+    first = other.tool_settings.sculpt.constant_detail_resolution
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    clay.fine(0.0008)
+    during = [scene.tool_settings.sculpt.constant_detail_resolution for scene in (own, other)]
+    did = clay.stroke("Draw", [middle(clay)], 0.01)
+    clay.kept = *clay.kept[:3], ("ESSENTIALS", "", hands.FILE + "/Brush/Nobody's")
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        clay.done()
+    after = [scene.tool_settings.sculpt.constant_detail_resolution for scene in (own, other)]
+    told["another window"] = [bpy.context.scene == own and unused, did["moved"], during[0] == theirs, abs(during[1] * 0.0008 - 1) < 1e-4, after == [theirs, first], printed.getvalue()]
 
 
 def refused(what, *args, **how):
@@ -536,6 +741,14 @@ def everything():
     yield from changes()
     yield
     yield from others_work()
+    yield
+    yield from near_and_far()
+    yield
+    yield from kinds()
+    yield
+    yield from rows()
+    yield
+    yield from windows()
 
 
 STEPS = everything()
@@ -550,7 +763,7 @@ def once():
         pass
     except Exception:
         told["error"] = traceback.format_exc()
-    (OUT / "told.json").write_text(json.dumps(told), encoding="utf-8")
+    (OUT / "told.json").write_text(json.dumps(told, default=str), encoding="utf-8")  # str: or else something in it that can't be written would leave Blender standing there
     bpy.ops.wm.quit_blender()
 
 

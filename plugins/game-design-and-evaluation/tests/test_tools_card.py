@@ -89,6 +89,11 @@ class Card(unittest.TestCase):
         self.write("the hook, question 4\nto do now the eye\nbest so far  round 5, in kept/round 5.blend")
         self.assertIsNone(card.best(self.model))
         self.assertIn("there's no such file as the one it calls the best so far: best so far round 5, in kept/round 5.blend", re.sub(r"\s+", " ", card.told(self.model)[-1]))
+        (self.work / "hook" / "6.blend").write_bytes(b"")
+        for quote in "`", '"', "'":
+            self.write(f"the hook, question 4\nto do now the eye\nbest so far  {quote}round 6.blend{quote}, for its eye")
+            self.assertIsNone(card.best(self.model), "the end of a name isn't the name")
+            self.assertIn("there's no such file", card.told(self.model)[-1])
         self.write("the hook, question 4\nto do now the eye\nbest so far  none yet")
         self.assertEqual((card.best(self.model), len(card.told(self.model))), (None, 2))
 

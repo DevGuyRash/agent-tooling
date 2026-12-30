@@ -106,6 +106,13 @@ class Live(unittest.TestCase):
         self.assertEqual(len(answer["content"]), 1)
         self.assertIn(f"not a picture that can be opened: {path}", answer["content"][0]["text"])
 
+    @unittest.skipIf(not hasattr(os, "getuid") or os.getuid() == 0, "nothing can be locked away from this user")
+    def test_a_picture_that_cannot_be_read_costs_none_of_the_words(self):
+        path = self.work / "locked.png"
+        answer = self.run_(f"{DRAW}\nimport os\ndraw({str(path)!r}, 8, 8)\nos.chmod({str(path)!r}, 0)\nprint('it is', {str(path)!r})\n5")
+        self.assertFalse(answer["isError"])
+        self.assertEqual(answer["content"][0]["text"], f"it is {path}\n5\nnot a picture that can be opened: {path}")
+
     def test_an_old_picture_that_is_only_named_stays_away(self):
         old = self.work / "old.png"
         self.run_(f"{DRAW}\ndraw({str(old)!r}, 8, 8)")
@@ -127,7 +134,13 @@ class Live(unittest.TestCase):
             self.server.stdin.write(line + b"\n")
             self.server.stdin.flush()
             self.assertEqual(json.loads(self.server.stdout.readline())["error"]["code"], code)
+        self.assertEqual(self.ask(None)["error"]["code"], -32600, "whoever waits for this one still hears of it")
         self.assertEqual(self.ask("ping")["result"], {})
+
+    def test_a_number_that_nobody_waited_for_can_be_used_again(self):
+        for number in 7, [7], None:
+            self.server.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": number}}).encode() + b"\n")
+        self.assertEqual(self.run_("2")["content"][0]["text"], "2")
 
     def test_one_that_comes_later_begins_without_the_names_of_the_first(self):
         self.run_("mine = 1")

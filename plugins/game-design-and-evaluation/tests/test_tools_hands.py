@@ -107,7 +107,12 @@ class Hands(unittest.TestCase):
         self.assertIn("over goes from 0", self.told["their picture"][1])
 
     def test_whatever_changed_is_noticed(self):
-        self.assertIn("only the faces or their shading are others, and nothing moved: Root", self.told["only shaded"])
+        said, before, tall = self.told["only shaded"]
+        self.assertIn("nothing moved, and only the faces or their shading are others: Root, around (0, ", said)
+        self.assertTrue(before, "and it can be seen")
+        self.assertGreater(tall, 0.09, "all of it")
+        self.assertRegex(self.told["shaded and moved"], r"Pin moved by up to (10 mm|1\.0 cm)")
+        self.assertIn("not moved, but with other faces or shading: Root", self.told["shaded and moved"])
         self.assertRegex(self.told["cut off"], r"Root moved by up to \d\.?\d* (cm|mm)")
         new, before, moved = self.told["a wire"]
         self.assertIn("new since the last look: Wire", new)
@@ -118,6 +123,55 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.told["in centimetres"], "nothing differs from changes.blend that anybody could see")
         self.assertAlmostEqual(self.told["very large"], math.pi * 0.05**2 / 0.12**2, delta=0.02)
         self.assertIn("by what it hangs on", self.told["pulled by its parent"])
+        same, said = self.told["in two scenes"]
+        self.assertEqual(same, "nothing differs from twice.blend that anybody could see", "one of the two counts as this one does")
+        self.assertIn("so it can't be told how large it was", said)
+
+    def test_a_picture_from_before_stays(self):
+        self.assertEqual(self.told["kept"], [True, True], "also when somebody begins anew")
+
+    def test_a_stroke_is_in_every_picture_and_can_be_taken_back_on_any_clay(self):
+        for kind, (before, after, back, steps) in self.told["follows"].items():
+            with self.subTest(kind):
+                self.assertGreater(after, 3 * before, "red and blue show it as well")
+                self.assertAlmostEqual(back, before, delta=before / 20)
+                self.assertEqual(steps, kind == "finer", "turning fine() on can be taken back as well")
+
+    def test_undo_knows_its_own_steps(self):
+        on, off, steps = self.told["a mask"]
+        self.assertGreater(on, 0.1)
+        self.assertEqual((off, steps), (0, 0))
+        self.assertEqual(self.told["nothing between"], [0, 1])
+        lamp, steps, said, still, off, first, none = self.told["nothing and a lamp"]
+        self.assertEqual((lamp, steps), (1, 1), "a stroke that changed nothing takes nobody's lamp back")
+        self.assertIn("So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
+        self.assertEqual((still, off), (1, 0))
+        self.assertEqual((first, none), (0, 0), "after which it works again")
+        said, off = self.told["two swapped"]
+        self.assertIn("something else has changed Root", said or "")
+        self.assertEqual(off, 0)
+        (many, more, after), *back = self.told["finer and back"]
+        self.assertGreater(more, many + 100)
+        self.assertEqual(back, [[after, False, 3], [more, True, 2], [many, True, 1], [many, False, 0]])
+
+    def test_it_works_in_the_window_that_has_the_clay(self):
+        apart, moved, own, other, back, printed = self.told["another window"]
+        self.assertTrue(apart, "that's another one than Blender takes by itself, and nobody has ever sculpted in its scene")
+        self.assertGreater(moved, 1e-4)
+        self.assertEqual((own, other, back), (True, True, True))
+        self.assertIn("couldn't be put back the way it was: the brush Nobody's", printed)
+
+    def test_a_picture_says_where_a_change_lies(self):
+        small, before, now = self.told["framed"]
+        self.assertGreater(small, 30, "in the small picture on its reference, where it's seen from near")
+        self.assertGreater(before, 500, "and round what was there before, where it's seen from afar")
+        self.assertEqual(now, 0, "never on the clay that somebody works on")
+        self.assertEqual(self.told["not all shown"], ["these views of Root don't hold all of Lid, Pin. at=(x, y, z) with tall=, how much from top to bottom, holds more", None], "said once")
+
+    def test_each_view_is_laid_over_its_own_reference_or_says_why_not(self):
+        boxes, said = self.told["near and far"]
+        self.assertEqual(boxes, [1, 2])
+        self.assertIn("the clay isn't laid over near, which was taken from so near", said)
 
     def test_what_the_scene_links_from_a_version_stays(self):
         self.assertEqual(self.told["linked"], [["Pin"], 1])

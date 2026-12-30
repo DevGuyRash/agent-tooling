@@ -179,7 +179,7 @@ def lay(studio, subject, args, seen=None, names=None, relief=False):
         raise Problem(f"the model stands somewhere else than the points in {args.over_name}. It has to stand where they do, in metres")
     wide, rows, worst = args.width // (3 + relief) - 4, [], (0, None)
     second = ", the same in red where it stands out from what's around it and blue where it lies back" * relief
-    lines = [f"each row: the picture, the model from where that was taken{second}, and the model in orange over the picture, with its outline (red) and inner edges (blue). --opacity 0 to 1 says how strong"]
+    lines = [f"each row: the picture, the model from where that was taken{second}, and the model in orange over the picture, with its outline (red) and inner edges (blue). --opacity 0 to 1 says how strongly the orange covers it, and at 0 only the lines are left"]
     for name in names:
         view = seen[name]
         try:

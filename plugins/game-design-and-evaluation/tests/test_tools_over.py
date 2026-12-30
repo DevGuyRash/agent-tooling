@@ -96,7 +96,7 @@ class Over(unittest.TestCase):
         self.assertRegex(said["left"][1], r"cm too little at .* on Tail, seen from there: the outline would have to go back")
         self.assertIn("squares: 2.0 cm wide where the thing you came close to is", rest)
         seen = self.picture("Short.png")
-        self.assertEqual(seen["size"], [800, 332], "with two lines above that say what to do next")
+        self.assertEqual(seen["size"], [800, 354], "with three lines above that say what to do next")
         picture, model, laid = seen["yellow"]
         self.assertGreater(min(picture, model), 1000, "both have the squares")
         self.assertEqual(laid, 0, "and the one with the outline doesn't")
@@ -126,7 +126,7 @@ class Over(unittest.TestCase):
         told = plain("Short.blend", "--near", "Tail", "-o", "tail.png")
         self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail")
         self.assertIn("the rows below those: it, large", told)
-        self.assertIn("NEXT: find what differs most there and what that comes from", told)
+        self.assertIn("NEXT: find what differs most there and whether that comes from its form", told)
         told = plain("Short.blend", "--beside", "none", "-o", "none.png")
         self.assertNotIn("measured.json", told)
         self.assertNotIn("NEXT", told)

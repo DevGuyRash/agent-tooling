@@ -18,11 +18,15 @@ def hint(word, names):
 
 
 def files(words, kinds, folders=("",)):
-    """The files of some kinds that a text names, where they're there, also with spaces in their names. folders: from where a name counts that doesn't say it from the top."""
+    """The files of some kinds that a text names, where they're there, also with spaces in their names, and those most surely in quotes. folders: from where a name counts that doesn't say it from the top."""
     found = []
     for line in words.splitlines():
         for end in re.finditer(rf"\.(?:{'|'.join(kinds)})\b", line, re.IGNORECASE):
-            text = line[max(0, end.end() - 500) : end.end()]
+            text, quote = line[max(0, end.end() - 500) : end.end()], line[end.end() : end.end() + 1]
+            if quote and quote in "\"'`" and quote in text:  # that's all of its name, so the end of it is no other file
+                text = text[text.rindex(quote) + 1 :]
+                found += [name for name in (os.path.join(folder, text) for folder in folders) if os.path.isfile(name)][:1]
+                continue
             starts = [i for i in range(len(text)) if text[i] in "/~" or i == 0 or text[i - 1] in " \t\"'`([{<=:,;|*" or re.match(r"[A-Za-z]:[\\/]", text[i:])]
             names = (os.path.join(folder, text[i:]) for i in starts for folder in folders)  # the longest first, or else half of a name with a space in it could be taken for all of it
             found += [name for name in names if os.path.isfile(name)][:1]
