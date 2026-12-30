@@ -18,6 +18,8 @@ Except with --part or --seams it fails, like a test, while a whole layer is miss
   look.py fox.glb --view left --as clay -o guide.png
   look.py new.glb --view guide.png --beside drawing.png -o over.png
   look.py scene.glb --view camera --beside picture.png
+  look.py car.blend --over measured.json            beside every picture sight.py measured, from where it was taken
+  look.py car.blend --over measured.json --near Grille --grid .05
   look.py scene.glb --from 0,-4 --near Altar        what someone standing there sees
   look.py guide.png                                 camera and projection as JSON
   look.py design.png                                what to have drawn from it before you build
@@ -32,6 +34,14 @@ picture in the model's folder, unless you name another with --beside. If one the
 its front, left side and back at one scale, their outlines go over the model, and the
 report says where they differ.
 With --view, --beside shows the drawing, the model and one laid over the other.
+--over does that for as many pictures at once as you like, once sight.py knows where they
+were taken from. Each row is a picture, the bare model from there and its outline on the
+picture, and the report says where the outlines lie farthest apart, by how much and which
+way the model has to go. The sides tell you what the front can't, how deep it is. With
+--near all of them show that one place, equally large. --grid lays the same squares over
+picture and model, and --view NAME takes only that picture. Where that file lies with the
+model, the ordinary look has the two pictures that show most of it in the same way, and
+with --near the two that show that place largest. --beside none leaves them out.
 Use --as flat for base colours without light and --as night for its own lamps and
 glow in the dark, as strong as a game shows them.
 Add --clip NAME --time SECONDS to hold a pose. Time starts at the first key.
@@ -127,6 +137,23 @@ def drawings(model):
 def design(model, found):
     """The picture a model was made from: the oldest one with it, there before anything was built, whatever it's called."""
     return str(found[0]) if found and found[0].stat().st_mtime < model.stat().st_mtime else None
+
+
+def measured(model):
+    """What sight.py wrote about the pictures a model is made from, where that lies with it and all of them are still there. The newest, if there are several."""
+    for path in sorted(model.absolute().parent.glob("*.json"), key=lambda path: -path.stat().st_mtime):
+        if path.stat().st_size < 1e6 and pictures(path):
+            return str(path)
+    return None
+
+
+def pictures(path):
+    """Which pictures sight.py measured, or None where it didn't write this file or one of them is gone."""
+    try:
+        found = [view["art"] for view in json.loads(Path(path).read_text(encoding="utf-8"))["views"].values()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return found if all(Path(art).is_file() for art in found) else None
 
 
 def read_record(path):
@@ -233,7 +260,9 @@ def parse(argv):
         help="photograph all sides on one sheet to paint over, or what its own camera sees with --view camera",
     )
     p.add_argument("--as", dest="style", choices=STYLES, help="default color or the guide's style")
-    p.add_argument("--beside", metavar="ART", help="the design to compare with. The oldest picture in the model's folder unless you say, or none")
+    p.add_argument("--beside", metavar="ART", help="the design to compare with, or none. The oldest picture in the model's folder unless you say, and what sight.py measured if that's there")
+    p.add_argument("--over", metavar="MEASURED.json", help="lay the model over every picture whose place sight.py found, seen from there")
+    p.add_argument("--grid", metavar="METRES", type=float, help="with --over, squares this wide over picture and model")
     p.add_argument("--around", metavar="AZ,EL", help="degrees around from the front toward +X and up, for the side the design shows")
     p.add_argument("--sides", metavar="ART", help="its front, left side and back at one scale, to lay over the model. Any picture beside it that shows them unless you say, or none")
     p.add_argument("--crop", metavar="X,Y,W,H", help="select a panel of ART in pixels from the top left")
@@ -286,7 +315,7 @@ def parse(argv):
             p.error(f"can't open {name!r}, use one of {FORMATS}")
         if not path.is_file():
             p.error(f"no file at {name!r}")
-    if any(value == "" for value in (args.part, args.join, args.near, args.clip, args.foot, args.out, args.view, args.beside)):
+    if any(value == "" for value in (args.over, args.part, args.join, args.near, args.clip, args.foot, args.out, args.view, args.beside)):
         p.error("names and paths cannot be empty")
     if args.join and not args.part:
         p.error("--join needs --part, as --part Paw.L --join Leg.L")
@@ -312,6 +341,20 @@ def parse(argv):
         args.view, args.style = "part", args.style or "clay"
     elif args.out and (Path(args.out).suffix.lower() != ".png" or Path(args.out).is_symlink()):
         p.error("--out must name a PNG file, not a symbolic link")
+    if args.grid is not None and (not args.over or not math.isfinite(args.grid) or args.grid <= 0):
+        p.error("--grid needs --over and a width in metres, as --over measured.json --grid .05")
+    args.only_view, args.over_name, laid = None, None, []
+    if args.over:
+        if len(args.files) != 1 or any((args.part, args.seams, args.stand, args.to_paint, args.beside, args.facts, args.sides, args.around, args.foot, args.meant)):
+            p.error("--over takes one model, and besides that only --near, --grid, --view NAME, --as, --width, --engine, --clip with --time and -o")
+        try:
+            laid = [view["art"] for view in json.loads(Path(args.over).read_text(encoding="utf-8"))["views"].values()]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            p.error(f"--over needs the file that sight.py wrote, such as measured.json, and {args.over!r} isn't one")
+        if lost := [art for art in laid if not Path(art).is_file()]:
+            p.error(f"{args.over} was measured in {lost[0]}, which isn't there any more")
+        args.only_view, args.view, args.style, args.over_name = args.view, "over", args.style or "clay", args.over
+        args.width, args.over = args.width or 1760, str(Path(args.over).absolute())
     if args.facts and (args.out or args.stand or args.style or args.near or args.beside or args.view):
         p.error("--facts omits pictures, drop the view options")
     standing = bool(args.stand and args.near)
@@ -319,7 +362,9 @@ def parse(argv):
         if args.view:
             p.error("--from with --near is a view of its own, drop --view")
         args.view = "there"
-    whole = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.near or args.facts or args.to_paint)
+    plain = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
+    args.measured = measured(Path(args.files[0])) if plain and args.beside is None else None
+    whole = plain and not args.near
     drawn = drawings(Path(args.files[0])) if whole else []
     args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
     args.beside = None if args.beside == "none" else args.beside or args.found
@@ -332,7 +377,7 @@ def parse(argv):
         drawn = [Path(args.sides).absolute()]
     args.drawn = [] if args.sides == "none" else [str(path) for path in reversed(drawn)]  # the newest is the one they meant
     if args.out:
-        unharmed([name for name in (args.beside, args.view, *args.drawn) if name], [args.out])
+        unharmed([name for name in (args.beside, args.view, args.over, *laid, *args.drawn) if name], [args.out])
     if args.beside:
         if not Path(args.beside).is_file():
             p.error(f"no picture at {args.beside!r}")

@@ -1,0 +1,165 @@
+"""Sculpts through hands.py in a Blender that has a window, on a virtual screen, and checks where strokes land and what they do. Nothing opens on anybody's own screen."""
+
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+KIT = HERE.parent / "skills" / "game-assets" / "scripts"
+sys.path.insert(0, str(KIT))
+
+from look import find_blender  # noqa: E402
+
+
+class Nowhere(unittest.TestCase):
+    def test_it_says_that_brushes_need_a_window(self):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "hands" / "nowhere.py"], text=True, capture_output=True, timeout=300)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("brushes need a Blender with a window", done.stdout + done.stderr)
+
+
+class Hands(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("xvfb-run"):
+            if os.environ.get("CI"):
+                raise AssertionError("xvfb-run has to be here, or else nothing tests the brushes")
+            raise unittest.SkipTest("needs xvfb-run, for a screen that nobody sees")
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.work = Path(folder.name)
+        env = {name: value for name, value in os.environ.items() if name not in ("WAYLAND_DISPLAY", "DISPLAY")}
+        command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", find_blender(), "--factory-startup", "--python", HERE / "hands" / "strokes.py", "--", KIT, cls.work]
+        done = subprocess.run(command, text=True, capture_output=True, timeout=900, env=dict(env, XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1"))
+        cls.said = done.stdout + done.stderr
+        if not (cls.work / "told.json").is_file():
+            raise AssertionError(cls.said[-4000:])
+        cls.told = json.loads((cls.work / "told.json").read_text(encoding="utf-8"))
+        if "error" in cls.told:
+            raise AssertionError(cls.told["error"])
+
+    def test_a_picture_holds_every_view(self):
+        seen = self.told["look"]
+        data = (self.work / "ball.png").read_bytes()
+        self.assertEqual([int.from_bytes(data[at : at + 4], "big") for at in (16, 20)], seen["size"])
+        self.assertEqual(seen["views"], [[0, 0], [90, 0], [0, 90]])
+        self.assertNotIn("Draw window", self.said)
+
+    def test_a_dab_lands_where_the_picture_shows_it(self):
+        dab = self.told["dab"]
+        place = 0.02, -math.sqrt(0.05**2 - 0.02**2 - 0.015**2), 0.015  # on the ball, as the front view shows it
+        self.assertLess(math.dist(dab["middle"], place), 0.001)
+        self.assertLess(math.dist(dab["landed"], place), 0.002)
+        self.assertAlmostEqual(dab["moved"], dab["far"], delta=1e-5)
+        self.assertLess(dab["reach"], 0.0062, "a brush 1 cm wide reaches 5 mm")
+        self.assertGreater(dab["reach"], 0.003)
+
+    def test_taking_back_leaves_nothing(self):
+        self.assertEqual(self.told["undone"], 0)
+        self.assertIn("0 can be taken back", self.told["too many"])
+
+    def test_a_stroke_is_as_strong_as_by_hand_however_close_its_dabs(self):
+        heights = self.told["spacing"].values()
+        self.assertLess(max(heights) / min(heights), 1.5, self.told["spacing"])
+        self.assertLess(max(heights), 0.002)
+
+    def test_one_that_misses_does_not_stop_the_others(self):
+        said = self.told["several"]
+        self.assertEqual(len(said), 4)
+        self.assertRegex(said[0], r"^0 Draw: moved 0\.000\d+$")
+        self.assertIn("nothing of Root under the first place", said[1])
+        self.assertRegex(said[2], r"^2 Smooth: moved")
+        self.assertEqual(self.told["several reach"], [True, True])
+        self.assertLess(self.told["inverted"], 0.0498, "turned round, it goes in")
+
+    def test_the_very_edge_can_be_pulled(self):
+        self.assertGreater(self.told["edge"], 0.003)
+
+    def test_both_sides_at_once(self):
+        right, left = self.told["mirrored"]
+        self.assertGreater(min(right, left), 20)
+
+    def test_clay_gets_finer_under_the_brush(self):
+        moved, many, before = self.told["fine"]
+        self.assertGreater(moved, 1e-4)
+        self.assertGreater(many, before + 100)
+        self.assertEqual(self.told["fine undone"], before)
+
+    def test_it_refuses_what_would_do_something_else(self):
+        for what, words in (("no mesh", "only Root"), ("before a look", "take a picture"), ("two views", "in one view"), ("no brush", "Clay Strips"), ("in front", "Lid lies in front")):
+            with self.subTest(what):
+                self.assertIn(words, self.told[what] or "nothing")
+        self.assertGreater(self.told["beside it"], 1e-4)
+
+    def test_a_look_has_the_reference_beside_the_clay(self):
+        self.assertIn("like() takes one", self.told["none yet"][0])
+        seen = self.told["pairs"]
+        self.assertEqual(seen["beside"][:2], ["front, from just there", "side, from just there"])
+        self.assertRegex(seen["beside"][2], r"^no reference from there\. The nearest is \w+, \d+ degrees away")
+        self.assertRegex(seen["beside"][3], r"^front, taken 10 degrees from there")
+        X, Y, Z = 0.02, -0.043, 0.015  # where the red square is on the ball, 11 cm of which are shown
+        for mark, (across, up) in zip(self.told["marks"], ((X / (1 + Y), Z / (1 + Y)), (Y, Z), (X / (1 + Y), Z / (1 + Y))), strict=True):
+            self.assertAlmostEqual(mark[0], across / 0.11, delta=0.006)
+            self.assertAlmostEqual(mark[1], up / 0.11, delta=0.006)
+
+    def test_a_scene_in_centimetres_has_the_same_places_in_its_pictures(self):
+        across, up, _, _ = self.told["other units"]
+        self.assertAlmostEqual(across, 100 * (0.02 / (1 - 0.043) - 0.02), delta=0.05)
+        self.assertAlmostEqual(up, 100 * (0.015 / (1 - 0.043) - 0.015), delta=0.05)
+
+    def test_one_of_the_whole_thing_is_as_large_as_the_clay(self):
+        self.assertEqual(self.told["whole"], ["above, from just there"])
+        across, up, high, _ = self.told["whole marks"]
+        self.assertAlmostEqual(high, 2 * 0.05 / self.told["whole high"], delta=0.01)
+        self.assertAlmostEqual(across, 0, delta=0.01)
+        self.assertAlmostEqual(up, 0, delta=0.01)
+
+    def test_strokes_go_into_the_clay_and_not_into_the_reference(self):
+        self.assertLess(math.dist(self.told["in a pair"], (0.05, 0, 0)), 0.002)
+        self.assertLess(math.dist(self.told["in the second light"], (0.05, 0, 0)), 0.002)
+        self.assertIn("A reference lies left of its clay", self.told["on a reference"])
+
+    def test_the_second_light_shades_the_clay_more(self):
+        soft, grazing = self.told["lights"]
+        self.assertGreater(grazing, soft * 1.3)
+
+    def test_a_view_can_be_asked_for_by_its_reference(self):
+        self.assertEqual(self.told["named"], ["quarter, from just there"])
+        half = 0.05 / math.sqrt(2)
+        self.assertLess(math.dist(self.told["from there"], (half, -half, 0)), 0.002)
+        self.assertIn("only front, quarter, side, above", self.told["no such"])
+
+    def test_the_clay_can_be_alone(self):
+        self.assertEqual(self.told["alone"], [False, False])
+
+    def test_what_sight_measured_is_found_with_the_file(self):
+        self.assertEqual(self.told["found again"], ["front, from just there"])
+
+    def test_a_reference_that_cannot_be_placed_is_refused(self):
+        self.assertIn("no plain background", self.told["no ground"])
+        self.assertIn("which side it shows", self.told["no side"])
+        self.assertIn("isn't what sight.py wrote", self.told["not measured"])
+
+    def test_the_lamp_stands_where_it_is_asked_to(self):
+        left, right = self.told["light right"]
+        self.assertGreater(right, left + 0.1)
+        left, right = self.told["light left"]
+        self.assertGreater(left, right + 0.1)
+
+    def test_afterwards_the_view_is_as_before(self):
+        self.assertEqual(self.told["after"], self.told["shown"])
+        self.assertEqual(self.told["mode"], "OBJECT")
+
+    def test_it_goes_on_in_another_file(self):
+        self.assertTrue(self.told["same again"])
+        self.assertGreater(self.told["opened again"], 1e-4)
+
+
+if __name__ == "__main__":
+    unittest.main()

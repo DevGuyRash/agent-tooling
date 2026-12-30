@@ -76,6 +76,10 @@ EYES = (
 )
 OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"
 OTHER = "{sheet} shows three sides of something, but only {front:.0%} of the front and {side:.0%} of the side match this model, so it's taken for a drawing of something else. If it is this one, the model is far off: --sides {file} shows where"
+INSIDE = (
+    "Outlines that agree say nothing about the forms inside them, and one side says nothing about how deep it is. Compare the first two pictures of every row for those, "
+    "form by form, and come closer with --near. Grey clay beside grey clay shows most, so have a coloured picture redrawn that way if you can"
+)
 CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
 SIDES = (
     "next, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"

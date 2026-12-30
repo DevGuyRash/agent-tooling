@@ -6,17 +6,20 @@ Every command of this skill, and what we've run into that other tools' own manua
 
 They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Anything else has to be turned into one of these first. `--help` says the rest.
 
-    python3 scripts/look.py thing.blend                                       every side and movement, and faults that a picture hides
+    python3 scripts/look.py thing.blend                                       every side and movement, beside the pictures that sight.py measured where those lie with it, and faults that a picture hides
     python3 scripts/look.py thing.blend --part jaw -o jaw/07                  one part alone, in its place and at its seams, and what's still unseen
     python3 scripts/look.py thing.blend --part jaw --join throat              that one seam first, with only the two in it
     python3 scripts/look.py thing.blend --part jaw --distance 2 --opacity .3  its neighbours and theirs, each named and coloured, as see-through as you like
     python3 scripts/look.py thing.blend --group Coat 'fur_*' --part Coat      many objects taken as one part, in this one command
     python3 scripts/look.py thing.blend --group Coat 'fur_*' --part knee --only Coat --reach .1
                                                                               a part with just its stretch of what covers it, and how that goes on past the edge
+    hands.py, inside an open Blender                                          pictures of the live view beside the references, and real brushes that work in them
     python3 scripts/look.py thing.blend --seams                               what touches what, as a list and without pictures
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
-    python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
+    python3 scripts/look.py thing.blend --over measured.json                  the model beside each of those pictures, seen from there, and its outline on them
+    python3 scripts/look.py thing.blend --over measured.json --near jaw --grid .01   that place alone, equally large in all of them, under squares of 1 cm
+    python3 scripts/look.py thing.blend --view camera --beside design.png     the same for one picture, from a camera that stands in the file
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
     python3 scripts/show.py thing.blend --inspect                             a film round it and up close, its best moments on numbered sheets
     python3 scripts/facts thing.blend                                         what can be measured of it, stage by stage
@@ -38,16 +41,45 @@ They estimate how much of a part no view has shown, which says how much the came
 ```python
 import bpy
 bpy.context.preferences.use_preferences_save = False
+bpy.context.preferences.view.show_splash = False
 bpy.context.preferences.addons["bl_ext.lab_blender_org.mcp"].preferences.port = 9877
 ```
 
-The add-on then starts there by itself after a few seconds, if starting by itself is on in its preferences and Blender is allowed online access. It wants Blender 5.1 or newer, while the commands work from 4.5 on. Without the second line, closing that Blender can write the other port into the person's own settings. On Linux it can stand on a virtual display such as Xvfb, where it has its view and its brushes and disturbs nobody. Without any window, `blender --background file.blend --command blender_mcp --port 9877` builds and renders, but has no view to photograph and no brushes.
+The add-on then starts there by itself after a few seconds, if starting by itself is on in its preferences and Blender is allowed online access. It wants Blender 5.1 or newer, while the commands work from 4.5 on. Without the second line, closing that Blender can write the other port into the person's own settings, and without the third the welcome screen can lie over the view. On Linux it can stand on a virtual display such as Xvfb, where it has its view and its brushes and disturbs nobody. Without any window, `blender --background file.blend --command blender_mcp --port 9877` builds and renders, but has no view to photograph and no brushes.
 
 `BLENDER_MCP_PORT` tells the agent's side of the server where to call. Agents who share a session often share its connection as well. Each can then be started with a setting of its own, or call its Blender directly: send `{"type": "execute", "code": "...", "strict_json": true}` and a zero byte to the port, and what the code puts into `result` comes back the same way.
 
-**Sculpting with the real brushes.** `bpy.ops.sculpt.brush_stroke` works from code in a window, in sculpt mode, with the 3D view as its context. Give it `override_location=True` and the places in the view as `mouse_event`. Without that it answers FINISHED and moves nothing. Before you rely on it, make one stroke at a spot you've picked in a picture of the view, turn the view, see where it landed, and take it back. The picture and the brush have to agree about the edges, the size and the direction of the view. Look at the far side too, because a brush can catch what lies behind.
+**Codex running by itself,** without anybody to ask, refuses such a server's tools unless they were allowed beforehand. That's for the person to decide and not to be got around, because code in Blender runs with all their rights and outside of any sandbox.
 
 **Someone else's scene.** Look at what's open before you touch it. Work in a scene or a file of your own, and leave theirs as it was.
+
+**Panels wait for the next call.** Blender 5.3 crashed when a script shut a panel of the 3D view in the same call that had opened the file or turned on full screen. In the call after that it worked.
+
+## Sculpting
+
+`scripts/hands.py` is loaded into an open Blender that has a window, a virtual one too, through whatever runs Python there. It photographs the 3D view, from as many sides as you like on one picture, and a stroke goes through places in that picture. Every side comes in a soft light and in one that grazes the surface, and beside them lies the reference that was taken from there, the same place equally large:
+
+```python
+import sys; sys.path.insert(0, "THE FOLDER OF THE SCRIPTS")
+import hands
+clay = hands.on("Boot")
+clay.like("/work/heel.jpg", (180, 10), at=(0, .1, .03), tall=.07)
+result = clay.look("/work/01.png", (0, 0), (90, 0), (35, 25), "heel")
+```
+
+```python
+import hands
+clay = hands.on("Boot")
+clay.look("/work/02.png", (90, 0), at=(0, -.1, .06), tall=.08)
+result = {"strokes": [clay.stroke("Grab", [(420, 310), (455, 300)], .02), clay.stroke("Clay Strips", [(610, 220), (640, 250)], .008)]}
+```
+
+It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. The answer says which reference it took for each side, and where there's none, which is where to get one. Its first lines say the rest. Take one or two strokes, look, and then the next. Once you know what a brush does here, take more of them at a time.
+
+- **Begin with dense clay.** Join the rough masses, remesh them by voxels about a third as large as the smallest form you want now, and sculpt that. Remesh again, or use `fine`, when a form needs more. Undo goes back stroke by stroke, and a copy of the file after every good round goes back further.
+- **Grab for the large forms,** Clay Strips to build up, Draw to raise and, inverted, to hollow, Crease Polish for folds, Scrape/Fill for planes, Smooth in between.
+- **A stroke catches what's near it on the far side too,** such as the inside of a thin wall. A mask on it keeps it still.
+- **If you call the brushes yourself,** `bpy.ops.sculpt.brush_stroke` wants sculpt mode, the 3D view's window region as its context, `override_location=True` and the places as `mouse_event`, from the region's bottom left. Without that it answers FINISHED and moves nothing. The places have to be as far apart as the brush's own spacing. It leaves out how Blender lightens a hand's strokes where they overlap, so they come out several times too strong. From Blender 5 on, a brush's size is measured across and not from its middle. While dynamic topology is on, the mesh reads as it was before, until `bpy.ops.ed.flush_edits()`.
 
 ## Files for games
 

@@ -369,7 +369,12 @@ def run(args, work):
 
                 return closeup.study(subject, args, work, lines)
             view = studio.Studio(work, subject.size, args)
-            if args.view:
+            if args.over:
+                import over
+
+                rows, notes = over.lay(view, subject, args)
+                lines.extend(notes)
+            elif args.view:
                 tile, notes = studio.single_view(view, subject, args)
                 rows.append([tile])
                 lines.extend(notes)
@@ -381,16 +386,23 @@ def run(args, work):
                     lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
                 more, notes = studio.draw(view, subject, motions, args)
                 rows.extend(more)
+                pairs = []
                 if args.bare:  # paint comes off last, and is looked under first
                     subject.clips.reset()
                     pairs, told = bare.look(view, subject, args, drawn)
-                    rows[:0] = pairs
                     notes = told + notes
+                if args.measured:
+                    import over
+
+                    more, told = over.beside(view, subject, args)
+                    pairs += more
+                    notes = told + notes
+                rows[:0] = pairs
                 lines.extend(notes)
     if rows:
         width = rows[0][0].shape[1] if args.view else args.width
         studio.sheet(rows, work / "sheet.png", width, borders=not args.view)
-        label = "to paint over" if args.to_paint else "locked camera" if args.camera else "fitted view" if args.view else "sheet"
+        label = "from where the pictures were taken" if args.over else "to paint over" if args.to_paint else "locked camera" if args.camera else "fitted view" if args.view else "sheet"
         if args.view in ("camera", "there") and not args.to_paint:
             label = "the file's own camera" if args.view == "camera" else "from where you stand"
             label += " in its own light, as strong as a game shows it" if view.lit else ""

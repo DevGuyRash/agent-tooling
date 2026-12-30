@@ -101,6 +101,14 @@ class View:
     def place(self):
         return -self.rotation.T @ self.shift
 
+    def aim(self, at):
+        """Right, up and toward the eye for whoever looks at a place from where this was taken."""
+        toward = self.place - at
+        toward /= np.linalg.norm(toward)
+        right = self.rotation[0] - self.rotation[0] @ toward * toward
+        right /= np.linalg.norm(right)
+        return np.stack([right, np.cross(toward, right), toward])
+
     def toward(self, pixels):
         """Directions through pixels, as long as one metre straight ahead."""
         flat = (np.asarray(pixels, float).reshape(-1, 2) - self.center) / self.focal
@@ -160,6 +168,14 @@ class View:
         render.resolution_x, render.resolution_y, render.resolution_percentage = self.width, self.height, 100
         render.pixel_aspect_x = render.pixel_aspect_y = 1
         return eye
+
+
+def straight(art, crop, side, at, dots, pixel):
+    """A picture without perspective from (degrees round, degrees up), as if taken from very far away. The place `at` lies on its `pixel`, and a metre there is so many `dots`."""
+    view, far = View(art, crop, facing(*side)), 1000 * crop[3] / dots
+    view.shift = np.append((np.asarray(pixel, float) - view.center) / dots, far) - view.rotation @ np.asarray(at, float)
+    view.focal = dots * far
+    return view
 
 
 class Seen(dict):

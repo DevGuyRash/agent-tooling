@@ -1,0 +1,233 @@
+"""Sculpts a ball in an open Blender through hands.py and writes down what came of it, for test_tools_hands.py to judge. Runs once the window stands, and closes Blender again."""
+
+import json
+from pathlib import Path
+import sys
+import traceback
+
+import bpy
+import numpy as np
+
+KIT, OUT = map(Path, sys.argv[sys.argv.index("--") + 1 :])
+sys.path.insert(0, str(KIT))
+sys.dont_write_bytecode = True
+bpy.context.preferences.use_preferences_save = False
+bpy.context.preferences.view.show_splash = False
+R, TALL = 0.05, 0.12  # metres: how large the ball is and how much a picture shows from top to bottom
+told = {}
+
+
+def ball():
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=R)
+    root = bpy.context.object
+    root.name = "Root"
+    root.data.remesh_voxel_size = 0.0011
+    bpy.ops.object.voxel_remesh()
+
+
+def points():
+    mesh = bpy.data.objects["Root"].data
+    out = np.empty(len(mesh.vertices) * 3, np.float32)
+    mesh.vertices.foreach_get("co", out)
+    return out.reshape(-1, 3)
+
+
+def changed(before):
+    """Where the points that moved were, and how far each went."""
+    far = np.linalg.norm(points() - before, axis=1)
+    return before[far > 1e-5], far[far > 1e-5]
+
+
+def drawn(name, wide, high, *spots, grey=None):
+    """A white picture with red squares around these pixels, or with a grey disc, as (across, down, radius)."""
+    y, x = np.mgrid[:high, :wide]
+    rows = np.ones((high, wide, 4), np.float32)
+    if grey:
+        rows[np.hypot(x + 0.5 - grey[0], y + 0.5 - grey[1]) < grey[2]] = 0.5, 0.5, 0.5, 1
+    for across, down in spots:
+        rows[(abs(x + 0.5 - across) <= 6) & (abs(y + 0.5 - down) <= 6)] = 1, 0, 0, 1
+    image = bpy.data.images.new(name, wide, high)
+    image.pixels.foreach_set(rows[::-1].ravel())
+    image.filepath_raw, image.file_format = str(OUT / name), "PNG"
+    image.save()
+
+
+def where(name, box, colour):
+    """The middle of what has this colour in a stretch of a picture, and how far it goes from top to bottom, as shares of that stretch's height, from its middle. And how unevenly bright that is."""
+    image = bpy.data.images.load(str(OUT / name))
+    wide, high = image.size
+    left, top, across, down = box
+    r, g, b = np.array(image.pixels[:]).reshape(high, wide, 4)[::-1, :, :3][top : top + down, left : left + across].transpose(2, 0, 1)
+    ys, xs = np.nonzero({"red": (r > 0.7) & (g < 0.4), "grey": abs(r - 0.5) < 0.03, "clay": r > 0.3}[colour])
+    return [float((xs.mean() + 0.5 - across / 2) / down), float((down / 2 - ys.mean() - 0.5) / down), float((ys.max() + 1 - ys.min()) / down), float(g[ys, xs].std())]
+
+
+def beside(clay):
+    """Looks with references: two that were measured, from 1 m in front and from as far away halfway round to its left, one named with what it shows, and one of the whole ball on white."""
+    X, Y, Z = 0.02, -0.043, 0.015  # a place on the ball that every picture has its red square on
+    told["none yet"] = clay.look(str(OUT / "none.png"), (0, 0))["beside"]
+    views = {}
+    for name, turned in ("front", 0), ("quarter", 45):
+        s, c = np.sin(np.radians(turned)), np.cos(np.radians(turned))
+        right, down, ahead = (c, s, 0), (0, 0, -1), (-s, c, 0)
+        deep = 1 - (X * s - Y * c)
+        drawn(f"{name}.png", 400, 300, (200 + 2000 * (X * c + Y * s) / deep, 150 - 2000 * Z / deep))
+        views[name] = dict(art=str(OUT / f"{name}.png"), crop=[0, 0, 400, 300], rotation=[right, down, ahead], shift=[0, 0, 1], focal_px=2000)
+    (OUT / "measured.json").write_text(json.dumps(dict(views=views, points={})), encoding="utf-8")
+    clay.like(str(OUT / "measured.json"))
+    drawn("side.png", 300, 200, (150 + Y * 2000, 100 - Z * 2000))  # 10 cm from top to bottom
+    clay.like(str(OUT / "side.png"), (90, 0), at=(0, 0, 0), tall=0.1)
+    drawn("above.png", 200, 300, grey=(90, 160, 70))
+    clay.like(str(OUT / "above.png"), (0, 90))
+    drawn("full.png", 50, 50)
+    told["no ground"] = refused(clay.like, str(OUT / "full.png"), (0, 0))
+    told["no side"] = refused(clay.like, str(OUT / "side.png"))
+    told["not measured"] = refused(clay.like, str(OUT / "none.json"))
+
+    seen = clay.look(str(OUT / "pairs.png"), (0, 0), (90, 0), (180, 0), (10, 0), at=(0, 0, 0), tall=0.11)
+    told["pairs"] = seen
+    told["marks"] = []
+    for tile in clay.tiles:
+        left, top, wide, high = tile["boxes"][0]
+        if tile["like"]:
+            told["marks"].append(where("pairs.png", (left - wide - 4, top, wide, high), "red"))
+    left, top, wide, high = clay.tiles[1]["boxes"][0]
+    told["in a pair"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
+    clay.undo()
+    left, top, wide, high = clay.tiles[1]["boxes"][1]
+    told["in the second light"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
+    clay.undo()
+    told["lights"] = [where("pairs.png", box, "clay")[3] for box in clay.tiles[1]["boxes"]]
+    left, top, wide, high = clay.tiles[1]["boxes"][0]
+    told["on a reference"] = refused(clay.stroke, "Draw", [(left - wide / 2, top + high / 2)], 0.01)
+    alone = clay.look(str(OUT / "alone.png"), alone=True)
+    told["alone"] = ["beside" in alone, bool(clay.tiles[0]["like"])]
+
+    told["whole"] = clay.look(str(OUT / "whole.png"), (0, 90))["beside"]
+    left, top, wide, high = clay.tiles[0]["boxes"][0]
+    told["whole marks"] = where("whole.png", (left - wide - 4, top, wide, high), "grey")
+    told["whole high"] = clay.tiles[0]["tall"]
+    bpy.context.scene.unit_settings.scale_length = 0.01
+    clay.look(str(OUT / "units.png"), (0, 0), at=(2, 0, 1.5), tall=1)  # it's 100 times too large for its pictures now, so this is the place with the red square in one of a centimetre
+    left, top, wide, high = clay.tiles[0]["boxes"][0]
+    told["other units"] = where("units.png", (left - wide - 4, top, wide, high), "red")
+    bpy.context.scene.unit_settings.scale_length = 1
+    told["named"] = clay.look(str(OUT / "named.png"), "quarter")["beside"]
+    left, top, wide, high = clay.tiles[0]["boxes"][0]
+    told["from there"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
+    clay.undo()
+    told["no such"] = refused(clay.look, str(OUT / "named.png"), "back")
+
+
+def refused(what, *args, **how):
+    try:
+        what(*args, **how)
+    except (ValueError, RuntimeError) as error:
+        return str(error)
+    return None
+
+
+def work():
+    import hands
+
+    home = bpy.context.preferences.filepaths.temporary_directory, bpy.context.window_manager.windows[0].screen
+    area = max((a for a in home[1].areas if a.type == "VIEW_3D"), key=lambda a: a.width * a.height)
+    space = area.spaces.active
+    shown = lambda: [space.show_region_header, space.show_region_ui, space.overlay.show_overlays, space.shading.type, space.shading.light]  # noqa: E731
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    ball()
+    told["shown"] = shown()
+    told["no mesh"] = refused(hands.on, "Rood")
+    clay = hands.on("Root")
+    told["same again"] = hands.on("Root") is clay
+    told["before a look"] = refused(clay.stroke, "Draw", [(10, 10)], 0.01)
+
+    def front(name, *views, **more):
+        seen = clay.look(str(OUT / name), *(views or [(0, 0)]), at=(0, 0, 0), tall=TALL, **more)
+        left, top, wide, high = clay.tiles[0]["boxes"][0]
+        # Where on a picture a place lies that the camera sees straight on, x to its right and z up.
+        return seen, lambda x, z: (left + wide / 2 + x * high / TALL - 0.5, top + high / 2 - z * high / TALL - 0.5)
+
+    seen, pixel = front("ball.png", (0, 0), (90, 0), (0, 90))
+    told["look"] = seen
+    before = points()
+    did = clay.stroke("Draw", [pixel(0.02, 0.015)], 0.01)
+    where, far = changed(before)
+    told["dab"] = dict(did, middle=np.average(where, axis=0, weights=far).tolist(), reach=float(np.linalg.norm(where - where[far.argmax()], axis=1).max()), far=float(far.max()))
+    clay.undo()
+    told["undone"] = float(np.abs(points() - before).max())
+    told["too many"] = refused(clay.undo, 1)
+
+    told["spacing"] = {}
+    for apart in 5, 10, 40:
+        clay.stroke("Draw", [pixel(-0.015, 0), pixel(0.015, 0)], 0.008, 0.5, spacing=apart)
+        told["spacing"][apart] = float(changed(before)[1].max())
+        clay.undo()
+
+    told["several"] = clay.strokes([("Draw", [pixel(0, 0.02)], 0.01), ("Draw", [pixel(0.056, 0.056)], 0.006), ("Smooth", [pixel(0, 0.02)], 0.01, 1.0), ("Draw", [pixel(0, -0.02)], 0.01, 0.6, {"invert": True})])
+    where, _ = changed(before)
+    told["several reach"] = [bool((where[:, 2] > 0.01).any()), bool((where[:, 2] < -0.01).any())]
+    low = points()[(np.abs(before[:, 0]) < 0.003) & (np.abs(before[:, 2] + 0.02) < 0.003) & (before[:, 1] < 0)]
+    told["inverted"] = float(np.linalg.norm(low, axis=1).min())
+    clay.undo(3)
+
+    told["edge"] = clay.stroke("Grab", [pixel(0.0502, 0), pixel(0.044, 0)], 0.02, 1.0)["moved"]
+    clay.undo()
+    clay.mirror = "X"
+    clay.stroke("Draw", [pixel(0.02, 0)], 0.01)
+    where, _ = changed(before)
+    told["mirrored"] = [int((where[:, 0] > 0).sum()), int((where[:, 0] < 0).sum())]
+    clay.mirror = ""
+    clay.undo()
+
+    clay.fine(0.0004)
+    told["fine"] = [clay.stroke("Draw", [pixel(0, 0), pixel(0.005, 0)], 0.01)["moved"], len(clay.points), len(before)]
+    clay.undo()
+    clay.fine(None)
+    told["fine undone"] = len(points())
+
+    told["two views"] = refused(clay.stroke, "Draw", [pixel(0, 0), tuple(edge + 50 for edge in clay.tiles[1]["boxes"][0][:2])], 0.01)
+    told["no brush"] = refused(clay.stroke, "Clay Stripes", [pixel(0, 0)], 0.01)
+    with clay.here():
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.ops.mesh.primitive_cube_add(size=0.02, location=(0, -0.08, 0))
+        bpy.context.object.name = "Lid"
+    clay = hands.on("Root")
+    seen, pixel = front("lid.png")
+    told["in front"] = refused(clay.stroke, "Draw", [pixel(0, 0)], 0.01)
+    told["beside it"] = clay.stroke("Draw", [pixel(0.03, 0)], 0.01)["moved"]
+    bpy.data.objects.remove(bpy.data.objects["Lid"])
+
+    for name, turned in ("right", 80), ("left", -80):
+        clay.light(turned)
+        front(f"{name}.png", alone=True)
+        image = bpy.data.images.load(str(OUT / f"{name}.png"))
+        wide, high = image.size
+        dots = np.array(image.pixels[:]).reshape(high, wide, 4)[high // 2, :, 1]
+        told[f"light {name}"] = [float(dots[int(wide / 2 + s * 0.03 * high / TALL)]) for s in (-1, 1)]
+    clay.light()
+    beside(clay)
+    clay.done()
+    told["after"], told["mode"] = shown(), bpy.context.object.mode
+
+    file = str(OUT / "ball.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=file)
+    bpy.ops.wm.open_mainfile(filepath=file)
+    clay = hands.on("Root")
+    seen, pixel = front("again.png")
+    told["found again"] = seen["beside"]
+    told["opened again"] = clay.stroke("Draw", [pixel(0, 0)], 0.01)["moved"]
+
+
+def once():
+    try:
+        work()
+    except Exception:
+        told["error"] = traceback.format_exc()
+    (OUT / "told.json").write_text(json.dumps(told), encoding="utf-8")
+    bpy.ops.wm.quit_blender()
+
+
+bpy.app.timers.register(once, first_interval=1.0, persistent=True)

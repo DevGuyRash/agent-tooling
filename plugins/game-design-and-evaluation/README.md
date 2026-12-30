@@ -45,9 +45,10 @@ Your agent runs them for you, and you can run any of them yourself on any 3D fil
 
 | Command | What it does |
 | --- | --- |
-| [look.py](skills/game-assets/scripts/look.py) | Shows a file from every side and through its movements, lays it over a picture, and lists faults a picture hides. Or it shows one part alone, in its place and at its seams, with as many of its neighbours as you want, each in a colour of its own. Many objects, such as all of the hair, can count as one part |
+| [look.py](skills/game-assets/scripts/look.py) | Shows a file from every side and through its movements, lays it over the pictures you measured, from where each was taken, and lists faults a picture hides. Or it shows one part alone, in its place and at its seams, with as many of its neighbours as you want, each in a colour of its own. Many objects, such as all of the hair, can count as one part |
 | [show.py](skills/game-assets/scripts/show.py) | Makes the page you'd show people, as a picture or for a browser, and the finished picture by itself, for one model or any number side by side |
 | [facts](skills/game-assets/scripts/facts) | Says what can be known about a model at every stage of making it, or about any number of them side by side |
+| [hands.py](skills/game-assets/scripts/hands.py) | Lets an agent sculpt in an open Blender: it takes pictures of the live view, with the reference from the same side in them, and a stroke with one of Blender's own brushes goes from place to place in such a picture |
 | [sight.py](skills/game-assets/scripts/sight.py) | Finds where a picture was taken from and reads real positions off it |
 | [move.py](skills/game-assets/scripts/move.py) | Turns pivots, poses and contacts into finished movement |
 | [game.py](skills/game-assets/scripts/game.py) | Makes a light file for a game from the heavy original, and takes paint from a picture. `--by` and `--licence` write into it who made it and what it may be used for |
