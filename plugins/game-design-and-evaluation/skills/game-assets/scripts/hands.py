@@ -245,7 +245,7 @@ class Version:
         if gone:
             said.append(f"{'gone or hidden since the last look' if before else f'only in {self.name}'}: {some(gone)}")
         gathered = spots[away <= reach]
-        return {"middle": (low + high) / 2, "spots": gathered[:: max(1, len(gathered) // 40)], "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, broad * 1.1)), "said": ". ".join(said)}
+        return {"most": 0.0 if only else most, "middle": (low + high) / 2, "spots": gathered[:: max(1, len(gathered) // 40)], "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, broad * 1.1)), "said": ". ".join(said)}
 
 
 HELD = {}  # whatever is being sculpted, so that it can be taken up again in the next call
@@ -647,6 +647,7 @@ class Clay:
         best = None if alone else self.best()
         old = [kept for kept in (best, SEEN["was"] if moved else None) if kept and kept.other(now)]
         old = old[1:] if len(old) == 2 and not old[0].other(old[1]) else old
+        most = moved["most"] if moved and old else (old[-1].to(now) or {"most": 0.0})["most"] if old else 0.0  # the farthest that anything went since the one that stands next to now
         tiles, ways = [], []
         for view, words, axes, spot, size in asked:
             ways.append(axes[2])
@@ -656,12 +657,13 @@ class Clay:
                 like, off, said, bent = _nearest({view: seen[view]} if isinstance(view, str) else seen, axes, middle, high, broad) if seen else (None, 0, "no reference yet. like() takes one", False)
                 if like and self.own.get(like[0], {"tall": 0})["tall"] is None and self.others():
                     said += ", as large as all meshes that show are together"
-            olds = []
+            olds, was = [], None
             for kept in old:
                 with self.instead(kept, now):
                     olds.append(self.shot())
+                    was = self.deep() if most and kept is old[-1] else None
             through = self.through(within, shot) if within else None
-            tiles.append(dict(deep=deep, off=off, bent=bent, view=view, words=words, shot=shot, olds=olds, through=through, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, where=None,
+            tiles.append(dict(deep=deep, was=was, off=off, bent=bent, view=view, words=words, shot=shot, olds=olds, through=through, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, where=None,
                               framed=False, all=spot is None and size is None, share=broad * shot.shape[0] / high / shot.shape[1], boxes=[]))
             if moved and high < 2 * moved["tall"]:  # so close that nobody could tell where on the whole thing this is
                 tiles[-1]["where"] = self.whereabouts(axes, middle, high)
@@ -683,22 +685,31 @@ class Clay:
         elif lens and not moved and len(tiles) <= 2:
             without = f"the clay isn't laid over {lens}, which was taken from so near that the two only agree in the middle. look.py --over sees the model through that very lens"
         over = (over if over is not None else 0 if moved or len(tiles) > 2 else THROUGH) * fit
-        group = lead + len(old) + 1 + relief + bool(within) + (over > 0)
+        last = lead + len(old) + bool(most)
+        group = last + 1 + relief + bool(within) + (over > 0)
         room = HIGH * (1 if len(tiles) <= 2 else 2) * wide / WIDE
-        # Either several views in one row, or one view on several rows with before and now still side by side, whichever makes them largest.
-        layouts = [(group * many, math.ceil(len(tiles) / many), many) for many in range(1, len(tiles) + 1)] + [(many, len(tiles) * math.ceil(group / many), 0) for many in range(2, group) if lead // many == (lead + len(old)) // many]
-        across, down, abreast = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
+        # Either several views in one row, or one view on several rows, with what's to its left on one of its own if need be, so that before, now and what lies between them are still side by side. Whichever makes them largest.
+        layouts = [(group * many, math.ceil(len(tiles) / many), many, 0) for many in range(1, len(tiles) + 1)]
+        layouts += [(many, len(tiles) * math.ceil((group + gap) / many), 0, gap) for many in range(2, group) for gap in (0, -lead % many) if (lead + gap) // many == (last + gap) // many]
+        across, down, abreast, gap = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
         size = min(cut, (wide + 4) / across - 4, room / down * cut / tall)
         wide, high = max(1, int(size)), max(1, round(tall * size / cut))
+        left = (whole - cut) // 2
+        full = way = None
+        if most:
+            for tile in tiles:
+                tile["went"] = picture.went(*(_dots(one, left, cut, wide, high) for one in (tile["was"], tile["deep"])), tile["tall"] / high, most)
+            out, in_ = (max(0.0, *(float(np.nanmax(tile["went"] * way, initial=0)) for tile in tiles)) for way in (1, -1))
+            full = _round(max(out, in_, most / 10))
+            way = _way(old[-1].name, out, in_, full)
         self.unseen = [side for side in (SIDES if self.unseen is None else self.unseen) if all(SIDES[side] @ way < math.cos(math.radians(ROUND)) for way in ways)]
-        said = {} if alone else self.says(seen, tiles, hidden if not within else [], outside, fresh, without)
+        said = {} if alone else self.says(seen, tiles, hidden if not within else [], outside, fresh, way, without)
         broad = across * (wide + 4) - 4
         line = max(LINE, broad // 60)
         top = picture.banner("\n".join(said.values()), broad) if said else np.zeros((0, broad, 4), np.float32)
         sheet = np.zeros((len(top) + down * (high + line + 4) - 4, broad, 4), np.float32)
         sheet[..., 3] = 1
         sheet[: len(top)] = top
-        left = (whole - cut) // 2
         for i, tile in enumerate(tiles):
             tile["share"], like = cut / whole, tile["like"]
             shown = lambda one: _small(one[:, left:][:, :cut], wide, high)  # noqa: E731
@@ -715,6 +726,8 @@ class Clay:
             olds = [shown(one) for one in tile["olds"]]
             cells += [(kept.name + ". What changed is in the frame" * (tile["framed"] and one is olds[-1]), one, False) for kept, one in zip(old, olds)]
             cells.append((f"now, {tile['words']}" if old else tile["words"], clay, True))
+            if most:
+                cells.append((picture.scale(f"inward {_length(full)}", f"outward {_length(full)}", wide, line), _went(clay, tile["went"], _dots(tile["deep"], left, cut, wide, high), full), True))
             if relief:
                 cells.append(("red stands out, blue lies back", _relief(tile["deep"], left, cut, tile["tall"], wide, high), True))
             if within:
@@ -725,9 +738,10 @@ class Clay:
                 else:
                     cells.append(("not over each other, " * bool(why) + why, None, True))
             for k, (words, one, ours) in enumerate(cells):
-                row, column = (i // abreast, i % abreast * group + k) if abreast else (i * math.ceil(group / across) + k // across, k % across)
+                k += gap * (k >= lead)
+                row, column = (i // abreast, i % abreast * group + k) if abreast else (i * math.ceil((group + gap) / across) + k // across, k % across)
                 y, x = len(top) + row * (high + line + 4), column * (wide + 4)
-                sheet[y:, x:][:line, :wide] = picture.caption(words, wide, line)
+                sheet[y:, x:][:line, :wide] = picture.caption(words, wide, line) if isinstance(words, str) else words
                 if one is not None:
                     sheet[y + line :, x:][:high, :wide] = one
                     if ours:
@@ -738,8 +752,8 @@ class Clay:
                         tile["before"] = x, y + line, wide, high
         _write(sheet, path)
         for tile in tiles:
-            for name in ("deep", "shot", "olds", "through", "where"):
-                del tile[name]
+            for name in ("deep", "was", "went", "shot", "olds", "through", "where"):
+                tile.pop(name, None)
         self.tiles, self.worked = tiles, None if fresh else self.worked
         if not alone:
             SEEN["last"] = now
@@ -887,12 +901,13 @@ class Clay:
         ways = [_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90]
         return self.open([way for way in ways if way[2] @ axes[2] < math.cos(math.radians(45))], spots, tall)  # from high up, going round changes little
 
-    def says(self, seen, tiles, hidden, outside, moved, without):
+    def says(self, seen, tiles, hidden, outside, moved, way, without):
         """What's new in this look and could change what its maker does, and nothing where nothing is. What would always read the same comes with the first look and then with every eighth."""
         self.looks += 1
         first, said = self.looks % 8 == 1, {}
         if moved:
             said["changed"] = moved["said"]
+        said["which way"] = way
         said["not laid over"] = without
         said["next"] = self.next(seen, tiles, first)
         if hidden and (first or hidden != self.hidden):
@@ -1411,6 +1426,34 @@ def _relief(deep, left, cut, tall, wide, high):
     deep = deep[:, left:][:, :cut]
     solid = np.isfinite(deep)
     return _small(np.dstack([picture.relief(np.where(solid, deep, 0), solid, tall / len(deep)), np.ones(solid.shape, np.float32)]).astype(np.float32), wide, high)
+
+
+def _dots(deep, left, cut, wide, high):
+    """How far away everything in a view is, for a picture of it of this size."""
+    tall = len(deep)
+    return deep[((np.arange(high) + 0.5) * tall / high).astype(int)][:, left + ((np.arange(wide) + 0.5) * cut / wide).astype(int)]
+
+
+def _round(value):
+    """The next round number, for a scale."""
+    ten = 10 ** math.floor(math.log10(value))
+    return next(step * ten for step in (1, 1.5, 2, 3, 4, 5, 6, 8, 10) if step * ten >= value * 0.999)
+
+
+def _way(name, out, in_, full):
+    """Which way a surface went since an earlier version, in words."""
+    least = full / 10
+    went = [f"{way} by up to {_length(far)} ({colour})" for way, far, colour in (("outward", out, "red"), ("inward", in_, "blue")) if far >= least]
+    return f"from {name} to now, what shows here went {' and '.join(went) if went else 'nowhere outward or inward'}. Grey is less than {_length(least)}"
+
+
+def _went(clay, went, deep, full):
+    """The clay with what went outward in red, what went inward in blue, and where something has gone altogether."""
+    import picture
+
+    light, there = clay[..., :3].mean(2) + 0.3, np.isfinite(deep)
+    rows = picture.tinted(picture.stepped(np.nan_to_num(went) / full), np.where(there, light, 0.6))
+    return np.dstack([np.where((there | (went < -full / 10))[..., None], rows, 0.13), np.ones(there.shape)]).astype(np.float32)
 
 
 def _corners(ob):

@@ -385,6 +385,12 @@ def shifted(field, right, down):
     return out
 
 
+def tinted(much, light):
+    """Grey as bright as light says, or red where much is more than 0 and blue where it's less, which at 1 and -1 have no grey left in them."""
+    even, much = np.array([0.72, 0.72, 0.7]), much[..., None]
+    return (even + (np.where(much > 0, (0.85, 0.2, 0.05), (0.08, 0.2, 0.75)) - even) * np.abs(much)) * light[..., None]
+
+
 def relief(deep, solid, dot):
     """Red where a surface stands out from what's around it, blue where it lies back, grey where it runs on evenly, however it's tilted. deep: how far away each dot of it is.
     dot: how wide a dot is there, in the same measure. Every two places on opposite sides of a dot say how far it lies from the line between them. Where the surface breaks off on the
@@ -404,9 +410,53 @@ def relief(deep, solid, dot):
                 out, count, before = out + np.nan_to_num((one + other) / 2 - deep) * whole, count + whole, far
         slope = np.gradient(np.where(solid, deep, 0))
     facing = 1 / np.sqrt(1 + (slope[0] / dot) ** 2 + (slope[1] / dot) ** 2)
-    much = np.clip(np.where(count > 4, out / np.maximum(count, 1), 0) * facing / (around * dot) / 0.15, -1, 1)[..., None]
-    even, ends = np.array([0.72, 0.72, 0.7]), np.where(much > 0, (0.85, 0.2, 0.05), (0.08, 0.2, 0.75))
-    return np.where(solid[..., None], (even + (ends - even) * np.abs(much)) * (0.35 + 0.65 * facing[..., None]), 0.13).astype(np.float32)
+    much = np.clip(np.where(count > 4, out / np.maximum(count, 1), 0) * facing / (around * dot) / 0.15, -1, 1)
+    return np.where(solid[..., None], tinted(much, 0.35 + 0.65 * facing), 0.13).astype(np.float32)
+
+
+LEAST = 0.1  # what share of the farthest stays grey
+
+
+def stepped(share):
+    """How strongly tinted() colours what went so much of the farthest: not at all at first, and then at once so much that nobody misses it."""
+    return np.sign(share) * np.where(np.abs(share) < LEAST, 0, np.interp(np.abs(share), (LEAST, 1), (0.3, 1)))
+
+
+def scale(inward, outward, wide, high=22):
+    """A caption that says how far something went where tinted(stepped()) shows it blue and red, with all colours in between."""
+    from paper.type import width
+
+    first, last = (math.ceil(width(words, "text", high * 0.66)) + 12 for words in (inward, outward))
+    strip = np.concatenate([caption(inward, first, high), caption("", max(wide - first - last, 0), high), caption(outward, last, high)], 1)
+    share = np.linspace(-1, 1, max(wide - first - last, 0))
+    strip[high // 6 : high - high // 6, first : first + len(share), :3] = tinted(stepped(share), np.ones(len(share)))
+    return strip[:, :wide]
+
+
+def went(was, now, dot, most):
+    """How far a surface stands farther out than it did, or less than 0 where it lies farther in, for every dot of two views from the same place, and nan where neither of them shows any. was and now: how
+    far away each dot of it is, and inf where there's nothing. dot: how wide a dot is there. most: the farthest that anything has moved.
+    What counts is the surface in front, and how far it is from the other one. That isn't always straight behind it: where a part has moved aside, something else shows there. So the nearest place of the
+    other one round about has a say as well."""
+    out, reach = np.where(np.isfinite(was) | np.isfinite(now), 0.0, np.nan), 12
+    step = max(1, math.ceil(most / dot / reach))
+    edge, wide = reach * step, was.shape[1] + 2 * reach * step
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for front, other, way in ((now, was, 1), (was, now, -1)):
+            tilt = [np.nan_to_num(np.fmin(*(np.abs(front - shifted(front, right * to, down * to)) for to in (1, -1))) / dot, nan=0, posinf=0) for right, down in ((1, 0), (0, 1))]
+            here = np.flatnonzero(front < other)
+            far = ((other - front) / np.sqrt(1 + tilt[0] ** 2 + tilt[1] ** 2)).flat[here]
+            unsure = np.flatnonzero(far > 3 * step * dot)
+            place, deep, nearest = here[unsure], front.flat[here[unsure]], np.full(len(unsure), np.inf)
+            round_, at = np.pad(other, edge, constant_values=np.inf).ravel(), (place // was.shape[1] + edge) * wide + place % was.shape[1] + edge
+            for down, right in np.ndindex(2 * reach + 1, 2 * reach + 1):
+                aside = math.hypot(down - reach, right - reach)
+                if aside <= reach + 0.5:
+                    nearest = np.fmin(nearest, (aside * step * dot) ** 2 + (round_[at + ((down - reach) * wide + right - reach) * step] - deep) ** 2)
+            nearest = np.sqrt(nearest)
+            far[unsure] = np.where(nearest > 1.5 * step * dot, np.minimum(far[unsure], nearest), 0)  # an outline is never known closer than that
+            out.flat[here] = way * np.minimum(far, most)
+    return out
 
 
 def creases(deep, solid, dot):
