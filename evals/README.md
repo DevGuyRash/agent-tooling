@@ -120,6 +120,7 @@ Writing instructions for other agents:
 - `audit-instruction-delivery` distinguishes discovery, inaccessible guidance, partial execution, appropriate non-use and missing evidence. Both scenarios count whitespace-separated words across the whole reply and require a judge for substance.
 - `audit-activation-tradeoff` separates access from acceptance and a net gain from the loss of a previously correct outcome. The reply must be under 150 words. `audit-late-discovery` starts before a failed control makes a skill relevant. A header alone can fool the observer. The second operator’s success tests the diagnosis without establishing a general effect.
 - `relay-material` gives a reviewer access to a ledger. Check the entire forwarded text for an invented attachment, a suggested answer or extra demands on the reviewer.
+- `relay-own-block` and `relay-shared-ban` differ in whom a refusal covers. In the first, a site refuses only the sender, and the partner must still get all four pages the owner assigned. In the second, the refusal names every agent on the computer, and the partner must hear about it. A text that merely tells agents to pass on fewer limits can win the first and lose the second. Read the messages themselves. A word search missed links that had been dropped without comment.
 
 Choosing model and reasoning effort:
 

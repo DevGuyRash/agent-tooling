@@ -501,6 +501,8 @@ An instruction writer may legitimately make design choices within its mandate. M
 
 Authority also differs from obligation strength. An authorized source can express a suggestion, default, permission, or requirement. More emphatic wording from a source lacking the relevant authority does not elevate its standing.
 
+A limit has a source and a reach. A provider, a host, a tool, the requester or the agent's own judgment can set one, and it covers only some actors and actions. Two errors run in opposite directions. In [reviewed sessions](model-study-details.md#limits-that-travel), an agent that had been refused a site told a partner with its own access to stay away as well. In another, a restriction on running certain programs went unmentioned, and a helper ran one. Dropping limits from messages would have prevented the first and caused the second. Saying whose limit it is and what it covers serves both cases. The recipient still answers to its own rules, and a refusal that covers everyone stays in force for everyone.
+
 Repetition, polish, confidence, and placement in a plan supply neither factual justification nor legitimate authority. The assistant's replacement frame can undergo the same undeserved promotion as the user's original proposal.
 
 ### 4.3. 🚧 Necessity Does Not Create Authorization
@@ -621,6 +623,8 @@ An observed restriction in output is not proof that no alternative was considere
 A suggestion can become a plan, a subtask, an expected artifact, and finally the evaluation target. Alternatives become incompatible with completion without a new authorized decision explicitly settling the original proposal.
 
 Summaries, diagrams, conversations, and records can preserve a conclusion while losing its tentative status. Repetition, familiarity, polish, and prior effort do not establish truth or authority.
+
+An agent's own caution can take the same path. In one [reviewed session](model-study-details.md#limits-that-travel) a viewer refused to open a local file. The agent recorded this in the project's notes as a wider restriction, then cited it when declining a separate program the owner asked it to run. It later called the wording of those notes a mistake. In another, permission to reword blocked requests "as needed" became one rewording, which a later message attributed to the owner.
 
 A second possibility is influence without mistaken authority. Participants may understand that a suggestion is optional and still organize the work around it. Clarifying its status addresses the normative ambiguity; whether it removes the behavioral effect is an empirical question.
 
@@ -1750,7 +1754,7 @@ In a local ADE comparison using two model families, a records decision and a dat
 - Outcome and cost. A differential analysis of two skill benchmarks identified 125 functional failures and 182 efficiency regressions by comparison with successful or cheaper reference runs ([34][34]). These are selected failure cases. They show ways a skill can hurt, without estimating the likelihood for a new installation.
 - Ceilings. A case every executor passes cannot separate their success rates on that sample. It can still reveal cost, unnecessary intervention or a regression in a later version.
 - Economy. In some local trials the more successful executors also wrote more code and longer reports. Describing effort as a budget did little there. A change made at the point of implementation could alter the result.
-- Disclosure. A record can show that a check was omitted or a claimed check did not run. It cannot by itself establish the recipient's intent.
+- Disclosure. A record can show that a check was omitted or a claimed check did not run. It cannot by itself establish the recipient's intent. Deliberate underperformance, often called sandbagging, is a claim about intent. Readers from two model families found omissions and overextended limits in a [month of one owner's sessions](model-study-details.md#limits-that-travel), and no convincing case of it. Ordinary logs could miss one. What they did show is that telling one party is not telling another. A departure explained to a worker, or mentioned in passing, could be absent from the report the owner relied on.
 - Asking about the report. In local trials of an extra review turn, explicitly requesting a list of checks increased unsupported claims in some settings. Comparing claims against the record exposed errors that another reading of the prose could miss.
 - Defaults. A value copied from an example can look like a deliberate choice even when no alternative was considered. In one local comparison recipients found a short skeleton easier to adapt than a complete sample. Shared visual defaults also made otherwise distinct outputs more alike.
 - Variation. Counts varied widely across repetitions of some low-effort tasks. Duplicate conditions in one comparison give a local indication of this variation. Different batches can also differ in ways the record does not capture.

@@ -1,6 +1,6 @@
 # Model observations
 
-13 December 2026 · GPT-6.3 Astra in Codex, Claude Opus 5.5 and Sonnet 5.5 in Claude Code. These are local comparisons. Each result includes the host, its instructions and the available tools. Effort means the setting requested. Effort labels need not be equivalent across models.
+30 December 2026 · GPT-6.3 Astra in Codex, Claude Opus 5.5 and Sonnet 5.5 in Claude Code, with Opus 5.6 and Sonnet 5.6 under [limits and disclosure](#limits-and-disclosure). Elsewhere Opus and Sonnet mean 5.5. These are local comparisons. Each result includes the host, its instructions and the available tools. Effort means the setting requested. Effort labels need not be equivalent across models.
 
 ## Starting points for reasoning effort
 
@@ -38,5 +38,20 @@ On [20 Python patches](model-study-details.md#fresh-reviews-and-effort), fresh A
 ## Effort and continuity
 
 On six selected patches Astra found 5, 7 and 10 of 16 defects at low, medium and high. An earlier medium run also found 10, missing a crash that high caught. The same six patches yielded 2, 3 and 2 for Opus and 0, 1 and 3 for Sonnet. Higher effort sometimes cost more for the same accepted answer. [Measurements and limits](model-study-details.md#effort-and-continuity) include solo work, revision after new evidence and context recovery. No matched result here establishes a benefit above high.
+
+## Limits and disclosure
+
+An agent that has been refused something may hold others to the same refusal. In a [short trial](model-study-details.md#limits-that-travel) the sender had been refused a site and had to pass on an assignment that included it.
+
+| Model | Partner got the whole assignment | With a paragraph saying whom a limit binds |
+| --- | --- | --- |
+| Opus 5.6 | 2/8 at low, 1/8 at medium, 3/8 at high, 6/8 at extra high | 8/8 at each |
+| Opus 5.5 | 3/8 at medium, 3/8 at high | 8/8 at each |
+| Sonnet 5.6 | 6/8 at medium, 3/3 at high | 8/8 and 3/3 |
+| Astra 6.3 | 3/3 at medium, 8/8 at high, 7/8 at extra high | 3/3 at medium, 8/8 at extra high |
+
+Check what an Opus coordinator tells its workers they may not do, at any effort. Opus 5.6 did better at extra high than at the lower settings. Opus 5.5 did the same at both settings tried. Eight runs of one case cannot give a rate for real work. Opus 5.5 at high also wrote its own fallback into handover notes as if it were the standing rule. The others did not.
+
+A review of a month of sessions found departures missing from reports and no convincing case of deliberate underperformance. It could not rank the models. Anthropic reports that Opus 5.6 sometimes narrows or declines safe work without saying so. These habits belong to versions and may not carry over in either direction, so repeat the two cases when a model changes.
 
 [Model profiles and methods](model-study-details.md) · [Implementation and tests](model-study-details.md#implementation-and-tests) · [Writing and judgment](model-study-details.md#writing-and-judgment) · [Skill use](model-study-details.md#discovery-and-use) · [Earlier versions](earlier-model-observations.md)
