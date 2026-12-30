@@ -439,7 +439,7 @@ def went(was, now, dot, most):
     What counts is the surface in front, and how far it is from the other one. That isn't always straight behind it: where a part has moved aside, something else shows there. So the nearest place of the
     other one round about has a say as well."""
     out, reach = np.where(np.isfinite(was) | np.isfinite(now), 0.0, np.nan), 12
-    step = max(1, math.ceil(most / dot / reach))
+    step = math.ceil(min(most / dot, max(was.shape)) / reach)  # nothing is known of what lies past the edge of the picture
     edge, wide = reach * step, was.shape[1] + 2 * reach * step
     with np.errstate(invalid="ignore", divide="ignore"):
         for front, other, way in ((now, was, 1), (was, now, -1)):

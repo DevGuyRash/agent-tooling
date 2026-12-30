@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import traceback
 
@@ -614,6 +615,47 @@ def blocks():
         told["few points"].append([clay.tiles[0]["tall"], clay.tiles[0]["middle"].tolist()])
 
 
+def outward():
+    """Which way a surface went: what the map of that shows and says, on clay whose points stay, on clay that gets others and for a thing that moves aside. And the numbers behind it, for balls whose size is known."""
+    import hands
+    import picture
+
+    y, x = (np.mgrid[:300, :300] + 0.5 - 150) * 0.0003
+    round_ = lambda size, right=0.0: np.where((deep := size**2 - (x - right) ** 2 - y**2) > 0, 1 - np.sqrt(np.maximum(deep, 0)), np.inf)  # how far away a ball is, a metre from here
+    went = lambda *views, most: [float(value) for value in (np.nanmin(out := picture.went(*views, 0.0003, most)), np.nanmax(out), np.isfinite(out).mean())]
+    told["went"] = [went(round_(0.03), round_(0.032), most=0.002), went(round_(0.032), round_(0.03), most=0.002), went(round_(0.03), round_(0.03), most=0.002),
+                    went(np.minimum(round_(0.01), 1.2), np.full(x.shape, 1.2), most=0.02), went(*(np.minimum(round_(0.02, right), 1.2) for right in (0, 0.003)), most=0.003)]
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    ball()
+    bpy.ops.mesh.primitive_cube_add(size=0.01, location=(0, -0.06, -0.03))
+    lid = bpy.context.object
+    clay = hands.on("Root")
+    view = dict(at=(0, 0, 0), tall=TALL)
+    told["map"] = {}
+
+    def seen(name, *views):
+        said = clay.look(*views or [(0, 0)], **view)
+        box = clay.tiles[-1]["boxes"]
+        told["map"][name] = [said.get("which way"), len(box), *(spot(said["picture"], box[-1], colour) for colour in ("reddish", "blue"))]
+
+    clay.look((0, 0), **view)
+    for name, edge in ("same points", None), ("others", 0.001):
+        left, top, wide, high = clay.tiles[-1]["boxes"][0]
+        at = lambda right, up: (left + wide / 2 + right * high / TALL - 0.5, top + high / 2 - up * high / TALL - 0.5)
+        clay.fine(edge)
+        before = clay.points
+        did = clay.strokes([("Draw", [at(-0.02, 0.01)], 0.015, 0.6), ("Draw", [at(0.02, 0.01)], 0.015, 0.6, {"invert": True})])
+        seen(name)
+        told["map"][name].append([float(re.search(r"moved ([\d.e-]+)", one)[1]) for one in did] + [len(clay.points) == len(before)])
+    clay.fine(None)
+    clay.look((0, 0), **view)
+    lid.location.x += 0.02
+    seen("aside")
+    seen("from behind", (180, 0))
+
+
 def windows():
     """Two windows with a scene each: what's sculpted is in the one that isn't in front."""
     import hands
@@ -828,6 +870,8 @@ def everything():
     yield from rows()
     yield
     yield from blocks()
+    yield
+    yield from outward()
     yield
     yield from windows()
 

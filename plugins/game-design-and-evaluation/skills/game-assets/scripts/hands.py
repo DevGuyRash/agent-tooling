@@ -25,7 +25,9 @@ Whenever anything that shows has changed since the last look, by strokes, by cod
 looks have it as it was then too, from the same eye and in the same light, so that you needn't remember it. clay.look()
 without any views goes close to what changed, from where you worked on it and once more from farther round, and
 clay.look((90, 0)) and the rest show before and now from there. How far it moved, where most, and whether anything moved
-elsewhere stands on top.
+elsewhere stands on top. Beside the two, the same view is red where the surface lies farther out than before and blue where
+it lies farther in, with a scale. That's where something went and which way. Whether it's better now, only the reference
+can say, or the best version beside it.
 
   clay.against("start")                                        how it was when you began in this file stands beside it as well from now on. "/work/v19.blend" for any version you kept, or
                                                                the name of another mesh in this file. The next clay.look() goes to where the two differ. None for no other.
@@ -589,7 +591,7 @@ class Clay:
     def look(self, *views, **how):
         """look(path=None, *views, at=None, tall=None, alone=False, over=None, relief=None, inside=None, wide=1568)
 
-        A picture of all these views, each with the reference from there and with how it was before the last change. Without any it goes close to what changed, from where it was worked on and from farther
+        A picture of all these views, each with the reference from there, with how it was before the last change and which way that went. Without any it goes close to what changed, from where it was worked on and from farther
         round, or shows the same views as last time if nothing ever has. Whatever against() named stands beside them. Without a path it's a new file each time.
         path: a new PNG, or one that such a look wrote. relief: once more in red and blue. One or two views where nothing changed have that anyway. over: how strongly the clay lies over its reference in one more, from 0 to 1.
         inside: True, or the names of hidden meshes, to see them through the clay. alone: nothing but the clay. wide: how many pixels the picture may have across."""
@@ -640,7 +642,7 @@ class Clay:
             close = [(None, f"where it changed, from {_named(worked)}", worked, moved["middle"], moved["tall"])]
             if plain:  # nobody asked for anything else, so it's seen once more from where its height shows
                 farther = self.beyond(worked, moved["spots"], moved["tall"])
-                close.append((None, f"the same place from farther round, {_named(farther)}", farther, moved["middle"], moved["tall"]))
+                close.append((None, f"from farther round, {_named(farther)}", farther, moved["middle"], moved["tall"]))
                 asked = []
             asked = close * bool(plain or fresh) + asked
         relief = not alone and (relief if relief is not None else not moved and len(asked) <= 2)
@@ -688,10 +690,9 @@ class Clay:
         last = lead + len(old) + bool(most)
         group = last + 1 + relief + bool(within) + (over > 0)
         room = HIGH * (1 if len(tiles) <= 2 else 2) * wide / WIDE
-        # Either several views in one row, or one view on several rows, with what's to its left on one of its own if need be, so that before, now and what lies between them are still side by side. Whichever makes them largest.
-        layouts = [(group * many, math.ceil(len(tiles) / many), many, 0) for many in range(1, len(tiles) + 1)]
-        layouts += [(many, len(tiles) * math.ceil((group + gap) / many), 0, gap) for many in range(2, group) for gap in (0, -lead % many) if (lead + gap) // many == (last + gap) // many]
-        across, down, abreast, gap = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
+        # Either several views in one row, or one view on several rows with before, now and what lies between them still side by side, whichever makes them largest.
+        layouts = [(group * many, math.ceil(len(tiles) / many), many) for many in range(1, len(tiles) + 1)] + [(many, len(tiles) * math.ceil(group / many), 0) for many in range(2, group) if lead // many == last // many]
+        across, down, abreast = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
         size = min(cut, (wide + 4) / across - 4, room / down * cut / tall)
         wide, high = max(1, int(size)), max(1, round(tall * size / cut))
         left = (whole - cut) // 2
@@ -719,7 +720,7 @@ class Clay:
                 art = first = _shown(like[1], tile["axes"], tile["middle"], tile["tall"], wide, high) if like else None
                 words = f"reference: {like[0]}{', %.0f degrees from there' % tile['off'] if tile['off'] >= 1 else ''}" if like else "no reference from here"
                 if tile["where"] is not None and like:
-                    words, first = f"{words}. In its corner: where this lies", _cornered(art.copy(), tile["where"])
+                    first = _cornered(art.copy(), tile["where"], "where it lies", line)
                 elif tile["where"] is not None:
                     words, first = "no reference from here, so this is where it lies" if seen else "where it lies", _within(tile["where"], wide, high)
                 cells.append((words, first, False))
@@ -738,8 +739,7 @@ class Clay:
                 else:
                     cells.append(("not over each other, " * bool(why) + why, None, True))
             for k, (words, one, ours) in enumerate(cells):
-                k += gap * (k >= lead)
-                row, column = (i // abreast, i % abreast * group + k) if abreast else (i * math.ceil((group + gap) / across) + k // across, k % across)
+                row, column = (i // abreast, i % abreast * group + k) if abreast else (i * math.ceil(group / across) + k // across, k % across)
                 y, x = len(top) + row * (high + line + 4), column * (wide + 4)
                 sheet[y:, x:][:line, :wide] = picture.caption(words, wide, line) if isinstance(words, str) else words
                 if one is not None:
@@ -1570,10 +1570,15 @@ def _fitted(rows, wide, high):
     return _small(rows, max(1, round(rows.shape[1] * share)), max(1, round(rows.shape[0] * share)))
 
 
-def _cornered(rows, small):
-    """A picture with a small one in its lower left corner."""
+def _cornered(rows, small, words, line):
+    """A picture with a small one in its lower left corner, and words over that."""
+    import picture
+
     high, wide = rows.shape[:2]
     small = _fitted(small, wide * 0.36, high * 0.36)
+    strip = picture.caption(words, wide, line)
+    strip = strip[:, : max(small.shape[1], np.flatnonzero((strip[..., :3] > 0.2).any((0, 2)))[-1] + 6)]
+    small = np.concatenate([strip, _within(small, strip.shape[1], len(small))])
     rows[high - len(small) - 2 :, : small.shape[1] + 2] = 0.9, 0.9, 0.9, 1
     rows[high - len(small) :, : small.shape[1]] = small
     return rows

@@ -71,7 +71,7 @@ clay.like("/work/heel.jpg", (180, 10), at=(0, .1, .03), tall=.07)
 clay.look((0, 0), (90, 0), (35, 25), "heel")
 ```
 
-Strokes go through places in that picture. `clay.look()` without any view then goes to what changed, and shows it before and now from the eye you worked from, and once more from farther round. It does that for any change, whether a stroke, code or an undo made it, on this mesh or on any other that shows:
+Strokes go through places in that picture. `clay.look()` without any view then goes to what changed, and shows it before and now from the eye you worked from, and once more from farther round. Beside the two, the same view is red where the surface went outward and blue where it went inward, with a scale, so you see what a change did where grey clay hardly shows it. Whether it was right, only the reference and the best version can say. It does that for any change, whether a stroke, code or an undo made it, on this mesh or on any other that shows:
 
 ```python
 clay.strokes([("Grab", [(420, 310), (455, 300)], .02), ("Clay Strips", [(610, 220), (640, 250)], .008)])

@@ -323,12 +323,12 @@ class Hands(unittest.TestCase):
     def test_a_look_after_a_change_shows_it_before_and_now(self):
         self.assertEqual(self.told["at first"], 3, "clay, the same in red and blue, and on top of its reference")
         said, far, middle, shown, tall, boxes = self.told["stroke"]
-        self.assertEqual(said["views"], ["where it changed, from (0, 0)", "the same place from farther round, (60, 0)"])
+        self.assertEqual(said["views"], ["where it changed, from (0, 0)", "from farther round, (60, 0)"])
         self.assertIn("since the last look Root moved by up to", said["changed"])
         self.assertAlmostEqual(float(re.search(r"up to ([\d.]+) mm", said["changed"])[1]) / 1000, far, delta=0.0001)
         self.assertLess(math.dist(middle, shown), 0.001, "the place that changed is in the middle")
         self.assertLess(tall, 0.03, "and fills the picture")
-        self.assertEqual(boxes, 1)
+        self.assertEqual(boxes, 2, "now, and which way it went")
 
     def test_before_stays_until_something_changes_again(self):
         told_again, apart, level, new = self.told["still there"]
@@ -353,6 +353,33 @@ class Hands(unittest.TestCase):
         self.assertIn("since the last look Lid moved by up to 2 mm", self.told["only another"])
         self.assertIn("gone or hidden since the last look: Sheet", self.told["deleted"])
         self.assertIn("since the last look Cap moved by up to 3 mm", self.told["taken up after"])
+
+    def test_a_look_shows_which_way_the_surface_went(self):
+        far = lambda said, way: float(re.search(rf"{way} by up to ([\d.]+) mm", said)[1]) / 1000
+        for name in "same points", "others":
+            said, boxes, red, blue, (out, in_), same = self.told["map"][name]
+            self.assertEqual((boxes, same), (2, name == "same points"))
+            for (across, up, *_), x in (red, -0.02), (blue, 0.02):
+                self.assertLess(math.dist((across, up), (x / 0.12, 0.01 / 0.12)), 0.03, "just where the stroke was")
+            self.assertAlmostEqual(far(said, "outward"), out, delta=out * 0.1)
+            self.assertAlmostEqual(far(said, "inward"), in_, delta=in_ * 0.1)
+        said, _, red, blue = self.told["map"]["aside"]
+        self.assertLess(math.dist(red[:2], (0.02 / 0.12, -0.03 / 0.12)), 0.03, "red where it is now")
+        self.assertLess(math.dist(blue[:2], (0, -0.03 / 0.12)), 0.03, "and blue where it was")
+        said, _, red, blue = self.told["map"]["from behind"]
+        self.assertIn("what shows here went nowhere outward or inward", said)
+        self.assertIsNone(red or blue)
+
+    def test_how_far_a_surface_went_is_right_for_balls_of_a_known_size(self):
+        larger, smaller, same, gone, aside = self.told["went"]
+        disc = lambda size: math.pi * (size / 0.09) ** 2  # how much of the picture a ball takes up
+        for (least, most, share), low, high, size in (larger, 0.002, 0.002, 0.032), (smaller, -0.002, -0.002, 0.032), (same, 0, 0, 0.03):
+            self.assertAlmostEqual(least, low, delta=0.00003)
+            self.assertAlmostEqual(most, high, delta=0.00003)
+            self.assertAlmostEqual(share, disc(size), delta=0.01)
+        self.assertEqual((gone[0], gone[1]), (-0.02, 0), "as far as anything went, though what's behind it is farther off")
+        self.assertAlmostEqual(aside[0], -0.003, delta=0.0001)
+        self.assertAlmostEqual(aside[1], 0.003, delta=0.0001)
 
     def test_what_changed_is_shown_whole_however_few_points_it_has(self):
         for (tall, middle), where, least, most in zip(self.told["few points"], [(0, 0, 0.2), (-0.15, 0, 0.2), (0, -0.55, 0), (0, -0.55, 0)], [3**0.5, 3**0.5, 0.4, 0.4], [2.4, 2.4, 0.7, 0.7], strict=True):
