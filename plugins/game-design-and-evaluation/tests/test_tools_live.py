@@ -74,6 +74,9 @@ class Live(unittest.TestCase):
         self.assertEqual(self.run_("print('hello')\nkept = sorted(ob.name for ob in bpy.data.objects)\nkept")["content"][0]["text"], 'hello\n["Camera", "Cube", "Light"]')
         self.assertEqual(self.run_("len(kept)")["content"][0]["text"], "3")
         self.assertEqual(self.run_("result = {'many': len(kept)}")["content"][0]["text"], '{"many": 3}')
+        self.assertEqual(self.run_("print('it looked broken')\n{'mode': 'broken', 'seen': 'it looked broken'}")["content"][0]["text"], 'it looked broken\n{"mode": "broken"}')
+        self.assertEqual(self.run_("print('kept')\n{(1, 2): 'a'}")["content"][0]["text"], "kept\n{(1, 2): 'a'}", "what no JSON can say")
+        self.assertIn("[[...]]", self.run_("round_ = []\nround_.append(round_)\nround_")["content"][0]["text"])
         self.assertIn("Done.", self.run_("other = 1")["content"][0]["text"])
         self.assertEqual(self.run_("hands.__name__")["content"][0]["text"], "hands")
 
@@ -89,6 +92,20 @@ class Live(unittest.TestCase):
         self.assertEqual([int.from_bytes(small[at : at + 4], "big") for at in (16, 20)], [2000, 500])
         self.assertNotIn("structuredContent", answer, "a host can drop the pictures for it")
 
+    def test_two_pictures_of_one_name_stay_two(self):
+        tall, wide = (self.work / name / "view of it.png" for name in ("a", "b"))
+        for path in (tall, wide):
+            path.parent.mkdir()
+        answer = self.run_(f"{DRAW}\ndraw({str(tall)!r}, 900, 3000)\ndraw({str(wide)!r}, 3000, 900)\nprint('from the front/left:', {str(tall)!r}, 'and', {str(wide)!r})")
+        sizes = [[int.from_bytes(base64.b64decode(part["data"])[at : at + 4], "big") for at in (16, 20)] for part in answer["content"] if part["type"] == "image"]
+        self.assertEqual(sizes, [[600, 2000], [2000, 600]])
+
+    def test_what_is_no_picture_is_said(self):
+        path = self.work / "broken.png"
+        answer = self.run_(f"open({str(path)!r}, 'w').write('words')\nprint({str(path)!r})")
+        self.assertEqual(len(answer["content"]), 1)
+        self.assertIn(f"not a picture that can be opened: {path}", answer["content"][0]["text"])
+
     def test_an_old_picture_that_is_only_named_stays_away(self):
         old = self.work / "old.png"
         self.run_(f"{DRAW}\ndraw({str(old)!r}, 8, 8)")
@@ -100,6 +117,42 @@ class Live(unittest.TestCase):
         self.assertTrue(answer["isError"])
         self.assertRegex(answer["content"][0]["text"], r"^so far\nIt stopped: line 2, KeyError: .*Nobody")
         self.assertIn("line 1, ", self.run_("this is no python")["content"][0]["text"])
+        self.assertIn("It stopped: line 1, SystemExit", self.run_("raise SystemExit")["content"][0]["text"])
+        long = self.run_("print('x' * 50000)\nnobody")["content"][0]["text"]
+        self.assertIn("It stopped: line 2, NameError", long[-200:], "however much was printed")
+        self.assertIn("code was empty", self.ask("tools/call", name="blender", arguments={})["result"]["content"][0]["text"])
+
+    def test_a_request_that_makes_no_sense_does_not_end_it(self):
+        for line, code in ((b"not JSON", -32700), (b"7", -32600), (b'{"id": [1], "method": "ping"}', -32600)):
+            self.server.stdin.write(line + b"\n")
+            self.server.stdin.flush()
+            self.assertEqual(json.loads(self.server.stdout.readline())["error"]["code"], code)
+        self.assertEqual(self.ask("ping")["result"], {})
+
+    def test_one_that_comes_later_begins_without_the_names_of_the_first(self):
+        self.run_("mine = 1")
+        later = self.started(self.port)
+        answer = self.run_("mine", later)
+        self.assertIn("Somebody else worked in this Blender before you", answer["content"][0]["text"])
+        self.assertIn("NameError", answer["content"][0]["text"])
+        self.assertNotIn("Somebody", self.run_("1", later)["content"][0]["text"], "said once")
+
+    def test_while_blender_is_busy_it_still_hears(self):
+        with socket.create_server(("127.0.0.1", 0)) as busy:  # one that takes the call and never answers
+            server = self.started(str(busy.getsockname()[1]))
+            for number in (1, 2):
+                server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {"name": "blender", "arguments": {"code": "1"}}}).encode() + b"\n")
+            server.stdin.flush()
+            line = busy.accept()[0]
+            self.assertEqual(self.ask("ping", server)["result"], {})
+            server.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}).encode() + b"\n")
+            server.stdin.flush()
+            line.close()
+            line = busy.accept()[0]  # the second has its turn, and nobody hears of the first again
+            self.assertEqual(self.ask("ping", server)["result"], {})
+            server.stdin.close()
+            self.assertEqual(server.wait(timeout=20), 0)
+            line.close()
 
     def test_without_a_blender_it_says_what_is_missing(self):
         with socket.create_server(("127.0.0.1", 0)) as nobody:

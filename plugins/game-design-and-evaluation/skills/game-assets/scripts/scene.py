@@ -337,7 +337,7 @@ def shot(model):
 
 def run(args, work):
     paths = [Path(p) for p in args.files]
-    rows, lines, following, args.sheet, args.close = [], [], [], False, False
+    rows, lines, following, args.sheet = [], [], [], False
     if not args.facts:
         import picture
         import studio
@@ -387,19 +387,21 @@ def run(args, work):
                     lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
                 more, notes = studio.draw(view, subject, motions, args)
                 rows.extend(more)
-                pairs, worst = [], None
+                args.laid, laid, pairs = [], [], []  # laid: the pictures the model lies beside from just where they were taken
                 if args.bare:  # paint comes off last, and is looked under first
                     subject.clips.reset()
-                    pairs, told = bare.look(view, subject, args, drawn)
-                    notes = told + notes
                 if args.measured:
                     import over
 
-                    more, told, worst = over.beside(view, subject, args)
-                    if pairs and more and not (args.sheet or args.close):  # they only show all of it large, as these do, and their first line says so
-                        pairs, notes = [], notes[1:]
-                    pairs, notes = more + pairs, told + notes
-                following = wants.following(path, args, bool(args.measured), worst, None if args.sheet else args.beside)
+                    laid, told, worst = over.beside(view, subject, args)
+                if args.bare:
+                    pairs, bared = bare.look(view, subject, args, drawn)
+                    notes = bared + notes
+                if args.measured:
+                    pairs, notes = laid + pairs, told + notes
+                    following = wants.following(path, args, True, worst, None) if laid else []
+                else:
+                    following = wants.following(path, args, False, None, None if args.sheet else args.beside)
                 rows[:0] = pairs
                 lines.extend(notes)
     if rows:

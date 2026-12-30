@@ -4,6 +4,8 @@ the number of its question counts here, and the few lines that begin with the wo
 from pathlib import Path
 import re
 
+import typed
+
 NAME = "card.md"
 QUESTION = re.compile(r"\bquestion[\s*_:#]*([1-9])\b|\bQ([1-9])\b", re.IGNORECASE)
 SAYS = "to do now", "seen by itself", "sent back for", "done"
@@ -11,7 +13,9 @@ LONGEST = 300  # letters of one line of it
 
 
 def beside(model, named=None):
-    """The card of the piece a file belongs to: the one that was named, or the one in the same folder or in the one around that, or None."""
+    """The card of the piece a file belongs to: the one that was named, or the one in the same folder or in the one around that, or None, also where "none" was named, for eyes that aren't to know it."""
+    if named == "none":
+        return None
     if named:
         if not Path(named).is_file():
             raise ValueError(f"there's no card at {named}")
@@ -46,6 +50,8 @@ def told(model, named=None):
             said.append(f"- {short(line.replace('*', ''))}")
     if len(said) == 1:
         said.append(f"- open it, because no line on it begins with {', '.join(SAYS[:-1])} or {SAYS[-1]}, which would be shown here: {card}")
+    if ".blend" in best_line(card) and not best(model, named):
+        said.append(f"- there's no such file as the one it calls the best so far: {short(best_line(card).strip())}")
     behind = Path(model).stat().st_mtime - card.stat().st_mtime if Path(model).is_file() else 0
     if behind > 600:
         said.append(f"- it was last written {span(behind)} before this file was saved. Does it still say where the piece stands?")
@@ -56,12 +62,11 @@ def best(model, named=None):
     """The file that its card calls the best so far, or None where it names none that's there."""
     if not (card := beside(model, named)):
         return None
-    line = next((line for line in text(card).splitlines() if re.match(r"[\s*#|_-]*best so far\b", line, re.IGNORECASE)), "")
-    for file in re.findall(r"[^\s,;:|`'\"*]+\.blend\b", line):
-        for folder in (card.parent, Path(model).absolute().parent, card.parent.parent):
-            if (folder / file).is_file():
-                return str(folder / file)
-    return None
+    return next(iter(typed.files(best_line(card), ["blend"], (card.parent, Path(model).absolute().parent, card.parent.parent))), None)
+
+
+def best_line(card):
+    return next((line for line in text(card).splitlines() if re.match(r"[\s*#|_-]*best so far\b", line, re.IGNORECASE)), "")
 
 
 def short(line):

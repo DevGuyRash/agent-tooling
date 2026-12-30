@@ -260,6 +260,117 @@ def changes():
     told["best so far"] = turned_out((seen["picture"], tile["before"]), (seen["picture"], tile["boxes"][0]))
 
 
+def middle(clay):
+    left, top, wide, high = clay.tiles[-1]["boxes"][0]  # what changed comes before what was asked for
+    return left + wide / 2, top + high / 2
+
+
+def others_work():
+    """What belongs to somebody else in the same Blender, and what a scene can be like besides."""
+    import bmesh
+    import hands
+
+    here, file = bpy.context, str(OUT / "changes.blend")
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    lid, sculpt = bpy.data.objects["Lid"], here.tool_settings.sculpt
+    lid.hide_set(True)
+    here.view_layer.objects.active = bpy.data.objects["Pin"]
+    bpy.ops.object.mode_set(mode="EDIT")
+    clay = hands.on("Root")
+    clay.done()
+    told["modes"] = [here.mode, here.view_layer.objects.active.name]
+    with clay.here():
+        bpy.ops.object.mode_set(mode="SCULPT")
+        bpy.ops.brush.asset_activate(asset_library_type="ESSENTIALS", relative_asset_identifier=hands.FILE + "/Brush/Smooth")
+    before = sculpt.constant_detail_resolution
+    clay = hands.on("Lid")
+    clay.look((0, 0))
+    clay.fine(0.002)
+    clay.stroke("Draw", [middle(clay)], 0.01)
+    clay.done()
+    told["put back"] = [lid.hide_get(), sculpt.constant_detail_resolution == before, sculpt.brush.name, here.mode]
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    clay.stroke("Draw", [middle(clay)], 0.01)
+    with clay.here():
+        bpy.ops.ed.undo_push(message="somebody else's")
+    was = points()
+    told["a step of somebody else's"] = [refused(clay.undo), float(np.abs(points() - was).max()), clay.steps]
+    clay.done()
+
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    clay.stroke("Draw", [middle(clay)], 0.01)
+    marks = list(clay.marks)
+    clay.stroke("Draw", [middle(clay)], 0.01)
+    clay.marks = marks  # as if somebody else had made the second one
+    clay.look()
+    was = points()
+    told["a stroke of somebody else's"] = [refused(clay.undo), float(np.abs(points() - was).max())]
+
+    told["wrong name"] = [refused(clay.look, (0, 0), "nobody"), refused(clay.look)]
+    drawn("theirs.png", 40, 40)
+    told["their picture"] = [refused(clay.look, str(OUT / "theirs.png"), (0, 0)), refused(clay.look, over=-1)]
+    clay.look()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.shade_smooth()
+    told["only shaded"] = clay.look()["changed"]
+    mesh = bmesh.new()
+    mesh.from_mesh(clay.thing.data)
+    bmesh.ops.delete(mesh, geom=[point for point in mesh.verts if point.co.z > 0.03], context="VERTS")
+    mesh.to_mesh(clay.thing.data)
+    mesh.free()
+    told["cut off"] = clay.look()["changed"]
+    line = bpy.data.curves.new("Wire", "CURVE")
+    line.dimensions, line.bevel_depth = "3D", 0.004
+    line.splines.new("POLY").points.add(1)
+    line.splines[0].points[0].co, line.splines[0].points[1].co = (-0.05, -0.08, 0, 1), (0.05, -0.08, 0, 1)
+    here.scene.collection.objects.link(bpy.data.objects.new("Wire", line))
+    told["a wire"] = [clay.look()["changed"]]
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    told["a wire"].append(refused(clay.stroke, "Draw", [middle(clay)], 0.01))
+    bpy.data.objects["Wire"].location.z += 0.02
+    told["a wire"].append(clay.look()["changed"])
+    clay.done()
+    bpy.data.objects["Pin"].scale.z = 2
+    lid = bpy.data.objects["Lid"]
+    lid.hide_set(False)
+    lid.parent = bpy.data.objects["Pin"]
+    told["pulled by its parent"] = refused(hands.on, "Lid")
+
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    here.scene.unit_settings.scale_length = 0.01  # the same things, counted in centimetres
+    for ob in bpy.data.objects:
+        ob.scale, ob.location = ob.scale * 100, ob.location * 100
+    clay = hands.on("Root")
+    clay.against(file)
+    told["in centimetres"] = clay.look()["changed"]
+    clay.done()
+    for ob in bpy.data.objects:
+        ob.scale, ob.location = ob.scale * 1000, ob.location * 1000
+    clay = hands.on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL * 1e5)
+    told["very large"] = float(hands._solid(clay.shot()).mean() * clay.shot().shape[1] / clay.shot().shape[0])
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    ball()
+    with bpy.data.libraries.load(file, link=True) as (there, own):
+        own.objects = ["Pin"]
+    here.scene.collection.objects.link(own.objects[0])
+    clay = hands.on("Root")
+    clay.against(file)
+    clay.look()
+    told["linked"] = [[ob.name for ob in bpy.data.objects if ob.library], sum("changes" in library.name for library in bpy.data.libraries)]
+    hands.forget()
+    told["forgotten"] = [here.mode, hands.HELD, hands.SEEN]
+
+
 def refused(what, *args, **how):
     try:
         what(*args, **how)
@@ -286,7 +397,7 @@ def work():
 
     def front(name, *views, **more):
         seen = clay.look(str(OUT / name), *(views or [(0, 0)]), at=(0, 0, 0), tall=TALL, **more)
-        left, top, wide, high = clay.tiles[0]["boxes"][0]
+        left, top, wide, high = clay.tiles[-max(1, len(views))]["boxes"][0]  # what changed comes before what was asked for
         # Where on a picture a place lies that the camera sees straight on, x to its right and z up.
         return seen, lambda x, z: (left + wide / 2 + x * high / TALL - 0.5, top + high / 2 - z * high / TALL - 0.5)
 
@@ -423,6 +534,8 @@ def everything():
     work()
     yield
     yield from changes()
+    yield
+    yield from others_work()
 
 
 STEPS = everything()

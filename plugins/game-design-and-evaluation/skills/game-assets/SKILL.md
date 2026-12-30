@@ -153,7 +153,7 @@ If you can start other agents, work as a swarm, and put several on every piece t
 - **Makers** who try different ways, each in a file and a running program of their own.
 - **Watchers** who only look and say what they see.
 - **One who decides** and holds the piece. They take the best version and may build another's good idea into it. A mean of two versions has the strength of neither. Only one hand works on a surface at a time.
-- **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it.
+- **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it. With `--card none` a look doesn't show it to them either.
 
 Whoever leads puts the pieces together, looks at the whole after each one, and keeps the form of the whole in one hand while it still changes. Everybody but the fresh eyes gets this skill by name, the person's own words as they wrote them, the references for their piece, and [a card as their task](#the-card). If you're alone, take these places one after another. Only the fresh eyes can't be you. How to go on without them, and what you say then, stands [at the top](#how-it-begins-goes-on-and-ends).
 

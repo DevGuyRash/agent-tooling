@@ -317,7 +317,7 @@ def parse(argv):
         help="what a finding calls missing and they want left out, with the reason in their words",
     )
     p.add_argument("--facts", action="store_true", help="measure without drawing")
-    p.add_argument("--card", metavar="CARD.md", help="the card of this piece, where that isn't card.md in its folder or the one around that")
+    p.add_argument("--card", metavar="CARD.md", help="the card of this piece, where that isn't card.md in its folder or the one around that, or none, for somebody who is to see it with fresh eyes")
     p.add_argument("--width", type=int, choices=WIDTHS, help="pixels across a sheet or a single view")
     p.add_argument(
         "--engine",
@@ -388,7 +388,7 @@ def parse(argv):
     laid += pictures(args.measured) if args.measured else []
     if args.through is not None and not laid:
         p.error("--opacity needs --part, or pictures that sight.py measured, with --over or beside the model")
-    if args.card is not None and (len(args.files) > 1 or not os.path.isfile(args.card)):
+    if args.card not in (None, "none") and (len(args.files) > 1 or not os.path.isfile(args.card)):
         p.error(f"--card names the card of one file, and there's none at {args.card}" if len(args.files) == 1 else "--card goes with one file")
     args.question = card.question(args.files[0], args.card) if len(args.files) == 1 else None
     whole = plain and not args.near
@@ -714,10 +714,11 @@ def main(argv):
     except KeyboardInterrupt:
         print("error: inspection interrupted", file=sys.stderr)
         return 130
+    unfinished = any(line.startswith("NOT FINISHED") for line in text.splitlines())
     if len(args.files) == 1 and not args.seams:
         text += "".join(line + "\n" for line in card.told(args.files[0], args.card))
     print(text, end="")
-    return int(not (args.part or args.seams) and "NOT FINISHED" in text)
+    return int(not (args.part or args.seams) and unfinished)
 
 
 if __name__ == "__main__":

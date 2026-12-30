@@ -123,7 +123,7 @@ def following(file, args, measured, worst, design):
     """The one thing to do next, as an order with the call that works here, for whoever builds from pictures. worst: the part on which an outline lies farthest from its picture. design: the picture it's
     made from, where nobody has said from where that was taken."""
     if measured and args.near:
-        return ["WORTH DOING NEXT: put right what differs most there, and run this same look again. It's right when that place agrees with its pictures, and that goes for the forms inside its outline as well"]
+        return ["WORTH DOING NEXT: find what differs most there and what that comes from, its form, its place or the camera, put that right, and run this same look again. The forms inside its outline count as much as the outline"]
     if measured:
         how = f"--over {typed(args.over)}" if args.over else ""
         part = shlex.quote(worst) if worst else "PART"

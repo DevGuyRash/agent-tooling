@@ -1,6 +1,7 @@
 """What somebody types after the name of a command. All of these commands read it in the same way, and say what was probably meant where something in it isn't known. Plain Python."""
 import argparse
 import difflib
+import os
 import re
 import sys
 
@@ -14,6 +15,18 @@ def hint(word, names):
     if apart and all(one and any(one in name for name in low) for one in several) and not difflib.get_close_matches(word.casefold(), low, 1, 0.85):
         return apart
     return f" Did you mean {low[close[0]]}?" if close else ""
+
+
+def files(words, kinds, folders=("",)):
+    """The files of some kinds that a text names, where they're there, also with spaces in their names. folders: from where a name counts that doesn't say it from the top."""
+    found = []
+    for line in words.splitlines():
+        for end in re.finditer(rf"\.(?:{'|'.join(kinds)})\b", line, re.IGNORECASE):
+            text = line[max(0, end.end() - 500) : end.end()]
+            starts = [i for i in range(len(text)) if text[i] in "/~" or i == 0 or text[i - 1] in " \t\"'`([{<=:,;|*" or re.match(r"[A-Za-z]:[\\/]", text[i:])]
+            names = (os.path.join(folder, text[i:]) for i in starts for folder in folders)  # the longest first, or else half of a name with a space in it could be taken for all of it
+            found += [name for name in names if os.path.isfile(name)][:1]
+    return list(dict.fromkeys(found))
 
 
 class Reader(argparse.ArgumentParser):

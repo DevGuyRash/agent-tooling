@@ -28,8 +28,9 @@ class Problem(Exception):
     """A request that cannot be fulfilled on the supplied asset."""
 
 
-def unit():
-    settings = bpy.context.scene.unit_settings
+def unit(scene=None):
+    """How many metres one length of a scene is, the open one's unless another is named."""
+    settings = (scene or bpy.context.scene).unit_settings
     return settings.scale_length if settings.system != "NONE" else 1.0
 
 

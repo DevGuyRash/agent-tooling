@@ -135,6 +135,7 @@ def beside(studio, subject, args):
         rows, lines, worst = lay(studio, subject, args, seen, chosen, relief=args.style in ("color", "clay"))
     except Problem as problem:
         return [], [f"{name} lies with the model, but {problem}"], None
+    args.laid = [seen[one].art for one in chosen]
     lines[0] = f"from {name}, which lies with the model, {lines[0]}"
     if unseen := [side for side, way in views.SIDES.items() if all(way @ other < math.cos(math.radians(ROUND)) for other in ways.values())]:
         lines.append(f"no picture in {name} shows {'that place' if args.near else 'it'} from {', '.join(unseen)}")

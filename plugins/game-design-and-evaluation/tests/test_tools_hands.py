@@ -89,6 +89,40 @@ class Hands(unittest.TestCase):
         self.assertGreater(self.told["weak"]["moved"], 0.001)
         self.assertNotIn("note", self.told["weak"], "that was asked for")
 
+    def test_what_was_there_before_is_put_back(self):
+        self.assertEqual(self.told["modes"], ["EDIT_MESH", "Pin"])
+        self.assertEqual(self.told["put back"], [True, True, "Smooth", "SCULPT"], "it was hidden, fine() was set to something else, and somebody was smoothing another mesh")
+
+    def test_undo_leaves_what_somebody_else_did(self):
+        for whose in "a step of somebody else's", "a stroke of somebody else's":
+            said, off, *steps = self.told[whose]
+            self.assertIn("So nothing was done", said or "")
+            self.assertEqual(off, 0)
+            self.assertIn(steps, ([], [1]))
+
+    def test_a_wrong_word_costs_nothing(self):
+        self.assertIn("no reference is called nobody", self.told["wrong name"][0])
+        self.assertIsNone(self.told["wrong name"][1], "the next one doesn't ask for it again")
+        self.assertIn("it stays as it is", self.told["their picture"][0])
+        self.assertIn("over goes from 0", self.told["their picture"][1])
+
+    def test_whatever_changed_is_noticed(self):
+        self.assertIn("only the faces or their shading are others, and nothing moved: Root", self.told["only shaded"])
+        self.assertRegex(self.told["cut off"], r"Root moved by up to \d\.?\d* (cm|mm)")
+        new, before, moved = self.told["a wire"]
+        self.assertIn("new since the last look: Wire", new)
+        self.assertIn("Wire lies in front of Root", before)
+        self.assertIn("Wire moved by up to 2.0 cm", moved)
+
+    def test_a_scene_can_be_of_any_size_and_count_in_anything(self):
+        self.assertEqual(self.told["in centimetres"], "nothing differs from changes.blend that anybody could see")
+        self.assertAlmostEqual(self.told["very large"], math.pi * 0.05**2 / 0.12**2, delta=0.02)
+        self.assertIn("by what it hangs on", self.told["pulled by its parent"])
+
+    def test_what_the_scene_links_from_a_version_stays(self):
+        self.assertEqual(self.told["linked"], [["Pin"], 1])
+        self.assertEqual(self.told["forgotten"], ["OBJECT", {}, {}])
+
     def test_both_sides_at_once(self):
         right, left = self.told["mirrored"]
         self.assertGreater(min(right, left), 20)
@@ -217,7 +251,7 @@ class Hands(unittest.TestCase):
     def test_a_look_after_a_change_shows_it_before_and_now(self):
         self.assertEqual(self.told["at first"], 3, "clay, the same in red and blue, and on top of its reference")
         said, far, middle, shown, tall, boxes = self.told["stroke"]
-        self.assertEqual(said["views"], ["where it changed", "the same place from farther round"])
+        self.assertEqual(said["views"], ["where it changed, from (0, 0)", "the same place from farther round, (60, 0)"])
         self.assertIn("since the last look Root moved by up to", said["changed"])
         self.assertAlmostEqual(float(re.search(r"up to ([\d.]+) mm", said["changed"])[1]) / 1000, far, delta=0.0001)
         self.assertLess(math.dist(middle, shown), 0.001, "the place that changed is in the middle")
