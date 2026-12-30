@@ -23,7 +23,7 @@ told = {}
 def ball():
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=R)
-    root = bpy.context.object
+    root = bpy.context.view_layer.objects.active
     root.name = "Root"
     root.data.remesh_voxel_size = 0.0011
     bpy.ops.object.voxel_remesh()
@@ -91,13 +91,12 @@ def beside(clay):
     told["no side"] = refused(clay.like, str(OUT / "side.png"))
     told["not measured"] = refused(clay.like, str(OUT / "none.json"))
 
-    seen = clay.look(str(OUT / "pairs.png"), (0, 0), (90, 0), (180, 0), (10, 0), at=(0, 0, 0), tall=0.11)
+    seen = clay.look(str(OUT / "pairs.png"), (0, 0), (90, 0), (180, 0), (10, 0), at=(0, 0, 0), tall=0.11, relief=True)
     told["pairs"] = seen
     told["marks"] = []
     for tile in clay.tiles:
-        left, top, wide, high = tile["boxes"][0]
         if tile["like"]:
-            told["marks"].append(spot("pairs.png", (left - wide - 4, top, wide, high), "red"))
+            told["marks"].append(spot("pairs.png", tile["reference"], "red"))
     left, top, wide, high = clay.tiles[1]["boxes"][0]
     told["in a pair"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
@@ -105,13 +104,13 @@ def beside(clay):
     told["in red and blue"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
     left, top, wide, high = clay.tiles[1]["boxes"][0]
-    told["on a reference"] = refused(clay.stroke, "Draw", [(left - wide / 2, top + high / 2)], 0.01)
+    told["on a reference"] = refused(clay.stroke, "Draw", [(clay.tiles[1]["reference"][0] + wide / 2, top + high / 2)], 0.01)
     with contextlib.redirect_stdout(io.StringIO()) as printed:
         seen = clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
     left, top, wide, high = clay.tiles[0]["boxes"][0]
     told["printed"], told["above"] = printed.getvalue(), spot("one.png", (0, 0, seen["size"][0], top - 25), "clay")
     told["next"] = [seen["next"], clay.look(str(OUT / "one.png"), (180, 0))["next"]]
-    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
+    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11, relief=True, over=0.4)
     left, top, wide, high = clay.tiles[0]["boxes"][2]
     told["on top"] = [len(clay.tiles[0]["boxes"]), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
     clay.undo()
@@ -121,13 +120,13 @@ def beside(clay):
     told["orange"] = [float((tile[..., 0] - tile[..., 2])[place]) for place in ((high // 2, wide // 2), (4, wide // 2))]
     told["not on top"] = []
     for turned in 4, 20:
-        clay.look(str(OUT / "apart.png"), (turned, 0))
+        clay.look(str(OUT / "apart.png"), (turned, 0), relief=True, over=0.4)
         told["not on top"].append(len(clay.tiles[0]["boxes"]))
     clay.like("front", over=False)
-    clay.look(str(OUT / "apart.png"), (0, 0))
+    clay.look(str(OUT / "apart.png"), (0, 0), relief=True, over=0.4)
     told["not on top"].append(len(clay.tiles[0]["boxes"]))
     clay.like("front", over=True)
-    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
+    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11, relief=True, over=0.4)
     left, top, wide, high = clay.tiles[0]["boxes"][1]
     told["raised"] = [spot("one.png", (left, top, wide, high), "reddish"), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
     clay.undo()
@@ -135,13 +134,11 @@ def beside(clay):
     told["alone"] = ["beside" in alone, bool(clay.tiles[0]["like"])]
 
     told["whole"] = clay.look(str(OUT / "whole.png"), (0, 90))["beside"]
-    left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["whole marks"] = spot("whole.png", (left - wide - 4, top, wide, high), "grey")
+    told["whole marks"] = spot("whole.png", clay.tiles[0]["reference"], "grey")
     told["whole high"] = clay.tiles[0]["tall"]
     bpy.context.scene.unit_settings.scale_length = 0.01
     clay.look(str(OUT / "units.png"), (0, 0), at=(2, 0, 1.5), tall=1)  # it's 100 times too large for its pictures now, so this is the place with the red square in one of a centimetre
-    left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["other units"] = spot("units.png", (left - wide - 4, top, wide, high), "red")
+    told["other units"] = spot("units.png", clay.tiles[0]["reference"], "red")
     bpy.context.scene.unit_settings.scale_length = 1
     told["named"] = clay.look(str(OUT / "named.png"), "quarter")["beside"]
     left, top, wide, high = clay.tiles[0]["boxes"][0]
@@ -163,8 +160,104 @@ def beside(clay):
     (OUT / "more" / "measured.json").write_text(json.dumps(dict(views=more, points={})), encoding="utf-8")
     clay.like(str(OUT / "more" / "measured.json"))
     told["held askew"] = clay.look(str(OUT / "askew.png"), "turned", at=(0, 0, 0), tall=0.11)["beside"]
+    told["askew mark"] = spot("askew.png", clay.tiles[0]["reference"], "red")
+
+
+def turned_out(before, after):
+    """How far two stretches of a picture, each as (name, box), differ on average."""
+    rows = []
+    for name, (left, top, wide, high) in (before, after):
+        image = bpy.data.images.load(str(OUT / name))
+        across, down = image.size
+        rows.append(np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top : top + high, left : left + wide, :3])
+    return float(np.abs(rows[0] - rows[1]).mean())
+
+
+def changes():
+    """Changes the ball by a stroke, by code, together with other meshes and back again, and looks at what became of it each time."""
+    import hands
+
+    file = str(OUT / "changes.blend")
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    ball()
+    for name, x in ("Lid", 0.1), ("Pin", 0.2):
+        bpy.ops.mesh.primitive_cube_add(size=0.02, location=(x, 0, 0))
+        bpy.context.view_layer.objects.active.name = name
+    bpy.ops.wm.save_as_mainfile(filepath=file)
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    clay, first = hands.on("Root"), points()
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    told["at first"] = len(clay.tiles[0]["boxes"])
+    clay.against(file)
+    told["the same"] = clay.look()["changed"]
+    clay.against(None)
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["askew mark"] = spot("askew.png", (left - wide - 4, top, wide, high), "red")
+    clay.stroke("Draw", [(left + wide / 2 + 0.02 * high / TALL - 0.5, top + high / 2 - 0.5)], 0.01)  # 2 cm to its left
+    where, far = changed(first)
+    told["stroke"] = [clay.look(), far.max().item(), np.average(where, axis=0, weights=far).tolist(), clay.tiles[0]["middle"].tolist(), clay.tiles[0]["tall"], len(clay.tiles[0]["boxes"])]
+    again = clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    tile = clay.tiles[0]
+    told["still there"] = ["changed" in again, turned_out((again["picture"], tile["before"]), (again["picture"], tile["boxes"][0])), tile["before"][1] == tile["boxes"][0][1], again["picture"] != told["stroke"][0]["picture"]]
+    clay.undo()
+    told["taken back"] = clay.look()["changed"]
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    after = points()
+    after[after[:, 1] > 0.045, 1] += 0.004  # at its back, where no look so far has been
+    bpy.data.objects["Root"].data.vertices.foreach_set("co", after.ravel())
+    bpy.data.objects["Root"].data.update()
+    told["by code"] = [clay.look()["changed"], clay.tiles[0]["axes"][2].tolist(), bpy.context.view_layer.objects.active.mode]
+    bpy.data.objects["Lid"].location.x += 0.01
+    bpy.data.objects["Pin"].hide_set(True)
+    bpy.ops.mesh.primitive_cube_add(size=0.02, location=(0, 0, 0.1))
+    bpy.context.view_layer.objects.active.name = "Cap"
+    told["others"] = [clay.look()["changed"], bpy.data.objects["Cap"].select_get(), sorted(ob.name for ob in bpy.data.objects), bpy.data.objects["Lid"].visible_get(), bpy.data.objects["Pin"].visible_get()]
+    bpy.data.objects["Lid"].location.x += 0.002
+    told["only another"] = clay.look()["changed"]
+
+    bpy.data.objects["Cap"].location.z += 0.003
+    told["taken up after"] = hands.on("Cap").look()["changed"]
+    clay = hands.on("Root")
+    clay.against("start")
+    told["the start"] = clay.look()["changed"]
+    clay.against(file)
+    told["a file"] = [clay.look()["changed"], sorted(ob.name for ob in bpy.data.objects), [library.name for library in bpy.data.libraries if "changes" in library.name]]
+    told["no such version"] = [refused(clay.against, "nowhere.blend"), refused(clay.against, file, "Rood")]
+
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=R)
+    many = bpy.context.view_layer.objects.active
+    many.name = "Many"
+    many.modifiers.new("Many", "MULTIRES")
+    for _ in range(2):
+        bpy.ops.object.multires_subdivide(modifier="Many", mode="CATMULL_CLARK")
+    many.modifiers["Many"].levels = 1
+    clay = hands.on("Many")
+    clay.look()  # that everything else is gone
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    for x in 0.3, 0.7:
+        left, top, wide, high = clay.tiles[0]["boxes"][0]
+        clay.stroke("Grab", [(left + wide * x, top + high / 2), (left + wide * x, top + high * 0.4)], 0.02, 1.0)
+        told[f"multires {x}"] = [clay.look()["changed"], clay.mine(), bpy.data.objects["Many"].modifiers["Many"].levels]
+        clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    clay.undo(2)
+    told["multires back"] = clay.look()["changed"]
+
+    best = OUT / "best"
+    best.mkdir()
+    bpy.ops.wm.open_mainfile(filepath=file)
+    yield
+    bpy.data.objects["Lid"].location.x += 0.005
+    bpy.ops.wm.save_as_mainfile(filepath=str(best / "ball-2.blend"))
+    (best / "card.md").write_text("ball, question 4\n\nbest so far   changes.blend, its pictures in ball/\n", encoding="utf-8")
+    clay = hands.on("Root")
+    seen = clay.look((0, 0), at=(0.05, 0, 0), tall=TALL * 2)
+    tile = clay.tiles[0]
+    told["best so far"] = turned_out((seen["picture"], tile["before"]), (seen["picture"], tile["boxes"][0]))
 
 
 def refused(what, *args, **how):
@@ -250,7 +343,7 @@ def work():
     with clay.here():
         bpy.ops.object.mode_set(mode="OBJECT")
         bpy.ops.mesh.primitive_cube_add(size=0.02, location=(0, -0.08, 0))
-        bpy.context.object.name = "Lid"
+        bpy.context.view_layer.objects.active.name = "Lid"
     old, root = clay, points()
     told["scaled"] = None
     bpy.data.objects["Lid"].scale = 1, 1, 2
@@ -284,8 +377,8 @@ def work():
     under.objects.link(bone)
     bpy.context.view_layer.layer_collection.children["Under"].exclude = True
     before = tuple(root.color)
-    told["inside"] = [clay.look(str(OUT / "in.png"), (0, 0)).get("hidden inside it"), clay.look(str(OUT / "in.png"), inside=True)["inside"]]
-    told["inside"] += [spot("in.png", clay.tiles[0]["boxes"][i], "blue") for i in (2, 0)]
+    told["inside"] = [clay.look(str(OUT / "in.png"), (0, 0)).get("hidden inside it"), clay.look(str(OUT / "in.png"), (0, 0), inside=True)["inside"]]
+    told["inside"] += [spot("in.png", clay.tiles[0]["boxes"][i], "blue") for i in (1, 0)]
     told["inside"] += [[one.name for one in bone.users_collection], tuple(root.color) == before, root.mode, refused(clay.look, str(OUT / "in.png"), inside="Bonne")]
     bone.scale = 9, 9, 9
     bpy.context.view_layer.layer_collection.children["Under"].exclude = False
@@ -298,7 +391,7 @@ def work():
     bpy.data.objects.remove(bone)
     bpy.data.objects.remove(small)
     clay.done()
-    told["after"], told["mode"] = shown(), bpy.context.object.mode
+    told["after"], told["mode"] = shown(), bpy.context.view_layer.objects.active.mode
 
     file = str(OUT / "ball.blend")
     bpy.ops.wm.save_as_mainfile(filepath=file)
@@ -316,9 +409,22 @@ def work():
     told["unseen"] = [clay.look(str(OUT / "seen.png"), *views)["next"] for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
 
 
+def everything():
+    work()
+    yield
+    yield from changes()
+
+
+STEPS = everything()
+
+
 def once():
+    """One step at a time, because right after a file was opened Blender has no window to work in."""
     try:
-        work()
+        next(STEPS)
+        return 0.5
+    except StopIteration:
+        pass
     except Exception:
         told["error"] = traceback.format_exc()
     (OUT / "told.json").write_text(json.dumps(told), encoding="utf-8")

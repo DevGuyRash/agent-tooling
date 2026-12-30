@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -99,7 +100,7 @@ class Hands(unittest.TestCase):
 
     def test_a_look_has_the_reference_beside_the_clay(self):
         self.assertIn("like() takes one", self.told["none yet"][0])
-        self.assertIn('clay.like("PICTURE", (0, 0))', self.told["none yet"][1])
+        self.assertIn('clay.like("PICTURE", (0, 0))', self.told["none yet"][-1])
         seen = self.told["pairs"]
         self.assertEqual(seen["beside"][:2], ["front, from just there", "side, from just there"])
         self.assertRegex(seen["beside"][2], r"^no reference from there\. The nearest is \w+, \d+ degrees away")
@@ -144,7 +145,7 @@ class Hands(unittest.TestCase):
     def test_what_is_hidden_inside_shows_through_the_clay(self):
         said, those, through, plain, where, coloured, mode, wrong = self.told["inside"]
         self.assertIn("Bone lies hidden inside the clay", said)
-        self.assertIn("clay.look(FILE, (0, 0), inside=True)", said)
+        self.assertIn("clay.look((0, 0), inside=True)", said)
         self.assertEqual(those, {"Bone": "blue"})
         self.assertLess(math.hypot(*through[:2]), 0.02)
         self.assertAlmostEqual(through[2], 0.02 / 0.112, delta=0.02)
@@ -155,7 +156,7 @@ class Hands(unittest.TestCase):
         self.assertIn("Bone, hidden as well and much larger than Root", self.told["much larger"]["not shown"])
 
     def test_a_look_ends_with_the_next_step(self):
-        self.assertIn("nobody has looked from these sides since the last stroke: clay.look(FILE, ", self.told["next"][0])
+        self.assertIn("nobody has looked from these sides since the last stroke: clay.look(", self.told["next"][0])
         self.assertIn(self.told["next"][0] + "\n", self.told["printed"], "whoever keeps only some of the answer still gets it")
         self.assertIsNotNone(self.told["above"], "and it stands on the picture")
 
@@ -202,9 +203,60 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.told["named card"][0], "ear.md: ear, question 3")
 
     def test_a_look_says_which_sides_nobody_has_seen_since_the_last_stroke(self):
-        there = "nobody has looked from these sides since the last stroke: clay.look(FILE, "
+        there = "nobody has looked from these sides since the last stroke: clay.look("
         self.assertEqual(self.told["unseen"][:2], [there + "(-90, 0), (180, 0), (0, 90), (0, -90))", there + "(0, 90), (0, -90))"])
-        self.assertIn('no reference was taken from about here. These are where some were: clay.look(FILE, "', self.told["unseen"][2])
+        self.assertIn('no reference was taken from about here. These are where some were: clay.look("', self.told["unseen"][2])
+
+    def test_a_look_after_a_change_shows_it_before_and_now(self):
+        self.assertEqual(self.told["at first"], 3, "clay, the same in red and blue, and on top of its reference")
+        said, far, middle, shown, tall, boxes = self.told["stroke"]
+        self.assertEqual(said["views"], ["where it changed", "the same place from farther round"])
+        self.assertIn("since the last look Root moved by up to", said["changed"])
+        self.assertAlmostEqual(float(re.search(r"up to ([\d.]+) mm", said["changed"])[1]) / 1000, far, delta=0.0001)
+        self.assertLess(math.dist(middle, shown), 0.001, "the place that changed is in the middle")
+        self.assertLess(tall, 0.03, "and fills the picture")
+        self.assertEqual(boxes, 1)
+
+    def test_before_stays_until_something_changes_again(self):
+        told_again, apart, level, new = self.told["still there"]
+        self.assertFalse(told_again, "it's said once")
+        self.assertGreater(apart, 1e-5, "but both are still there from any side")
+        self.assertTrue(level, "side by side")
+        self.assertTrue(new, "and no picture is written over the last one")
+        self.assertIn("Root moved by up to", self.told["taken back"])
+
+    def test_a_change_by_code_is_noticed_and_looked_at_from_where_it_shows(self):
+        said, toward, mode = self.told["by code"]
+        self.assertIn("Root moved by up to 4 mm", said)
+        self.assertGreater(toward[1], 0.5, "from behind")
+        self.assertEqual(mode, "OBJECT")
+
+    def test_other_meshes_are_noticed_too(self):
+        said, chosen, there, lid, pin = self.told["others"]
+        self.assertIn("new since the last look: Cap", said)
+        self.assertIn("gone or hidden since the last look: Pin", said)
+        self.assertRegex(said, r"moved: Lid by up to (1 cm|1\.0 cm|10 mm)")
+        self.assertEqual((chosen, there, lid, pin), (True, ["Cap", "Lid", "Pin", "Root"], True, False), "and all of it is as it was")
+        self.assertIn("since the last look Lid moved by up to 2 mm", self.told["only another"])
+        self.assertIn("since the last look Cap moved by up to 3 mm", self.told["taken up after"])
+
+    def test_any_version_can_stand_beside_it(self):
+        self.assertEqual(self.told["the same"], "nothing differs from changes.blend that anybody could see")
+        for said, name in (self.told["the start"], "the start"), (self.told["a file"][0], "changes.blend"):
+            self.assertIn(f"not there in {name}: Cap", said)
+            self.assertIn("Lid by up to 1.2 cm", said)
+        self.assertIn("only in the start: Pin", self.told["the start"])
+        self.assertEqual(self.told["a file"][1:], [["Cap", "Lid", "Pin", "Root"], []], "and nothing of that file stays here")
+        self.assertIn("neither a mesh in this file nor a .blend", self.told["no such version"][0])
+        self.assertRegex(self.told["no such version"][1], r"no Rood in changes\.blend, only .*Root")
+        self.assertGreater(self.told["best so far"], 0.001, "what the card calls the best stands there without being asked for")
+
+    def test_multires_clay_is_read_without_losing_its_strokes(self):
+        for x in "0.3", "0.7":
+            said, still, levels = self.told[f"multires {x}"]
+            self.assertIn("since the last look it moved by up to", said)
+            self.assertEqual((still, levels), (True, 1))
+        self.assertIn("it moved by up to", self.told["multires back"])
 
     def test_a_reference_that_cannot_be_placed_is_refused(self):
         self.assertIn("no plain background", self.told["no ground"])

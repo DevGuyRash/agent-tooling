@@ -72,6 +72,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -199,7 +200,8 @@ class Version:
             said.append(f"{'new since the last look' if before else f'not there in {self.name}'}: {some(new)}")
         if gone:
             said.append(f"{'gone or hidden since the last look' if before else f'only in {self.name}'}: {some(gone)}")
-        return {"middle": (low + high) / 2, "most at": spot, "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, size * 1.1)), "said": ". ".join(said)}
+        gathered = spots[away <= reach]
+        return {"middle": (low + high) / 2, "spots": gathered[:: max(1, len(gathered) // 40)], "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, size * 1.1)), "said": ". ".join(said)}
 
 
 HELD = {}  # whatever is being sculpted, so that it can be taken up again in the next call
@@ -472,9 +474,11 @@ class Clay:
         if len(views) > MOST:
             raise ValueError(f"{len(views)} views are too many for one picture. Take {MOST} at most")
         close, now, plain = [], self.state(), not (views or at is not None or tall)
-        fresh = not alone and SEEN["last"].to(now)
-        if fresh:
+        fresh, held = not alone and SEEN["last"].to(now), SEEN["last"].name
+        if fresh:  # it's another shape than the last look had
             SEEN.update(was=SEEN["last"], moved=fresh)
+        elif not alone and held != "before":
+            fresh = {"said": f"nothing differs from {held} that anybody could see"}
         moved = None if alone else SEEN.get("moved")  # until something changes again, so that it can be seen from other sides and in other ways too
         if not plain:
             self.views, self.framed = list(views) or self.views, (at, tall)
@@ -496,10 +500,10 @@ class Clay:
             axes = _upright(seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float))) if isinstance(view, str) else _facing(view)
             asked.append((view, view if isinstance(view, str) else "{:g}, {:g}".format(*view), axes, own.get("at", at), own.get("tall", tall)))
         if moved:
-            worked = self.worked if self.worked is not None else self.open([asked[0][2], *(_facing(way) for way in AROUND)], moved["most at"], moved["tall"])
+            worked = self.worked if self.worked is not None else self.open([asked[0][2], *(_facing(way) for way in AROUND)], moved["spots"], moved["tall"])
             close = [(None, "where it changed", worked, moved["middle"], moved["tall"])]
             if plain:  # nobody asked for anything else, so it's seen once more from where its height shows
-                close.append((None, "the same place from farther round", self.beyond(worked, moved["most at"], moved["tall"]), moved["middle"], moved["tall"]))
+                close.append((None, "the same place from farther round", self.beyond(worked, moved["spots"], moved["tall"]), moved["middle"], moved["tall"]))
                 asked = []
             asked = close * bool(plain or fresh) + asked
         whereabouts = self.whereabouts(close[0][2], moved) if moved and seen else None
@@ -531,8 +535,8 @@ class Clay:
         over = over * any(tile["like"] and tile["like"][0] not in self.apart and tile["off"] <= SAME for tile in tiles)
         group = lead + len(old) + 1 + relief + bool(within) + (over > 0)
         room = HIGH * (1 if len(tiles) <= 2 else 2) * wide / WIDE
-        # Either several views in one row, or one view on several rows, whichever makes them largest.
-        layouts = [(group * many, math.ceil(len(tiles) / many), many) for many in range(1, len(tiles) + 1)] + [(many, len(tiles) * math.ceil(group / many), 0) for many in range(2, group)]
+        # Either several views in one row, or one view on several rows with before and now still side by side, whichever makes them largest.
+        layouts = [(group * many, math.ceil(len(tiles) / many), many) for many in range(1, len(tiles) + 1)] + [(many, len(tiles) * math.ceil(group / many), 0) for many in range(2, group) if lead // many == (lead + len(old)) // many]
         across, down, abreast = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
         size = min(cut, (wide + 4) / across - 4, room / down * cut / tall)
         wide, high = max(1, int(size)), max(1, round(tall * size / cut))
@@ -556,7 +560,8 @@ class Clay:
                 if not like and i < len(close):
                     words, art = "no reference from here, so this is where it lies", _within(*whereabouts, wide, high)
                 cells.append((words, art, False))
-            cells += [(kept.name, shown(one), False) for kept, one in zip(old, tile["olds"])]
+            olds = [shown(one) for one in tile["olds"]]
+            cells += [(kept.name, one, False) for kept, one in zip(old, olds)]
             cells.append((f"now, {tile['words']}" if old else tile["words"], clay, True))
             if relief:
                 cells.append(("red stands out, blue lies back", _relief(tile["deep"], left, cut, tile["tall"], wide, high), True))
@@ -574,6 +579,10 @@ class Clay:
                     sheet[y + line :, x:][:high, :wide] = one
                     if ours:
                         tile["boxes"].append((x, y + line, wide, high))
+                    elif like and one is art:
+                        tile["reference"] = x, y + line, wide, high
+                    elif any(one is old_ for old_ in olds):
+                        tile["before"] = x, y + line, wide, high
         _write(sheet, path)
         for tile in tiles:
             for name in ("deep", "shot", "olds", "through"):
@@ -620,9 +629,14 @@ class Clay:
         path = os.path.abspath(bpy.path.abspath(what))
         if not os.path.isfile(path) or not path.endswith(".blend"):
             raise ValueError(f"{what} is neither a mesh in this file nor a .blend that's there")
-        if bpy.data.filepath and os.path.samefile(path, bpy.data.filepath):
-            return dataclasses.replace(SEEN["start"], name=os.path.basename(path))
-        name = name or self.name
+        name, called = name or self.name, os.path.basename(path)
+        with tempfile.TemporaryDirectory() as folder:
+            if bpy.data.filepath and os.path.samefile(path, bpy.data.filepath):  # Blender takes nothing out of the file that's open, so it's taken out of a copy
+                path = shutil.copy(path, os.path.join(folder, called))
+            return Version(called, self.taken_out(path, name))
+
+    def taken_out(self, path, name):
+        """How the mesh of this name was in another file, as the clay, and whatever else shows here and is called the same there."""
         with bpy.data.libraries.load(path, link=True) as (there, here):
             if name not in there.objects:
                 raise ValueError(f"no {name} in {os.path.basename(path)}, only {', '.join(there.objects)[:300]}. against(PATH, NAME) takes another")
@@ -641,7 +655,7 @@ class Clay:
                 top.objects.unlink(ob)
         finally:
             bpy.data.libraries.remove(library)
-        return Version(os.path.basename(path), {name: kept for name, kept in parts.items() if len(kept.points)})
+        return {name: kept for name, kept in parts.items() if len(kept.points)}
 
     def best(self):
         """The version to hold the clay against: what against() named, or else what its card calls the best so far."""
@@ -702,17 +716,17 @@ class Clay:
         shot[box] = 0.1, 0.75, 1, 1
         return shot, math.ceil(across / high * tall)
 
-    def open(self, ways, spot, tall):
-        """The first of these ways to look at a place from where nothing hides it, or else the first of all."""
+    def open(self, ways, spots, tall):
+        """The first of these ways to look at some places from where nearly as many of them show as from any."""
         window = self.window()[0]
         graph = window.view_layer.depsgraph
-        clear = lambda way: not window.scene.ray_cast(graph, Vector(np.array(spot) + way[2] * tall / 50), Vector(way[2]))[0]  # noqa: E731
-        return next((way for way in ways if clear(way)), ways[0])
+        clear = [sum(not window.scene.ray_cast(graph, Vector(spot + way[2] * tall / 50), Vector(way[2]))[0] for spot in spots) for way in ways]
+        return next(way for way, many in zip(ways, clear) if many >= 0.7 * max(clear))
 
-    def beyond(self, axes, spot, tall):
+    def beyond(self, axes, spots, tall):
         """Another way to look at a place, from far enough round to tell how high it stands."""
         round_, up = math.degrees(math.atan2(axes[2][0], -axes[2][1])), math.degrees(math.asin(np.clip(axes[2][2], -1, 1)))
-        return self.open([_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90], spot, tall)
+        return self.open([_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90], spots, tall)
 
     def says(self, seen, tiles, hidden, moved):
         """What's new in this look and could change what its maker does, and nothing where nothing is. What would always read the same comes with the first look and then with every eighth."""
@@ -733,15 +747,13 @@ class Clay:
 
         if not seen:
             return 'there\'s nothing here to compare it with but your memory. clay.like("PICTURE", (0, 0)) adds what it should look like, with the side that shows'
-        if first and self.unseen and self.steps:
+        if self.unseen and self.steps and any(tile["view"] for tile in tiles):  # not when it only shows what changed
             views = ", ".join(str((round(math.degrees(math.atan2(x, 0.0 - y))), round(math.degrees(math.asin(z))))) for x, y, z in (SIDES[side] for side in self.unseen[:4]))
             return f"nobody has looked from these sides since the last stroke: clay.look({views})"
         if not any(tile["like"] for tile in tiles):
             if others := [json.dumps(name) for name in seen if name not in self.views][:2]:
                 return f"no reference was taken from about here. These are where some were: clay.look({', '.join(others)})"
             return 'no reference shows this place. clay.like("PICTURE", (0, 0), at=(x, y, z), tall=.05) adds one, with the side it shows, what lies in its middle and how much it shows from top to bottom'
-        if first:
-            return "worth comparing here: forms in grey and in red and blue, and outlines and places where the clay lies on top. The largest difference is usually worth the next stroke"
         return None
 
     def card(self):
