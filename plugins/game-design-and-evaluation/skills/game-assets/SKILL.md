@@ -13,13 +13,13 @@ flowchart TB
   card["<b>THE CARD IS YOUR TASK</b><br/>whole › part › smaller part<br/>the one question that's open now<br/>what you inherit, own and join on to"]
   subgraph P["NINE QUESTIONS for the whole, for every part and for every seam (orange: the person is asked, about the whole only)"]
     direction LR
-    p1["<b>1 Intent</b><br/>What is it for?"] --> p2["<b>2 References</b><br/>What settles it?"] --> p3["<b>3 Big forms</b><br/>Do the masses work?"] --> p4["<b>4 Parts</b><br/>How is each built?"] --> p5["<b>5 Joining</b><br/>Is it one thing?"] --> p6["<b>6 Working mesh</b><br/>Can it do its job?"] --> p7["<b>7 Surface</b><br/>Right in any light?"] --> p8["<b>8 Behaviour</b><br/>Right in use?"] --> p9["<b>9 Delivery</b><br/>Did it survive?"]
+    p1["<b>1 Intent</b><br/>What is it for?"] --> p2["<b>2 References</b><br/>What settles it?"] --> p3["<b>3 Big forms</b><br/>Sculpting begins here:<br/>do the masses work?"] --> p4["<b>4 Parts</b><br/>Sculpted, modelled<br/>or grown by a rule?"] --> p5["<b>5 Joining</b><br/>Is it one thing?"] --> p6["<b>6 Working mesh</b><br/>Laid over the master:<br/>can it do its job?"] --> p7["<b>7 Surface</b><br/>Right in any light?"] --> p8["<b>8 Behaviour</b><br/>Right in use?"] --> p9["<b>9 Delivery</b><br/>Did it survive?"]
   end
   subgraph R["THE LOOP inside every question, for the whole or for the piece on your card, over and over"]
     direction LR
     look["<b>Look</b><br/>alone · in its place · at its seams"] --> gap["<b>Name</b> the biggest difference<br/>and its cause"] --> make["<b>Change</b> one thing, or get<br/>the reference that's missing"] --> keep["<b>Keep</b> it only if it's better<br/>than the best so far"] --> look
   end
-  card --> down["<b>Break it down</b><br/>list everything in it that has a name,<br/>down to single forms"]
+  card --> down["<b>Break it down</b><br/>list everything in it that has a name,<br/>down to single forms, each with<br/>how the real one came about"]
   down --> whole{{"<b>A second list</b>, by somebody who hasn't seen it<br/>Does it bring anything that matters?"}}
   whole -->|"yes: add it, and<br/>ask somebody else"| down
   whole -->|"it doesn't"| P
@@ -43,9 +43,9 @@ flowchart TB
 
 This holds for a single spoon as much as for a city, and for one agent alone as much as for a swarm.
 
-**First, before you model anything, two files stand beside the work:** the [list of everything it's made of](#breaking-it-down-and-sharing-it-out), which you write, and [your card](#the-card), which you write too unless whoever leads has given you one. For one small piece that takes a few minutes. Have somebody who hasn't seen your list write one too, and put them together. From then on go by the list and look at everything on it by itself, and work from the card, because your task is the one question that's open on it.
+**First, before you model anything, two files stand beside the work:** the [list of everything it's made of](#breaking-it-down-and-sharing-it-out), which you write, and [your card](#the-card), which you write too unless whoever leads has given you one. For one small piece that takes a few minutes. Beside everything on the list stands how the real one came about, since [that decides how it's made](#sculpted-modelled-or-grown). Have somebody who hasn't seen your list write one too, and put them together. From then on go by the list and look at everything on it by itself, and work from the card, because your task is the one question that's open on it.
 
-**Then one question after the other, and never one script that answers them all.** It's tempting to write the whole thing in one go, with its paint, its bones and its walk, and to look at it afterwards. Then all of that rests on a form that nobody has looked at. One script may well build it all in the end, as long as it grows question by question. So the first thing you build is the bare form in grey, and nothing gets painted, covered or finished before somebody fresh has let that pass. Tell the fresh eyes which question you're at, and have them say of each fault whether it belongs to this one or to a later one. That isn't yours to sort. What belongs to this one, you mend and show again before you build anything on it, because a form that was sent back and changed is once more a form that nobody has passed. What belongs to a later one goes to whoever leads, or into a file of its own if you're alone, and comes back with that question. Then put on the card what settled this one, the version and what they said about it. The next question goes there as a new order, from whoever leads, and that's you if you're alone.
+**Then one question after the other, and never one script that answers them all.** It's tempting to write the whole thing in one go, with its paint, its bones and its walk, and to look at it afterwards. Then all of that rests on a form that nobody has looked at. What's modelled or follows a rule may well end up in one script, as long as that grows question by question. What's sculpted doesn't come out of a script. So the first thing you build is the bare form in grey, and nothing gets painted, covered or finished before somebody fresh has let that pass. Tell the fresh eyes which question you're at, and have them say of each fault whether it belongs to this one or to a later one. That isn't yours to sort. What belongs to this one, you mend and show again before you build anything on it, because a form that was sent back and changed is once more a form that nobody has passed. What belongs to a later one goes to whoever leads, or into a file of its own if you're alone, and comes back with that question. Then put on the card what settled this one, the version and what they said about it. The next question goes there as a new order, from whoever leads, and that's you if you're alone.
 
 **Last, before you say that anything is finished, somebody who didn't make it looks at the very file you're about to hand over.** The last thing that happens to it is a look and not a change. It's easy to get a good list of faults, mend them all and hand over the result, and that's a version nobody has seen.
 
@@ -66,14 +66,24 @@ Which tools and methods you use is yours to choose, as far as your card leaves i
 ## The nine questions
 
 1. **Intent: what is it for?** Talk with them before you build. Settle who will see it and from how near, what it has to be able to do, its true size, and what must not get lost. If it's a base for others, or something they'll keep changing, settle what will vary and prove it on a few very different ones before you finish. The strangest thing they said is usually the point. Ask what pictures they have. Ask about image and video tools only if you can't see for yourself which ones are here.
-2. **References: what settles it?** Have something to look at for everything you would otherwise guess: the whole from all round, every part from close by and from several sides, what lies underneath, how it moves. Decide now where two of them disagree.
-3. **Big forms: do the masses work?** Build the bare base in plain clay, without anything that grows on it, is worn on it or lies over it, and without paint or fine detail. Its proportions, its depth and its stance are right from every side, from above and from below, and small on the screen it still can't be taken for anything else. Nothing later repairs this.
-4. **Parts: how is each one built?** Bring every part to its full form, as dense as that takes, because nobody counts points yet. Sculpt it, model it or grow it by a rule, whichever suits what it really is. What looks like shape is shape and not paint. The eyeball sits in a socket behind lids that have thickness, and the gear's teeth mesh.
+2. **References: what settles it?** Have something to look at for everything you would otherwise guess: the whole from all round, every part from close by and from several sides, what lies underneath, how it moves. Go down your list: everything on it has something that shows it from close by, also where it turns inward, or a note that you're guessing. Before you build on them, find out where each picture was taken from and whether they agree with each other, and decide now where they don't.
+3. **Big forms: do the masses work?** Build the bare base in plain clay, without anything that grows on it, is worn on it or lies over it, and without paint or fine detail. What's going to be sculpted [is sculpted from here on](#sculpted-modelled-or-grown), beginning with a wide brush. Its proportions, its depth and its stance are right from every side, from above and from below, and small on the screen it still can't be taken for anything else. Nothing later repairs this.
+4. **Parts: how is each one built?** Go on sculpting, model it or grow it by a rule, [as the real one came about](#sculpted-modelled-or-grown), until every part has its full form with every bit that anybody will see, as dense as that takes. Nobody counts points yet, and a few million are fine. What looks like shape is shape and not paint. The eyeball sits in a socket behind lids that have thickness, and the gear's teeth mesh.
 5. **Joining: is it one thing?** Look at the whole again. Every part grows out of the next, rests on it or is fastened to it the way the real one would be, and all of them share one hand, one scale and one depth of detail. This is the master, and everything after it is made from this file.
-6. **Working mesh: can it do its job?** Give it the form it will be used in, with everything that makes the master convincing and everything they'll want to change. For most things that's a light mesh over the master, which is called retopology, with its edges in rings round whatever opens and across whatever bends, in clean quads. Push it as far as it will ever go with a rough skeleton, shut the lid, open the jaw, turn the wheel, and mend it before you unwrap it and bake the master's detail into its maps. Up close and bent, it can't be told from the master.
+6. **Working mesh: can it do its job?** Give it the form it will be used in, with everything that makes the master convincing and everything they'll want to change. For most things that's a light mesh, laid over the finished master and never there before it, which is called retopology, with its edges in rings round whatever opens and across whatever bends, in clean quads. Push it as far as it will ever go with a rough skeleton, shut the lid, open the jaw, turn the wheel, and mend it before you unwrap it and bake the master's detail into its maps. Up close and bent, it can't be told from the master.
 7. **Surface: is it right in any light?** You can tell what everything is made of by how it takes the light, even with the colour off, and everything on it has a cause. Move the lamp, and nothing gives itself away as painted shape.
 8. **Behaviour: is it right in use?** It moves, opens, breaks, sways or is walked through the way they'll use it, between the poses as much as in them. Take a movement from film, of the real thing or drawn from your key pictures, and rebuild it beside that film, moment by moment.
 9. **Delivery: did it survive?** Open the file they'll get, fresh, in the place where they'll use it or as near to that as you can come, and ask it the earlier questions again.
+
+## Sculpted, modelled or grown
+
+Go by how the real thing came about. Most things are more than one of these: a boot's upper is sculpted, its eyelets are modelled, and its stitches follow a rule.
+
+- **What grew, was carved, worn or is soft gets sculpted, from the big forms on:** flesh, bark, stone, bread, leather, the folds of a coat. Simple solids, curves or a formula may give the first rough masses. From then on it's dense clay in the open program, and its form comes from brushes: a few strokes, a look from another side, and the next few answer what you saw. First the masses, then the planes, then folds and creases, and the skin last. A formula gives you the course of a ridge. How the surface rises into it, rolls over and runs out somewhere else is what makes it look alive, and that comes by hand and eye.
+- **What was manufactured gets modelled,** from edges, cuts and bevels, to its measurements.
+- **What repeats by a rule is grown by one,** such as scales, leaves, links or stitches, out of a few good ones that were made in one of the other two ways.
+
+If brushes can't be had here, because there's no open program and none can be started, say so on the card and to the person. Working it out in code instead is a makeshift.
 
 ## The loop
 
@@ -81,10 +91,10 @@ Refining isn't a step at the end. It's all of the work: many small rounds, from 
 
 - **Look** at the thing as it is now. A program can report success when nothing has changed.
 - **Name** the biggest difference from the reference, and then what causes it. A cheek that looks wrong in paint is mostly wrong in the bone.
-- **Change** that one thing at its cause. If you can't say how it ought to look, get the reference first.
+- **Change** that one thing at its cause. If you can't say how it ought to look from there, stop and get [a picture of just that place from just that side](#references) first, found or drawn.
 - **Keep** it only if it's better than the best so far, seen from the same places. Compare the two without knowing which is new, where you can. Otherwise put the best one back. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
 
-When two rounds bring nothing, or two fresh pairs of eyes name the same fault, ask what both tries took for granted before you make a third of the same kind. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
+When two rounds bring nothing, or two fresh pairs of eyes name the same fault, ask what both tries took for granted before you make a third of the same kind. When several makers miss in the same way, it's mostly what they share, such as a picture or the place it's seen from. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
 
 ## Who says it's good
 
@@ -94,7 +104,7 @@ When two rounds bring nothing, or two fresh pairs of eyes name the same fault, a
 - **Nobody hears what's left.** Knowing what else is waiting makes work shallow. Whoever makes a piece gets that piece and everything it has to survive, such as what will cover it, move it or hang on it, and nothing about how much is open or who is waiting. Only whoever leads keeps the list of the rest. If you're alone, put it in a file and leave it there until this piece holds.
 - **Look before you read.** When a piece is handed to you, look at it from close by before you read what its maker says. What you can see is wrong goes straight back. The fresh look is for a version you'd let through yourself, and one of them can take in many small pieces at once. Their answer is kept as they gave it, beside the version. Without such an answer to this very version, the piece isn't settled.
 - **Stuck isn't settled.** When a different method brings nothing, hand the piece up as open and say what's still wrong. That's an honest result, and the level above decides whether to try it otherwise, change what's asked of it or go on. For the whole, the level above is the person. Show them the best version and what's wrong with it. If they can't be reached, go on with that version, and the fault stays open on the card and in your answer.
-- **Asking for ten rounds doesn't give you ten.** Look for what changed, what the maker saw afterwards and what that made them change next. Send the piece back with everything found so far and what has to stay, or give both to a fresh maker.
+- **Asking for ten rounds doesn't give you ten.** Look for what changed, what the maker saw afterwards and what that made them change next. Send the piece back with everything found so far and what has to stay, or give both to a fresh maker. Something only has to stay if somebody has looked at just that, or else you fix a fault in place.
 
 ## Looking
 
@@ -105,13 +115,13 @@ You can only judge what you see, so look all the time, the way somebody sitting 
 - Keep a few fixed places to look from, to compare one round with the next, and choose the others by what you haven't seen: from below, from behind, from inside, as near as anybody will come.
 - Hold the light still while you turn the thing, then hold the thing still while a lamp travels over it. The first shows the form, the second every lump and pinch in it.
 - Play what moves at its true speed, loop the few seconds around whatever looks doubtful, and stop it between the poses.
-- Put it beside the reference from the same side and at the same size, one part at a time, until that part fills both pictures.
+- Put it beside the reference from the same side and at the same size, both as grey clay, one part at a time, until that part fills both pictures. An outline that fits says nothing yet about the forms inside it or how deep they are.
 
 ## References
 
 Anything that settles something is a reference, and you go for one whenever you catch yourself guessing, at any question and any depth.
 
-- **The design from all sides.** Front, both sides, back, above and three-quarters at one scale, then every part from close by and from several angles, then the same views in bare grey clay. Where nothing real shows them, an image tool can draw them from the design, and a video tool can turn key pictures into film that shows it turning or acting.
+- **The design from all sides.** Front, both sides, back, above and three-quarters at one scale, then every part from close by and from several angles, then the same views in bare grey clay. Where nothing real shows them, have an image tool draw them from the design, all at once in the beginning and one by one while you work, whenever you turn a part to a side that nothing shows. [How to get that very side](references/tools.md#image-and-video-tools). A video tool can turn key pictures into film that shows it turning or acting.
 - **The real things behind it.** Even what never lived is made of things that did. The postman needs the withers and hocks of a moose, the hang of a heavy coat and the jib, cable and hook of a crane, in photographs, and in films for weight and timing.
 - **What's underneath and how it's made.** Anatomy, sections, plans, exploded drawings.
 - **Measured things.** Sizes, scans, depth, samples of a material under a moving light.
@@ -142,7 +152,7 @@ What runs across many parts, such as fur, scales, a pattern or a crack, belongs 
 
 If you can start other agents, work as a swarm, and put several on every piece that matters. Choose capable models, since most of the work is judging.
 
-- **Makers** who try different ways, each in a file and a running program of their own.
+- **Makers** who try different ways, each in a file and a running program of their own. What's sculpted, all of them sculpt, each in their own way.
 - **Watchers** who only look and say what they see.
 - **One who decides** and holds the piece. They take the best version and may build another's good idea into it. A mean of two versions has the strength of neither. Only one hand works on a surface at a time.
 - **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it.
@@ -177,7 +187,7 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     sent back for    "the tongue looks like rubber", on hook-05, not looked at again yet
     unchecked again  nothing
 
-- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked is what this page says for such a thing. Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows.
+- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked follows from [how the real one came about](#sculpted-modelled-or-grown). Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows. If they have no image tool, draw what they ask for.
 - **To hand over work, send the card itself.** Its text, as it stands at that moment, is in the message whenever a maker begins or goes on, and the message says to do what's on it until it's done.
 - **Whenever the question changes, whoever leads puts a new order on the card,** for the whole as well. When fresh eyes let a question pass, that's the next one, as far as the piece goes by itself. When an earlier answer turns out wrong, it's that question again, and anybody can ask for that, because they all have the whole map. If no fresh eyes can be had, the card asks for [the second look of your own](#how-it-begins-goes-on-and-ends) instead, and says that only its maker has seen it.
 - **If you're alone, you write it and then work from it** as if somebody else had. If your program keeps a list of tasks for you, the question on the card is the one you're doing. Open the card again whenever a question is settled, after a break, and before you say that anything is finished.

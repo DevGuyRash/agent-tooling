@@ -22,7 +22,7 @@ It's one guide, [Game Assets](skills/game-assets/SKILL.md), and it's the same fo
 | --- | --- | --- |
 | 1 | **Intent** | What is it for? |
 | 2 | **References** | What settles how it looks and how it's made? |
-| 3 | **Big forms** | Do the masses work, bare and in clay? |
+| 3 | **Big forms** | Do the masses work, bare and in clay? Whatever is sculpted is sculpted from here on |
 | 4 | **Parts** | How is each one built? |
 | 5 | **Joining** | Is it one thing? |
 | 6 | **Working mesh** | Can it bend, open and do its job? |
