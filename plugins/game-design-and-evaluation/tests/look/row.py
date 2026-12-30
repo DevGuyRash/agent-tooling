@@ -9,7 +9,7 @@ import picture
 COLOURS = dict(blue=(0, 0, 1), green=(0, 1, 0), purple=(1, 0, 1), red=(1, 0, 0), yellow=(1, 1, 0))
 
 sheet = picture.load(sys.argv[-2])[..., :3]
-top = 0
+top = int((sheet[:, :4].max((1, 2)) > 0.2).argmax())  # what to do next stands over them, on black
 for row in range(int(sys.argv[-1])):
     found, across = [], 4 if row else 2
     side = sheet.shape[1] // across

@@ -81,6 +81,13 @@ class Hands(unittest.TestCase):
 
     def test_the_very_edge_can_be_pulled(self):
         self.assertGreater(self.told["edge"], 0.003)
+        for brush, far in self.told["past the edge"].items():
+            self.assertAlmostEqual(far, 0.018, delta=0.002, msg=f"{brush} has to go on where the clay ends")
+
+    def test_a_pull_that_hardly_arrived_says_how_far_it_was_drawn(self):
+        self.assertEqual(self.told["masked"]["note"], "drew 2.0 cm, 0 m arrived. A mask covers that place")
+        self.assertGreater(self.told["weak"]["moved"], 0.001)
+        self.assertNotIn("note", self.told["weak"], "that was asked for")
 
     def test_both_sides_at_once(self):
         right, left = self.told["mirrored"]

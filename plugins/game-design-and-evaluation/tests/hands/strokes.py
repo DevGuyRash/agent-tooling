@@ -315,6 +315,16 @@ def work():
 
     told["edge"] = clay.stroke("Grab", [pixel(0.0502, 0), pixel(0.044, 0)], 0.02, 1.0)["moved"]
     clay.undo()
+    told["past the edge"] = {}
+    for brush in ("Grab", "Snake Hook"):
+        told["past the edge"][brush] = clay.stroke(brush, [pixel(0.04, 0), pixel(0.058, 0)], 0.02, 1.0)["moved"]
+        clay.undo()
+    mask = clay.thing.data.attributes.new(".sculpt_mask", "FLOAT", "POINT")
+    mask.data.foreach_set("value", np.ones(len(mask.data), np.float32))
+    told["masked"] = clay.stroke("Grab", [pixel(0, 0), pixel(0.02, 0)], 0.02, 1.0)
+    clay.undo()  # which takes the mask away as well
+    told["weak"] = clay.stroke("Grab", [pixel(0, 0), pixel(0.02, 0)], 0.02, 0.2)
+    clay.undo()
     clay.mirror = "X"
     clay.stroke("Draw", [pixel(0.02, 0)], 0.01)
     where, _ = changed(before)

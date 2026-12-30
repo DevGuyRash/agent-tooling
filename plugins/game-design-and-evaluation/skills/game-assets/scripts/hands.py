@@ -155,8 +155,6 @@ class Version:
 
     def to(self, now):
         """Where and how far things moved until they were as they are now, or None where all is the same."""
-        import measure
-
         found, new, gone = [], [], []
         for name in self.other(now):
             was, is_ = self.parts.get(name), now.parts.get(name)
@@ -181,20 +179,19 @@ class Version:
         gaps = np.flatnonzero(steps[1:] > 1.6 * steps[:-1] + 0.02 * size)
         reach = float(steps[gaps[0]] if len(gaps) else steps[-1])  # as far as it goes on without a gap, so that the other side of something mirrored counts by itself
         low, high = spots[away <= reach].min(0), spots[away <= reach].max(0)
-        length = lambda value: measure.length(float(value) * measure.unit())  # noqa: E731
         fine = max(0, 3 - math.floor(math.log10(size)))
         place = lambda spot: "(" + ", ".join(f"{round(float(v), fine) + 0:g}" for v in spot) + ")"  # noqa: E731
         some = lambda names: ", ".join(names[:6]) + f" and {len(names) - 6} more" * (len(names) > 6)  # noqa: E731
         before, said = self.name == "before", []
         if name not in new + gone:
             stretch = float(np.linalg.norm(high - low))
-            words = f"{'since the last look' if before else f'against {self.name}'} {name if len(now.parts) > 1 else 'it'} {'moved' if before else 'differs'} by up to {length(most)}, most at {place(spot)}"
-            said.append(words + f", over a stretch of {length(stretch)}" * (stretch > size / 1000))
+            words = f"{'since the last look' if before else f'against {self.name}'} {name if len(now.parts) > 1 else 'it'} {'moved' if before else 'differs'} by up to {_length(most)}, most at {place(spot)}"
+            said.append(words + f", over a stretch of {_length(stretch)}" * (stretch > size / 1000))
             rest = (far > most * 0.1) & (np.linalg.norm(at - spot, axis=1) > reach)
             if rest.any():
                 there = np.flatnonzero(rest)[far[rest].argmax()]
-                said.append(f"apart from that by up to {length(far[there])} at {place(at[there])}")
-        if others := [f"{one} by up to {length(ways.max())} at {place(spots[ways.argmax()])}" for one, spots, ways in found if one not in [name, *new, *gone]]:
+                said.append(f"apart from that by up to {_length(far[there])} at {place(at[there])}")
+        if others := [f"{one} by up to {_length(ways.max())} at {place(spots[ways.argmax()])}" for one, spots, ways in found if one not in [name, *new, *gone]]:
             said.append(f"{'also moved' if said else 'moved'}: {some(others)}")
         if new:
             said.append(f"{'new since the last look' if before else f'not there in {self.name}'}: {some(new)}")
@@ -726,7 +723,8 @@ class Clay:
     def beyond(self, axes, spots, tall):
         """Another way to look at a place, from far enough round to tell how high it stands."""
         round_, up = math.degrees(math.atan2(axes[2][0], -axes[2][1])), math.degrees(math.asin(np.clip(axes[2][2], -1, 1)))
-        return self.open([_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90], spots, tall)
+        ways = [_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90]
+        return self.open([way for way in ways if way[2] @ axes[2] < math.cos(math.radians(45))], spots, tall)  # from high up, going round changes little
 
     def says(self, seen, tiles, hidden, moved):
         """What's new in this look and could change what its maker does, and nothing where nothing is. What would always read the same comes with the first look and then with every eighth."""
@@ -916,9 +914,12 @@ class Clay:
             for name, value in settings.items():
                 setattr(tool, name, value)
             path = _along(places, max(dots * tool.spacing / 100, 1), np.array(press) * _eased(tool))
-            stroke = [dict(name="", is_start=i == 0, location=(0, 0, 0), mouse=(x, y), mouse_event=(x, y), pressure=hard, size=size, x_tilt=0, y_tilt=0, time=i * 0.02) for i, (x, y, hard) in enumerate(path)]
+            held = _holds(tool)
+            start = self.struck(ends[0] + inward[0] * axes[0] + inward[1] * axes[1], axes) if held else None
+            taken = self.thing.matrix_world.inverted() @ Vector(landed if start is None else start)
+            stroke = [dict(name="", is_start=i == 0, location=taken, mouse=(x, y), mouse_event=(x, y), pressure=hard, size=size, x_tilt=0, y_tilt=0, time=i * 0.02) for i, (x, y, hard) in enumerate(path)]
             with self.here():
-                bpy.ops.sculpt.brush_stroke("EXEC_DEFAULT", stroke=stroke, mode="INVERT" if invert else "NORMAL", override_location=True)
+                bpy.ops.sculpt.brush_stroke("EXEC_DEFAULT", stroke=stroke, mode="INVERT" if invert else "NORMAL", override_location=not held)
                 bpy.ops.ed.undo_push(message=brush)
             self.steps += 1
             self.unseen, self.worked = None, axes
@@ -927,7 +928,19 @@ class Clay:
                 setattr(tool, name, value)
         self.points = self.read()
         self.redraw()
-        return dict(brush=brush, landed=_short(landed) if landed is not ends[0] else None, **self.moved(before, sides, ends, axes, wide, landed))
+        said = self.moved(before, sides, ends, axes, wide, landed)
+        drawn, hard = float(np.linalg.norm(ends[-1] - ends[0])), min(1, self.strength if strength is None else strength)
+        if held and said["moved"] is not None and said["moved"] < drawn * hard / 2:
+            said["note"] = "; ".join([f"drew {_length(drawn)}, {_length(said['moved'])} arrived" + self.masked(before, landed, wide), *filter(None, [said.get("note")])])
+        return dict(brush=brush, landed=_short(landed) if landed is not ends[0] else None, **said)
+
+    def masked(self, before, landed, wide):
+        """Says so where a mask holds the clay back."""
+        mask = self.thing.data.attributes.get(".sculpt_mask")
+        if mask is None or before is None or len(mask.data) != len(before):
+            return ""
+        near = np.linalg.norm(before - landed, axis=1) < wide / 2
+        return ". A mask covers that place" if near.any() and np.array([mask.data[i].value for i in np.flatnonzero(near)]).mean() > 0.5 else ""
 
     def found(self, places):
         """The view of the last picture in whose clay these places lie, and where they are in the 3D view, from its bottom left."""
@@ -952,7 +965,7 @@ class Clay:
         if place is not None and (not len(near) or (place - start) @ axes[2] > flat[near, 2].max() + wide / 4):  # in the middle of a large face
             return place, (0, 0)
         if not len(near) and (nearest := float(off.min(initial=math.inf))) < wide / 2:
-            near = np.flatnonzero(off <= nearest * 1.01)
+            near = np.flatnonzero(off <= nearest + wide * 0.15)
         if not len(near):
             return None, (0, 0)
         round_ = np.sort(np.arctan2(flat[near, 1], flat[near, 0]))
@@ -1137,6 +1150,13 @@ def _ends(places):
     return places.min(0), places.max(0)
 
 
+def _length(value):
+    """A length of the scene in words."""
+    import measure
+
+    return measure.length(float(value) * measure.unit())
+
+
 def _short(place):
     return [float(f"{v:.4g}") for v in place]
 
@@ -1246,6 +1266,12 @@ def _eased(tool):
     share = min(1, tool.spacing / 50)
     kind = getattr(tool, "sculpt_brush_type", None) or getattr(tool, "sculpt_tool", "")
     return (1 + share) / 2 if kind in ("FILL", "SCRAPE", "FLATTEN", "PLANE", "NUDGE") else share
+
+
+def _holds(tool):
+    """Whether a brush keeps hold of what it took at the start. Such a one goes on when it leaves the clay, and any other has to find the clay under every place."""
+    kind = tool.sculpt_brush_type if hasattr(tool, "sculpt_brush_type") else tool.sculpt_tool  # its name before Blender 5
+    return kind in ("GRAB", "ELASTIC_DEFORM", "SNAKE_HOOK", "THUMB", "ROTATE", "POSE", "BOUNDARY") or kind == "CLOTH" and tool.cloth_deform_type == "GRAB"
 
 
 def _along(places, step, press):
