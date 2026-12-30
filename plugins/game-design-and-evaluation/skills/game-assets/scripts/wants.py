@@ -71,14 +71,14 @@ BESIDE = (
     f"{TURNED}. Put the biggest thing right before you go on"
 )
 EYES = (
-    "NOW YOUR EYES, because no number sees this. The picture's top rows are pairs, what it should look like and then the model, in bare grey to show its shape. "
+    "NOW YOUR EYES, because no number sees this. The picture's top rows hold what it should look like and then the model, in bare grey to show its shape. "
     "Is every form there too, down to a face's lids, lips, nostrils and ears? Paint only fakes them, and falls apart from the side and in any other light. Build what's missing before anything else"
 )
 OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"
 OTHER = "{sheet} shows three sides of something, but only {front:.0%} of the front and {side:.0%} of the side match this model, so it's taken for a drawing of something else. If it is this one, the model is far off: --sides {file} shows where"
 INSIDE = (
     "Outlines that agree say nothing about the forms inside them, and one side says nothing about how deep it is. Compare the first two pictures of every row for those, "
-    "form by form, and come closer with --near. Grey clay beside grey clay shows most, so have a coloured picture redrawn that way if you can"
+    "form by form, and come closer with --near. Grey clay beside grey clay shows most, so have a coloured picture redrawn that way if you can, and go by the first one wherever the two differ"
 )
 CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
 SIDES = (

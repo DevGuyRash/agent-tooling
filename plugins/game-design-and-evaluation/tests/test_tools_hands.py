@@ -135,6 +135,31 @@ class Hands(unittest.TestCase):
         self.assertLess(math.dist(self.told["from there"], (half, -half, 0)), 0.002)
         self.assertIn("only front, quarter, side, above", self.told["no such"])
 
+    def test_a_reference_asked_for_by_name_comes_upright_and_no_other(self):
+        self.assertEqual(self.told["held askew"], ["turned, from just there"])
+        across, up, _, _ = self.told["askew mark"]
+        self.assertAlmostEqual(across, 0.02 / (1 - 0.043) / 0.11, delta=0.006)
+        self.assertAlmostEqual(up, 0.015 / (1 - 0.043) / 0.11, delta=0.006)
+
+    def test_a_picture_is_never_written_over_another_file(self):
+        self.assertIn("is a reference, and it stays as it is", self.told["over a reference"])
+        self.assertIn("has to be a .png", self.told["over a file"])
+        self.assertTrue(self.told["reference kept"])
+
+    def test_only_what_is_being_sculpted_is_ever_changed(self):
+        for said in self.told["not the one"]:
+            self.assertIn("Root isn't what's being sculpted any more, so nothing was done", said or "nothing")
+        self.assertEqual(self.told["left alone"], [0, True, "OBJECT"])
+        self.assertIn("Lid is scaled by [1.0, 1.0, 2.0]", self.told["scaled"])
+
+    def test_only_its_own_strokes_are_taken_back(self):
+        self.assertIn("something else has changed Root", self.told["somebody else's"])
+        self.assertIn("can be taken back", self.told["undo nothing"])
+
+    def test_a_large_flat_face_is_hit_too(self):
+        self.assertIsNotNone(self.told["large faces"])
+        self.assertAlmostEqual(self.told["large faces"][1], -0.09, delta=0.001)
+
     def test_the_clay_can_be_alone(self):
         self.assertEqual(self.told["alone"], [False, False])
 

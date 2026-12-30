@@ -13,6 +13,7 @@ sys.path.insert(0, str(KIT))
 sys.dont_write_bytecode = True
 bpy.context.preferences.use_preferences_save = False
 bpy.context.preferences.view.show_splash = False
+bpy.context.preferences.filepaths.temporary_directory = str(OUT)  # or closing it would write over somebody's quit.blend
 R, TALL = 0.05, 0.12  # metres: how large the ball is and how much a picture shows from top to bottom
 told = {}
 
@@ -118,6 +119,23 @@ def beside(clay):
     told["from there"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
     told["no such"] = refused(clay.look, str(OUT / "named.png"), "back")
+    kept = (OUT / "front.png").read_bytes()
+    told["over a reference"] = refused(clay.look, str(OUT / "front.png"), "front")
+    told["over a file"] = refused(clay.look, str(OUT / "measured.json"), "front")
+    told["reference kept"] = (OUT / "front.png").read_bytes() == kept
+    # One held upside down, and one from the same side that shows it larger.
+    turned = np.radians(180)
+    s, c, front = np.sin(turned), np.cos(turned), views["front"]
+    drawn("turned.png", 400, 300, (200 - 2000 * X / (1 + Y), 150 + 2000 * Z / (1 + Y)))
+    drawn("larger.png", 400, 300)
+    rolled = [(c, 0, -s), (-s, 0, -c), (0, 1, 0)]
+    more = dict(turned=dict(front, art=str(OUT / "turned.png"), rotation=rolled), larger=dict(front, art=str(OUT / "larger.png"), focal_px=4000))
+    (OUT / "more").mkdir()
+    (OUT / "more" / "measured.json").write_text(json.dumps(dict(views=more, points={})), encoding="utf-8")
+    clay.like(str(OUT / "more" / "measured.json"))
+    told["held askew"] = clay.look(str(OUT / "askew.png"), "turned", at=(0, 0, 0), tall=0.11)["beside"]
+    left, top, wide, high = clay.tiles[0]["boxes"][0]
+    told["askew mark"] = where("askew.png", (left - wide - 4, top, wide, high), "red")
 
 
 def refused(what, *args, **how):
@@ -131,8 +149,8 @@ def refused(what, *args, **how):
 def work():
     import hands
 
-    home = bpy.context.preferences.filepaths.temporary_directory, bpy.context.window_manager.windows[0].screen
-    area = max((a for a in home[1].areas if a.type == "VIEW_3D"), key=lambda a: a.width * a.height)
+    screen = bpy.context.window_manager.windows[0].screen
+    area = max((a for a in screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width * a.height)
     space = area.spaces.active
     shown = lambda: [space.show_region_header, space.show_region_ui, space.overlay.show_overlays, space.shading.type, space.shading.light]  # noqa: E731
     for ob in list(bpy.data.objects):
@@ -188,13 +206,34 @@ def work():
     clay.fine(None)
     told["fine undone"] = len(points())
 
+    def pushed():
+        points_ = points()
+        points_[0] += 0.001
+        bpy.data.objects["Root"].data.vertices.foreach_set("co", points_.ravel())
+
+    clay.stroke("Draw", [pixel(0, 0)], 0.01)
+    pushed()
+    told["somebody else's"] = refused(clay.undo)
+    told["undo nothing"] = refused(clay.undo, -1)
+
     told["two views"] = refused(clay.stroke, "Draw", [pixel(0, 0), tuple(edge + 50 for edge in clay.tiles[1]["boxes"][0][:2])], 0.01)
     told["no brush"] = refused(clay.stroke, "Clay Stripes", [pixel(0, 0)], 0.01)
     with clay.here():
         bpy.ops.object.mode_set(mode="OBJECT")
         bpy.ops.mesh.primitive_cube_add(size=0.02, location=(0, -0.08, 0))
         bpy.context.object.name = "Lid"
+    old, root = clay, points()
+    told["scaled"] = None
+    bpy.data.objects["Lid"].scale = 1, 1, 2
+    told["scaled"] = refused(hands.on, "Lid")
+    bpy.data.objects["Lid"].scale = 1, 1, 1
+    bpy.data.objects["Lid"].data.use_mirror_x = True
+    hands.on("Lid").look(str(OUT / "other.png"), (0, 0), at=(0, -0.09, 0), tall=0.05)
+    left, top, wide, high = hands.on("Lid").tiles[0]["boxes"][0]
+    told["not the one"] = [refused(old.stroke, "Draw", [pixel(0, 0)], 0.01), refused(old.undo), refused(old.look, str(OUT / "old.png")), refused(old.fine, 0.001)]
+    told["large faces"] = hands.on("Lid").stroke("Draw", [(left + wide / 2, top + high / 2)], 0.018)["landed"]
     clay = hands.on("Root")
+    told["left alone"] = [float(np.abs(points() - root).max()), bpy.data.objects["Lid"].data.use_mirror_x, bpy.data.objects["Lid"].mode]
     seen, pixel = front("lid.png")
     told["in front"] = refused(clay.stroke, "Draw", [pixel(0, 0)], 0.01)
     told["beside it"] = clay.stroke("Draw", [pixel(0.03, 0)], 0.01)["moved"]

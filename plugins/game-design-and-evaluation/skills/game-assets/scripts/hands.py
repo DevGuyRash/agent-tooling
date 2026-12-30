@@ -62,8 +62,11 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 import numpy as np
 
+MIRRORS = "use_mirror_x", "use_mirror_y", "use_mirror_z"
+SHARED = "size", "strength", "use_unified_size", "use_unified_strength"
 FILE = "brushes/essentials_brushes-mesh_sculpt.blend"
-WIDE = 2000  # the most pixels a picture has across
+WIDE, HIGH = 2000, 2600  # the most pixels a picture has across, and about as many as it has from top to bottom
+MOST, LINE = 12, 22  # how many views fit on one picture, and the pixels above each that say what it is
 NEAR = 30  # degrees: a reference from farther round than that shows another side
 SHOWN = "show_region_ui", "show_region_toolbar", "show_region_header", "show_region_tool_header", "show_region_asset_shelf", "show_gizmo"
 SHADED = "type", "light", "studio_light", "color_type", "single_color", "show_cavity", "show_shadows", "show_xray", "use_world_space_lighting", "studiolight_rotate_z"
@@ -96,8 +99,12 @@ def on(name, mirror=""):
         raise ValueError(f"there's no mesh called {name}, only {', '.join(ob.name for ob in bpy.data.objects if ob.type == 'MESH')[:300] or 'nothing'}")
     if bpy.app.background:
         raise RuntimeError("brushes need a Blender with a window. On a machine without a screen it can stand on a virtual one")
+    if min(abs(v) for v in thing.scale) < 0.99 * max(abs(v) for v in thing.scale):
+        raise ValueError(f"{name} is scaled by {_short(thing.scale)}, and a brush would work as unevenly. Apply its scale first, with bpy.ops.object.transform_apply(location=False, rotation=False)")
     held = HELD.get(name)
-    if held is None or thing.mode != "SCULPT" or held.window()[0].view_layer.objects.active != thing:
+    if held is None or not held.mine():
+        for other in [one for one in HELD.values() if one is not held]:
+            other.done()  # only one can be sculpted at a time, and it gets its own view back
         held = HELD[name] = Clay(thing, mirror, held)
     held.mirror = mirror or held.mirror
     return held
@@ -108,13 +115,17 @@ class Clay:
         self.name, self.mirror, self.views, self.tiles, self.brush, self.steps = thing.name, mirror, [(0, 0)], [], None, 0
         self.file, self.own = (held.file, held.own) if held else (None, {})  # what sight.py wrote, and the references that were named one by one
         self.unseen, self.said = None, None  # the sides nobody has looked at since the last stroke, and the card as it was last told
+        self.area = held.area if held else None
         area, _, space = self.window()[1:]
+        self.area = area.as_pointer()  # the same one from now on, however many are opened
         look, over = space.shading, space.overlay
         self.before = [(on, name, _plain(getattr(on, name))) for on, names in ((space, SHOWN), (look, SHADED), (over, ("show_overlays",)), (bpy.context.tool_settings.sculpt, ("show_brush",)))
                        for name in names if hasattr(on, name)]
+        self.chosen = [ob.name for ob in bpy.context.view_layer.objects if ob.select_get()], getattr(bpy.context.view_layer.objects.active, "name", None)
+        self.kept = [(name, getattr(thing.data, name)) for name in MIRRORS], [(name, getattr(self.shared(), name)) for name in SHARED]
         self.stood = (space.region_3d.view_matrix.copy(), space.region_3d.view_perspective, space.region_3d.view_distance)
         if held:  # it left sculpt mode without done(), so what it was like before is still to be put back
-            self.before, self.stood = held.before, held.stood
+            self.before, self.stood, self.kept, self.chosen = held.before, held.stood, held.kept, held.chosen
         with self.here():
             if bpy.context.mode != "OBJECT":
                 bpy.ops.object.mode_set(mode="OBJECT")
@@ -141,8 +152,21 @@ class Clay:
         found = [(area.width * area.height, window, area) for window in bpy.context.window_manager.windows for area in window.screen.areas if area.type == "VIEW_3D"]
         if not found:
             raise RuntimeError("no 3D view is open in this Blender")
-        _, window, area = max(found, key=lambda one: one[0])
+        _, window, area = max(found, key=lambda one: (one[2].as_pointer() == self.area, one[0]))
         return window, area, next(region for region in area.regions if region.type == "WINDOW"), area.spaces.active
+
+    def mine(self):
+        """Whether this still is what's being sculpted, and the brushes would work on it and on nothing else."""
+        thing = bpy.data.objects.get(self.name)
+        return HELD.get(self.name) is self and thing is not None and thing.mode == "SCULPT" and self.window()[0].view_layer.objects.active == thing
+
+    def ready(self):
+        if not self.mine():
+            raise RuntimeError(f"{self.name} isn't what's being sculpted any more, so nothing was done. Take it up again with hands.on(\"{self.name}\")")
+
+    def shared(self):
+        """The size and strength that all brushes go by."""
+        return getattr(bpy.context.tool_settings.sculpt, "unified_paint_settings", None) or bpy.context.tool_settings.unified_paint_settings
 
     def here(self):
         window, area, region, space = self.window()
@@ -196,7 +220,7 @@ class Clay:
         path = Path(picture).absolute()
         if path.suffix.lower() == ".json":
             if not look.pictures(path):
-                raise ValueError(f"{path} isn't what sight.py wrote, or a picture it was measured in is gone")
+                raise ValueError(f"{path} isn't what sight.py wrote")
             self.file = str(path)
             return
         if side is None or (at is None) != (tall is None):
@@ -214,25 +238,30 @@ class Clay:
         self.own[path.stem] = dict(art=str(path), crop=crop, side=side, at=at, tall=tall, high=float(high - low), pixel=middle)
 
     def references(self):
-        """The camera of each reference there is, by its name."""
+        """The camera of each reference there is, by its name, and what to say of those that are gone."""
         import look
         import measure
         import views
 
         file = self.file or bpy.data.filepath and look.measured(Path(bpy.data.filepath))
         found = dict(views.load(file)) if file else {}
+        gone = [f"{found.pop(name).art}, from {Path(file).name}, isn't there any more" for name in [name for name, eye in found.items() if not os.path.isfile(eye.art)]]
         for eye in found.values():  # it's in metres, and a scene can count in something else
             eye.shift = eye.shift / measure.unit()
         for name, own in self.own.items():
             at, tall = own["at"], own["tall"]
-            if tall is None:  # the whole thing, so it's as tall as the clay is now
-                at, (_, tall, _) = self.reach(_facing(own["side"]))
+            if tall is None:  # the whole thing, so it's as tall as all that stands there now
+                at, (_, tall, _) = self.reach(_facing(own["side"]), whole=True)
             found[name] = views.straight(own["art"], own["crop"], own["side"], at, own["high"] / tall, own["pixel"])
-        return found
+        return found, gone
 
-    def reach(self, axes):
-        """The middle of the thing as seen this way, and how far it goes from side to side, from top to bottom and in depth."""
-        points = self.points if self.points is not None else np.array([self.thing.matrix_world @ Vector(corner) for corner in self.thing.bound_box])
+    def others(self):
+        return [ob for ob in self.window()[0].view_layer.objects if ob.type == "MESH" and ob.name != self.name and ob.visible_get()]
+
+    def reach(self, axes, whole=False):
+        """The middle of the thing as seen this way, and how far it goes from side to side, from top to bottom and in depth. whole: with all other meshes that show."""
+        corners = lambda ob: np.array([ob.matrix_world @ Vector(corner) for corner in ob.bound_box])  # noqa: E731
+        points = np.concatenate([self.points if self.points is not None else corners(self.thing), *(corners(ob) for ob in (self.others() if whole else ()))])
         flat = points @ axes.T
         low, high = flat.min(0), flat.max(0)
         return (low + high) / 2 @ axes, np.maximum(high - low, 1e-6)
@@ -264,25 +293,32 @@ class Clay:
 
     def look(self, path, *views, at=None, tall=None, alone=False):
         """A picture of all these views, or of the same as last time, each beside the reference from there and in a second light, unless the clay is to be alone."""
+        import picture
         from views import SIDES
 
+        self.ready()
+        if len(views) > MOST:
+            raise ValueError(f"{len(views)} views are too many for one picture. Take {MOST} at most")
         if views or at or tall:
             self.views, self.framed = list(views) or self.views, (at, tall)
         at, tall = getattr(self, "framed", (None, None))
         self.clear()
-        self.points, seen = self.read(), self.references()
+        self.points, (seen, gone) = self.read(), self.references()
+        path = _free(path, [eye.art for eye in seen.values()])
         tiles, shots, ways = [], [], []
         for view in self.views:
             if isinstance(view, str) and view not in seen:
                 raise ValueError(f"no reference is called {view}, only {', '.join(seen) or 'those that like() is told of, and there are none'}")
-            axes = seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float)) if isinstance(view, str) else _facing(view)
+            axes = _upright(seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float))) if isinstance(view, str) else _facing(view)
             ways.append(axes[2])
             middle, high, wide = self.turn(axes, at, tall)
             shot, like, said = [self.shot()], None, None
             if not alone:
                 shot.append(self.grazed())
-                like, said = _nearest(seen, axes, middle, high, wide) if seen else (None, "no reference yet. like() takes one")
-            tiles.append(dict(view=view, eye=self.eye(), said=said, like=like, middle=middle, tall=high, share=wide * shot[0].shape[0] / high / shot[0].shape[1], boxes=[]))
+                like, said = _nearest({view: seen[view]} if isinstance(view, str) else seen, axes, middle, high, wide) if seen else (None, "no reference yet. like() takes one")
+                if like and self.own.get(like[0], {"tall": 0})["tall"] is None and self.others():
+                    said += ", as large as all meshes that show are together"
+            tiles.append(dict(view=view, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, share=wide * shot[0].shape[0] / high / shot[0].shape[1], boxes=[]))
             shots.append(shot)
         share = min(1, max(tile["share"] for tile in tiles))  # nothing stands to the sides of that, so it's left out
         tall, whole = shots[0][0].shape[:2]
@@ -291,29 +327,37 @@ class Clay:
         group = lead + len(shots[0])
         across = group * min(len(tiles), max(1, round(math.sqrt(len(tiles) * tall / cut / group * 1.3))))
         wide = min(cut, WIDE // across)
+        down = math.ceil(len(tiles) * group / across)
+        wide = max(1, round(wide * min(1, HIGH / (down * tall * wide / cut))))
         high = max(1, round(tall * wide / cut))
-        sheet = np.zeros((math.ceil(len(tiles) * group / across) * (high + 4) - 4, across * (wide + 4) - 4, 4), np.float32)
+        sheet = np.zeros((down * (high + LINE + 4) - 4, across * (wide + 4) - 4, 4), np.float32)
         sheet[..., 3] = 1
         for i, (tile, shot) in enumerate(zip(tiles, shots)):
             tile["share"] = cut / whole
             rows = [_small(one[:, (whole - cut) // 2 :][:, :cut], wide, high) for one in shot]
+            names = [tile["view"] if isinstance(tile["view"], str) else "{:g}, {:g}".format(*tile["view"])]
+            names += ["the same, light grazing it"] * (len(rows) > 1)
             if lead:
-                rows.insert(0, _shown(tile["like"][1], tile["middle"], tile["tall"], wide, high) if tile["like"] else None)
-            for k, one in enumerate(rows, i * group):
-                down, along = k // across * (high + 4), k % across * (wide + 4)
+                rows.insert(0, _shown(tile["like"][1], tile["axes"], tile["middle"], tile["tall"], wide, high) if tile["like"] else None)
+                names.insert(0, "reference: " + tile["like"][0] if tile["like"] else "no reference from here")
+            for k, (one, name) in enumerate(zip(rows, names), i * group):
+                down, along = k // across * (high + LINE + 4), k % across * (wide + 4)
+                sheet[down:, along:][:LINE, :wide] = picture.caption(name, wide, LINE)
                 if one is not None:
-                    sheet[down:, along:][:high, :wide] = one
+                    sheet[down + LINE :, along:][:high, :wide] = one
                 if k >= i * group + lead:
-                    tile["boxes"].append((along, down, wide, high))
-        self.tiles = tiles
+                    tile["boxes"].append((along, down + LINE, wide, high))
         _write(sheet, path)
+        self.tiles = tiles
         told = {"picture": path, "size": [sheet.shape[1], sheet.shape[0]], "views": [tile["view"] if isinstance(tile["view"], str) else list(tile["view"]) for tile in tiles], "points": len(self.points) if self.points is not None else None}
         self.unseen = [side for side in (SIDES if self.unseen is None else self.unseen) if all(SIDES[side] @ way < math.cos(math.radians(ROUND)) for way in ways)]
         if self.unseen and self.steps:
             told["not looked at since the last stroke"] = "from " + ", ".join(self.unseen)
+        if not bpy.context.window and any(getattr(self.window()[3], name, False) for name in SHOWN):
+            told["note"] = "Blender's own panels lie over the clay, because this call also opened the file. In the next one they're gone"
         if alone:
             return told
-        return dict(told, beside=[tile["said"] for tile in tiles], **self.card())
+        return dict(told, beside=[tile["said"] for tile in tiles] + gone, **self.card())
 
     def card(self):
         """What the card beside the open file says of the piece, in full once and then only which question is open, until somebody writes on it."""
@@ -346,7 +390,7 @@ class Clay:
         return pixels.reshape(high, across, 4)[low:top, left:right][::-1]
 
     def grazed(self):
-        """The same view in a light that comes along with it and lies so low over the surface that every lump and ridge shows."""
+        """The same view in a light that comes along with it and lies so low over the surface that ridges show which the soft one hides."""
         look = self.window()[3].shading
         kept = look.light, look.studio_light
         look.light = "MATCAP"
@@ -376,12 +420,13 @@ class Clay:
             try:
                 did = self.stroke(brush, places, wide, strength, **settings)
                 said.append(f"{i} {brush}: moved {did['moved']}{', ' * ('note' in did)}{did.get('note', '')}")
-            except ValueError as error:
+            except (ValueError, RuntimeError, AttributeError, TypeError) as error:
                 said.append(f"{i} {brush}: {error}")
         return said
 
     def stroke(self, brush, places, wide, strength=None, invert=False, press=1, **settings):
         """One stroke through places in the last picture."""
+        self.ready()
         tile, places = self.found(places)
         _, _, region, space = self.window()
         eye = space.region_3d
@@ -400,16 +445,16 @@ class Clay:
         self.clear_of(landed, axes)
         if self.brush != brush or (tool := bpy.context.tool_settings.sculpt.brush) is None or tool.name.split(".")[0] != brush.split(".")[0]:
             self.take(brush)
-        tool, sculpt = bpy.context.tool_settings.sculpt.brush, bpy.context.tool_settings.sculpt
-        shared = getattr(sculpt, "unified_paint_settings", None) or bpy.context.tool_settings.unified_paint_settings
+        tool = bpy.context.tool_settings.sculpt.brush
+        shared = self.shared()
         size = max(1, round(dots if bpy.app.version >= (5, 0) else dots / 2))  # it used to be from the middle to the edge
+        kept = {name: _plain(getattr(tool, name)) for name in ("size", "strength", "use_locked_size", *settings)}
         for one in shared, tool:
             one.size, one.strength = size, self.strength if strength is None else strength
         shared.use_unified_size = shared.use_unified_strength = True
         tool.use_locked_size = "VIEW"
         for axis in "xyz":
             setattr(self.thing.data, f"use_mirror_{axis}", axis.upper() in self.mirror.upper())
-        kept = {name: _plain(getattr(tool, name)) for name in settings}
         before, sides = self.points, self.faces() if self.finer() else None
         try:
             for name, value in settings.items():
@@ -426,7 +471,7 @@ class Clay:
                 setattr(tool, name, value)
         self.points = self.read()
         self.redraw()
-        return dict(brush=brush, landed=_short(landed), **self.moved(before, sides, ends, axes, wide, landed))
+        return dict(brush=brush, landed=_short(landed) if landed is not ends[0] else None, **self.moved(before, sides, ends, axes, wide, landed))
 
     def found(self, places):
         """The view of the last picture in whose clay these places lie, and where they are in the 3D view, from its bottom left."""
@@ -442,20 +487,31 @@ class Clay:
     def under(self, start, axes, wide):
         """The foremost point near a line of sight, and how far right and up a stroke has to begin to be sure to hit the clay, where that's the very edge of it."""
         if self.points is None:
-            return start, (0, 0)
+            place = self.struck(start, axes)
+            return start if place is None else place, (0, 0)
         flat = (self.points - start) @ axes.T
         off = np.hypot(flat[:, 0], flat[:, 1])
-        near = np.flatnonzero(off < max(wide * 0.15, off.min(initial=0) * 1.01 if off.min(initial=1) < wide / 2 else 0))
+        near = np.flatnonzero(off <= wide * 0.15)
+        if not len(near) and (place := self.struck(start, axes)) is not None:  # in the middle of a large face
+            return place, (0, 0)
+        if not len(near) and (nearest := float(off.min(initial=math.inf))) < wide / 2:
+            near = np.flatnonzero(off <= nearest * 1.01)
         if not len(near):
             return None, (0, 0)
         round_ = np.sort(np.arctan2(flat[near, 1], flat[near, 0]))
         edge = np.diff(np.append(round_, round_[0] + 2 * math.pi)).max() > 2.8  # nearly half of what's around it is empty
         return self.points[near[flat[near, 2].argmax()]], flat[near, :2].mean(0) if edge else (0, 0)
 
+    def struck(self, start, axes):
+        """Where a line of sight meets the surface, or None."""
+        thing = self.thing.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        far = 2 * max(self.thing.dimensions) + (Vector(start) - self.thing.matrix_world.translation).length
+        into = thing.matrix_world.inverted()
+        hit, place, _, _ = thing.ray_cast(into @ (Vector(start) + Vector(axes[2]) * far), (into.to_3x3() @ -Vector(axes[2])).normalized())
+        return np.array(thing.matrix_world @ place) if hit else None
+
     def clear_of(self, landed, axes):
         """Stops where something else lies in front, since the picture shows that and the brush would go through it."""
-        if self.points is None:
-            return
         with self.here():
             graph, shown = bpy.context.evaluated_depsgraph_get(), list(bpy.context.visible_objects)
         for ob in shown:
@@ -511,8 +567,13 @@ class Clay:
         return said
 
     def undo(self, times=1):
-        if times > self.steps:
-            raise ValueError(f"{self.steps} can be taken back, counting strokes and every time fine() went on or off")
+        self.ready()
+        most = min(self.steps, bpy.context.preferences.edit.undo_steps - 1)  # Blender forgets what's older than that
+        if not 1 <= times <= most:
+            raise ValueError(f"{most} can be taken back, counting strokes and every time fine() went on or off")
+        now = self.read()
+        if now is not None and (self.points is None or now.shape != self.points.shape or np.abs(now - self.points).max(initial=0) > 1e-7 * max(1, np.abs(now).max(initial=0))):
+            raise RuntimeError(f"something else has changed {self.name} since the last stroke, and that would be taken back first. So nothing was done")
         self.steps -= times
         for _ in range(times):
             with self.here():
@@ -525,6 +586,7 @@ class Clay:
 
     def fine(self, edge):
         """Dynamic topology: from now on clay under a brush is cut to edges of this length. None ends it."""
+        self.ready()
         if self.finer() != (edge is not None):
             with self.here():
                 bpy.ops.sculpt.dynamic_topology_toggle()
@@ -538,12 +600,24 @@ class Clay:
     def done(self):
         for on, name, value in self.before:  # before it leaves sculpt mode, because some of it is only there in it
             if bpy.context.window or _plain(getattr(on, name)) != value:
-                setattr(on, name, value)
-        with self.here():
-            bpy.ops.object.mode_set(mode="OBJECT")
-        eye = self.window()[3].region_3d
-        eye.view_matrix, eye.view_perspective, eye.view_distance = self.stood
+                with contextlib.suppress(AttributeError):  # somebody else may have left sculpt mode already
+                    setattr(on, name, value)
         HELD.pop(self.name, None)
+        for name, value in self.kept[1]:
+            setattr(self.shared(), name, value)
+        if self.name in bpy.data.objects:
+            for name, value in self.kept[0]:
+                setattr(self.thing.data, name, value)
+            if self.thing.mode == "SCULPT":
+                with bpy.context.temp_override(window=self.window()[0], active_object=self.thing, object=self.thing):
+                    bpy.ops.object.mode_set(mode="OBJECT")
+        layer = self.window()[0].view_layer
+        for ob in layer.objects:
+            ob.select_set(ob.name in self.chosen[0])
+        layer.objects.active = layer.objects.get(self.chosen[1] or "")
+        eye = self.window()[3].region_3d
+        matrix, eye.view_perspective, eye.view_distance = self.stood  # the distance first, because it moves the eye
+        eye.view_matrix = matrix
 
 
 def _plain(value):
@@ -561,6 +635,15 @@ def _facing(view):
     return np.stack([right, np.cross(toward, right), toward])
 
 
+def _upright(axes):
+    """The same direction, but level, however the camera was held. From nearly right above or below nothing is level, so there it stays."""
+    toward = axes[2]
+    if abs(toward[2]) > 0.98:
+        return axes
+    right = np.array([-toward[1], toward[0], 0]) / math.hypot(toward[0], toward[1])
+    return np.stack([right, np.cross(toward, right), toward])
+
+
 def _nearest(seen, axes, middle, tall, wide):
     """The reference that was taken from nearest to there and shows that place, as its name and camera, and what to say of it."""
     there = []
@@ -573,7 +656,7 @@ def _nearest(seen, axes, middle, tall, wide):
             continue
         half = np.array([wide, tall]) / 2 * dots
         inside = np.clip(np.minimum(spot + half, [eye.width, eye.height]) - np.maximum(spot - half, 0), 0, None).prod() / (4 * half.prod())
-        off = math.degrees(math.acos(np.clip((np.trace(eye.aim(middle) @ axes.T) - 1) / 2, -1, 1)))
+        off = math.degrees(math.acos(np.clip(eye.aim(middle)[2] @ axes[2], -1, 1)))
         there.append((off, inside, dots, name))
     if not there:
         return None, "no reference shows this place"
@@ -586,16 +669,27 @@ def _nearest(seen, axes, middle, tall, wide):
     return (name, seen[name]), f"{name}{f', taken {off:.0f} degrees from there' if off >= 1 else ', from just there'}"
 
 
-def _shown(eye, middle, tall, wide, high):
-    """What a reference shows of the place that the clay beside it does, equally large."""
+def _shown(eye, axes, middle, tall, wide, high):
+    """What a reference shows of the place that the clay beside it does, equally large and as upright, however its camera was held."""
     from over import Frame
 
     spot, dots = eye.project(middle)[0], eye.focal / float((eye.rotation @ middle + eye.shift)[2])
     half = np.array([wide / high, 1]) * tall / 2 * dots
+    right, up = axes[0] @ eye.aim(middle)[0], axes[0] @ eye.aim(middle)[1]
     rows = np.ones((high, wide, 4), np.float32)
-    art = Frame(eye, spot - half, spot + half, wide).art()[0]
-    rows[: len(art), :, :3] = art[:high]
+    art, inside = Frame(eye, spot - half, spot + half, wide).art(math.atan2(up, right))
+    rows[: len(art), :, :3] = np.where(inside[..., None], art, 0.05)[:high]  # dark where the picture ends
     return rows
+
+
+def _free(path, read):
+    """Where a picture may go: a PNG, not through a link, and not over a reference."""
+    path = os.path.abspath(path)
+    if not path.lower().endswith(".png"):
+        raise ValueError(f"{path} has to be a .png")
+    if os.path.islink(path) or os.path.isfile(path) and any(os.path.samefile(path, other) for other in read):
+        raise ValueError(f"{path} is {'a link' if os.path.islink(path) else 'a reference'}, and it stays as it is. Give the picture another name")
+    return path
 
 
 def _small(rows, wide, high):
@@ -636,10 +730,10 @@ def _along(places, step, press):
 
 
 def _write(rows, path):
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     image = bpy.data.images.new("look", rows.shape[1], rows.shape[0], alpha=False)
     image.pixels.foreach_set(rows[::-1].ravel())
-    image.filepath_raw, image.file_format = os.path.abspath(path), "PNG"
+    image.filepath_raw, image.file_format = path, "PNG"
     image.save()
     bpy.data.images.remove(image)
 

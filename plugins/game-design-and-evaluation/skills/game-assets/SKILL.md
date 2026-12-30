@@ -115,7 +115,7 @@ You can only judge what you see, so look all the time, the way somebody sitting 
 - Keep a few fixed places to look from, to compare one round with the next, and choose the others by what you haven't seen: from below, from behind, from inside, as near as anybody will come.
 - Hold the light still while you turn the thing, then hold the thing still while a lamp travels over it. The first shows the form, the second every lump and pinch in it.
 - Play what moves at its true speed, loop the few seconds around whatever looks doubtful, and stop it between the poses.
-- Put it in grey clay beside the reference, that in clay too if you have it so, from the same side and at the same size, one part at a time, until that part fills both pictures. Light it softly and then so that the light grazes it, because the soft one hides ridges. Once `sight.py` knows where each picture was taken, `look.py` and `hands.py` lay the two side by side by themselves. An outline that fits says nothing yet about the forms inside it or how deep they are, so compare those as well.
+- Put it in grey clay beside the reference, that in clay too if you have it so, from the same side and at the same size, one part at a time, until that part fills both pictures. Light it softly and then so that the light grazes it, because the soft one hides ridges. Once `sight.py` knows where each picture was taken, `look.py` and `hands.py` lay the two side by side by themselves, and `look.py --near PART` does it for one part. An outline that fits says nothing yet about the forms inside it or how deep they are, so compare those as well.
 
 ## References
 

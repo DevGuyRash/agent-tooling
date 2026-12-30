@@ -187,9 +187,11 @@ class Seen(dict):
 
 def load(path):
     """What sight.py measured."""
+    from look import lying
+
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     seen = Seen(
-        (name, View(v["art"], v["crop"], np.array(v["rotation"]), np.array(v["shift"]), v["focal_px"]))
+        (name, View(lying(v["art"], path), v["crop"], np.array(v["rotation"]), np.array(v["shift"]), v["focal_px"]))
         for name, v in data["views"].items()
     )
     seen.points = {name: np.array(p) for name, p in data["points"].items()}

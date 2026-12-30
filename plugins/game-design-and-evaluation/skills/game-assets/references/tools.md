@@ -49,7 +49,7 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 
 `BLENDER_MCP_PORT` tells the agent's side of the server where to call. Agents who share a session often share its connection as well. Each can then be started with a setting of its own, or call its Blender directly: send `{"type": "execute", "code": "...", "strict_json": true}` and a zero byte to the port, and what the code puts into `result` comes back the same way.
 
-**Codex running by itself,** without anybody to ask, refuses such a server's tools unless they were allowed beforehand. That's for the person to decide and not to be got around, because code in Blender runs with all their rights and outside of any sandbox.
+**An agent that runs by itself** may be refused such a server's tools. Whether it gets them is for the person to decide, because code in Blender runs with all their rights and outside of any sandbox. Ask before you start it, and don't get around it.
 
 **Someone else's scene.** Look at what's open before you touch it. Work in a scene or a file of your own, and leave theirs as it was.
 
@@ -57,7 +57,7 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 
 ## Sculpting
 
-`scripts/hands.py` is loaded into an open Blender that has a window, a virtual one too, through whatever runs Python there. It photographs the 3D view, from as many sides as you like on one picture, and a stroke goes through places in that picture. Every side comes in a soft light and in one that grazes the surface, and beside them lies the reference that was taken from there, the same place equally large:
+`scripts/hands.py` is loaded into an open Blender that has a window, a virtual one too, through whatever runs Python there. It photographs the 3D view, from as many sides as you like on one picture, and a stroke goes through places in that picture. Every side comes in a soft light and in one that grazes the surface, because each shows forms that the other hides, and beside them lies the reference that was taken from there, the same place equally large:
 
 ```python
 import sys; sys.path.insert(0, "THE FOLDER OF THE SCRIPTS")
@@ -67,14 +67,16 @@ clay.like("/work/heel.jpg", (180, 10), at=(0, .1, .03), tall=.07)
 result = clay.look("/work/01.png", (0, 0), (90, 0), (35, 25), "heel")
 ```
 
+Open that picture. The next call works on places you saw in it and takes a new one, from another side too:
+
 ```python
 import hands
 clay = hands.on("Boot")
-clay.look("/work/02.png", (90, 0), at=(0, -.1, .06), tall=.08)
-result = {"strokes": [clay.stroke("Grab", [(420, 310), (455, 300)], .02), clay.stroke("Clay Strips", [(610, 220), (640, 250)], .008)]}
+did = clay.strokes([("Grab", [(420, 310), (455, 300)], .02), ("Clay Strips", [(610, 220), (640, 250)], .008)])
+result = {"strokes": did, **clay.look("/work/02.png", (90, 0), (0, 0))}
 ```
 
-It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. The answer says which reference it took for each side, and where there's none, which is where to get one. Its first lines say the rest. Take one or two strokes, look, and then the next. Once you know what a brush does here, take more of them at a time.
+It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. The answer says which reference it took for each side, and where there's none, which is where to get one. Its first lines say the rest. Take one or two strokes, look, and then the next. Try a brush you haven't used here yet, look at what it did, and take that back with `clay.undo()`. Once you know it, take more strokes at a time.
 
 - **Begin with dense clay.** Join the rough masses, remesh them by voxels about a third as large as the smallest form you want now, and sculpt that. Remesh again, or use `fine`, when a form needs more. Undo goes back stroke by stroke, and a copy of the file after every good round goes back further.
 - **Grab for the large forms,** Clay Strips to build up, Draw to raise and, inverted, to hollow, Crease Polish for folds, Scrape/Fill for planes, Smooth in between.

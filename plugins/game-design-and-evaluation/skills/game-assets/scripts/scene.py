@@ -395,7 +395,7 @@ def run(args, work):
                     import over
 
                     more, told = over.beside(view, subject, args)
-                    pairs += more
+                    pairs = more + pairs
                     notes = told + notes
                 rows[:0] = pairs
                 lines.extend(notes)

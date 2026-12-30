@@ -378,6 +378,22 @@ def number(tile, x, y, value, colour=(1, 0.9, 0)):
         part[glyph[: part.shape[0], : part.shape[1]] > 0] = colour
 
 
+def caption(words, wide, high=22):
+    """A dark strip with a line of words on it, to stand above a picture."""
+    from paper import ink
+    from paper.type import line
+
+    strip, size = np.full((high, wide, 4), (0.05, 0.05, 0.05, 1), np.float32), high * 0.66
+    for one in line(words, "text")[0]:
+        dots, left, top = ink.letter(one.face, one.shape, size, 0) if one.face else (None, 0, 0)
+        if dots is None:
+            continue
+        x, y = 5 + round(one.at * size) + left, max(0, round(high * 0.74) + top)
+        there = strip[y : y + len(dots), max(0, x) : x + dots.shape[1], :3]
+        there += 0.85 * dots[: there.shape[0], : there.shape[1], None]
+    return strip
+
+
 def chart(pictures, wide=1000):
     """Pictures side by side, two to a row, with numbered marks on them.
 

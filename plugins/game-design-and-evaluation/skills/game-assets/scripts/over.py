@@ -18,6 +18,7 @@ RIM, FOLD, LINE = (1, 0.1, 0.05), (0, 0.75, 1), (1, 0.85, 0.1)  # where the mode
 WAYS = ("toward its left", "toward its right"), ("back", "forward"), ("up", "down")  # along X, Y and Z, for a thing that faces -Y
 ANOTHER = 25  # degrees: a picture from farther round than that shows another side
 ROUND = 50  # degrees: whatever nobody looked at from within that far round is a side that nothing shows
+TITLE = 22  # the pixels above each picture that say what it is
 SURE = 3, 2.5  # an outline that's off by less than this many pixels of the picture, or dots of ours, can still be the same one
 
 
@@ -33,12 +34,16 @@ class Frame:
     def dots(self, pixels):
         return (np.asarray(pixels) - self.low) * self.grow
 
-    def art(self):
-        """What the picture shows there, on its own background where it ends, and which dots lie inside it."""
+    def art(self, roll=0.0):
+        """What the picture shows there, on its own background where it ends, and which dots lie inside it. roll: how far to turn that stretch about its middle."""
         left, top, width, height = self.view.crop
         whole = picture.artwork(self.view.art)[top : top + height, left : left + width]
         at = np.stack(np.meshgrid(np.arange(self.wide), np.arange(self.tall)), 2)
-        at = (at + 0.5) / self.grow + self.low - 0.5
+        at = (at + 0.5) / self.grow
+        if roll:
+            middle, (s, c) = np.array([self.wide, self.tall]) / 2 / self.grow, (math.sin(roll), math.cos(roll))
+            at = (at - middle) @ np.array([[c, -s], [s, c]], np.float32) + middle
+        at = at + self.low - 0.5
         soft = picture.blur(whole, int(0.5 / self.grow)) if self.grow < 1 else whole
         inside = ((at >= -0.5) & (at <= np.array([width, height]) - 0.5)).all(2)
         return np.where(inside[..., None], picture.sample(soft, at), np.median(picture.rim(whole), 0)).astype(np.float32), inside
@@ -110,6 +115,8 @@ class Seen:
 def beside(studio, subject, args):
     """The same for the ordinary look, where what sight.py measured lies with the model: up to two pictures, from different sides, that show what's looked at largest. The model is bare clay from then on."""
     seen, name = views.load(args.measured), Path(args.measured).name
+    lost = [one for one, view in seen.items() if not Path(view.art).is_file()]
+    gone = [f"{name} was measured in {seen.pop(one).art} too, which isn't there any more" for one in lost]
     if isinstance(args.near, list):
         points = np.array([args.near[:3]])
     else:
@@ -118,31 +125,49 @@ def beside(studio, subject, args):
     for one, view in seen.items():
         flat, ahead = view.project(points), points @ view.rotation[2] + view.shift[2]
         inside = ((flat >= 0) & (flat <= [view.width, view.height])).all(1) & (ahead > 0)
-        if inside.mean() > 0.5:
-            found.append((float(inside.mean() * view.focal / np.median(ahead)), one))
-    for _, one in sorted(found, reverse=True):
-        way = seen[one].aim(points.mean(0))[2]
-        if len(chosen) < 2 and all(way @ other < math.cos(math.radians(ANOTHER)) for _, other in chosen):
-            chosen.append((one, way))
+        if inside.mean() > 0.5 and (much := uncovered(view, subject, args.near)):
+            found.append((much, one))
+    ways = {one: seen[one].aim(points.mean(0))[2] for _, one in found}
+    if found:
+        chosen = [max(found)[1]]  # the largest, and beside it the one that comes nearest to a right angle with it, because that shows how deep things are
+        across, other = min((abs(ways[one] @ ways[chosen[0]]), one) for _, one in found)
+        chosen += [other] * int(across < math.cos(math.radians(ANOTHER)))
     if not chosen:
-        return [], [f"{name} lies with the model, but none of its pictures shows {'that place' if args.near else 'most of the model'}"]
+        return [], [f"{name} lies with the model, but none of its pictures shows {'that place' if args.near else 'most of the model'}", *gone]
     args.over_name = name
     if args.style == "color":  # paint hides the forms that are to be compared
         studio = Studio(studio.scratch, subject.size, type(args)(**{**vars(args), "style": "clay"}))
     try:
-        rows, lines = lay(studio, subject, args, seen, [one for one, _ in chosen])
+        rows, lines = lay(studio, subject, args, seen, chosen, light=True)
     except Problem as problem:
         return [], [f"{name} lies with the model, but {problem}"]
     lines[0] = f"from {name}, which lies with the model, {lines[0]}"
-    if unseen := [side for side, way in views.SIDES.items() if all(way @ view.aim(points.mean(0))[2] < math.cos(math.radians(ROUND)) for view in (seen[one] for _, one in found))]:
+    if unseen := [side for side, way in views.SIDES.items() if all(way @ other < math.cos(math.radians(ROUND)) for other in ways.values())]:
         lines.append(f"no picture in {name} shows {'that place' if args.near else 'it'} from {', '.join(unseen)}")
     if len(seen) > len(chosen):
         lines.append(f"{name} has {len(seen) - len(chosen)} more: --over {args.measured} shows all of them")
-    return rows, lines
+    return rows, lines + gone
 
 
-def lay(studio, subject, args, seen=None, names=None):
-    """Rows of the picture, the model from the same place and its outline over the picture, and what the outlines say."""
+def uncovered(view, subject, where):
+    """How much of a picture shows the thing or, where it's looked at closely, that part or place of it and not something in front of it. 0 where most of that is hidden."""
+    if not where:
+        flat = view.project(np.concatenate([part.points for part in subject.parts]))
+        return float(np.ptp(flat, 0).prod())
+    frame, middle = near("", view, subject, where, 160)
+    whole = Seen(frame, subject.parts)
+    if isinstance(where, list):
+        ys, xs = np.nonzero(whole.solid)
+        there = np.linalg.norm(whole.places(ys, xs) - middle, axis=1) < span(where, subject) if len(ys) else np.zeros(1)
+        return float(there.sum() / frame.grow**2) if there.mean() > 0.05 else 0.0
+    chosen = [i for i, _ in measure.select(subject.parts, where)]
+    alone = Seen(frame, [subject.parts[i] for i in chosen]).solid.sum()
+    there = np.isin(whole.whose[np.where(whole.solid, whole.who, 0)], chosen) & whole.solid
+    return float(there.sum() / frame.grow**2) if there.sum() > 0.3 * alone else 0.0
+
+
+def lay(studio, subject, args, seen=None, names=None, light=False):
+    """Rows of the picture, the model from the same place and its outline over the picture, and what the outlines say. light: the model a second time instead of the outline, in a light that grazes it."""
     seen = seen or views.load(args.over)
     names = names or ([args.only_view] if args.only_view else list(seen))
     if args.only_view and args.only_view not in seen:
@@ -150,17 +175,30 @@ def lay(studio, subject, args, seen=None, names=None):
     marks = np.array(list(seen.points.values()) or [subject.low])
     if (marks.min(0) > subject.high).any() or (marks.max(0) < subject.low).any():
         raise Problem(f"the model stands somewhere else than the points in {args.over_name}. It has to stand where they do, in metres")
-    wide, rows, lines = args.width // 3 - 4, [], ["each row: the picture, the model from where that was taken, and the model's outline (red) and inner edges (blue) on the picture"]
+    wide, rows = args.width // 3 - 4, []
+    third = "the same in a light that grazes it, which shows ridges that the first one hides" if light else "the model's outline (red) and inner edges (blue) on the picture"
+    lines = [f"each row: the picture, the model from where that was taken, and {third}"]
     for name in names:
         view = seen[name]
-        frame, focus = near(name, view, subject, args.near, wide) if args.near else (None, (subject.low + subject.high) / 2)
+        try:
+            frame, focus = near(name, view, subject, args.near, wide) if args.near else (None, (subject.low + subject.high) / 2)
+        except Problem as problem:
+            if name == names[-1] and not rows:
+                raise
+            lines.append(str(problem))
+            continue
         frame, art, model, said = told(name, around(view, subject, wide), frame, subject)
         lines += said
         shot = frame.shoot(studio)[..., :3]
-        laid = art.copy()
-        fold, rim = model.folds(subject.size), picture.spread(model.solid, 1) & ~model.solid
-        laid[fold] = FOLD
-        laid[picture.spread(rim, 1)] = RIM
+        if light:
+            studio.grazing = True
+            laid = frame.shoot(studio)[..., :3]
+            studio.grazing = False
+        else:
+            laid = art.copy()
+            fold, rim = model.folds(subject.size), picture.spread(model.solid, 1) & ~model.solid
+            laid[fold] = FOLD
+            laid[picture.spread(rim, 1)] = RIM
         tiles = [art, shot, laid]
         if args.grid:
             step = args.grid * view.focal / float((view.rotation @ focus + view.shift)[2]) * frame.grow
@@ -168,9 +206,10 @@ def lay(studio, subject, args, seen=None, names=None):
                 raise Problem(f"squares of {measure.length(args.grid)} come out {step:.0f} dots wide in {name}. Take {'larger' if step < 8 else 'smaller'} ones")
             for tile in tiles[:2]:
                 squares(tile, step)
-        row = np.full((frame.tall + 4, args.width, 4), (0.05, 0.05, 0.05, 1), np.float32)
-        for i, tile in enumerate(tiles):
-            row[: frame.tall, i * (wide + 4) :][:, :wide, :3] = tile
+        row = np.full((TITLE + frame.tall + 4, args.width, 4), (0.05, 0.05, 0.05, 1), np.float32)
+        for i, (tile, words) in enumerate(zip(tiles, (f"picture: {name}", "the model from there", "light grazing it" if light else "its outline on the picture"))):
+            row[:TITLE, i * (wide + 4) :][:, :wide] = picture.caption(words, wide, TITLE)
+            row[TITLE:, i * (wide + 4) :][: frame.tall, :wide, :3] = tile
         rows.append([row])
     if args.grid:
         lines.append(f"squares: {measure.length(args.grid)} wide where the thing {'you came close to' if args.near else ''} is, counted across and down. They show where something is. Look without them to judge its form".replace("  ", " "))
@@ -179,7 +218,7 @@ def lay(studio, subject, args, seen=None, names=None):
 
 def around(view, subject, wide):
     """All of the thing, in the picture and as the model has it, with a little room."""
-    whole = Frame(view, (0, 0), (view.width, view.height), wide)
+    whole = Frame(view, (0, 0), (view.width, view.height), math.ceil(wide * min(1, 3 * view.width / view.height)))
     flat = view.project(np.concatenate([part.points for part in subject.parts]))
     size = np.array([view.width, view.height], float)
     low, high = np.clip(flat.min(0), -size / 2, size), np.clip(flat.max(0), 0, size * 1.5)
@@ -201,18 +240,20 @@ def plain(empty):
 def near(name, view, subject, where, wide):
     """The square around one part or place in this picture, and the middle of it in the scene."""
     if isinstance(where, list):
-        middle, reach = np.array(where[:3]), where[3] if len(where) == 4 else subject.size * 0.06
-        points = middle + np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]) * reach / math.sqrt(3)
+        middle = np.array(where[:3])
+        centre, half = view.project(middle)[0], 1.05 * span(where, subject) * view.focal / float((view.rotation @ middle + view.shift)[2])
     else:
         points = measure.positions(subject.parts, measure.select(subject.parts, where))
-        middle = (points.min(0) + points.max(0)) / 2
-    flat = view.project(points)
-    low, high = flat.min(0), flat.max(0)
-    half = max(high - low) * 0.575
-    centre = (low + high) / 2
+        middle, flat = (points.min(0) + points.max(0)) / 2, view.project(points)
+        centre, half = (flat.min(0) + flat.max(0)) / 2, max(np.ptp(flat, 0)) * 0.575
     if (centre + half < 0).any() or (centre - half > [view.width, view.height]).any():
-        raise Problem(f"that place lies outside {name}, so take another picture with --view")
+        raise Problem(f"that place lies outside {name}, so there's nothing to compare in it")
     return Frame(view, centre - half, centre + half, wide), middle
+
+
+def span(where, subject):
+    """How far around a place to look, in metres."""
+    return where[3] if len(where) == 4 else subject.size * 0.06
 
 
 def squares(tile, step):
@@ -290,7 +331,7 @@ def gaps(drawn, solid, model, subject, frame, least):
             size = 2 * deep[y, x] * float(model.far[tuple(at)]) / frame.view.focal / frame.grow
             place = model.places(at[:1], at[1:])[0]
             part = subject.parts[model.whose[model.who[tuple(at)]]].name
-            found.append((2 * deep[y, x], f"{measure.length(size)} too {'much' if much else 'little'} at {', '.join(f'{v:.3g}' for v in place)} on {part}: it would have to go {way(frame.view, ([y, x] - ends)[::-1])}"))
+            found.append((2 * deep[y, x], f"{measure.length(size)} too {'much' if much else 'little'} at {', '.join(f'{v:.3g}' for v in place)} on {part}, seen from there: the outline would have to go {way(frame.view, ([y, x] - ends)[::-1])}"))
             ys, xs = np.ogrid[: deep.shape[0], : deep.shape[1]]
             deep[np.hypot(ys - y, xs - x) < max(0.12 * max(deep.shape), 3 * deep[y, x])] = 0
     return [text for _, text in sorted(found, reverse=True)[:4]]

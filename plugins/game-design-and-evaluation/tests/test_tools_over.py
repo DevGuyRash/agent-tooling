@@ -68,7 +68,7 @@ class Over(unittest.TestCase):
         said, _ = self.over("Short")  # its tail ends 3 cm too early
         self.assertGreaterEqual(self.same(said["front"][0]), 98)
         self.assertEqual(said["front"][1:], [])
-        much, where = re.fullmatch(r"- (\S+) cm too little at \S+ (\S+), \S+ on Tail: it would have to go back", said["left"][1]).groups()
+        much, where = re.fullmatch(r"- (\S+) cm too little at \S+ (\S+), \S+ on Tail, seen from there: the outline would have to go back", said["left"][1]).groups()
         self.assertAlmostEqual(float(much), 3, delta=0.6)
         self.assertAlmostEqual(float(where), 0.21, delta=0.025)
 
@@ -88,10 +88,10 @@ class Over(unittest.TestCase):
     def test_one_place_comes_close_in_every_picture(self):
         said, rest = self.over("Short", "--near", "Tail", "--view", "left", "--grid", ".02")
         self.assertEqual(list(said), ["left"])
-        self.assertRegex(said["left"][1], r"cm too little at .* on Tail: it would have to go back")
+        self.assertRegex(said["left"][1], r"cm too little at .* on Tail, seen from there: the outline would have to go back")
         self.assertIn("squares: 2.0 cm wide where the thing you came close to is", rest)
         seen = self.picture("Short.png")
-        self.assertEqual(seen["size"], [800, 266])
+        self.assertEqual(seen["size"], [800, 288])
         picture, model, laid = seen["yellow"]
         self.assertGreater(min(picture, model), 1000, "both have the squares")
         self.assertEqual(laid, 0, "and the one with the outline doesn't")
@@ -102,9 +102,9 @@ class Over(unittest.TestCase):
         plain = lambda *args: self.run_in(KIT / "look.py", *args, "--width", "800", code=None)  # noqa: E731  it ends with 1 while anything is missing, such as paint
         told = plain("Short.blend", "-o", "ordinary.png")
         self.assertIn("from measured.json, which lies with the model, each row", told)
-        self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail: it would have to go back")
+        self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail, seen from there: the outline would have to go back")
         self.assertNotIn("more: --over", told)
-        self.assertGreater(self.picture("ordinary.png")["red"][2], 200)
+        self.assertEqual(self.picture("ordinary.png")["red"], [0, 0, 0], "the third shows it in another light")
         self.assertIn("no picture in measured.json shows it from its right, behind, above, below", told)
         self.assertIn("NOT FINISHED. 2 things left", told)
         (self.work / "card.md").write_text("# Beast, question 3: big forms\n\n**to do now:** the tail\n**done** when it reaches as far as in left.png\n", encoding="utf-8")
@@ -119,6 +119,21 @@ class Over(unittest.TestCase):
         self.assertNotIn("measured.json", told)
         told = plain("Gone.blend", "-o", "gone.png")
         self.assertIn("measured.json lies with the model, but the model stands somewhere else", told)
+
+    def test_what_hides_a_part_is_no_picture_of_it(self):
+        other = self.work / "hidden"
+        other.mkdir()
+        measured = json.loads((self.work / "measured.json").read_text(encoding="utf-8"))
+        (other / "measured.json").write_text(json.dumps(measured), encoding="utf-8")
+        (other / "Right.blend").write_bytes((self.work / "Right.blend").read_bytes())
+        (other / "unrelated.json").write_text(json.dumps(dict(views=dict(one=dict(art=str(self.work / "front.png"))))), encoding="utf-8")
+        look = lambda: self.run_in(KIT / "look.py", other / "Right.blend", "--near", "Tail", "--width", "800", "-o", "hidden.png", code=None)  # noqa: E731
+        told = look()
+        self.assertRegex(told, r"(?m)^left, from ")
+        self.assertNotRegex(told, r"(?m)^front, from ")  # the body stands in front of the tail there
+        measured["views"]["front"]["art"] = str(self.work / "lost.png")
+        (other / "measured.json").write_text(json.dumps(measured), encoding="utf-8")
+        self.assertIn("lost.png too, which isn't there any more", look())
 
     def test_a_background_full_of_colour_leaves_it_to_the_eyes(self):
         measured = json.loads((self.work / "measured.json").read_text(encoding="utf-8"))
@@ -141,6 +156,8 @@ class Over(unittest.TestCase):
             (("Right.blend", "--over", "measured.json", "--near", "Tale"), 1, "Tail"),
             (("Gone.blend", "--over", "measured.json"), 1, "It has to stand where"),
             (("Right.blend", "--over", "measured.json", "-o", "left.png"), 1, "stays as it is"),
+            (("Right.blend", "-o", "left.png"), 1, "stays as it is"),
+            (("Right.blend", "--near", "Tail", "-o", "front.png"), 1, "stays as it is"),
         ):
             with self.subTest(args):
                 told = self.run_in(KIT / "look.py", *args, code=code)

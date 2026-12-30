@@ -141,20 +141,31 @@ def design(model, found):
 
 
 def measured(model):
-    """What sight.py wrote about the pictures a model is made from, where that lies with it and all of them are still there. The newest, if there are several."""
-    for path in sorted(model.absolute().parent.glob("*.json"), key=lambda path: -path.stat().st_mtime):
+    """What sight.py wrote about the pictures a model is made from, where that lies with it. The newest, if there are several."""
+    for path in sorted(filter(Path.is_file, model.absolute().parent.glob("*.json")), key=lambda path: -path.stat().st_mtime):
         if path.stat().st_size < 1e6 and pictures(path):
             return str(path)
     return None
 
 
+def lying(art, file):
+    """Where a measured picture is: where it was, or else as far from the file that names it as before, in case their folder has moved."""
+    there = Path(art)
+    if not there.is_file():
+        for many in range(1, len(there.parts)):
+            if (moved := Path(file).absolute().parent.joinpath(*there.parts[-many:])).is_file():
+                return str(moved)
+    return str(there)
+
+
 def pictures(path):
-    """Which pictures sight.py measured, or None where it didn't write this file or one of them is gone."""
+    """Which pictures sight.py measured, or None where it didn't write this file."""
     try:
-        found = [view["art"] for view in json.loads(Path(path).read_text(encoding="utf-8"))["views"].values()]
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        whole = all(len(view["crop"]) == 4 and len(view["rotation"]) == len(view["shift"]) == 3 and view["focal_px"] > 0 for view in data["views"].values())
+        return [lying(view["art"], path) for view in data["views"].values()] if whole and isinstance(data["points"], dict) else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-    return found if all(Path(art).is_file() for art in found) else None
 
 
 def read_record(path):
@@ -348,9 +359,8 @@ def parse(argv):
     if args.over:
         if len(args.files) != 1 or any((args.part, args.seams, args.stand, args.to_paint, args.beside, args.facts, args.sides, args.around, args.foot, args.meant)):
             p.error("--over takes one model, and besides that only --near, --grid, --view NAME, --as, --width, --engine, --clip with --time and -o")
-        try:
-            laid = [view["art"] for view in json.loads(Path(args.over).read_text(encoding="utf-8"))["views"].values()]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        laid = pictures(args.over)
+        if not laid:
             p.error(f"--over needs the file that sight.py wrote, such as measured.json, and {args.over!r} isn't one")
         if lost := [art for art in laid if not Path(art).is_file()]:
             p.error(f"{args.over} was measured in {lost[0]}, which isn't there any more")
@@ -365,6 +375,7 @@ def parse(argv):
         args.view = "there"
     plain = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
     args.measured = measured(Path(args.files[0])) if plain and args.beside is None else None
+    laid += pictures(args.measured) if args.measured else []
     args.question = card.question(args.files[0]) if len(args.files) == 1 else None
     whole = plain and not args.near
     drawn = drawings(Path(args.files[0])) if whole else []
@@ -379,7 +390,7 @@ def parse(argv):
         drawn = [Path(args.sides).absolute()]
     args.drawn = [] if args.sides == "none" else [str(path) for path in reversed(drawn)]  # the newest is the one they meant
     if args.out:
-        unharmed([name for name in (args.beside, args.view, args.over, *laid, *args.drawn) if name], [args.out])
+        unharmed([name for name in (args.beside, args.view, args.over, args.measured, *laid, *args.drawn) if name], [args.out])
     if args.beside:
         if not Path(args.beside).is_file():
             p.error(f"no picture at {args.beside!r}")

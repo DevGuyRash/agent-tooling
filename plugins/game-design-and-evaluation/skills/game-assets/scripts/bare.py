@@ -206,7 +206,7 @@ def look(view, subject, args, drawn):
             near[1][0] = near[1][0][:, ::-1]
         notes.append(wants.OUTLINE.format(sheet=Path(drawn.path).name, same=", ".join(same)) + "".join(f"\n- {text}" for _, text in sorted(gaps, reverse=True)[:4]))
     row = [tile if isinstance(tile, np.ndarray) else bare.shoot("", *tile, len(one[0])) for one in (near[0], *pairs) for tile in one]
-    notes.insert(0, f"top rows: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
+    notes.insert(0, f"{'the rows below those' if args.measured else 'top rows'}: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
     if not focus:
         notes.append(wants.CLOSER)
     if design and args.found and not sheet and limits.guess(subject.high - subject.low, 0) != "place":
