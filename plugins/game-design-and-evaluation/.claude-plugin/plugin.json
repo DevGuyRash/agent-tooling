@@ -1,7 +1,7 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.11.0",
-  "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
+  "version": "0.12.0",
+  "description": "Make anything in 3D, from a single head to a whole place, by one map for every agent that works on it, and show, measure and compare any 3D file with Blender.",
   "author": {
     "name": "Agent Tooling Contributors"
   },

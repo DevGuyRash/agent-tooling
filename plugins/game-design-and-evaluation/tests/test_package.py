@@ -33,8 +33,7 @@ class PackageTests(unittest.TestCase):
         self.assertTrue((PLUGIN / codex["skills"]).is_dir())
 
     def test_every_skill_can_be_found_and_chosen(self):
-        self.assertEqual([skill.name for skill in SKILLS], ["game-asset-animation", "game-asset-effects", "game-asset-lighting", "game-asset-mesh", "game-asset-review", "game-asset-shape",
-                                                             "game-asset-texture", "game-assets"])
+        self.assertEqual([skill.name for skill in SKILLS], ["game-assets"])
         for skill in SKILLS:
             with self.subTest(skill=skill.name):
                 _, metadata, body = (skill / "SKILL.md").read_text(encoding="utf-8").split("---", 2)

@@ -1,9 +1,11 @@
 """Runs look.py the way a maker would and checks what it calls unfinished, against models that are known to lack something."""
 
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -166,6 +168,387 @@ class Finished(unittest.TestCase):
 
     def test_a_lost_picture_is_not_finished_whatever_else_is_meant(self):
         self.assertIn("PICTURES. lost.png can't be found", self.look("Lost.blend", "--meant", "still=they want a statue", "--meant", "plain=their picture is one grey", code=1))
+
+
+class Part(unittest.TestCase):
+    """Run through the public command and check what Blender can read back from each column."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.work = Path(folder.name)
+        cls.blender(cls.work)
+
+    @classmethod
+    def blender(cls, folder):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "parts.py", folder], capture_output=True, text=True, timeout=600)
+        if done.returncode:
+            raise AssertionError(done.stdout + done.stderr)
+        return [json.loads(line[5:]) for line in done.stdout.splitlines() if line.startswith("PAIR ")]
+
+    def look(self, model, part, *args, code=0):
+        folder = self.work / self._testMethodName
+        done = subprocess.run([sys.executable, KIT / "look.py", model, "--part", part, "--width", "800", "-o", folder, *args],
+                              cwd=self.work, text=True, capture_output=True, timeout=600)
+        told = done.stdout + done.stderr
+        self.assertEqual(done.returncode, code, told)
+        self.assertNotIn("Traceback", told)
+        if code:
+            return told
+        self.assertNotIn("NOT FINISHED", told)
+        self.assertIn("unseen", told)
+        self.assertIn(f"index: {folder / 'part.json'}", told)
+        index = json.loads((folder / "part.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["columns"], ["alone", "in_place"])
+        self.assertCountEqual([page["file"] for page in index["pictures"]], [path.name for path in folder.glob("*.png")])
+        for page in index["pictures"]:
+            path = folder / page["file"]
+            self.assertIn(f"picture: {path}", told)
+            data = path.read_bytes()
+            self.assertEqual(struct.unpack(">II", data[16:24]), (800, 400 * len(page["rows"])))
+            self.assertIn(b"game-assets", data[-70:])
+        return index, [row for page in index["pictures"] for row in page["rows"]], folder
+
+    def test_hair_in_inventory(self):
+        done = subprocess.run([sys.executable, KIT / "look.py", "Fur.blend", "--seams"], cwd=self.work, text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        graph = json.loads(done.stdout)
+        self.assertEqual({p["name"] for p in graph["parts"]}, {"Skin", "Coat"})
+        self.assertEqual(len(graph["seams"]), 1)
+        self.assertIn("Coat", " ".join(graph["notes"]))
+
+    def stretch(self, model, name, *args):
+        index, rows, folder = self.look(model, "material:Ear", "--reach", ".5", "--only", name, *args)
+        self.assertEqual(index["triangles"], 10)
+        self.assertEqual(index["reach_m"], .5)
+        self.assertIn("in_place", index["unseen_percent"])
+        self.assertLess(max(row["width_m"] for row in rows), 6)
+        self.assertTrue(any(name in row["labels"] for row in rows))
+        pairs = self.blender(folder)
+        local = [p["blue"] for p in pairs if p["view"].startswith("PATCH")]
+        across = [p["blue"] for p in pairs if p["view"].startswith("ACROSS")]
+        self.assertTrue(local and len(local) == len(across))
+        self.assertGreater(max(local), .003)
+        self.assertGreater(max(across), .003)
+        # A longer stretch needs a wider frame. Compare the projected blue area in square metres across the two scales.
+        patch = [row["width_m"] for row in rows if row["view"].startswith("PATCH")]
+        wide = [row["width_m"] for row in rows if row["view"].startswith("ACROSS")]
+        self.assertTrue(all(b > a for a, b in zip(patch, wide)))
+        self.assertGreater(sum(b * w**2 for b, w in zip(across, wide)), sum(b * w**2 for b, w in zip(local, patch)))
+        return index, rows
+
+    def test_frame_follows_a_one_sided_stretch(self):
+        # The extra surface is all to the right of Seed. With a fixed centre the opposite side stays empty.
+        _, _, folder = self.look("Chain.blend", "Seed", "--only", "Link", "--colour", "Link=#2288ff", "--reach", ".45")
+        pairs = [p for p in self.blender(folder) if p["bounds"]]
+        self.assertEqual(len(pairs), 4)
+        for pair in pairs:
+            bounds = pair["bounds"]
+            x, y, right, bottom = bounds["both"]
+            self.assertGreater(max(right - x, bottom - y), 340, pair)
+            self.assertLess(max(abs(399 - x - right), abs(399 - y - bottom)), 12, pair)
+            self.assertTrue(all(abs(a - b) < 6 for a, b in zip(bounds["clay"], bounds["outline"])), pair)
+
+    def test_local_skin(self):
+        index, rows = self.stretch("Skin.blend", "Skin", "--colour", "Skin=#2288ff", "--join", "Skin")
+        self.assertTrue(index["contact_found"])
+        self.assertTrue(any(row["neighbour"] == "Skin" for row in rows))
+
+    def test_local_curves(self):
+        index, _ = self.stretch("Fur.blend", "Coat", "--colour", "Coat=#2288ff")
+        self.assertIn("Coat", " ".join(index["notes"]))
+        self.assertGreater(index["unseen_percent"]["in_place"], 0)
+        self.assertTrue(index["unseen_points_m"]["in_place"])
+        for x, y, z in index["unseen_points_m"]["in_place"]:
+            self.assertTrue(abs(x) <= .251 and abs(y) <= .401 and 0 <= z <= .891)
+
+    def test_beyond_reach(self):
+        self.assertIn("outside --reach", self.look("Chain.blend", "Seed", "--join", "End", "--reach", ".2", code=1))
+        self.assertIn("--reach", self.look("Chain.blend", "Seed", "--reach", "nan", code=2))
+        index, rows, _ = self.look("Chain.blend", "Seed", "--only", "End", "--reach", ".2")
+        self.assertIn("ACROSS omitted", " ".join(index["notes"]))
+        self.assertFalse(any(row["across"] for row in rows))
+        self.assertFalse(next(p for p in index["parts"] if p["name"] == "End")["in_patch"])
+
+    def test_within_contact_tolerance_but_outside_patch(self):
+        # Link touches End. Nearly is .002 m off Loose, close enough for the graph and outside even the wider view.
+        index, rows, _ = self.look("Chain.blend", "Middle", "--group", "Middle", "End", "Loose", "--reach", ".0001")
+        nearly = next(p for p in index["parts"] if p["name"] == "Nearly")
+        self.assertEqual(nearly["distance"], 1)
+        self.assertFalse(nearly["across"])
+        self.assertIn("Nearly", " ".join(index["notes"]))
+        self.assertEqual({row["neighbour"] for row in rows if row["neighbour"]}, {"Link"})
+
+    def test_local_strips(self):
+        self.stretch("Strips.blend", "Strips", "--colour", "Strips=#2288ff")
+
+    def test_local_scales(self):
+        self.stretch("Scales.blend", "Scales", "--group", "Scales", "Scale*", "--colour", "Scales=#2288ff")
+
+    def test_inside_another(self):
+        index, rows, folder = self.look("Closed.blend", "secret")
+        self.assertEqual(index["style"], "clay")
+        self.assertEqual(index["part"], "Secret")
+        self.assertEqual(index["unseen_percent"]["in_place"], 100)
+        self.assertLess(index["unseen_percent"]["alone"], 0.5)
+        self.assertEqual({row["up"] for row in rows if abs(row["up"]) == 90}, {-90, 90})
+        self.assertEqual({row["around"] for row in rows if row["up"] == 0}, {0, 90, 180, 270})
+        self.assertTrue(all(row["visible_percent"] == 0 and row["neighbour"] is None for row in rows))
+        self.assertTrue(any(row["width_m"] > 3 for row in rows))
+        pairs = self.blender(folder)
+        self.assertEqual(len(rows), len(pairs))
+        for pair in pairs:
+            wide = pair["view"].startswith("WHOLE")
+            self.assertGreater(pair["spread"], 0.01 if wide else 0.025, pair)
+            self.assertGreater(pair["gold"], 150 if wide else 400, pair)
+            self.assertGreater(pair["blue"], 0.25 if wide else 0.9, pair)
+            self.assertEqual(pair["red"], 0, pair)
+
+    def test_seams_without_pictures(self):
+        for args in ([], ["--part", "Seed"]):
+            done = subprocess.run([sys.executable, KIT / "look.py", "Chain.blend", "--seams", *args], cwd=self.work, text=True, capture_output=True, timeout=600)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            graph = json.loads(done.stdout)
+            names = {p["id"]: p["name"] for p in graph["parts"]}
+            self.assertCountEqual([sorted([names[a], names[b]]) for a, b in graph["seams"]], [["Link", "Seed"], ["End", "Link"], ["Loose", "Nearly"]])
+            if args:
+                self.assertEqual({p["name"]: p["distance"] for p in graph["parts"]}, dict(Seed=0, Link=1, End=2, Loose=None, Nearly=None))
+
+    def test_one_neighbour_across_several_objects(self):
+        for members in ([], ["strand_*"], ["collection:Locks"], ["parent:Ribbon"], ["strand_1", "strand_2"], ["@4", "object:strand_2"]):
+            args = ["--group", "Hair", *members, "--group", "Tie", "Bow", "Knot"] if members else []
+            if members != ["parent:Ribbon"]:
+                args.extend(["--part", "Ear"])
+            done = subprocess.run([sys.executable, KIT / "look.py", "Braid.blend", "--seams", *args],
+                                  cwd=self.work, text=True, capture_output=True, timeout=600)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            graph = json.loads(done.stdout)
+            names = {p["id"]: p["name"] for p in graph["parts"]}
+            steps = {p["name"]: p["distance"] for p in graph["parts"]}
+            if not members:
+                self.assertEqual(steps["Knot"], 4)
+                continue
+            self.assertCountEqual([sorted([names[a], names[b]]) for a, b in graph["seams"]], [["Ear", "Hair"], ["Hair", "Tie"]])
+            if "--part" in args:
+                self.assertEqual(steps, dict(Ear=0, Hair=1, Tie=2))
+            objects = {p["id"]: p["name"] for p in graph["objects"]}
+            self.assertCountEqual([objects[i] for i in graph["collections"]["Locks"]], ["strand_1", "strand_2"])
+            self.assertCountEqual([objects[i] for i in graph["parents"]["Ribbon"]], ["strand_1", "strand_2"])
+            raw = [sorted([objects[a], objects[b]]) for a, b in graph["object_seams"]]
+            self.assertCountEqual(raw, [["Ear", "strand_1"], ["strand_1", "strand_2"], ["Bow", "strand_2"], ["Bow", "Knot"]])
+
+    def test_group_in_both_columns(self):
+        index, rows, folder = self.look("Braid.blend", "set:Hair", "--group", "Hair", "strand_*", "--group", "Tie", "Bow", "Knot",
+                                        "--join", "Tie", "--only", "Tie", "--colour", "Tie=#ff0000", "--opacity", "Tie=.4")
+        self.assertEqual(index["triangles"], 24)
+        self.assertEqual({p["name"]: p["opacity"] for p in index["parts"] if p["shown"]}, dict(Hair=1, Tie=.4))
+        self.assertEqual({row["neighbour"] for row in rows if row["neighbour"]}, {"Tie"})
+        tie = next(p["id"] for p in index["parts"] if p["name"] == "Tie")
+        self.assertEqual({row["neighbour_id"] for row in rows if row["neighbour"]}, {tie})
+        self.assertTrue(any("Tie" in row["labels"] for row in rows))
+        self.assertGreater(self.blender(folder)[0]["warm"], .04)
+
+    def test_bad_groups(self):
+        self.assertIn("strand_1", self.look("Braid.blend", "Ear", "--group", "Hair", "strand_1", "strand_9", code=1))
+        self.assertIn("Hair", self.look("Braid.blend", "Ear", "--group", "Hair", "strand_*", "--group", "Tip", "strand_2", code=1))
+
+    def test_neighbours_leave_gold_to_the_outline(self):
+        self.assertIn("outline", self.look("Chain.blend", "Link", "--colour", "Seed=#ffad0a", code=1))
+        index, _, _ = self.look("Chain.blend", "Link", "--distance", "all")
+        for part in index["parts"]:
+            if part["colour"]:
+                r, g, b = bytes.fromhex(part["colour"][1:])
+                self.assertFalse(r > 190 and g > 120 and b < 120, part)
+
+    def test_in_place_opacity(self):
+        # The red cover would completely hide the ball and leave almost no green in the centre.
+        index, rows, folder = self.look("Closed.blend", "Secret", "--distance", "all", "--opacity", ".15", "--colour", "Case=#ff0000")
+        self.assertEqual(index["unseen_percent"]["in_place"], 100)
+        self.assertIn("Case", rows[0]["labels"])
+        self.assertGreater(self.blender(folder)[0]["centre"], .25)
+
+    def test_cannot_guess_at_the_neighbour(self):
+        self.assertIn("Link", self.look("Chain.blend", "Seed", "--only", "Lost", code=1))
+        self.assertIn("--opacity", self.look("Chain.blend", "Seed", "--opacity", "nan", code=1))
+        self.assertIn("--distance", self.look("Chain.blend", "Seed", "--distance", "-1", code=2))
+
+    def test_rings(self):
+        index, rows, folder = self.look("Chain.blend", "Seed", "--distance", "2", "--colour", "End=#ff0000", "--opacity", "Link=0")
+        self.assertEqual({p["name"] for p in index["parts"] if p["shown"]}, {"Seed", "End"})
+        self.assertFalse(any(row["neighbour"] for row in rows))
+        self.assertTrue(any("End" in row["labels"] for row in rows))
+        self.assertTrue(any(pair["warm"] > 0.01 for pair in self.blender(folder)))
+
+    def test_distant_parts_stay_out(self):
+        index, rows, _ = self.look("Chain.blend", "Seed", "--distance", "1")
+        self.assertEqual({p["name"] for p in index["parts"] if p["shown"]}, {"Seed", "Link"})
+        self.assertEqual({row["neighbour"] for row in rows if row["neighbour"]}, {"Link"})
+
+    def test_choose_across_rings(self):
+        index, rows, _ = self.look("Chain.blend", "Seed", "--only", "Link", "--only", "Loose", "--opacity", ".25", "--opacity", "Link=.5")
+        self.assertEqual({p["name"]: p["opacity"] for p in index["parts"] if p["shown"]}, dict(Seed=1, Link=.5, Loose=.25))
+        self.assertTrue(any(row["neighbour"] == "Link" for row in rows))
+
+    def test_both_neighbours(self):
+        index, rows, folder = self.look("Joins.blend", "Case")
+        self.assertEqual(index["unseen_percent"]["in_place"], 100)
+        joins = [row for row in rows if row["neighbour"]]
+        self.assertEqual({row["neighbour"] for row in joins}, {"East", "West"})
+        for row in joins:
+            x, y, z = row["centre_m"]
+            self.assertAlmostEqual(x, 1 if row["neighbour"] == "East" else -1)
+            self.assertLessEqual(max(abs(y), abs(z)), 0.201)
+        for pair in self.blender(folder):
+            if pair["view"].startswith("JOIN"):
+                self.assertTrue(0.05 < pair["blue"] < 0.9, pair)  # both pieces, even though a cover hides the entire assembly
+
+    def test_in_the_shadow_of_a_neighbour(self):
+        _, rows, folder = self.look("Pin.blend", "Pin")
+        joins = [pair for pair in self.blender(folder) if pair["view"].startswith("JOIN")]
+        self.assertTrue(joins)
+        for pair in joins:
+            self.assertGreater(pair["lit"], 0.08, pair)
+        # There must be a view of the pin from end to end against the plate, beside the details.
+        fits = [row for row in rows if row["neighbour"] == "Plate" and row["width_m"] > 1.1]
+        self.assertTrue(fits)
+        self.assertTrue(any(row["width_m"] < 1 for row in rows if row["neighbour"] == "Plate"))
+
+    def test_ask_for_one_neighbour(self):
+        index, rows, folder = self.look("Joins.blend", "Case", "--join", "West")
+        self.assertEqual(rows[0]["neighbour"], "West")
+        self.assertEqual({row["neighbour"] for row in rows}, {"West", None})
+        self.assertEqual(index["unseen_percent"]["in_place"], 100)
+        self.assertTrue(any(0.05 < pair["blue"] < 0.9 for pair in self.blender(folder) if pair["view"].startswith("JOIN")))
+
+    def test_join_needs_a_second_part(self):
+        self.assertIn("East", self.look("Joins.blend", "Case", "--join", "Lost", code=1))
+        self.assertIn("Case", self.look("Joins.blend", "Case", "--join", "Case", code=1))
+
+    def test_a_missing_contact_stays_missing(self):
+        index, rows, _ = self.look("Joins.blend", "West", "--join", "East")
+        self.assertFalse(index["contact_found"])
+        self.assertTrue(any(row["view"] == "NEAREST" for row in rows))
+        self.assertFalse(any(row["view"].startswith("JOIN") for row in rows))
+
+    def test_a_slanted_part_keeps_its_shape(self):
+        index, _, folder = self.look("Slant.blend", "Handle")
+        self.assertAlmostEqual(next(p for p in self.blender(folder) if p["view"] == "TOP")["shape"], 4, delta=.15)
+        self.assertEqual(index["part"], "Handle")
+
+    def test_a_property_that_only_looks_like_ours(self):
+        done = subprocess.run([sys.executable, KIT / "look.py", "Odd.blend", "--seams"], cwd=self.work, text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([p["name"] for p in json.loads(done.stdout)["parts"]], ["Handle"])
+
+    def test_a_small_thing_away_from_the_middle_hides_nothing(self):
+        self.assertEqual(self.look("Tooth.blend", "Tooth")[0]["unseen_percent"], {"alone": 0, "in_place": 0})
+
+    def test_a_thing_far_from_the_middle_hides_nothing(self):
+        self.assertEqual(self.look("Crate.blend", "Crate")[0]["unseen_percent"], {"alone": 0, "in_place": 0})
+
+    def test_a_curve_and_a_text_are_one_part_each(self):
+        index, _, _ = self.look("Cable.blend", "Hook", "--distance", "1", "--only", "Cable")
+        self.assertEqual(sorted(p["name"] for p in index["parts"]), ["Cable", "Hook", "Word"])
+
+    def test_seams_stop_where_asked(self):
+        done = subprocess.run([sys.executable, KIT / "look.py", "Chain.blend", "--part", "Seed", "--seams", "--distance", "1"], cwd=self.work, text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        graph = json.loads(done.stdout)
+        self.assertEqual([p["name"] for p in graph["parts"]], ["Seed", "Link"])
+        self.assertEqual((len(graph["seams"]), graph["farther"]), (1, 3))
+
+    def hangs(self, model):
+        index, rows, _ = self.look(model, "Button", "--join", "Skin")
+        self.assertFalse(index["contact_found"])
+        self.assertAlmostEqual(index["gap_m"], .04, delta=.002)
+        self.assertIsNone(next(p for p in index["parts"] if p["name"] == "Skin")["distance"])
+        self.assertEqual(index["seams"], [])
+        self.assertTrue(any(row["view"] == "NEAREST" for row in rows))
+
+    def test_a_button_in_the_air(self):
+        self.hangs("Button.blend")
+
+    def test_something_far_away_joins_nothing(self):
+        self.hangs("Button far.blend")
+
+    def test_joins_close_together_are_shown_or_named(self):
+        index, rows, _ = self.look("Bolts.blend", "Base")
+        shown = {row["neighbour"] for row in rows if row["neighbour"]}
+        self.assertEqual(len(shown), 4)
+        self.assertEqual(shown | set(index["joins_not_shown"]), {f"Bolt{i}" for i in range(6)})
+        self.assertTrue(index["more_joins"])
+
+    def test_an_edge_joins_a_face_that_is_inside_out(self):
+        index, _, _ = self.look("Flipped.blend", "material:Left", "--join", "material:Right")
+        self.assertTrue(index["contact_found"])
+
+    def test_a_seam_inside_one_mesh(self):
+        index, rows, _ = self.look("Case.blend", "material:Badge", "--join", "bone:Cap")
+        self.assertTrue(index["contact_found"])
+        self.assertEqual(rows[0]["neighbour"], "Cap")
+        for row in rows:
+            if row["view"].startswith("JOIN"):
+                self.assertEqual(row["centre_m"][1:], [-1, 1])
+
+    def test_join_at_a_spot_cut_out_of_a_face(self):
+        index, rows, _ = self.look("Case.blend", "0,-1,0,.125", "--join", "material:Badge")
+        self.assertTrue(index["contact_found"])
+        self.assertEqual(rows[0]["neighbour"], "Badge")
+
+    def test_material_stops_at_shared_edges(self):
+        index, rows, folder = self.look("Case.blend", "material:Badge", "--as", "flat")
+        self.assertEqual(index["triangles"], 2)
+        self.assertEqual(index["style"], "flat")
+        self.assertEqual(rows[0]["centre_m"], [0, -1, 0])
+        joins = [row for row in rows if row["neighbour"]]
+        self.assertTrue(joins)
+        for join in joins:
+            self.assertLess(join["width_m"], rows[0]["width_m"])
+            self.assertEqual(join["centre_m"][1], -1)
+            self.assertEqual(max(map(abs, join["centre_m"])), 1)
+        pairs = self.blender(folder)
+        self.assertGreater(pairs[0]["red"], 0.55)
+        for pair in pairs:
+            self.assertGreater(pair["spread"], 0.02, pair)
+            if pair["view"].startswith("JOIN"):
+                self.assertGreater(pair["blue"], 0.1, pair)
+
+    def test_weighted_group(self):
+        index, rows, _ = self.look("Case.blend", "Face, centre")
+        self.assertEqual(index["triangles"], 2)
+        self.assertEqual(rows[0]["centre_m"], [0, -1, 0])
+
+    def test_bone(self):
+        index, rows, _ = self.look("Case.blend", "bone:Cap", "--clip", "Timeline", "--time", "1")
+        self.assertEqual(index["triangles"], 2)
+        self.assertEqual(rows[0]["centre_m"], [0.5, 0, 1])
+
+    def test_between_vertices(self):
+        index, rows, _ = self.look("Case.blend", "0,-1,0,.125")
+        self.assertEqual(index["kind"], "box")
+        self.assertEqual(rows[0]["centre_m"], [0, -1, 0])
+        self.assertAlmostEqual(rows[0]["width_m"], 0.3125, places=5)
+
+    def test_whole_and_originals(self):
+        before = (self.work / "Bare.blend").read_bytes()
+        index, rows, folder = self.look("Bare.blend", "Case")
+        self.assertEqual(index["triangles"], 12)
+        self.assertEqual(index["unseen_percent"], dict(alone=0, in_place=0))
+        self.assertFalse(any(row["neighbour"] for row in rows))
+        self.assertEqual((self.work / "Bare.blend").read_bytes(), before)
+        first = folder / "01.png"
+        first.write_bytes(b"someone drew on this")
+        self.assertIn("new folder", self.look("Bare.blend", "Case", code=2))
+        self.assertEqual(first.read_bytes(), b"someone drew on this")
+
+    def test_no_such_part(self):
+        for name in "Absent", "0,0,0,.05":
+            told = self.look("Case.blend", name, code=1)
+            for choice in ("Badge", "Cap", "Case", "Face, centre"):
+                self.assertIn(choice, told)
+        self.assertFalse((self.work / self._testMethodName).exists())
+        self.assertIn("one model", self.look("Case.blend", "Cap", "--facts", code=2))
 
 
 if __name__ == "__main__":

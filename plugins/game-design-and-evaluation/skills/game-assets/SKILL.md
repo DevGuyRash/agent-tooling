@@ -1,88 +1,192 @@
 ---
 name: game-assets
-description: Start here to build a 3D model or a whole place in Blender, even from one vague sentence about where a game starts. For a picture or GIF, build the scene and film it, even when they say to draw 2D pixel art with code. Also to model, design, recreate, change or finish a character, creature, weapon, prop, vehicle, plant, building, scene, effect or other game asset from words or pictures. Needs only Blender.
-compatibility: Needs Blender 4.5 or newer. The commands also need Python 3.9 or newer, and are in the game-assets skill of the same plugin.
+description: Make anything in 3D and make it extremely well, from a prop or a human head to a creature nobody has thought of before or a whole place. Use to model, sculpt, recreate, change, texture, rig, animate or finish something three-dimensional, from words, pictures or a model they already have, and to show, inspect or compare 3D files. Not for flat art, game rules or code with nothing to model in it.
+compatibility: Needs a 3D program that an agent can drive. The commands need Blender 4.5 or newer and Python 3.9 or newer.
 ---
 
 # Game Assets
 
-Whoever asked is picturing the finished thing, as good as the best of its kind in a game they love. Work from their words, their pictures and their project, and make the decisions they didn't know were theirs. They'd rather wait half an hour for that than have something plain in five minutes.
+Make what they're picturing, as good as the best of its kind. It can be anything: a human head, a spaceship, a forest, a postman with cranes for arms and the body of a moose. The work is different every time. What has to be settled, and in which order, isn't. So everybody who has a hand in it follows this one map, whoever leads as much as whoever makes a single fingernail.
 
-What you make is a 3D model in Blender, however they put it. For a picture, a GIF or the place where their game starts, you're making the whole scene. First decide where the player stands. Build everything they'll see together, all the way round. If they say to draw it in 2D, that's how the view through the camera should look. If they say to use code, write the Blender script.
+```mermaid
+flowchart TB
+  card["<b>YOU ARE HERE</b><br/>whole › part › smaller part<br/>which question · which round<br/>what you inherit, own and join on to"]
+  subgraph P["NINE QUESTIONS for the whole, for every part and for every seam (orange: the person is asked, about the whole only)"]
+    direction LR
+    p1["<b>1 Intent</b><br/>What is it for?"] --> p2["<b>2 References</b><br/>What settles it?"] --> p3["<b>3 Big forms</b><br/>Do the masses work?"] --> p4["<b>4 Parts</b><br/>How is each built?"] --> p5["<b>5 Joining</b><br/>Is it one thing?"] --> p6["<b>6 Working mesh</b><br/>Can it do its job?"] --> p7["<b>7 Surface</b><br/>Right in any light?"] --> p8["<b>8 Behaviour</b><br/>Right in use?"] --> p9["<b>9 Delivery</b><br/>Did it survive?"]
+  end
+  subgraph R["THE LOOP inside every question, for the whole or for the piece on your card, over and over"]
+    direction LR
+    look["<b>Look</b><br/>alone · in its place · at its seams"] --> gap["<b>Name</b> the biggest difference<br/>and its cause"] --> make["<b>Change</b> one thing, or get<br/>the reference that's missing"] --> keep["<b>Keep</b> it only if it's better<br/>than the best so far"] --> look
+  end
+  card --> down["<b>Break it down</b><br/>list everything in it that has a name,<br/>down to single forms"]
+  down --> whole{{"<b>A second list</b>, by somebody who hasn't seen it<br/>Does it bring anything that matters?"}}
+  whole -->|"yes: add it, and<br/>ask somebody else"| down
+  whole -->|"it doesn't"| P
+  P -->|"take one question"| R
+  R -->|"something turns up<br/>that isn't on the list"| down
+  R -->|"too much for one"| split["<b>Split</b><br/>every part and every hard seam gets a card"]
+  split -->|"same map, one level down"| card
+  R -->|"the maker sees nothing more"| fresh{{"<b>Fresh eyes</b> on this very version<br/>What's wrong with it, the worst first?<br/>What would you send it back for?"}}
+  fresh -->|"they'd send it back"| R
+  fresh -->|"an earlier answer was wrong"| back["<b>Go back</b> to that question<br/>what was built on it is unchecked again"]
+  back --> P
+  fresh -->|"they wouldn't:<br/>next question"| P
+  fresh -->|"they wouldn't, and it was<br/>the last question on the card"| up["<b>Hand it up</b><br/>the level above looks at the whole again,<br/>or it's finished"]
+  R -->|"stuck, by a different<br/>method too"| open["<b>Hand it up as open</b><br/>with what's still wrong"]
+  open -->|"the level above, or the person,<br/>says how it goes on"| P
+  classDef ask stroke:#c2410c,stroke-width:4px
+  class p1,p2,p5,p8 ask
+```
 
-Film the first rough draft from that scene, with the light, the movement and even the farthest scenery in place. Watch it at the size and in the style they want. Where you'd put a finishing touch on the picture, find what makes it. Paint the mark on the surface, move the part or let the light catch it. Film it again.
+## How it begins, goes on and ends
 
-What you build goes in a file their game can load. When they say they want to fight it, ride in it or walk around in it, that's what the model must be able to do, with everything they'll see in that file. The game itself stays theirs to build. Make something to try it in only if they ask for one, and have it open that same file.
+This holds for a single spoon as much as for a city, and for one agent alone as much as for a swarm.
 
-If they want something changed on a model they already have, see the problem for yourself first, then fix it in the layer that causes it, with that layer's skill below. Whatever they didn't mention stays as it was, and you check that it did. Keep the file they gave you, beside yours or under another name, because it may be the only one they have. When a change of tools could lose part of the model, [test the transfer](references/changing-tools.md) on a copy before editing.
+**First, before you model anything, write two files beside the work:** the [list of everything it's made of](#breaking-it-down-and-sharing-it-out) and [your card](#the-card). For one small piece that takes a few minutes. Have somebody who hasn't seen your list write one too, and put them together. From then on go by the list and look at everything on it by itself.
 
-These commands in [scripts](scripts) do what eyes and hands can't. All but the first two open any 3D file you made or were given, and `--help` says the rest.
+**Then one question after the other, and never one script that answers them all.** It's tempting to write the whole thing in one go, with its paint, its bones and its walk, and to look at it afterwards. Then all of that rests on a form that nobody has looked at. One script may well build it all in the end, as long as it grows question by question. So the first thing you build is the bare form in grey, and nothing gets painted, covered or finished before somebody fresh has let that pass. Tell the fresh eyes which question you're at, and have them say of each fault whether it belongs to this one or to a later one. That isn't yours to sort. What belongs to this one, you mend and show again before you build anything on it, because a form that was sent back and changed is once more a form that nobody has passed. What belongs to a later one goes on the card under that question. Then put on the card what settled this one: the version, and what they said about it.
 
-    python3 scripts/look.py design.png                                    what to have drawn from the design before you build it
-    python3 scripts/sight.py points.txt -o measured.json                  where a picture was taken from, and real positions read off it
-    python3 scripts/look.py Fox.blend                                     the design beside it, then every side and movement. Fails while a whole layer is missing
-    python3 scripts/look.py Fox.blend --view camera --beside design.png   your model laid over the picture
-    python3 scripts/move.py Fox.blend moves.json                          pivots, poses and contacts baked into Fox-motion.blend
-    python3 scripts/game.py Fox-motion.blend --name Fox --paint painted.png   your image tool's paint on the model, in a light game copy
-    python3 scripts/film.py game/Fox.glb --clip Walk -o fox.gif --pixels 320x180   film a clip in pixel art
-    python3 scripts/show.py game/Fox.glb --words "their words" --match design.png --photo   the page to show them, with their picture beside your model, and the finished picture by itself. Your viewer shrinks a page made for a person until you can't read it, so to check it run this again with --eyes agent -o Fox-to-read.png at the end
-    python3 scripts/show.py Before=theirs.glb After=game/Fox.glb          any number of models side by side, from the same places and on the same scales
-    python3 scripts/show.py Before=theirs.glb After=game/Fox.glb --near head Paw.L@left@x2 --pictures closeups --eyes agent   places close up, each picture a file of its own that you can read. After @ stands from where, and how much closer. --explain tells the names
-    python3 scripts/show.py Fox.blend --inspect                           all round it and up close, on numbered sheets that stay beside the file, so everybody you hand part of this to sees the same
-    python3 scripts/show.py --new place                                   how to write a background of your own for these pages, and likewise a look, a part or a number. With the name of a file it writes a beginning that works
-    python3 scripts/show.py Fox.blend --stage uv texturing                the stages you are working on, each with its pictures and numbers, in sizes you can read. --list stages names all of them
-    python3 scripts/run.py build.py                                       a Blender script of your own, run the way these run theirs, with its error last
-    python3 scripts/facts Fox.blend --log sculpting by="who you are"      a note beside the model that you begin this stage now, so that the page can show how long each one took
+**Last, before you say that anything is finished, somebody who didn't make it looks at the very file you're about to hand over.** The last thing that happens to it is a look and not a change. It's easy to get a good list of faults, mend them all and hand over the result, and that's a version nobody has seen.
 
-Whoever you hand part of this to starts without this page. Name this skill in what you send them, with the lines above that their part needs. Otherwise they do by hand what a command does, and nothing tells you until the result is poor.
+**Until somebody fresh has looked at that version and wouldn't send it back, it's open, whatever you've mended since.** You may stop there. Then your answer to the person begins with it: that it's open, what it was last sent back for in the words it was said in, what you changed afterwards, and what nobody has checked.
 
-## Decide what it is
+**If you can't call anybody else, you take their places and say so.** Write the second list without opening the first. Come back to every version in views you haven't used yet, with the reference beside it, and look for what you'd send back if somebody else had made it. Go on when nothing more turns up that belongs to this question. The card then says that only its maker has seen it, and your answer to the person says it too.
 
-Their words may be half an idea, typed in a hurry. Every odd detail is there because it matters to them, and the strangest one is usually the point, so build around it and lose none.
+## Working through the map
 
-If their game already has models, start there, because this one will stand beside them. If they sent no picture, ask whether they have one, or a game it should look like, since nothing helps more. Ask about anything else only where the answer would change what you build. Don't wait for it. Go ahead with the likeliest answer, and change course if theirs is different.
+Work on one question at a time and leave none out, even where the answer takes a minute, as it does for how a stone behaves. Look ahead where a later question could overturn an earlier one: let the moose run in rough blocks before you shape its shoulder.
 
-Then find the real thing behind it. A good invented object starts from one its artist knew in detail, how it was made, what holds it together and why it has that shape. Settle who meets yours, how close they get and how many there will be, its true size, what it has been through, and the one idea that sets it apart from others of its kind. Settle everything it has to do as well, and what will be done to it, from the first time the player sees it until it's gone, including what they forgot to ask for. A creature stands around, gets about, gets hurt and dies. Whatever looks as if it does something does it, so the cannon fires, the jaw bites and the eye on a stalk looks around. A place can be walked through and has something to see from wherever you stop.
+A question is settled when the thing itself shows it. There's a file that the next question starts from. It holds from as near as anybody will come and under everything that will be done with it. And somebody who didn't make it has looked at that very version and wouldn't send it back. A report doesn't settle one, nor a picture that an image tool painted, nor a command that says it finished. When an earlier answer turns out wrong, go back to it, however finished the rest looks, and check again whatever was built on it.
 
-## See it finished first
+If the thing already exists, look at it before anything else, find the first question that the change they want touches, and begin there. What they didn't ask about stays as it was, and if something else is wrong with it, you tell them. If they only want to see, measure or compare something, [the commands](#what-you-work-with) are enough.
 
-What you build will follow its picture, so make the picture great. If they gave you one, that's the design, and everything in it is what they asked for, the place, the weather and the light as much as whoever stands in the middle. A painting stood up behind a model is not the place. If it shows several sides, faces or poses, match every one of them from its own side. A drawing can cheat where a solid thing can't, so when two of them disagree, make a version of that part for each. What it doesn't show, such as the back or whatever lies behind the camera, is yours to design.
+Which tools and methods you use is yours to choose. The list, the card and the fresh eyes aren't.
 
-If they didn't, paint a design to build from, large and from a little to one side, the way the player will meet it, as the best artist in games would. Paint how it should look and never how easy it would be to build. Keeping it light enough for a game is the build's job, and low poly is a style to choose only if they want it.
+## The nine questions
 
-The way it's drawn belongs to the design too. Flat colours inside ink lines, brush strokes, stitches, pixels, or movement that skips from pose to pose have to be in the file itself, because that's all their game will show.
+1. **Intent: what is it for?** Talk with them before you build. Settle who will see it and from how near, what it has to be able to do, its true size, and what must not get lost. If it's a base for others, or something they'll keep changing, settle what will vary and prove it on a few very different ones before you finish. The strangest thing they said is usually the point. Ask what pictures they have. Ask about image and video tools only if you can't see for yourself which ones are here.
+2. **References: what settles it?** Have something to look at for everything you would otherwise guess: the whole from all round, every part from close by and from several sides, what lies underneath, how it moves. Decide now where two of them disagree.
+3. **Big forms: do the masses work?** Build the bare base in plain clay, without anything that grows on it, is worn on it or lies over it, and without paint or fine detail. Its proportions, its depth and its stance are right from every side, from above and from below, and small on the screen it still can't be taken for anything else. Nothing later repairs this.
+4. **Parts: how is each one built?** Bring every part to its full form, as dense as that takes, because nobody counts points yet. Sculpt it, model it or grow it by a rule, whichever suits what it really is. What looks like shape is shape and not paint. The eyeball sits in a socket behind lids that have thickness, and the gear's teeth mesh.
+5. **Joining: is it one thing?** Look at the whole again. Every part grows out of the next, rests on it or is fastened to it the way the real one would be, and all of them share one hand, one scale and one depth of detail. This is the master, and everything after it is made from this file.
+6. **Working mesh: can it do its job?** Give it the form it will be used in, with everything that makes the master convincing and everything they'll want to change. For most things that's a light mesh over the master, which is called retopology, with its edges in rings round whatever opens and across whatever bends, in clean quads. Push it as far as it will ever go with a rough skeleton, shut the lid, open the jaw, turn the wheel, and mend it before you unwrap it and bake the master's detail into its maps. Up close and bent, it can't be told from the master.
+7. **Surface: is it right in any light?** You can tell what everything is made of by how it takes the light, even with the colour off, and everything on it has a cause. Move the lamp, and nothing gives itself away as painted shape.
+8. **Behaviour: is it right in use?** It moves, opens, breaks, sways or is walked through the way they'll use it, between the poses as much as in them. Take a movement from film, of the real thing or drawn from your key pictures, and rebuild it beside that film, moment by moment.
+9. **Delivery: did it survive?** Open the file they'll get, fresh, in the place where they'll use it or as near to that as you can come, and ask it the earlier questions again.
 
-One picture can't tell you how deep a face is or what the back looks like, whether it's theirs or yours. So before you build, have its other sides drawn from it. `look.py design.png` prints the words for your image tool. It draws the front, the left side and the back at one scale, and below them the head, or whatever people look at first, as a grey sculpture. Save that sheet beside the design, measure from it and build the forms you see in it. Image tools quietly drop and add things as they redraw, so count the legs, the eyes and the windows. Where two pictures disagree, one they gave you is right, and between two of your own you choose now.
+## The loop
 
-Without an image tool, work the design out on the model itself, in rough shapes and colours seen through the player's camera, until you'd want to play the game it's from.
+Refining isn't a step at the end. It's all of the work: many small rounds, from the large forms to the small ones, each adding form, depth or detail to something that already holds.
 
-## Build it in layers
+- **Look** at the thing as it is now. A program can report success when nothing has changed.
+- **Name** the biggest difference from the reference, and then what causes it. A cheek that looks wrong in paint is mostly wrong in the bone.
+- **Change** that one thing at its cause. If you can't say how it ought to look, get the reference first.
+- **Keep** it only if it's better than the best so far, seen from the same places. Compare the two without knowing which is new, where you can. Otherwise put the best one back. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
 
-You judge pictures well and measure them badly, so point at things and let the tools work out the numbers. Rough in the whole scene first, then finish the layers in order, because none of them puts back what an earlier one lacks. Open each layer's skill when you reach it, and note with `facts --log` that you begin it.
+When two rounds bring nothing, or two fresh pairs of eyes name the same fault, ask what both tries took for granted before you make a third of the same kind. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
 
-1. **Measure.** If you're working from a picture, mark what you recognise in the design and its other sides, and `sight.py` finds where each was seen from and where in space those points really are.
-2. **Shape**, with [Game Asset Shape](../game-asset-shape/SKILL.md). Build onto those points. While it's still rough, do with it what they'll do. Sit on it, swing it, walk behind it. A design that can't work shows it now, when it costs nothing to change. Then build the features too, eyeballs in their sockets with lids over them, lips, ears, fingers, folds, seams and buckles. Go on when the grey model is already the design.
-3. **Surface**, with [Game Asset Texture](../game-asset-texture/SKILL.md). First the relief too fine to build, such as pores, weave and grain, then the colour. Paint never stands in for a form. A photograph of a face on a smooth head is a mask, and it falls apart as soon as the light or the camera moves. Give every part its own colour, and place by hand what's really flat and must be exact, such as a badge, a word or a printed pattern. Then `look.py` photographs it in even light. Have your image tool paint over that photograph, save it as `painted.png`, and `game.py --paint painted.png` puts the paint back on the model where it was. Plain colours are only the undercoat, however tidy they look.
-4. **Movement**, if anything moves, with [Game Asset Animation](../game-asset-animation/SKILL.md). Give `move.py` the pivots, the telling poses and what stays in contact. Run `game.py` on its moving copy.
-5. **Light**, if it's a place or something on it glows, with [Game Asset Lighting](../game-asset-lighting/SKILL.md).
-6. **Effects**, for what happens rather than what stands there, such as fire, smoke, magic and running water, with [Game Asset Effects](../game-asset-effects/SKILL.md).
+## Who says it's good
 
-After every layer, run `look.py` on it and open its picture at full size. The top rows set what it should look like beside the model from the same side, painted and in bare grey, whole and with the head up close. Whatever you see in the drawing and not in the grey is still to be built, however good the paint looks. Go over it one part at a time, the head, then the hands, then what it wears. Put right the biggest difference before you go on, and then look at the sides the design doesn't show.
+- **Nobody passes their own piece.** Fresh eyes are somebody who didn't make it, doesn't know what's waiting and has seen neither the list nor the card. Show them the thing by itself first and let them say what it is. Then give them the person's words and the real thing beside it, and ask what's wrong, the worst first, and which of that they'd send it back for. Don't ask whether it's good, because they'll say yes.
+- **Let them look where you didn't.** Pictures that you picked show what you've already seen. Give them the file as well, or make them any view they ask for. Change the thing once more after that, however little, and it's a version nobody has seen.
+- **What they'd send it back for goes on the card, in their words.** That a fault isn't mentioned any more doesn't mean it's gone. Let the next one look without knowing what was wrong, then show them the old fault and let them find that very place in the new version. It comes off when they can show that it's put right. Whoever leads can overrule one that's a mistake or a matter of taste, and then the card says who did and why. One that keeps the thing from being what was asked for stays open until it's put right.
+- **Nobody hears what's left.** Knowing what else is waiting makes work shallow. Whoever makes a piece gets that piece and everything it has to survive, such as what will cover it, move it or hang on it, and nothing about how much is open or who is waiting. Only whoever leads keeps the list of the rest. If you're alone, put it in a file and leave it there until this piece holds.
+- **Look before you read.** When a piece is handed to you, look at it from close by before you read what its maker says. What you can see is wrong goes straight back. The fresh look is for a version you'd let through yourself, and one of them can take in many small pieces at once. Their answer is kept as they gave it, beside the version. Without such an answer to this very version, the piece isn't settled.
+- **Stuck isn't settled.** When a different method brings nothing, hand the piece up as open and say what's still wrong. That's an honest result, and the level above decides whether to try it otherwise, change what's asked of it or go on. For the whole, the level above is the person. Show them the best version and what's wrong with it. If they can't be reached, go on with that version, and the fault stays open on the card and in your answer.
+- **Asking for ten rounds doesn't give you ten.** Look for what changed, what the maker saw afterwards and what that made them change next. Send the piece back with everything found so far and what has to stay, or give both to a fresh maker.
 
-If they asked for several things, take one through every layer first. It's the bar. If you can start other agents, give each of the others to one that starts without this conversation, with the finished one, the design and the person's own words.
+## Looking
 
-A place, even one that's only there behind somebody, is mostly a few pieces used many times, such as a wall, a rock, a lamp and a tree. In a game the camera turns, so build it all the way round and walk through it while it's rough, before you finish anything. Then take those pieces through every layer, each one as good as if it were all they'd asked for, and build the place out of copies. What's left between them, such as the ground, the cliffs and the sky, goes through every layer too.
+You can only judge what you see, so look all the time, the way somebody sitting at the screen does. If you have a live connection to the 3D program, use everything it offers: turn the view, hide and show, move a lamp, pose, play, take a picture whenever you like. Work by hand in there wherever that's quicker or truer than code. Not everything has to be a script.
 
-When they want many, such as a forest, a crowd or a box of loot, do that with one of each kind. Then let code make the rest from it, changing the outline as well as the colours, with one set of texture files for them all, and look at them all together at the size they'll be seen. Keep the script and the numbers behind each one, so they can have another hundred.
+- Look at every part three ways, like unit, integration and end-to-end tests: alone with all else hidden, together with just the neighbour it joins, and in the whole while that does its job. Do it from the first rough shape on, because a part that's right alone can still be the wrong size, sit at the wrong angle or tear where it joins. When a neighbour changes, look at the seam again.
+- Open the pictures, and follow whatever they leave uncertain with another view, a closer one, another light, a cut through it or a movement.
+- Keep a few fixed places to look from, to compare one round with the next, and choose the others by what you haven't seen: from below, from behind, from inside, as near as anybody will come.
+- Hold the light still while you turn the thing, then hold the thing still while a lamp travels over it. The first shows the form, the second every lump and pinch in it.
+- Play what moves at its true speed, loop the few seconds around whatever looks doubtful, and stop it between the poses.
+- Put it beside the reference from the same side and at the same size, one part at a time, until that part fills both pictures.
 
-## Hand it over
+## References
 
-What you built can be as heavy as it likes. `game.py` makes the file their game loads from it, in one to five minutes. It joins everything onto one sheet of texture, drops what nobody can see, keeps what moves moving, and adds lighter copies for far away and a simple shape to bump into. Give a creature and the place it stands in a file each, with `--only`. If it loses something, [Game Asset Mesh](../game-asset-mesh/SKILL.md) is how to do that part by hand.
+Anything that settles something is a reference, and you go for one whenever you catch yourself guessing, at any question and any depth.
 
-Open that file with `look.py`, not the one you built, and go on until it no longer says NOT FINISHED. Then do with it what they'll do. Walk the route through it, open the lid, go from the walk into the attack. It stands at its true size, facing forward, on the ground.
+- **The design from all sides.** Front, both sides, back, above and three-quarters at one scale, then every part from close by and from several angles, then the same views in bare grey clay. Where nothing real shows them, an image tool can draw them from the design, and a video tool can turn key pictures into film that shows it turning or acting.
+- **The real things behind it.** Even what never lived is made of things that did. The postman needs the withers and hocks of a moose, the hang of a heavy coat and the jib, cable and hook of a crane, in photographs, and in films for weight and timing.
+- **What's underneath and how it's made.** Anatomy, sections, plans, exploded drawings.
+- **Measured things.** Sizes, scans, depth, samples of a material under a moving light.
+- **Good work by others.** Models of the same kind, with their wireframes and how they were made.
 
-Give the file, the design and the person's own words to another agent that starts clean, with [Game Asset Review](../game-asset-review/SKILL.md). Have the changes that hold up made, and look again at what changed.
+Note what each one settles, and whether it's real, drawn or generated. Generated pictures invent, drop and add things and contradict each other, so count and compare before you believe them. What the person gave you is right over all of them.
 
-For a scene, reopen the `.blend` you're handing over. Move the camera well to one side and play it. What comes into view behind things? What passes in front of what? Move a lamp. Do the shadows and reflections follow? Restore the view and light and film every frame from that file. If anything needs drawing over the film, it's still missing from the scene.
+## Breaking it down and sharing it out
 
-Give them the game file, the editable `.blend` it came from, and the page and the finished picture `show.py` makes of it. For a scene, add the picture or film you took. If they had a model already, put theirs beside yours on that page. If they sent a picture, give it with `--match`, so they see at once whether it's the thing in their picture. The page turns the model the way it was drawn. Where it picks the wrong side, name the right one with `--match-view`. Say in a few plain sentences what it is, what you decided for them and what their game needs to know to use it.
+The list is a tree of everything the thing is made of. Do it again for each piece when you get to it, with what the references have shown since.
+
+- **Go down to single forms.** The postman has boots, a boot has a sole, and the sole has a welt, a heel, a tread and an edge worn down on one side. Stop where another cut wouldn't help anybody see, understand or mend a fault of its own. Nobody counts a coat hair by hair.
+- **Use the names of the trade,** from anatomy, tailoring, carpentry or machine building. What has no name yet, because nobody has ever seen one, gets its names from what it's made of.
+- **Take in what's easily forgotten:** what's covered or inside, what's on the far side, what lies over several parts, what they need in order to move, and where they meet.
+- **As long as a fresh list brings something that matters, get another.** Your own looks complete to you, whatever is missing from it.
+- **Keep it open.** When something turns up that isn't on it, put it on the tree before you make it. What isn't there gets made in passing and is never looked at again. What you leave out on purpose, you say.
+
+The tree goes deeper than the work is shared out: the welt and the tread are one maker's job, because they only make sense together, and still each is looked at by itself. Split off whatever is too much for one pair of eyes:
+
+- **By parts,** such as arm, hand and nail.
+- **By layers,** from the inside out, so that what's underneath is right before anything covers it, be it fur, scales, armour or snow.
+- **By seams.** Where the man becomes the moose is the hardest place of all, and it belongs to nobody unless you give it to somebody. They get both sides as they are now, and are told how far they may change each. What merely sits on something, such as a button on a coat, brings its seam along.
+- **By a rule,** so that a thousand leaves are a few good ones and what spreads them.
+
+Every piece goes through the same map and can be split again as often as it needs. It begins with what's settled above it, decides only what's its own, and if it needs something else changed, says so to the level above and shows why. Its card also says how far it goes by itself. A crane arm for a postman who's still in clay comes back in clay and is joined on, and they get their working mesh and their paint together. The whole keeps the intent, the proportions, the scale, where things attach, the style and how heavy it may get.
+
+What runs across many parts, such as fur, scales, a pattern or a crack, belongs to the level that sees all of it. There it's settled how it flows, how long, how large and how dense it is, all the way along. Whoever makes one part, say the moose's knee, makes the bare form first, then gets their stretch of the fur and some of what lies beyond it. It's looked at again together with the stretches beside it, bent as well as at rest.
+
+If you can start other agents, work as a swarm, and put several on every piece that matters. Choose capable models, since most of the work is judging.
+
+- **Makers** who try different ways, each in a file and a running program of their own.
+- **Watchers** who only look and say what they see.
+- **One who decides** and holds the piece. They take the best version and may build another's good idea into it. A mean of two versions has the strength of neither. Only one hand works on a surface at a time.
+- **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it.
+
+Whoever leads puts the pieces together, looks at the whole after each one, and keeps the form of the whole in one hand while it still changes. Everybody but the fresh eyes gets this skill by name, the person's own words as they wrote them, the references for their piece, and a card. If you're alone, take these places one after another. Only the fresh eyes can't be you. How to go on without them, and what you say then, stands [at the top](#how-it-begins-goes-on-and-ends).
+
+## The card
+
+A file beside the work for the whole and for every piece that's split off, up to date from the first minute, so that anybody who comes in, or you after a long break, knows where everything stands:
+
+    postman › crane arm › hook          question 4, parts          round 7
+    inherits         size, style and where it attaches, from crane arm, version 12
+    owns             the hook and its latch
+    goes as far as   question 4, then it's joined on
+    made up of       shank, eye, bend, tip, latch (tongue, pin, spring), wear in the bend
+    seen by itself   shank, eye, bend and tip on 06, the pin and the spring not yet
+    joins on to      the cable, version 9, through the eye of the hook
+    must survive     a full swing under load
+    best so far      hook-06.blend, its pictures in hook/06
+    working on       the latch goes through the hook when it shuts
+    settled          1 2 3, on hook-04, by two fresh pairs of eyes, their words in hook/04
+    sent back for    "the tongue looks like rubber", on hook-05, not looked at again yet
+    unchecked again  nothing
+
+## The person
+
+They see the whole and not the pieces. Talk with them before you build. When something new is made, show it to them and ask what looks off, three times: the references and what you'll make of them, the bare master from all sides, and the finished thing in use. When something is changed, bring them only what the change reopens. In between, go on with the likeliest answer. If they can't be reached, leave the question with its picture, go on, and keep it easy to undo.
+
+Leave them handles. Give them a good first answer and a way to change what comes down to taste, such as where a tree stands, how far a smile goes or when the camera turns. That's settled sooner with their own hand on it than in ten rounds of words. A part with a name, a curve, a marker or a slider often does it, and a small editor where they'll do it a lot. Keep the file in which everything can still be changed. Then try it: change something in a copy, save it, open it again and run whatever brings it up to date. Their change must survive. What they've changed by hand is right, so build on it.
+
+Say the words. Nobody can ask for what they can't name. When something you see has a name, tell them the name, what it is and what it would do here, in a line or two: "The skin looks like wax because no light goes into it. That's called subsurface scattering. Shall I give it more?" Do it all along, with the one or two that would change the result most right now. Do it with the other agents too. A right word, such as withers, nasolabial fold or sheave, brings along everything that is known about it.
+
+## What you work with
+
+A 3D program, a live connection to it if there is one, an image tool, a video tool, and the commands in [scripts](scripts), which are eyes and measures for any 3D file, whoever made it. When something you need is missing, try to get it, asking first where that takes the person's consent. If you can't, tell them what it is, what it's for and where to find it.
+
+    python3 scripts/look.py thing.blend                             the whole from every side, and faults that a picture hides
+    python3 scripts/look.py thing.blend --part jaw -o jaw/07        one part alone, in its place and at its seams, and what no view has shown yet
+    python3 scripts/look.py thing.blend --part jaw --distance 2     its neighbours and theirs, each named and coloured
+    python3 scripts/look.py design.png                              words for an image tool, to have the design's other sides drawn
+    python3 scripts/show.py Before=old.glb After=new.glb --near hand   two versions from the same places, whole and close up
+    python3 scripts/game.py thing.blend --name Thing                a light copy for a game, checked against the original
+    python3 scripts/show.py thing.glb -o thing.png                  the page to show people
+
+They also say what they think is missing, by the measure of a finished game model. Before question 9 that's often as it should be.
+
+[Tools](references/tools.md) has the rest of them, and what the manuals of Blender, image tools and file formats don't tell you.

@@ -46,7 +46,7 @@ def keep_name(block, own, which=""):
 def called(block):
     """What the file calls a part or a material. Blender holds each name only once, so it calls the second one Head.001, also where the file has just one part Head and Blender itself needed two things for it.
     And it calls what a skin moves after its mesh, which can be anything."""
-    own, then, _ = (block.get(OWN) or "\n\n").split("\n")
+    own, then, *_ = f"{block.get(OWN) or ''}\n\n".split("\n")  # a file from outside can have a property of this name too
     return own if own and then == block.name else block.name  # unless somebody has given it another name since
 
 
@@ -55,7 +55,7 @@ def tell_apart(blocks):
     while True:
         held = {}
         for block in blocks:
-            held.setdefault(called(block), set()).add((block.get(OWN) or block.name).rpartition("\n")[2])
+            held.setdefault(called(block), set()).add(str(block.get(OWN) or block.name).rpartition("\n")[2])
         twice = [block for block in blocks if called(block) != block.name and len(held[called(block)]) > 1]
         if not twice:
             return
@@ -83,16 +83,29 @@ class Part:
     shading: np.ndarray = None  # the way light takes it to face, (triangles, 3, 3)
 
 
+def shown(graph):
+    """Every solid thing that a picture of the scene shows as it is now, those that are strewn or repeated too, one after the other, as Blender hands them out. It hands out a curve, a
+    text, a surface or a metaball twice, as what it is and as the mesh that's made of it. Then only the mesh counts."""
+    def place(item):
+        return item.object.original.name, *(value for row in item.matrix_world for value in row)
+
+    twice = set()
+    if any(ob.type in SOLID - {"MESH"} for ob in bpy.data.objects):
+        twice = {place(item) for item in graph.object_instances if item.object.type == "MESH" != item.object.original.type}
+    for item in graph.object_instances:
+        ob = item.object
+        if ob.type not in SOLID or ob.original.hide_render or not item.show_self or item.is_instance and item.parent and item.parent.original.hide_render:
+            continue
+        if ob.type == "MESH" or place(item) not in twice:
+            yield item
+
+
 def collect(close=False):
     """Every surface the file would put on screen, including instances. close: with what lies on each corner too, which takes longer."""
     found = []
     scale = unit()
-    for item in bpy.context.evaluated_depsgraph_get().object_instances:
+    for item in shown(bpy.context.evaluated_depsgraph_get()):
         ob = item.object
-        if ob.type not in SOLID or ob.original.hide_render or not item.show_self:
-            continue
-        if item.is_instance and item.parent and item.parent.original.hide_render:
-            continue
         mesh = ob.to_mesh()
         if mesh is None:
             continue
@@ -587,8 +600,9 @@ def fps():
     return render.fps / render.fps_base
 
 
-def regions(parts):
-    """Every region with a name of its own, as (name, what it is, part index, vertex indices). One name can have several."""
+def regions(parts, faint=False):
+    """Every region with a name of its own, as (name, what it is, part index, vertex indices). One name can have several.
+    faint: include groups that hold no point by as much as half its weight, for a close look at those too."""
     bones = {bone.name for ob in bpy.data.objects if ob.type == "ARMATURE" for bone in ob.data.bones}
     for i, part in enumerate(parts):
         yield part.name, "parts", i, np.unique(part.corners)
@@ -607,11 +621,15 @@ def regions(parts):
         if len(mesh.vertices) != len(part.points):
             continue
         groups = [group.name for group in obj.vertex_groups]
-        held = {}
+        held, touched = {}, {}
         for vertex in mesh.vertices:
             for link in vertex.groups:
                 if link.weight >= 0.5 and link.group < len(groups):
                     held.setdefault(groups[link.group], []).append(vertex.index)
+                elif faint and link.weight > 0 and link.group < len(groups):
+                    touched.setdefault(groups[link.group], []).append(vertex.index)
+        for name, indices in touched.items():
+            held.setdefault(name, indices)
         for name, indices in held.items():
             yield name, "bones" if name in bones else "groups", i, np.array(indices)
 

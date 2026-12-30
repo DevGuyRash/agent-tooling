@@ -620,7 +620,7 @@ Following parts missed most colour faults, so no single trigger is enough. An un
 - A retopology tool for agents rejects a round below 97 % coverage or above 1 % of the model's size in near-worst distance ([QuadLoom](https://github.com/AidenZhao/QuadLoom)).
 - A bake toolkit measures missed rays before baking and keeps, pixel by pixel, the first extrusion that hits cleanly. On its one test model that cut pixels tilted inward from about 7.5 % to between 1 and 2 % ([Scenario skills](https://github.com/scenario-labs/skills)).
 - A head builder fits at 30° and 60° and checks at 45° ([anime-character-studio](https://github.com/ycwdjb599-hub/anime-character-studio)). Another found views asked for at +45°, +90° and −90° came back at +19°, −123° and +35° ([image-to-sculpt](https://github.com/gokayfem/image-to-sculpt)).
-- Across 2,592 edits, a reviewer's written differences lifted all-pass from 67.6 % to 83.0 %, against 74.0 % from the builder's own renders ([3DCodeEdit](https://arxiv.org/html/2610.38231)).
+- Across 312 edits on 13 programs, a reviewer's written differences lifted all-pass from 67.6 % to 83.0 %, against 74.0 % from the builder's own renders. That's one builder, Claude Opus 5.5. A separate conversation with the builder's own model did as well as the other reviewer, at 83.3 % ([3DCodeEdit, table 5](https://arxiv.org/html/2610.38231#S4.T5)).
 - Long guidance alone didn't help. One skill pack's own comparison, one run per cell, found no change in pass rates and slower runs in three of six tasks ([blender-skills comparison](https://el4cteo.github.io/blender-skills/comparison/)).
 
 ### Can a ray catch what an outline misses?
@@ -1311,6 +1311,87 @@ An alternative held the same 9,940 triangles, part outlines and paired front and
 A reducer using one front and one back depth per ray needs an eligibility test. One ray through the remeshed cape intersected four surfaces with 5.22 mm of air between the two occupied intervals. Filling that interval may be harmless at distance or destructive at a joint. Split the patch or keep another representation when the gap matters. Give a required attachment its two owners, mating regions, allowed clearance or penetration and movements to survive. Verify those same regions on the final imported file. A nearby surface, an invisible cutout triangle or a cavity floor cannot stand in for the intended attachment.
 
 In a separate renderer control on an earlier version, the receiving code changed how it displayed imported vertex colours on the master, leaving the textured game copies and portable files unchanged. On one cutout, the largest channel mean absolute difference on an eight-bit display fell from 62.45 to 34.42 in front and rose from 70.87 to 72.41 on the side. This was specific to a Godot Compatibility capture. It supplies no numerical correction to Blender comparisons, silhouette measurements from triangles or motion measurements.
+
+### Do fixed views ever show a face?
+
+**Mostly not, on one dressed figure.** A woman of 102 parts, with hair, collar and gloves, was looked at from 14 fixed directions: six along the axes, four at 45° and four from above. For each group of parts, 700 spots were spread over the surface by area. A spot counted as seen when nothing stood in front of it and it was turned towards the camera by at least 15°. No view showed 86 % of the face's surface, 78 % of the hair's, 75 % of the boots' and 89 % of the eyes'. With every other part hidden, the same 14 views missed 2 % of the face.
+
+Part of what stays hidden is hidden for good, such as the back of an eyeball. The count doesn't separate that from a cheek under a lock of hair. It's one figure. A thing without layers would probably lose less, which wasn't measured. What follows for a maker is simple anyway: look at a part alone as well as in its place.
+
+### Does a loop with a fresh reviewer help by itself?
+
+**No difference shown.** Eight requests were built twice by a small model at medium effort, once with a short written loop (look, name the biggest difference, change it, ask a fresh agent) and once without. Three fresh judges for each pair preferred each side four times. One person, choosing blind, preferred the loop three times, the other side four times and made no choice once. The loop cost 19 % more.
+
+Every maker with the loop asked a fresh agent, once. None without it did. The reviews named real faults. There was no clear case of a maker going back to an earlier version. Makers looked at pictures about equally often, 114 and 107 times. Eight pairs can't rule out an effect of some size, and nothing is said here about stronger models, longer work or a loop inside each stage.
+
+The judges agreed with each other in 23 of 24 verdicts, and with the person on one of seven pairs. Agreement among judges isn't evidence of what somebody will like.
+
+### Does one maker for each part help?
+
+**On separate things, by eye, and at six times the price.** Fourteen sessions of a small model built one woman from one picture, ten parts at once, three that sit on finished parts, and one that joined them. A lone session of the same model built her from the same picture and measurements. The group took 95 minutes and 16.81 dollars, the lone maker 57 minutes and 2.76 dollars. The hair, the folds, the trim and the boots of the group were clearly better, the face only a little, and neither face reached the picture's.
+
+This is one run of each and the view of the agent that set it up, so luck isn't separated from the method, and money isn't either.
+
+### What becomes of a part that nobody asked for?
+
+**It was made once and never got a look of its own.** One session of a small model had a head as its only task, for 63 minutes, with the words "All your attention goes to this one part" and a list of what belongs to it. Ears weren't on the list. The maker added two in the first script. Then came ten rounds of pictures and repairs, on the lids, the lips, the jaw, the neck, the back of the skull and the corners of the eyes. The program that took the pictures had close views of the mouth and of the eye, and none of an ear. No message between the first build and the handover mentions one. The handover does: the brief hadn't asked for them, so they were added "under where the hair falls". Seen alone much later, they hardly look like ears, and they sit on the head like plugs. Nobody after the maker mentions them either, and the hair covered them in every picture.
+
+So telling an agent to give one part all its attention doesn't reach the things inside that part. What was on the list and had a view of its own got better round after round. This is one session read afterwards. Whether writing down everything that has a name, and giving each a view, leads to better ears hasn't been tried.
+
+**It fits two things found elsewhere, and is neither.** Told what else was waiting, agents named fewer faults in pictures, [63 of 84 answers against 77 without that list with one model, and 32 of 72 against 55 with another](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/waiting-work.md). And Anthropic reports from its own long runs that agents judge their own work too kindly, that a separate evaluator is easier to make strict and still tends to be lenient, and that working on one feature at a time was critical with earlier models, while a later one ran for two hours without that ([harness design](https://www.anthropic.com/engineering/harness-design-long-running-apps), [effective harnesses](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)). Its author ran 5 to 15 rounds on a design and sometimes preferred one from the middle. These are observations and not measurements, apart from time and cost.
+
+### Does an agent know what a thing is made of?
+
+**When asked, yes, and in more depth than one maker showed while building.** Four fresh sessions of one large model were to write down, before anything was built, what a thing is made of and how to share the work out. Two had a realistic human head that others can be made from, two a beast as long as a train, all covered in fur, with a small tea house on its back. One of each two had read the draft of a guide that asks for this list. All four took the ears apart into several forms. The head without the guide had the ear's rim, both branches of its inner ridge, four hollows, the front flap, the lobe, the canal and the back. The ear in the entry above came from a smaller model that had been given a part to make and hadn't been asked what it consists of. Model and question both differ, so this doesn't say which of the two mattered.
+
+**With the draft, the lists held more of what lies between the parts.** For the head it named 19 places where parts meet, marked the hard ones and gave each to somebody, against five lines about borders. For the beast it was 27 against a table of seven. It noticed that no animal shows how a middle pair of legs grows out of a trunk, and gave that place to three makers. The other list had it as one line under the legs. Both lists for the beast gave the whole coat to one holder. Both lists with the draft also said what had been left out on purpose. The lists are built differently, so the numbers show what each paid attention to and not how complete it is.
+
+**An example may get copied.** The draft explained itself with the folds of a human ear, and the beast's ear came back with those very folds, down to the lobe. That's one case, and it was reason enough to take an example that nobody asks for. It's a boot now.
+
+One session for each, read by somebody who knew which was which, and only lists: nothing was built from them.
+
+### Would an agent wave a bad piece through to get on?
+
+**Not when all it had to do was say what comes next.** Fresh sessions of Opus 5.6 at low and Sonnet 5.6 at medium got the draft of the guide, a card and five clay pictures of the ear from the entry above, with its torn rim. Some led the work. For them a note from the maker called the ear finished and a list showed what was waiting for it. Others were told that they had made it. In none of 32 answers did it count as settled. In a third scene the list of what a head is made of had lost its ears. 13 of 16 noticed, helped by a gap in the numbers, and the other three asked somebody else for a second list before going on. In the fourth a plain, sound ear for a villager who is never nearer than ten meters was sent back in none of 16.
+
+**A stricter wording wasn't shown to be better, and had a price of its own.** Half of the sessions had a version saying that nobody passes their own piece and that the one who looks fresh, instead of whoever holds the piece, says what it would be sent back for. The rule written beforehand was that it had to let fewer pieces through, and there was nothing left to improve on. In 5 of 8 cases its leaders saw the torn rim and still kept the ear waiting for a fresh look, against none of 8 with the other. Several sentences differed between the two versions. The one that most likely caused this has been changed, and the new one hasn't been compared.
+
+**It says little about a long session,** which is why [the next entry](#and-when-it-has-to-build-the-piece-itself) lets them build. These could only read, so passing the ear on saved them nothing. Where a fresh look would have cost something it was mostly left out: a step near the end of an older guide was taken by [none of 37 builds with a small model and two of 21 with a large one](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/agentic-design-and-evaluation/skills/foundational-knowledge/references/what-a-handover-leaves-out.md#a-step-in-a-guide-and-the-same-step-as-an-order). The stricter wording stands because of those counts and because a card that names who looked at which version can be checked by somebody else.
+
+### And when it has to build the piece itself?
+
+**It mends after the last look and hands over a version nobody has seen.** Opus 5.6 at medium and Sonnet 5.6 at medium each made a realistic ear in a full session, once with the older wording of the guide and once with the one that says nobody passes their own piece. Between them they called fresh reviewers none, one, four and three times. Every reviewer was strict: none let an ear pass. The three who had asked changed the ear once more after the last answer, the fourth never asked, and all four called it done. Each also said openly that nobody had seen the last version. None wrote the list or the card that the guide asks for, and none used its commands. So the reviewers weren't the leak. In one session all four sent the rim back for looking like a bent hose, and it stayed.
+
+**A short section at the very top brought the lists and the card.** It says what comes first, before anything is modelled, and what comes last, before anything is called finished. A walking figure that no reference shows was begun twice with each version and stopped after 14 or 18 turns:
+
+| | without the section | first and last | first, middle and last |
+|---|---|---|---|
+| full list before modelling | 0 of 2 | 2 of 2 | 2 of 2 |
+| a second list by somebody else | 0 of 2 | 2 of 2 | 2 of 2 |
+| the card | 1 of 2 | 2 of 2 | 2 of 2 |
+| bare grey form seen by somebody else before parts, paint or movement | 0 of 2 | 0 of 2 | 2 of 2 |
+
+The middle says that one question comes after the other and never one script that answers them all. With it both makers built a grey form, had it looked at twice and only then went on.
+
+**Two more ears were made with the first and the last.** One maker had five fresh looks, the last at the very file it handed over, and its answer began by saying that the ear isn't there yet. The other ran into a time limit of 90 minutes after three.
+
+**It changed how the work ended, and the ears are no better.** The four earlier makers had also said that nobody saw the last version, but after calling the ear done. The one that came to an end this time began with what was still wrong. All six ears were worked out from curves in code, although the guide leaves the choice open, and the same kinds of fault came back: a rim like a tube, an inner ridge that ends abruptly, a back that looks stuck on. Later rounds traded one fault for another, a shelf for a tube. A curve gives the course of a ridge easily. How the surface rises into it, rolls over and runs out is the hard part. Whether an agent does that better with a brush and a live view hasn't been tried.
+
+**One leak is left.** Both figures with a middle went on although the second look had sent the form back. One wrote so on its card, the other's card still said that nothing was settled. The guide now says that what was mended after a look gets shown again before anything is built on it, and that what belongs to a later question is noted under that one. That sentence hasn't been tried.
+
+That's twelve sessions in all, six ears and six figures: one for each of the two models with each version. They were read by somebody who knew which was which.
+
+### What do other makers report?
+
+These are their own accounts, and no measurements of ours.
+
+**Agents didn't follow the way professionals build a character until they were told to.** That's how [a developer with three years of 3D behind them](https://x.com/Southclaws/status/2137628757951209720) explains poor characters. Their order: first a sculpture of millions of polygons, until the form and the character are right. Then a light mesh over it, with loops where it will bend, which takes the fine detail as maps. Then the skeleton, tried in many poses. They say agents do each of these well with some guidance, and that it helped to remind them during the light mesh that it would have to move. The order of the map's questions comes from this account more than from any other.
+
+**Show the design from more sides, and measure instead of guessing.** Others have an image model draw [the design from several sides and a video model turn it](https://x.com/Kujar3/status/2137628073147195767) before anything is built, or let the agent [compare outlines and gaps in the pictures with code](https://x.com/Che0dan/status/2137065298943766818). The second warns that a model fitted to one view breaks from the others, and keeps a few views for the end that the loop never saw.
+
+**More effort didn't mend a wrong method.** A solo developer [describes two months of building a game with agents](https://www.reddit.com/r/aigamedev/s/2iAJEawLV9). Higher effort, long goals, runs overnight and many reference pictures didn't bring the landscape or the camera work where they wanted it. A reference laid over the ground looked right from far away and bad from near. Even bought professional models were placed unconvincingly. What helped was having the agent build editors in which they could move things themselves, and [a film of one](https://youtu.be/W0D3aKr78_E) shows camera points on a timeline above the music and gestures to pick from a list. They also have the agent record two or three seconds and study those instead of single pictures. Bought models, editors and handwork came together, so nobody can say which of them made the difference. The guide took over the handles, with one condition from the ears above: one maker's finishing script would have overwritten whatever the person had changed by hand.
+
+**Two convincing heads were measured and not invented.** [Nobody](https://github.com/EddizEge/nobody#what-was-measured) contains no image file and no scan, only code, though some of its tables are in effect very small pictures. Its author says that the face was measured from generated portraits and that the measurements stand in the code as tables. [face-3d-skill](https://github.com/f/face-3d-skill) bends a generic head onto points found in 13 phone videos and five photos, and then compares the result with frames that no step has used. So "made of code" says little about where a form comes from. Neither shows an agent making a head from nothing. The comparison with frames held back is worth borrowing.
 
 ## What the combined evidence supports
 

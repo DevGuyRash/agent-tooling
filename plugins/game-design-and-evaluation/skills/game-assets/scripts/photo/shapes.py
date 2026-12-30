@@ -24,10 +24,8 @@ class Body:
         self.collection = bpy.data.collections.new(called)
         bpy.context.scene.collection.children.link(self.collection)
         graph, found = bpy.context.evaluated_depsgraph_get(), []
-        for item in graph.object_instances:
+        for item in measure.shown(graph):
             ob = item.object
-            if ob.type not in measure.SOLID or ob.original.hide_render or not item.show_self or item.is_instance and item.parent and item.parent.original.hide_render:
-                continue
             mesh = bpy.data.meshes.new_from_object(ob, preserve_all_data_layers=True, depsgraph=graph)
             if not len(mesh.polygons):
                 bpy.data.meshes.remove(mesh)
@@ -38,7 +36,12 @@ class Body:
         self.objects, self.owners, self.places = [], [], []
         for key, mesh, place, worn, owner in found:
             piece = bpy.data.objects.new(called, mesh)
-            piece.matrix_world = place
+            piece.matrix_basis = place
+            # A turned part under a stretched parent is slanted, and an object by itself can't be. So its mesh takes whatever is left over.
+            held = piece.matrix_basis.copy()
+            if not np.allclose(held, place, rtol=1e-5, atol=1e-6 * max(map(abs, held.to_scale()))):
+                mesh.transform(held.inverted_safe() @ place)
+                place = held
             for slot, material in zip(piece.material_slots, worn):  # what hangs on the object and not on its mesh
                 slot.material = material
             self.collection.objects.link(piece)

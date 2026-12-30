@@ -737,6 +737,14 @@ def beside(art, model):
     return whole, (x, y, x1 - x, y1 - y)
 
 
+def projected_bounds(points, az, el):
+    """Centre and larger span in this camera's plane, in the units of the points."""
+    rotation = np.array(Euler((math.radians(90 - el), 0, math.radians(az))).to_matrix())
+    local = points @ rotation
+    low, high = local.min(0), local.max(0)
+    return rotation @ ((low + high) / 2), max((high - low)[:2])
+
+
 def fit_view(subject, args, az, el):
     """Fit the projected selection in this particular camera."""
     if isinstance(args.near, list):
@@ -745,12 +753,10 @@ def fit_view(subject, args, az, el):
         points = measure.positions(subject.parts, measure.select(subject.parts, args.near))
     else:
         points = np.concatenate([p.points[np.unique(p.corners)] for p in subject.parts])
-    rotation = np.array(Euler((math.radians(90 - el), 0, math.radians(az))).to_matrix())
-    local = points @ rotation
-    low, high = local.min(0), local.max(0)
-    radius = max(max((high - low)[:2]) / 2, subject.size * 0.001)
+    centre, span = projected_bounds(points, az, el)
+    radius = max(span / 2, subject.size * 0.001)
     # Leave space for changes in the drawing. An unrelated reference fits edge to edge.
-    return rotation @ ((low + high) / 2), radius if args.beside else 1.15 * radius
+    return centre, radius if args.beside else 1.15 * radius
 
 
 def camera_record(studio, args):
