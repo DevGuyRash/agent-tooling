@@ -27,7 +27,8 @@ def files(words, kinds, folders=("",)):
                 found += [name for name in (os.path.join(folder, end[2]) for folder in folders) if os.path.isfile(name)][:1] or files(end[2], kinds, ())
                 continue
             text = line[max(0, end.end() - 500) : end.end()]
-            starts = [i for i in range(len(text)) if text[i] in "/~" or i == 0 or text[i - 1] in " \t\"'`([{<=:,;|*" or re.match(r"[A-Za-z]:[\\/]", text[i:])]
+            # A slash inside a name is no beginning, or the end of a name that isn't there could be another file's.
+            starts = [i for i in range(len(text)) if i == 0 or text[i - 1] in " \t\"'`([{<=:,;|*" or text[i] in "/~" and not re.match(r"[\w.~/-]", text[i - 1], re.ASCII) or re.match(r"[A-Za-z]:[\\/]", text[i:])]
             names = (os.path.join(folder, text[i:]) for i in starts for folder in folders or [""] * os.path.isabs(text[i:]))  # the longest first, or else half of a name with a space in it could be taken for all of it
             found += [name for name in names if os.path.isfile(name)][:1]
     return list(dict.fromkeys(found))

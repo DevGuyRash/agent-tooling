@@ -1021,7 +1021,12 @@ def closer():
     told["a brush of the same name"] = [clay.asset()[0], clay.stroke("Draw", [place], 0.01)["moved"], clay.asset()[0]]
     clay.fine(0.0008)
     kind = "sculpt_brush_type" if bpy.app.version >= (5, 0) else "sculpt_tool"
-    told["not with fine()"] = [refused(clay.stroke, "Draw", [place], 0.01, **{kind: "PAINT"}), refused(clay.stroke, "Face Set Paint", [place], 0.02), clay.stroke("Draw", [place], 0.01)["moved"]]
+    shared, clay.mirror = lambda: [*(getattr(clay.shared(), name) for name in hands.SHARED), clay.thing.data.use_mirror_x], "X"
+    before = shared()
+    told["not with fine()"] = [refused(clay.stroke, "Draw", [place], 0.01, **{kind: "PAINT"}), refused(clay.stroke, "Face Set Paint", [place], 0.02)]
+    told["settings of a refused one"] = [before, shared()]
+    clay.mirror = ""
+    told["not with fine()"].append(clay.stroke("Draw", [place], 0.01)["moved"])
     clay.fine(None)
     clay.look()
     clay.done()
@@ -1038,7 +1043,33 @@ def closer():
         told["two at once"].append([said, float(first[0]), float(clay.tiles[0]["middle"][0]), again.get("not in this picture")])
         for name in "Left", "Right":
             bpy.data.objects[name].location.z += 0.01
+    pair = bpy.data.objects.new("Pair", bpy.data.objects["Left"].data)  # one on either side of it
+    pair.location, copies = (-0.5, 0, 0.02), pair.modifiers.new("Copies", "ARRAY")
+    copies.use_relative_offset, copies.use_constant_offset, copies.constant_offset_displace = False, True, (0.4, 0, 0)
+    bpy.context.scene.collection.objects.link(pair)
+    clay.look()
+    bpy.data.objects["Left"].location.z += 0.01
+    pair.location.z += 0.009
+    told["on both sides"] = clay.look().get("not in this picture")
+    bpy.data.objects.remove(pair)
     clay.done()
+
+    left = bpy.context.view_layer.objects.active = bpy.data.objects["Left"]
+    bpy.ops.object.mode_set(mode="EDIT")
+    clay = hands.on("Root")
+    clay.look()
+    for name in "Left", "Right":
+        bpy.data.objects[name].hide_set(True)
+    seen = clay.look()
+    told["hidden meanwhile"] = [seen["changed"], seen.get("not in this picture")]
+    nothing, told["scaled to nothing"] = bpy.data.objects.new("Nothing", left.data), []
+    bpy.context.scene.collection.objects.link(nothing)
+    for scale, x in (0, 0), (0, 1), (1, 1), (0, 1):
+        nothing.scale, nothing.location.x = [scale] * 3, x
+        told["scaled to nothing"].append(clay.look().get("changed"))
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        hands.forget()
+    told["hidden meanwhile"].append(printed.getvalue())
 
     bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=R)
     thing = bpy.context.view_layer.objects.active
@@ -1058,16 +1089,24 @@ def closer():
     board = bpy.context.view_layer.objects.active
     board.name, board.scale = "Board", (1, 0.02, 0.1)
     bpy.ops.object.transform_apply(location=False, rotation=False)
+    shelf = bpy.data.objects.new("Shelf", board.data)
+    shelf.location = 0, 0, 9
+    bpy.context.scene.collection.objects.link(shelf)
     window = bpy.context.window_manager.windows[0]
-    with bpy.context.temp_override(window=window, area=max((area for area in window.screen.areas if area.type == "VIEW_3D"), key=lambda one: one.width * one.height)):
-        bpy.ops.screen.area_split(direction="VERTICAL", factor=0.5)
-    yield
+    for _ in range(2):
+        for area in [area for area in window.screen.areas if area.type == "VIEW_3D"]:
+            with bpy.context.temp_override(window=window, area=area):
+                bpy.ops.screen.area_split(direction="VERTICAL", factor=0.5)
+        yield
     clay = hands.on("Board")
     clay.look()
     board.location.y += 0.1
-    clay.look()
-    region = clay.window()[2]
-    told["higher than wide"] = [region.height / region.width, [tile["tall"] * tile["boxes"][0][2] / tile["boxes"][0][3] for tile in clay.tiles]]
+    shelf.location.y += 0.09
+    said, region = clay.look().get("not in this picture", ""), clay.window()[2]
+    shows = lambda: [tile["tall"] * tile["boxes"][0][2] / tile["boxes"][0][3] for tile in clay.tiles]  # noqa: E731
+    told["higher than wide"] = [region.height / region.width, shows()]
+    eval(said.partition("To see Shelf: ")[2] or "clay.look()", {"clay": clay})
+    told["higher than wide"] += [said, shows()]
     clay.done = lambda: 1 / 0
     with contextlib.redirect_stdout(io.StringIO()) as printed:
         hands.forget()

@@ -99,6 +99,13 @@ class Live(unittest.TestCase):
         self.assertIn(f"{one}, 8 x 8 pixels", answer["content"][1]["text"])
         self.assertIn(f"{two}, 8 x 8 pixels", answer["content"][3]["text"])
 
+    def test_the_end_of_a_missing_name_is_no_other_picture(self):
+        path = self.work / "shot.png"
+        gone = f"{path.drive}/gone{path.as_posix()[len(path.drive):]}"
+        answer = self.run_(f"{DRAW}\ndraw({str(path)!r}, 8, 8)\nprint({gone!r})\n{{'note': {f'saved {gone}'!r}, 'path': {gone!r}}}")
+        self.assertEqual(len(answer["content"]), 1)
+        self.assertEqual(len(self.run_(f"{DRAW}\ndraw({str(path)!r}, 8, 8)\nprint({f'图片在{path}'!r})")["content"]), 3, "many languages have no space before a name")
+
     def test_two_pictures_of_one_name_stay_two(self):
         tall, wide = (self.work / name / "view of it.png" for name in ("a", "b"))
         for path in (tall, wide):

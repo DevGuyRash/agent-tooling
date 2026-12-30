@@ -127,11 +127,23 @@ class Hands(unittest.TestCase):
         for _, middle, wide in self.told["with copies beside it"]:
             self.assertAlmostEqual(middle, 0.15, delta=0.002)
             self.assertGreater(wide, 0.4)
-        higher, shown = self.told["higher than wide"]
-        self.assertGreater(higher, 1.05)
+        higher, shown, said, then = self.told["higher than wide"]
+        self.assertGreater(higher, 1.7)
         self.assertGreater(min(shown), 1, "all of the board, from side to side")
+        self.assertIn("Shelf, changed as well", said)
+        self.assertGreater(min(then), 1, "and all of the shelf from where it says")
+
+    def test_a_look_says_so_when_only_the_middle_of_a_change_is_in_it(self):
+        self.assertIn("Pair, changed as well. To see Pair: clay.look(at=(-0.3, 0, ", self.told["on both sides"] or "nothing")
+
+    def test_a_look_sends_nobody_to_what_does_not_show(self):
+        hidden, away, _ = self.told["hidden meanwhile"]
+        self.assertIn("gone or hidden since the last look: Left, Right", hidden)
+        self.assertIsNone(away)
+        self.assertEqual(self.told["scaled to nothing"], [None, None, "new since the last look: Nothing", "gone or hidden since the last look: Nothing"])
 
     def test_whatever_cannot_be_put_back_is_said_to_the_next_one(self):
+        self.assertIn("couldn't be put back the way it was: the mode of Left, which was EDIT", self.told["hidden meanwhile"][-1])
         printed, held = self.told["not put down"]
         self.assertIn("Board couldn't be put back the way it was: division by zero", printed)
         self.assertEqual(held, {})
@@ -285,6 +297,8 @@ class Hands(unittest.TestCase):
         for brush, (said, there) in self.told["would end it with Multires"].items():  # not every Blender has all of them
             why = f"no brush is called {brush}" if not there else "a mask that's painted from code ends Blender, so nothing was done" if brush == "Mask" else f"(can't do that with Multires|can't take up {brush}), so nothing was done"
             self.assertRegex(said or "nothing", why)
+        before, after = self.told["settings of a refused one"]
+        self.assertEqual(after, before, "nothing was done, so nothing is set otherwise either")
         said, sets, moved = self.told["not with fine()"]
         self.assertIn("can't do that while fine() is on, so nothing was done", said or "nothing", "also where a setting makes such a brush of another")
         self.assertIn("Blender can't take back what Face Set Paint does, so nothing was done", sets or "nothing")

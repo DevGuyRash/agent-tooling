@@ -129,6 +129,10 @@ class Kept:
             mesh.polygons.foreach_set("use_smooth", ~self.flat)
         return mesh
 
+    def shows(self):
+        """Whether there's any of it to see: it has faces and isn't scaled to nothing."""
+        return len(self.corners) > 0 and bool(np.ptp(self.points, axis=0).any())
+
     def same(self, other):
         return self is other or self.points.shape == other.points.shape and np.abs(self.points - other.points).max(initial=0) <= 1e-7 * max(1, np.abs(self.points).max(initial=0)) and self.cut(other)
 
@@ -248,7 +252,7 @@ class Version:
         if gone:
             said.append(f"{'gone or hidden since the last look' if before else f'only in {self.name}'}: {some(gone)}")
         gathered = spots[away <= reach]
-        boxes = {one: _ends(places[far > far.max() * 0.1]) for one, places, far, _ in [*found, *recut] if one != name}  # where else to look
+        boxes = {one: _ends(places[far > far.max() * 0.1]) for one, places, far, _ in [*found, *recut] if one not in (name, *gone)}  # where else to look
         return {"middle": (low + high) / 2, "spots": gathered[:: max(1, len(gathered) // 40)], "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, broad * 1.1)), "boxes": boxes, "said": ". ".join(said)}
 
 
@@ -621,6 +625,11 @@ class Clay:
         layer = self.layer()
         return [ob for ob in layer.objects if ob.type in SOLID and ob.name != self.name and ob.visible_get(view_layer=layer)]
 
+    def across(self, tall):
+        """How much a view has to show from top to bottom for this much to fit from side to side too, where it's higher than wide."""
+        region = self.window()[2]
+        return tall * max(1, region.height / region.width)
+
     def outer(self):
         """Places that all of the thing lies between: its own points, and its box where Multires or another modifier shows more than those. That can still be the box from before the last strokes."""
         more = self.points is None or any(change.show_viewport for change in self.thing.modifiers)
@@ -732,8 +741,7 @@ class Clay:
             asked.append((view, view if isinstance(view, str) else "{:g}, {:g}".format(*view), axes, own.get("at", at), own.get("tall", tall)))
         self.views, self.framed = views, framed  # only now, since a name that's wrong would be asked for again otherwise
         if moved:
-            region = self.window()[2]
-            near = moved["tall"] * max(1, region.height / region.width)  # or a view that's higher than wide would cut it off at both sides
+            near = self.across(moved["tall"])
             worked = self.worked if self.worked is not None else self.open([asked[0][2], *(_facing(way) for way in AROUND)], moved["spots"], near)
             close = [(None, f"where it changed, from {_named(worked)}", worked, moved["middle"], near)]
             if plain:  # nobody asked for anything else, so it's seen once more from where its height shows
@@ -768,8 +776,9 @@ class Clay:
         share = min(1, max(tile["share"] for tile in tiles))  # nothing stands to the sides of that, so it's left out
         tall, whole = tiles[0]["shot"].shape[:2]
         cut = max(1, round(whole * share))
-        half = np.array([cut / tall, 1]) / 2
-        away = {name: box for name, box in (fresh or {}).get("boxes", {}).items() if not any((np.abs((sum(box) / 2 - tile["middle"]) @ tile["axes"][:2].T) < half * tile["tall"]).all() for tile in tiles)}
+        half = np.array([cut / tall, 1]) * 0.51
+        away = {name: box for name, box in (fresh or {}).get("boxes", {}).items()
+                if not any((np.abs((np.array([*itertools.product(*zip(*box))]) - tile["middle"]) @ tile["axes"][:2].T) < half * tile["tall"]).all() for tile in tiles)}
         outside = [ob.name for ob in self.others() if any(tile["all"] and (np.abs((_corners(ob) - tile["middle"]) @ tile["axes"][:2].T) > np.array([cut / tall, 1]) * tile["tall"] * 0.51).any() for tile in tiles)]
         lead = any(tile["like"] or tile["where"] is not None for tile in tiles)  # room in front of the clay for a reference, or for where that place lies
         for tile in tiles:  # why the clay isn't laid over its reference. None: it can be
@@ -864,7 +873,7 @@ class Clay:
                 parts[ob.name] = Kept(self.points, *self.faces(), _flat(ob.data))
             else:
                 parts[ob.name] = _kept(ob.evaluated_get(graph))
-        return Version("before", {name: kept for name, kept in parts.items() if len(kept.corners)})
+        return Version("before", {name: kept for name, kept in parts.items() if kept.shows()})
 
     def against(self, what="start", name=None):
         """Which version stands beside what's there in every look from now on: a .blend, with the mesh in it if that isn't called the same, another mesh in this file, "start" for how everything was
@@ -917,7 +926,7 @@ class Clay:
         finally:
             for library in set(bpy.data.libraries) - known:
                 bpy.data.libraries.remove(library)
-        return {name: kept for name, kept in parts.items() if len(kept.corners)}
+        return {name: kept for name, kept in parts.items() if kept.shows()}
 
     def best(self):
         """The version to hold the clay against: what against() named, or else what its card calls the best so far."""
@@ -995,7 +1004,7 @@ class Clay:
             said["changed"] = moved["said"]
         if away:
             name, (low, high) = next(iter(away.items()))
-            size = max(float(np.linalg.norm(high - low)) * 1.6, moved["tall"])
+            size = self.across(max(float(np.linalg.norm(high - low)) * 1.6, moved["tall"]))
             place = ", ".join(f"{round(float(v), 2 - math.floor(math.log10(size))) + 0:g}" for v in (low + high) / 2)
             said["not in this picture"] = f"{', '.join([*away][:6])}{f' and {len(away) - 6} more' * (len(away) > 6)}, changed as well. To see {name}: clay.look(at=({place}), tall={size:.3g})"
         said["not laid over"] = without
@@ -1211,19 +1220,18 @@ class Clay:
         tool = self.tools().sculpt.brush
         shared = self.shared()
         size = max(1, round(dots if bpy.app.version >= (5, 0) else dots / 2))  # it used to be from the middle to the edge
+        strength = self.strength if strength is None else strength
         kept = {name: _plain(getattr(tool, name)) for name in ("size", "strength", "use_locked_size", *settings)}
-        for one in shared, tool:
-            one.size, one.strength = size, self.strength if strength is None else strength
-        shared.use_unified_size = shared.use_unified_strength = True
-        tool.use_locked_size = "VIEW"
-        for axis in "xyz":
-            setattr(self.thing.data, f"use_mirror_{axis}", axis.upper() in self.mirror.upper())
         before, sides = self.points, self.faces() if self.finer() else None
         try:
-            for name, value in settings.items():
+            for name, value in (("size", size), ("strength", strength), ("use_locked_size", "VIEW"), *settings.items()):
                 setattr(tool, name, value)
             if unfit := self.unfit(tool):  # only now, since a setting can make another kind of brush of it
                 raise ValueError(f"{unfit}, so nothing was done")
+            shared.size, shared.strength = size, strength
+            shared.use_unified_size = shared.use_unified_strength = True
+            for axis in "xyz":
+                setattr(self.thing.data, f"use_mirror_{axis}", axis.upper() in self.mirror.upper())
             path = _along(places, max(dots * tool.spacing / 100, 1), np.array(press) * _eased(tool))
             held = _holds(tool)
             start = self.struck(ends[0] + inward[0] * axes[0] + inward[1] * axes[1], axes) if held else None
@@ -1238,7 +1246,7 @@ class Clay:
         self.points = self.read()
         self.redraw()
         said = self.moved(before, sides, ends, axes, wide, landed)
-        drawn, hard = float(np.linalg.norm(ends[-1] - ends[0])), min(1, self.strength if strength is None else strength)
+        drawn, hard = float(np.linalg.norm(ends[-1] - ends[0])), min(1, strength)
         if held and said["moved"] is not None and said["moved"] < drawn * hard / 2:
             said["note"] = "; ".join([f"drew {_length(drawn)}, {_length(said['moved'])} arrived" + self.masked(before, landed, wide), *filter(None, [said.get("note")])])
         return dict(brush=brush, landed=_short(landed) if landed is not ends[0] else None, **said)
@@ -1454,8 +1462,8 @@ class Clay:
         if active and self.chosen[2] != "OBJECT" and active.visible_get(view_layer=layer):
             with contextlib.suppress(RuntimeError), bpy.context.temp_override(window=self.window()[0], active_object=active, object=active):
                 bpy.ops.object.mode_set(mode=self.chosen[2])
-            if active.mode != self.chosen[2]:
-                lost.append(f"the mode of {active.name}, which was {self.chosen[2]}")
+        if getattr(active, "mode", "OBJECT") != self.chosen[2]:  # it can also be hidden, gone or called something else by now
+            lost.append(f"the mode of {self.chosen[1]}, which was {self.chosen[2]}")
         if lost:
             print(f"couldn't be put back the way it was: {', '.join(lost)}")
 
