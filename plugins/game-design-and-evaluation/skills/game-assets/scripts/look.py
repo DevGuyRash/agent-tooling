@@ -484,8 +484,15 @@ def parse(argv):
     return args
 
 
-# Each Blender gets a group of its own, so that it can be stopped with all that it started, and with what started it: one out of a package, such as Ubuntu's, is often begun by a script.
-ALONE = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
+def started(command, env=None, **how):
+    """Starts a Blender that works by itself, with env instead of what's set here. All of them begin this way.
+
+    It gets a group of its own, so that it can be stopped with all that it started, and with what started it: one out of a package, such as Ubuntu's, is often begun by a script.
+
+    And it's told to play its sound on nothing, unless somebody has said in ALSOFT_DRIVERS what to play it on. In a sandbox without a network it can't reach the computer's sound server, and then it
+    would wait for that for ever as it quits, with -noaudio too."""
+    alone = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
+    return subprocess.Popen(command, env={"ALSOFT_DRIVERS": "null", **(os.environ if env is None else env)}, **alone, **how)
 
 
 def stop(blender):
@@ -571,7 +578,7 @@ def run_blender(args, scratch, script):
     with (scratch / "blender.log").open("w+b") as log:
         for attempt in range(2):
             (scratch / "request.json").write_text(json.dumps(vars(args)), encoding="utf-8")
-            done = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, **ALONE)
+            done = started(command, env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch)
             try:
                 waited(done)
             except BaseException:

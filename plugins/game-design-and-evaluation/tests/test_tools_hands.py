@@ -111,6 +111,7 @@ class Hands(unittest.TestCase):
         self.assertIn("nothing moved, and only the faces or their shading are others: Root, around (0, ", said)
         self.assertTrue(before, "and it can be seen")
         self.assertGreater(tall, 0.09, "all of it")
+        self.assertIn("nothing moved, and only the faces or their shading are others: Root", self.told["turned round"])
         self.assertRegex(self.told["shaded and moved"], r"Pin moved by up to (10 mm|1\.0 cm)")
         self.assertIn("not moved, but with other faces or shading: Root", self.told["shaded and moved"])
         self.assertRegex(self.told["cut off"], r"Root moved by up to \d\.?\d* (cm|mm)")
@@ -118,6 +119,11 @@ class Hands(unittest.TestCase):
         self.assertIn("new since the last look: Wire", new)
         self.assertIn("Wire lies in front of Root", before)
         self.assertIn("Wire moved by up to 2.0 cm", moved)
+
+    def test_what_code_has_just_moved_is_where_the_picture_shows_it(self):
+        said, there = self.told["moved by code"]
+        self.assertIn("Root moved by up to 1", said or "")
+        self.assertIsNotNone(there, "nothing but the ground")
 
     def test_a_scene_can_be_of_any_size_and_count_in_anything(self):
         self.assertEqual(self.told["in centimetres"], "nothing differs from changes.blend that anybody could see")
@@ -150,6 +156,7 @@ class Hands(unittest.TestCase):
         said, off = self.told["two swapped"]
         self.assertIn("something else has changed Root", said or "")
         self.assertEqual(off, 0)
+        self.assertIn("something else has changed Sheet", self.told["in another order"] or "")
         (many, more, after), *back = self.told["finer and back"]
         self.assertGreater(more, many + 100)
         self.assertEqual(back, [[after, False, 3], [more, True, 2], [many, True, 1], [many, False, 0]])
@@ -160,6 +167,7 @@ class Hands(unittest.TestCase):
         self.assertGreater(moved, 1e-4)
         self.assertEqual((own, other, back), (True, True, True))
         self.assertIn("couldn't be put back the way it was: the brush Nobody's", printed)
+        self.assertEqual(self.told["picked in another window"], [True, False, True, "Lid"])
 
     def test_a_picture_says_where_a_change_lies(self):
         small, before, now = self.told["framed"]
@@ -172,6 +180,9 @@ class Hands(unittest.TestCase):
         boxes, said = self.told["near and far"]
         self.assertEqual(boxes, [1, 2])
         self.assertIn("the clay isn't laid over near, which was taken from so near", said)
+        small, laid = self.told["over a white one"]
+        self.assertGreater(small, 30, "the reference has a small picture of where that is in its corner")
+        self.assertLess(laid, 0.05, "and the clay lies over the reference alone")
 
     def test_what_the_scene_links_from_a_version_stays(self):
         self.assertEqual(self.told["linked"], [["Pin"], 1])
@@ -186,6 +197,13 @@ class Hands(unittest.TestCase):
         self.assertGreater(moved, 1e-4)
         self.assertGreater(many, before + 100)
         self.assertEqual(self.told["fine undone"], before)
+
+    def test_it_refuses_a_brush_that_would_end_blender(self):
+        """These did, in Blender 5.3.1. By hand it doesn't let anybody."""
+        whys = ["a mask that's painted from code", *["can't do that with Multires"] * 3, *["only works with Multires"] * 2, "can't do that while fine() is on"]
+        for said, why in zip(self.told["would end it with Multires"] + self.told["would end it"], whys, strict=True):
+            self.assertIn(why, said or "nothing")
+            self.assertIn("so nothing was done", said)
 
     def test_it_refuses_what_would_do_something_else(self):
         for what, words in (("no mesh", "only Root"), ("before a look", "take a picture"), ("two views", "in one view"), ("no brush", "Clay Strips"), ("in front", "Lid lies in front")):
@@ -333,7 +351,14 @@ class Hands(unittest.TestCase):
         self.assertRegex(said, r"moved: Lid by up to (1 cm|1\.0 cm|10 mm)")
         self.assertEqual((chosen, there, lid, pin), (True, ["Cap", "Lid", "Pin", "Root"], True, False), "and all of it is as it was")
         self.assertIn("since the last look Lid moved by up to 2 mm", self.told["only another"])
+        self.assertIn("gone or hidden since the last look: Sheet", self.told["deleted"])
         self.assertIn("since the last look Cap moved by up to 3 mm", self.told["taken up after"])
+
+    def test_what_changed_is_shown_whole_however_few_points_it_has(self):
+        for (tall, middle), where, least, most in zip(self.told["few points"], [(0, 0, 0.2), (-0.15, 0, 0.2), (0, -0.55, 0), (0, -0.55, 0)], [3**0.5, 3**0.5, 0.4, 0.4], [2.4, 2.4, 0.7, 0.7], strict=True):
+            self.assertLess(math.dist(middle, where), 0.01)
+            self.assertGreater(tall, least)  # as far as it can be from one corner to another, or across the lid
+            self.assertLess(tall, most)
 
     def test_any_version_can_stand_beside_it(self):
         self.assertEqual(self.told["the same"], "nothing differs from changes.blend that anybody could see")
@@ -352,6 +377,9 @@ class Hands(unittest.TestCase):
             self.assertIn("since the last look it moved by up to", said)
             self.assertEqual((still, levels), (True, 1))
         self.assertIn("it moved by up to", self.told["multires back"])
+        for said, back in self.told["nothing to see"]:
+            self.assertIn("So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
+            self.assertTrue(back, "after which it works again")
 
     def test_a_reference_that_cannot_be_placed_is_refused(self):
         self.assertIn("no plain background", self.told["no ground"])

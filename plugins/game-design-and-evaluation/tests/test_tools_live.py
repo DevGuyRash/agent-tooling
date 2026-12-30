@@ -136,6 +136,7 @@ class Live(unittest.TestCase):
             self.assertEqual(json.loads(self.server.stdout.readline())["error"]["code"], code)
         self.assertEqual(self.ask(None)["error"]["code"], -32600, "whoever waits for this one still hears of it")
         self.assertEqual(self.ask("ping")["result"], {})
+        self.assertEqual(self.ask("notifications/cancelled", requestId=1)["error"]["code"], -32601, "with a number it's a request, and waits for an answer")
 
     def test_a_number_that_nobody_waited_for_can_be_used_again(self):
         for number in 7, [7], None:

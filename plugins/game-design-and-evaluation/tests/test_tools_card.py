@@ -94,6 +94,8 @@ class Card(unittest.TestCase):
             self.write(f"the hook, question 4\nto do now the eye\nbest so far  {quote}round 6.blend{quote}, for its eye")
             self.assertIsNone(card.best(self.model), "the end of a name isn't the name")
             self.assertIn("there's no such file", card.told(self.model)[-1])
+            self.write(f"the hook, question 4\nto do now the eye\nbest so far  {quote}6.blend copy.blend{quote}, for its eye")
+            self.assertIsNone(card.best(self.model), "and neither is its beginning")
         self.write("the hook, question 4\nto do now the eye\nbest so far  none yet")
         self.assertEqual((card.best(self.model), len(card.told(self.model))), (None, 2))
 

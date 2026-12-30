@@ -77,6 +77,14 @@ def framed(name, box):
     return int((rows[..., 2] - rows[..., 0] > 0.3).sum())
 
 
+def dark(name, box):
+    """How much of the lower left corner of a stretch of a picture is dark."""
+    image = bpy.data.images.load(str(OUT / name))
+    across, down = image.size
+    left, top, wide, high = box
+    return float((np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top + 3 * high // 4 : top + high, left : left + wide // 4, :3].max(-1) < 0.5).mean())
+
+
 def beside(clay):
     """Looks with references: two that were measured, from 1 m in front and from as far away halfway round to its left, one named with what it shows, and one of the whole ball on white."""
     X, Y, Z = 0.02, -0.043, 0.015  # a place on the ball that every picture has its red square on
@@ -222,6 +230,16 @@ def changes():
     bpy.data.objects["Root"].data.vertices.foreach_set("co", after.ravel())
     bpy.data.objects["Root"].data.update()
     told["by code"] = [clay.look()["changed"], clay.tiles[0]["axes"][2].tolist(), bpy.context.view_layer.objects.active.mode]
+    hook = bpy.data.objects.new("Hook", None)
+    bpy.context.scene.collection.objects.link(hook)
+    bpy.data.objects["Root"].parent = hook
+    clay.look()
+    hook.location.x = 1  # which Blender only works out once somebody asks for it
+    told["moved by code"] = [clay.look((0, 0)).get("changed")]
+    hook.location.x = 0
+    told["moved by code"].append(spot(clay.look((0, 0), alone=True)["picture"], clay.tiles[0]["boxes"][0], "clay"))
+    bpy.data.objects.remove(hook)
+    clay.look()
     bpy.data.objects["Lid"].location.x += 0.01
     bpy.data.objects["Pin"].hide_set(True)
     bpy.ops.mesh.primitive_cube_add(size=0.02, location=(0, 0, 0.1))
@@ -258,6 +276,19 @@ def changes():
         clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     clay.undo(2)
     told["multires back"] = clay.look()["changed"]
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    place, first = middle(clay), clay.mark()
+    told["nothing to see"] = []
+    draw, sets, nothing = ("Draw", [place], 0.01), ("Face Set Paint", [place], 0.02), ("Draw", [place], 0.01, 0.0)
+    for calls in ([draw], [sets]), ([draw, nothing],):
+        for those in calls:
+            clay.strokes(those)
+        said = refused(clay.undo)
+        with clay.here():
+            bpy.ops.ed.undo()  # as it says
+        clay.undo()
+        told["nothing to see"].append([said, bool(hands._alike(clay.mark(), first))])
+    told["would end it with Multires"] = [refused(clay.stroke, brush, [place], 0.01) for brush in ("Mask", "Paint Soft", "Smear", "Blur")]
 
     best = OUT / "best"
     best.mkdir()
@@ -330,6 +361,8 @@ def others_work():
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.shade_smooth()
     told["only shaded"] = [clay.look()["changed"], "before" in clay.tiles[0], clay.tiles[0]["tall"]]
+    clay.thing.data.polygons[0].flip()
+    told["turned round"] = clay.look()["changed"]
     clay.thing.data.polygons[0].use_smooth = False
     bpy.data.objects["Pin"].location.z += 0.01
     told["shaded and moved"] = clay.look()["changed"]
@@ -436,6 +469,10 @@ def near_and_far():
     clay.like(str(OUT / "near" / "measured.json"))
     seen = clay.look("near", "far", relief=False)
     told["near and far"] = [[len(tile["boxes"]) for tile in clay.tiles], seen.get("not laid over")]
+    clay.look("far")
+    clay.stroke("Draw", [middle(clay)], 0.01)
+    seen = clay.look(over=0.4)
+    told["over a white one"] = [framed(seen["picture"], clay.tiles[0]["reference"]), dark(seen["picture"], clay.tiles[0]["boxes"][-1])]
 
 
 def kinds():
@@ -505,6 +542,7 @@ def rows():
     clay.undo()
     told["a mask"] += [mask(), clay.steps]
 
+    told["would end it"] = [refused(clay.stroke, brush, [place], 0.01) for brush in ("Erase Multires Displacement", "Smear Multires Displacement")]
     clay.stroke("Draw", [place], 0.01)
     second = points()
     clay.stroke("Draw", [place], 0.01, 0.0)  # which changes nothing
@@ -527,11 +565,25 @@ def rows():
     told["two swapped"] = [refused(clay.undo), float(np.abs(points() - swapped).max())]
     clay.done()
 
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=60, y_subdivisions=60, size=0.1, location=(0, -0.1, 0), rotation=(np.pi / 2, 0, 0))
+    sheet = bpy.context.view_layer.objects.active
+    sheet.name = "Sheet"
+    clay = hands.on("Sheet")
+    clay.look((0, 0), at=(0, -0.1, 0), tall=TALL)
+    clay.stroke("Draw", [middle(clay)], 0.02)
+    there = np.empty(len(sheet.data.vertices) * 3, np.float32)
+    sheet.data.vertices.foreach_get("co", there)
+    sheet.data.vertices.foreach_set("co", there.reshape(-1, 3)[::-1].ravel())  # it looks the same, with every point where another one was and every face where there was one
+    told["in another order"] = refused(clay.undo)
+    clay.done()
+    bpy.data.objects.remove(sheet)
+
     clay = hands.on("Root")
-    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    told["deleted"] = clay.look((0, 0), at=(0, 0, 0), tall=TALL)["changed"]
     many, place = [len(points())], middle(clay)
     clay.fine(0.0006)
     clay.stroke("Draw", [place], 0.01)
+    told["would end it"].append(refused(clay.stroke, "Paint Soft", [place], 0.01))
     many.append(len(clay.points))
     clay.fine(None)
     many.append(len(points()))
@@ -540,6 +592,26 @@ def rows():
     for _ in range(4):
         clay.undo()
         told["finer and back"].append([len(clay.points), clay.finer(), clay.steps])
+
+
+def blocks():
+    """Things with so few points that the next one is as far away as the whole is large."""
+    import hands
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.2, depth=0.1, location=(0, -0.55, 0), rotation=(np.pi / 2, 0, 0))
+    lid = bpy.context.object
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    box = bpy.context.object
+    clay = hands.on(box.name)
+    clay.look((0, 0))
+    told["few points"] = []
+    for change in lambda: setattr(box.location, "z", 0.2), lambda: setattr(box.data.vertices[0].co, "x", -0.8), lambda: lid.hide_set(True), lambda: lid.hide_set(False):
+        change()
+        box.data.update()
+        clay.look()
+        told["few points"].append([clay.tiles[0]["tall"], clay.tiles[0]["middle"].tolist()])
 
 
 def windows():
@@ -560,8 +632,14 @@ def windows():
     ball()
     root = bpy.data.objects["Root"]
     own.collection.objects.unlink(root)
-    other.collection.objects.link(root)
+    lid, layer = bpy.data.objects.new("Lid", root.data.copy()), other.view_layers[0]
+    for ob in root, lid:
+        other.collection.objects.link(ob)
+    lid.location.x = 0.2
     yield
+    root.hide_set(True, view_layer=layer)
+    lid.select_set(True, view_layer=layer)
+    layer.objects.active = lid
     unused, theirs = other.tool_settings.sculpt is None, own.tool_settings.sculpt.constant_detail_resolution
     clay = hands.on("Root")
     first = other.tool_settings.sculpt.constant_detail_resolution
@@ -574,6 +652,7 @@ def windows():
         clay.done()
     after = [scene.tool_settings.sculpt.constant_detail_resolution for scene in (own, other)]
     told["another window"] = [bpy.context.scene == own and unused, did["moved"], during[0] == theirs, abs(during[1] * 0.0008 - 1) < 1e-4, after == [theirs, first], printed.getvalue()]
+    told["picked in another window"] = [root.hide_get(view_layer=layer), root.select_get(view_layer=layer), lid.select_get(view_layer=layer), layer.objects.active.name]
 
 
 def refused(what, *args, **how):
@@ -747,6 +826,8 @@ def everything():
     yield from kinds()
     yield
     yield from rows()
+    yield
+    yield from blocks()
     yield
     yield from windows()
 

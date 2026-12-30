@@ -56,7 +56,7 @@ def play(code, args=(), saves=None):
         sys.exit("error: %s" % error)
     cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr",
            "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True); sys.path.insert(0, %r); import gde; gde.fresh(); %s" % (HERE, code), "--"] + list(args)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **look.ALONE)
+    p = look.started(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     def stop(*_):           # stopping this stops Blender too
         look.stop(p)
         sys.exit(130)

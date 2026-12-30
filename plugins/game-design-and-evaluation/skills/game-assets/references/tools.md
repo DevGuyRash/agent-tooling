@@ -14,6 +14,7 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/look.py thing.blend --group Coat 'fur_*' --part knee --only Coat --reach .1
                                                                               a part with just its stretch of what covers it, and how that goes on past the edge
     hands.py, inside an open Blender                                          pictures of the live view beside the references, and real brushes that work in them
+    python3 scripts/run.py build.py                                           a script of your own in a Blender without a window, with its error last if there is one
     python3 scripts/look.py thing.blend --seams                               what touches what, as a list and without pictures
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
@@ -38,6 +39,8 @@ They estimate how much of a part no view has shown, which says how much the came
 [Blender](https://www.blender.org/download/) is free, and the commands of this skill work through it.
 
 **A live connection.** Blender Lab has [a server of its own](https://projects.blender.org/lab/blender_mcp) that lets an agent see and work in an open Blender: pictures of the view or of the whole window, jumping to an object, lists of what's in the scene, Python, and a search through the manual and the Python reference. Blender has to be open and allowed online access, with the add-on on and its server started. If the connection is refused, one of these is missing. Whoever starts another agent has to pass the server on, because many are started without it.
+
+**In Codex's sandbox on Linux** a Blender without a window does its work and then may never end. It waits for the computer's sound server, which it can't reach while that sandbox has no network, and [it has none](https://learn.chatgpt.com/docs/agent-approvals-security#network-access) until somebody turns it on. `scripts/run.py` and the other commands here keep theirs away from it. Start one of your own as `ALSOFT_DRIVERS=null blender -b ...`, since `-noaudio` doesn't help.
 
 **One Blender for each agent.** Two agents in the same window move each other's view and selection, so give each its own on a port of its own. Start it with `blender file.blend --python own.py`, where `own.py` holds this:
 

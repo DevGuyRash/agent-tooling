@@ -57,7 +57,8 @@ def run(code, who=None):
     began, said, value, wrong, before = time.time(), io.StringIO(), None, None, ""
     if who != WHOSE.get("names"):
         if WHOSE:
-            hands.forget()
+            with contextlib.redirect_stdout(said):  # it says what it couldn't put back
+                hands.forget()
             before = "Somebody else worked in this Blender before you. Their names are gone, and what they had taken up is put down. The scene is as they left it\n"
         NAMES.clear()
     WHOSE["names"] = who
@@ -228,7 +229,7 @@ def serve():
             continue
         if not isinstance(asked, dict) or not isinstance(asked.get("params") or {}, dict) or not isinstance(asked.get("id"), (str, int, type(None))):
             say(None, {"error": {"code": -32600, "message": "a request is an object with a method, params and an id"}})
-        elif asked.get("method") == "notifications/cancelled":  # Blender can't be stopped in the middle, but nobody waits for it
+        elif asked.get("method") == "notifications/cancelled" and "id" not in asked:  # Blender can't be stopped in the middle, but nobody waits for it
             number = (asked.get("params") or {}).get("requestId")
             with alone:
                 if isinstance(number, (str, int)) and number in WAITING:

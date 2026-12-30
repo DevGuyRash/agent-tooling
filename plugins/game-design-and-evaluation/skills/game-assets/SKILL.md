@@ -209,6 +209,7 @@ A 3D program, a live connection to it if there is one, an image tool, a video to
     python3 scripts/look.py thing.blend --over measured.json        beside every reference from just there, with its outline laid over it
     hands.py, loaded into an open Blender                           what a change did, before and now, beside the reference, and real brushes that work in that picture
     live.py, as a server your program starts                        runs your code in the open Blender and gives you its pictures in the same answer
+    python3 scripts/run.py build.py                                 a script of your own in a Blender without a window. A bare `blender -b` can stand still at its end in a sandbox, unless ALSOFT_DRIVERS=null is set
     python3 scripts/look.py design.png                              words for an image tool, to have the design's other sides drawn
     python3 scripts/show.py Before=old.glb After=new.glb --near hand   two versions from the same places, whole and close up
     python3 scripts/game.py thing.blend --name Thing                a light copy for a game, checked against the original

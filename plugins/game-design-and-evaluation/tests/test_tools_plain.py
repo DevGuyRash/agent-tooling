@@ -1,5 +1,6 @@
 """What show.py works out before Blender starts: words, lines, colours, places for the camera and what a page is judged by. None of this needs Blender."""
 
+import argparse
 import ast
 import functools
 import hashlib
@@ -28,6 +29,7 @@ sys.path[:0] = str(KIT), str(HERE / "show"), str(HERE / "compare")
 import asking  # noqa: E402
 from facts import limits, say  # noqa: E402
 import laying  # noqa: E402
+import look  # noqa: E402
 from figures import every, near  # noqa: E402
 import checks  # noqa: E402
 from checks import invented, laid, numbers  # noqa: E402
@@ -42,6 +44,7 @@ from paper import type as letters  # noqa: E402
 from paper import web  # noqa: E402
 import photo  # noqa: E402
 from photo import upright, work  # noqa: E402
+import run  # noqa: E402
 import show  # noqa: E402
 import singles  # noqa: E402
 import typed  # noqa: E402
@@ -411,6 +414,34 @@ class Held(unittest.TestCase):
         self.assertEqual("\n".join(lines).splitlines()[1:], ["  hint   it moves", "           nothing in it does", "  wrong  it can be seen", "           it's too dark", "           and small", "  ok     it's lit"])
 
 
+class Started(unittest.TestCase):
+    """In a sandbox without a network, such as Codex's own, a Blender that has reached for the computer's sound server never ends. Most computers that run these tests have neither, so nothing would stand still
+    on them whatever it's given. That's why this looks at what each Blender is started with."""
+
+    def given(self):
+        """What each place here that starts a Blender puts into its environment."""
+        class Caught(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory() as room, mock.patch.object(look, "find_blender", lambda: "blender"), mock.patch.object(subprocess, "Popen", side_effect=Caught) as popen:
+            for start in lambda: look.run_blender(argparse.Namespace(), Path(room), "scene.py"), lambda: run.play("pass"), lambda: work.Hand("blender", room, False):
+                self.assertRaises(Caught, start)
+        return [one.kwargs["env"].get("ALSOFT_DRIVERS") for one in popen.call_args_list]
+
+    def test_each_is_kept_off_the_sound_server_unless_somebody_wants_another_one(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ALSOFT_DRIVERS", None)
+            self.assertEqual(self.given(), ["null"] * 3)
+            os.environ["ALSOFT_DRIVERS"] = "pulse"
+            self.assertEqual(self.given(), ["pulse"] * 3)
+
+    def test_nothing_is_started_anywhere_else(self):
+        """A new command that starts a Blender does it with look.started(), which gives it what the others get. The two others here are no Blenders."""
+        starts = re.compile(r"\bsubprocess\.(?!PIPE|STDOUT|DEVNULL|\w+Error|TimeoutExpired|CREATE_)\w+|\b(?:from subprocess|import subprocess as)\b|\bos\.(?:system|popen|startfile|(?:exec|spawn|posix_spawn)\w*)\b")
+        found = [(path.relative_to(KIT).as_posix(), one) for path in sorted(KIT.rglob("*.py")) for one in starts.findall(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [("look.py", "subprocess.Popen"), ("paper/faces/lettering.py", "subprocess.run"), ("rigs/taking.py", "subprocess.Popen")])
+
+
 class Again(unittest.TestCase):
     def works(self, engine, does, **more):
         """Works that somebody asked to draw with that engine, whose Blenders do what this says. It's given the job and what to tell with, and gives back whether it's still there."""
@@ -663,9 +694,9 @@ class Told(unittest.TestCase):
         for many in 1, 3, 9, 60:
             models = [asking.Model(f"/nowhere/{i}.obj", f"Thing {i}") for i in range(many)]
             plain = laying.brings(asking.Page(models), "page")
-            for look in looks.known():
-                with self.subTest(look=look, many=many):
-                    told = laying.brings(asking.Page(models, look=look), "page")
+            for name in looks.known():
+                with self.subTest(look=name, many=many):
+                    told = laying.brings(asking.Page(models, look=name), "page")
                     self.assertLessEqual(set(plain), set(told))
                     self.assertEqual((told[-1], len(told)), ("numbers", len(set(told))))
 
