@@ -1,6 +1,6 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Make anything in 3D, from a single head to a whole place, by one map for every agent that works on it, and show, measure and compare any 3D file with Blender.",
   "author": {
     "name": "Agent Tooling Contributors"
