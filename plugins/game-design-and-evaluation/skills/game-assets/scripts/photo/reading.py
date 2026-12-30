@@ -85,14 +85,6 @@ class Opened:
         bpy.context.view_layer.update()
 
 
-def seen(graph):
-    """Every solid thing that a picture of the scene shows as it is now, those that are strewn or repeated too, one after the other, as Blender hands them out."""
-    for item in graph.object_instances:
-        ob = item.object
-        if ob.type in measure.SOLID and not ob.original.hide_render and item.show_self and not (item.is_instance and item.parent and item.parent.original.hide_render):
-            yield item
-
-
 def outermost(points):
     """The few points that everything else lies between, so that what holds these in a picture holds all of it, from whichever side that's taken."""
     return points[outer(points)]

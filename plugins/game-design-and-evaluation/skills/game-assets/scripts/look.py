@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Inspect a game model. Open the picture named on the last line.
+"""Inspect a game model. Open the picture named at the end, or every pair with --part.
 
-It fails, like a test, while a whole layer is missing, and says which and what to run.
+Except with --part or --seams it fails, like a test, while a whole layer is missing, and says which and what to run.
 
   look.py fox.glb                                   all sides and clips, beside the design
   look.py fox.glb --clip Run --time .3 --near Paw.L
+  look.py fox.blend --part Paw.L -o paw             alone and in place, and where it joins
+  look.py fox.blend --part Paw.L --join Leg.L       start with this join, leave out the others
+  look.py fox.blend --seams                         who touches whom, as JSON, without drawing
+  look.py fox.blend --part Paw.L --seams            also how many joins away each part lies
+  look.py fox.blend --group Coat 'fur_*' Collar --part Coat --join Leg.L
+  look.py fox.blend --group Coat collection:Fur --group Tail parent:Root --seams
+  look.py fox.blend --part Paw.L --distance 2 --opacity .3 --opacity Leg.L=1
+  look.py fox.blend --part Paw.L --only Coat --reach .03   three centimetres beyond the paw, then six
+  look.py fox.blend --part Paw.L --distance all --only Leg.L --only Coat --colour 'Coat=#8844ff'
+  look.py fox.glb --part=-1,0,2,.1                  a box 20 cm across, centred there
   look.py fox.glb --view left --as clay -o guide.png
   look.py new.glb --view guide.png --beside drawing.png -o over.png
   look.py scene.glb --view camera --beside picture.png
@@ -25,6 +35,24 @@ With --view, --beside shows the drawing, the model and one laid over the other.
 Use --as flat for base colours without light and --as night for its own lamps and
 glow in the dark, as strong as a game shows them.
 Add --clip NAME --time SECONDS to hold a pose. Time starts at the first key.
+With --part the left column shows the part by itself. In the right column
+the rest is blue unless you choose groups, rings, colours or opacity. Distances
+count steps through touching objects or groups in the current pose, before hiding
+anything. Use --distance all for the whole scene in separate colours.
+With --group give the file first. Each group counts as one part. Use its name
+anywhere in these views, or set:Name for --part or --join if names clash.
+Read --seams for object IDs, collections and parents in the file. Groups,
+collections, parents and object_seams use these original IDs. Parts and
+seams describe the view after grouping. The selected part comes out of
+any group it belongs to. Distances start there. With groups, object_seams
+keeps the contacts between individual objects, even within a group.
+--reach cuts the surroundings at the part's bounds plus this many metres on
+each side. PATCH shows that much and ACROSS twice as much. Each row fits
+its own stretch from the same direction. The cut is for viewing only.
+Hair curves stand in as tubes. Check notes for approximations and omissions.
+Close-ups of joins keep just the two pieces and show both solid. The gold outline
+traces the part even where it's covered. The unseen shares estimate surface
+area from geometry alone. Small gaps and see-through materials can fool them.
 Blender world metres, Z up, front from -Y. Use --near=-1,0,2 for negative X.
 Requires Python 3.9+ and Blender on PATH or set BLENDER to its executable.
 """
@@ -193,7 +221,7 @@ def numbers(parser, option, value, lengths):
 def parse(argv):
     p = Reader(usage="%(prog)s FILE [FILE ...] [options]", description=__doc__, allow_abbrev=False)
     p.add_argument("files", nargs="+", metavar="FILE", help=FORMATS)
-    p.add_argument("-o", "--out", metavar="PNG", help="replace this PNG on success (default: new temporary folder)")
+    p.add_argument("-o", "--out", metavar="PATH", help="a new folder for --part, otherwise replace this PNG on success (default: new temporary folder)")
     p.add_argument(
         "--view",
         metavar="SIDE|PNG",
@@ -210,6 +238,20 @@ def parse(argv):
     p.add_argument("--sides", metavar="ART", help="its front, left side and back at one scale, to lay over the model. Any picture beside it that shows them unless you say, or none")
     p.add_argument("--crop", metavar="X,Y,W,H", help="select a panel of ART in pixels from the top left")
     p.add_argument("--near", metavar="PART", help="zoom to a part, material, weighted group or X,Y,Z[,RADIUS]")
+    p.add_argument(
+        "--part", metavar="NAME",
+        help="study one part or X,Y,Z[,HALF-WIDTH] in metres (default 6%% of the diagonal). "
+        "To tell names apart use object:Name, bone:Name, group:Name (vertex group), material:Name or set:Name (from --group). Clay unless --as says otherwise. Each picture and what it shows in part.json",
+    )
+    p.add_argument("--join", metavar="NAME", help="with --part, show how it fits this named part. Keep the views alone and in the whole")
+    p.add_argument("--group", nargs="+", action="append", default=[], metavar="NAME",
+                   help="name a set of objects, then list members. Exact case, quoted patterns like 'fur_*', object:Literal, @ID, collection:Name (nested too) or parent:Name (descendants). Repeat for disjoint sets")
+    p.add_argument("--seams", action="store_true", help="print parts and pairs of touching IDs as JSON without pictures. Add --part for distances, and --distance N to stop there")
+    p.add_argument("--distance", metavar="N|all", help="with --part, show neighbours through this many joins, 1 for direct, 2 for theirs too, all includes separate pieces")
+    p.add_argument("--reach", metavar="METRES", type=float, help="with --part, keep this much of the surroundings, even within one mesh. See across the cut too")
+    p.add_argument("--only", action="append", default=[], metavar="NAME", help="keep only this neighbour within reach. Repeat for several. @ID from --seams works too")
+    p.add_argument("--opacity", action="append", default=[], metavar="[NAME=]VALUE", help="0 hides, 1 is solid. For the surroundings or one neighbour. Repeat as needed")
+    p.add_argument("--colour", action="append", default=[], metavar="NAME=#RRGGBB", help="give one neighbour this colour. Gold is reserved for the outline. Repeat for several")
     p.add_argument("--clip", metavar="NAME", help="play one clip or the active Blender Timeline")
     p.add_argument("--time", type=float, metavar="SECONDS", help="freeze one moment of --clip")
     p.add_argument(
@@ -244,9 +286,31 @@ def parse(argv):
             p.error(f"can't open {name!r}, use one of {FORMATS}")
         if not path.is_file():
             p.error(f"no file at {name!r}")
-    if any(value == "" for value in (args.near, args.clip, args.foot, args.out, args.view, args.beside)):
+    if any(value == "" for value in (args.part, args.join, args.near, args.clip, args.foot, args.out, args.view, args.beside)):
         p.error("names and paths cannot be empty")
-    if args.out and (Path(args.out).suffix.lower() != ".png" or Path(args.out).is_symlink()):
+    if args.join and not args.part:
+        p.error("--join needs --part, as --part Paw.L --join Leg.L")
+    if args.reach is not None and (not args.part or args.seams or not math.isfinite(args.reach) or args.reach <= 0):
+        p.error("--reach needs --part, pictures and a positive distance in metres, as --part Paw.L --reach .03")
+    if args.distance is not None and args.distance != "all":
+        if not args.distance.isdecimal():
+            p.error("--distance needs a whole number from 0 up, or all")
+        args.distance = int(args.distance)
+    styling = bool(args.only or args.opacity or args.colour) or args.distance is not None and not args.seams
+    if (styling or args.distance is not None) and not args.part:
+        p.error("--distance, --only, --opacity and --colour need --part")
+    if args.seams and (args.out or args.style or args.join or args.width or styling):
+        p.error("--seams takes one model, optionally --part with --distance, --group and a pose. Drop the picture options")
+    if args.group and not (args.part or args.seams):
+        p.error("--group needs --part or --seams")
+    args.coloured = styling or bool(args.group)
+    if args.part or args.seams:
+        if len(args.files) != 1 or any((args.view, args.stand, args.to_paint, args.beside, args.near, args.facts, args.sides, args.meant)):
+            p.error("--part takes one model and makes its own views. Use --as, --width, --engine, --clip with --time or -o FOLDER")
+        if args.out and (os.path.lexists(args.out) or Path(args.out).suffix.lower() == ".png"):
+            p.error("--part needs a new folder for its pictures and part.json. Give it another name or leave off -o")
+        args.view, args.style = "part", args.style or "clay"
+    elif args.out and (Path(args.out).suffix.lower() != ".png" or Path(args.out).is_symlink()):
         p.error("--out must name a PNG file, not a symbolic link")
     if args.facts and (args.out or args.stand or args.style or args.near or args.beside or args.view):
         p.error("--facts omits pictures, drop the view options")
@@ -478,6 +542,10 @@ def publish(png, path):
 def inspect(args, scratch):
     args.files = [str(Path(name).absolute()) for name in args.files]
     text = run_blender(args, scratch, "scene.py")
+    if args.seams:
+        return text
+    if args.part:
+        return publish_part(args, scratch, text)
     if not args.facts:
         png = scratch / "sheet.png"
         with png.open("rb") as source:
@@ -503,6 +571,35 @@ def inspect(args, scratch):
             )
         text += f"picture: {path}\n"
     return text
+
+
+def publish_part(args, scratch, text):
+    """All the pairs together. Leave nothing at the destination if even one is missing."""
+    made = scratch / "part"
+    index = json.loads((made / "part.json").read_text(encoding="utf-8"))
+    for page in index["pictures"]:
+        path = made / page["file"]
+        if picture_size(path) != (args.width, len(page["rows"]) * args.width // 2):
+            raise RuntimeError(f"Blender did not finish {path.name}")
+        sign(path)
+    if args.out:
+        out = Path(args.out).absolute()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".look-", dir=out.parent) as stage:
+            ready = Path(stage) / "part"
+            shutil.copytree(made, ready)
+            if os.path.lexists(out):
+                raise RuntimeError(f"{out} is already there. Give --part a new folder")
+            ready.rename(out)
+    else:
+        out = Path(tempfile.mkdtemp(prefix="look-"))
+        try:
+            made.rename(out / "part")
+        except OSError:
+            out.rmdir()
+            raise
+        out = out / "part"
+    return text + f"index: {out / 'part.json'}\n" + "".join(f"picture: {out / page['file']}\n" for page in index["pictures"])
 
 
 def photographed(args, text):
@@ -537,7 +634,7 @@ def main(argv):
         with record.timed(args.files, "texturing" if args.to_paint else "testing", "look.py", begin=False):
             with tempfile.TemporaryDirectory(prefix="look-") as work:
                 text = inspect(args, Path(work))
-            if wants.PHOTO in text and len(args.files) == 1 and not args.facts:
+            if not (args.part or args.seams) and wants.PHOTO in text and len(args.files) == 1 and not args.facts:
                 text = photographed(args, text)
     except (OSError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -546,7 +643,7 @@ def main(argv):
         print("error: inspection interrupted", file=sys.stderr)
         return 130
     print(text, end="")
-    return int("NOT FINISHED" in text)
+    return int(not (args.part or args.seams) and "NOT FINISHED" in text)
 
 
 if __name__ == "__main__":

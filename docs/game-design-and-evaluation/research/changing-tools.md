@@ -10,7 +10,7 @@ When an unfamiliar route might lose something important, put a copy through it u
 - **Motion.** Check clip names and durations, then play them. Compare the hinge, grip or planted foot at the start, the hardest pose and the end. A clip can keep its name and change its timing.
 - **Surfaces and light.** Compare base colour, surface detail under a moving light and the scene under its own lamps. Check the intensity and reach of a lamp as well as whether it exists. A glowing window may survive while the pool of light below it disappears.
 
-[look.py](../scripts/look.py) can compare two models and reuse a camera. For a pair that shares coordinates and a clip called Open, these commands hold the same moment and framing. Use a time within the clip.
+[look.py](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/look.py) can compare two models and reuse a camera. For a pair that shares coordinates and a clip called Open, these commands hold the same moment and framing. Use a time within the clip.
 
     python3 scripts/look.py chest.glb --view front-left --clip Open --time 0.4 -o before.png
     python3 scripts/look.py edited.glb --view before.png -o after.png

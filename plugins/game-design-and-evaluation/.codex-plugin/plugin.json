@@ -1,7 +1,7 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.11.0",
-  "description": "Make game-ready 3D models and places from a short request, with their surfaces, movement, light and effects, using Blender.",
+  "version": "0.12.0",
+  "description": "Make anything in 3D, from a single head to a whole place, by one map for every agent that works on it, and show, measure and compare any 3D file with Blender.",
   "author": {
     "name": "Agent Tooling Contributors"
   },
@@ -19,14 +19,14 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Game Design & Evaluation",
-    "shortDescription": "Make, texture, move, light and review 3D for games",
-    "longDescription": "Turn a short request into finished 3D for a game. The agent decides what the request left out, works from a picture or paints one first, builds in layers, makes a light copy for the game and checks the exported file from every side and in motion.",
+    "shortDescription": "Make, look at and compare anything in 3D",
+    "longDescription": "One map for making anything in 3D: nine questions, from what it's for to whether it survived into the file you get, each worked in a loop of looking and improving, for the whole and for every part, by one agent or a swarm. With commands that show, measure and compare any 3D file.",
     "developerName": "Agent Tooling Contributors",
     "category": "Productivity",
     "capabilities": [
       "Read",
       "Write"
     ],
-    "defaultPrompt": "Make a 3D model for my game."
+    "defaultPrompt": "Make this in 3D."
   }
 }

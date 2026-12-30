@@ -12,11 +12,11 @@ from mathutils import Matrix
 import numpy as np
 
 from gde import look, parts, shapes
+import measure
 import rigs
 from scene import Clips
 
 from . import carrying
-from .reading import seen
 from .taking import renderer
 
 SMALL = 500  # triangles up to which a piece keeps them all
@@ -86,7 +86,7 @@ def real(model):
     """Every solid thing a picture shows, as an object with a plain mesh. Each stays in the place of what it was, so that it still moves along with the model."""
     out, strewn, meshes, much, there = [], {}, {}, 0, set()
     graph = bpy.context.evaluated_depsgraph_get()
-    for item in seen(graph):
+    for item in measure.shown(graph):
         ob = item.object
         if not item.is_instance:
             there.add(ob.original)

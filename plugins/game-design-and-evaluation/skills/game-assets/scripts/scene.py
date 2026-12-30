@@ -264,13 +264,17 @@ class Clips:
 
 
 class Subject:
-    def __init__(self, path, rest=False, timeline=False):
+    def __init__(self, path, rest=False, timeline=False, part_view=False):
         self.path = path
         load(path)
         if path.suffix.lower() == ".blend":
             render_visibility()
         self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"), timeline)
         self.clips.reset()
+        if part_view:
+            from photo.parts import strands
+
+            self.strands, self.notes = strands()
         if rest:  # Paint goes on before the bones move anything.
             for rig in self.clips.rigs:
                 rig.data.pose_position = "REST"
@@ -351,13 +355,19 @@ def run(args, work):
             args.around, args.seen = (args.around, "as you turned it") if args.around else shot(paths[0])
         if len(paths) > 1:
             radius = max(studio.frame(Subject(path), args.near)[1] for path in paths)
+    seams = getattr(args, "seams", False)
+    part_view = seams or bool(getattr(args, "part", None))
     for i, path in enumerate(paths, 1):
-        subject = Subject(path, args.to_paint, (args.clip or "").lower() == "timeline")
+        subject = Subject(path, args.to_paint, (args.clip or "").lower() == "timeline", part_view=part_view)
         report, motions = subject.inspect(args)
         lines.extend(report)
         if not args.facts:
-            if args.engine == "auto":
+            if not seams and args.engine == "auto":
                 args.engine = studio.auto_engine(work)
+            if part_view:
+                import closeup
+
+                return closeup.study(subject, args, work, lines)
             view = studio.Studio(work, subject.size, args)
             if args.view:
                 tile, notes = studio.single_view(view, subject, args)

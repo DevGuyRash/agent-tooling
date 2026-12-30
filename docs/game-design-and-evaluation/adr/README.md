@@ -4,4 +4,4 @@ These records cover the package's current architecture. See the [package guide](
 
 | ADR | Decision |
 | --- | --- |
-| [0001](0001-agent-decides-tools-measure.md) | The agent decides, the tools measure, and the game's copy comes last. |
+| [0001](0001-agent-decides-tools-measure.md) | One map for everything in 3D, agents that judge, and tools that only show and measure. |
