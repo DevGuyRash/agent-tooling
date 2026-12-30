@@ -60,3 +60,7 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 ## Image and video tools
 
 They redraw instead of copying. Count the legs, the eyes and the windows each time. Asked for a camera, they give you something near it, so find out where a picture was really taken from with `sight.py` before you measure from it. Shown a mistake, they repeat it, so two generated pictures that agree don't prove each other.
+
+**To have a part drawn from a side that nothing shows,** give the tool the design and something that shows the place to look from, because in small trials words alone drew it from somewhere else. A picture of your own model from just that side held the place best. But all three drawings made that way came out closer to the model's wrong proportions than to the right ones, although the tool had been told not to. So see what a drawing took over from your model, because it can't settle whether any of that is right. A bare box in the model's place, with its front coloured, passes on nothing but place and size, and holds the place less well.
+
+**A drawing, a measurement and a photograph settle different things.** A drawing shows how a form runs, for your eyes and not for a ruler. Size and place come from what was measured. How something is really built, above all where it turns inward or lies hidden, comes from photographs, sections and plans of real ones.
