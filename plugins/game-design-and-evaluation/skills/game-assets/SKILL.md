@@ -32,7 +32,7 @@ flowchart TB
   fresh -->|"an earlier answer was wrong"| back["<b>Go back</b> to that question<br/>what was built on it is unchecked again"]
   back --> P
   fresh -->|"they wouldn't: the next question<br/>goes on the card, as a new task"| P
-  fresh -->|"they wouldn't, and it was<br/>the last question on the card"| up["<b>Hand it up</b><br/>the level above looks at the whole again,<br/>or it's finished"]
+  fresh -->|"they wouldn't, and that's as far<br/>as the piece goes by itself"| up["<b>Hand it up</b><br/>the level above looks at the whole again,<br/>or it's finished"]
   R -->|"stuck, by a different<br/>method too"| open["<b>Hand it up as open</b><br/>with what's still wrong"]
   open -->|"the level above, or the person,<br/>says how it goes on"| P
   classDef ask stroke:#c2410c,stroke-width:4px
@@ -43,7 +43,7 @@ flowchart TB
 
 This holds for a single spoon as much as for a city, and for one agent alone as much as for a swarm.
 
-**First, before you model anything, write two files beside the work:** the [list of everything it's made of](#breaking-it-down-and-sharing-it-out) and [your card](#the-card), if nobody has given you one. For one small piece that takes a few minutes. Have somebody who hasn't seen your list write one too, and put them together. From then on go by the list and look at everything on it by itself, and work from the card, because your task is the one question that's open on it.
+**First, before you model anything, two files stand beside the work:** the [list of everything it's made of](#breaking-it-down-and-sharing-it-out), which you write, and [your card](#the-card), which you write too unless whoever leads has given you one. For one small piece that takes a few minutes. Have somebody who hasn't seen your list write one too, and put them together. From then on go by the list and look at everything on it by itself, and work from the card, because your task is the one question that's open on it.
 
 **Then one question after the other, and never one script that answers them all.** It's tempting to write the whole thing in one go, with its paint, its bones and its walk, and to look at it afterwards. Then all of that rests on a form that nobody has looked at. One script may well build it all in the end, as long as it grows question by question. So the first thing you build is the bare form in grey, and nothing gets painted, covered or finished before somebody fresh has let that pass. Tell the fresh eyes which question you're at, and have them say of each fault whether it belongs to this one or to a later one. That isn't yours to sort. What belongs to this one, you mend and show again before you build anything on it, because a form that was sent back and changed is once more a form that nobody has passed. What belongs to a later one goes to whoever leads, or into a file of its own if you're alone, and comes back with that question. Then put on the card what settled this one, the version and what they said about it. The next question goes there as a new order, from whoever leads, and that's you if you're alone.
 
@@ -147,7 +147,7 @@ If you can start other agents, work as a swarm, and put several on every piece t
 - **One who decides** and holds the piece. They take the best version and may build another's good idea into it. A mean of two versions has the strength of neither. Only one hand works on a surface at a time.
 - **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it.
 
-Whoever leads puts the pieces together, looks at the whole after each one, and keeps the form of the whole in one hand while it still changes. Everybody but the fresh eyes gets [a card as their task](#the-card). If you're alone, take these places one after another. Only the fresh eyes can't be you. How to go on without them, and what you say then, stands [at the top](#how-it-begins-goes-on-and-ends).
+Whoever leads puts the pieces together, looks at the whole after each one, and keeps the form of the whole in one hand while it still changes. Everybody but the fresh eyes gets this skill by name, the person's own words as they wrote them, the references for their piece, and [a card as their task](#the-card). If you're alone, take these places one after another. Only the fresh eyes can't be you. How to go on without them, and what you say then, stands [at the top](#how-it-begins-goes-on-and-ends).
 
 ## The card
 
@@ -159,7 +159,7 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     goal             every part of the hook in its full form, with all that anybody will see from close by
     how              the real one is forged and then machined, so model it with edges, cuts and bevels, to the sizes in hook/sizes.md
     doesn't count    paint that looks like shape, or a light mesh, whose turn comes at question 6
-    ready for you    hook-06.blend, the photographs in hook/refs, an open Blender of your own, look.py hook-06.blend --part Latch, and me for a picture of any side that none shows
+    ready for you    hook-06.blend, the photographs in hook/refs, an open Blender of your own, python3 scripts/look.py hook-06.blend --part Latch, and me for a picture of any side that none shows
     to do now        the latch goes through the hook when it shuts, and "the tongue looks like rubber"
     if unsure        how a form goes, get a picture of it first. If something you inherit looks wrong, show me, and leave what rests on it until I've answered
     done             when somebody who didn't make it has seen that very version and wouldn't send it back
@@ -177,9 +177,9 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     sent back for    "the tongue looks like rubber", on hook-05, not looked at again yet
     unchecked again  nothing
 
-- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked is what this page says for such a thing. Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they say so before they take it. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows.
-- **To hand over work, send the card itself.** Its text, as it stands at that moment, is in the message whenever a maker begins or goes on, and the message says to do what's on it until it's done. Along with it go this skill by name, the person's own words as they wrote them, and the references for the piece.
-- **Whenever the question changes, whoever leads puts a new order on the card,** for the whole as well. When fresh eyes let a question pass, that's the next one, as far as the piece goes by itself. When an earlier answer turns out wrong, it's that question again, and any maker can ask for that, because they all have the whole map. If no fresh eyes can be had, [go on as you would without them](#how-it-begins-goes-on-and-ends), and the card says that only its maker has seen it.
+- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked is what this page says for such a thing. Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows.
+- **To hand over work, send the card itself.** Its text, as it stands at that moment, is in the message whenever a maker begins or goes on, and the message says to do what's on it until it's done.
+- **Whenever the question changes, whoever leads puts a new order on the card,** for the whole as well. When fresh eyes let a question pass, that's the next one, as far as the piece goes by itself. When an earlier answer turns out wrong, it's that question again, and anybody can ask for that, because they all have the whole map. If no fresh eyes can be had, the card asks for [the second look of your own](#how-it-begins-goes-on-and-ends) instead, and says that only its maker has seen it.
 - **If you're alone, you write it and then work from it** as if somebody else had. If your program keeps a list of tasks for you, the question on the card is the one you're doing. Open the card again whenever a question is settled, after a break, and before you say that anything is finished.
 
 ## The person
