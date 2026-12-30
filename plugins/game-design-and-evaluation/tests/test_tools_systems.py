@@ -71,8 +71,9 @@ class Anywhere(unittest.TestCase):
 
     def show(self, *args, by=(sys.executable,), ok=True):
         command = [*by, *(["show anywhere.py"] if by == (sys.executable,) else []), *args]
+        env = self.env if by == (sys.executable,) else {"ALSOFT_DRIVERS": "null", **self.env}  # or a Blender that's started from here waits for the sound server for ever where there's no network
         try:
-            done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", cwd=self.home, env=self.env, timeout=900)
+            done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", cwd=self.home, env=env, timeout=900)
         except subprocess.TimeoutExpired as late:
             self.fail(f"it's still at it after a quarter of an hour: {(late.stdout or b'')[-3000:]!r}")
         told = done.stdout

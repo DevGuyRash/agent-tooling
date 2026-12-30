@@ -35,10 +35,10 @@ class Hands(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.work = Path(folder.name)
-        env = {name: value for name, value in os.environ.items() if name not in ("WAYLAND_DISPLAY", "DISPLAY")}
+        env = {"ALSOFT_DRIVERS": "null", **{name: value for name, value in os.environ.items() if name not in ("WAYLAND_DISPLAY", "DISPLAY")}}  # without a network it would wait for the sound server for ever
         command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", find_blender(), "--factory-startup", "--python", HERE / "hands" / "strokes.py", "--", KIT, cls.work]
         # What Blender leaves as it quits goes in there too, or it would take the place of the last session of whoever works on this computer.
-        done = subprocess.run(command, text=True, capture_output=True, timeout=900, env=dict(env, XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1", TMPDIR=str(cls.work)))
+        done = subprocess.run(command, text=True, capture_output=True, timeout=1500, env=dict(env, XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1", TMPDIR=str(cls.work)))
         cls.said = done.stdout + done.stderr
         if not (cls.work / "told.json").is_file():
             raise AssertionError(cls.said[-4000:])
@@ -111,6 +111,31 @@ class Hands(unittest.TestCase):
             self.assertIn("Mask isn't there yet and nothing was done", said)
             self.assertEqual((steps, masked), (1, False))
 
+    def test_a_brush_of_the_same_name_is_not_the_one_that_was_asked_for(self):
+        theirs, moved, own = self.told["a brush of the same name"]
+        self.assertEqual((theirs, own), ("LOCAL", "ESSENTIALS"))
+        self.assertGreater(moved, 1e-5)
+
+    def test_a_look_says_what_else_changed_and_where_that_is(self):
+        for said, first, then, still in self.told["two at once"]:
+            self.assertIn("Right, changed as well", said)
+            self.assertLess(first, -0.2)
+            self.assertAlmostEqual(then, 0.3, delta=0.01)
+            self.assertIsNone(still)
+
+    def test_a_look_holds_all_that_changed_or_shows(self):
+        for _, middle, wide in self.told["with copies beside it"]:
+            self.assertAlmostEqual(middle, 0.15, delta=0.002)
+            self.assertGreater(wide, 0.4)
+        higher, shown = self.told["higher than wide"]
+        self.assertGreater(higher, 1.05)
+        self.assertGreater(min(shown), 1, "all of the board, from side to side")
+
+    def test_whatever_cannot_be_put_back_is_said_to_the_next_one(self):
+        printed, held = self.told["not put down"]
+        self.assertIn("Board couldn't be put back the way it was: division by zero", printed)
+        self.assertEqual(held, {})
+
     def test_a_wrong_word_costs_nothing(self):
         self.assertIn("no reference is called nobody", self.told["wrong name"][0])
         self.assertIsNone(self.told["wrong name"][1], "the next one doesn't ask for it again")
@@ -156,15 +181,19 @@ class Hands(unittest.TestCase):
 
     def test_undo_knows_its_own_steps(self):
         on, off, steps = self.told["a mask"]
+        self.assertEqual(self.told["mask kept"], 1)
         self.assertGreater(on, 0.1)
         self.assertEqual((off, steps), (0, 0))
         self.assertEqual(self.told["nothing between"], [0, 1])
         lamp, steps, said, still, off, first, none = self.told["nothing and a lamp"]
-        self.assertEqual((lamp, steps), (1, 1), "a stroke that changed nothing takes nobody's lamp back")
+        self.assertEqual((lamp, steps), (1, 2), "a stroke that changed nothing takes nobody's lamp back")
         self.assertIn("So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
         self.assertEqual((still, off), (1, 0))
         self.assertEqual((first, none), (0, 0), "after which it works again")
         self.assertEqual(self.told["gone back by hand"], [[0, 0]] * 2, "whoever takes strokes back otherwise doesn't stop it from taking back the rest")
+        said, material, same = self.told["a material"]
+        self.assertIn("something else has changed Root", said or "")
+        self.assertEqual((material, same), (1, True))
         said, off = self.told["two swapped"]
         self.assertIn("something else has changed Root", said or "")
         self.assertEqual(off, 0)
@@ -172,6 +201,45 @@ class Hands(unittest.TestCase):
         (many, more, after), *back = self.told["finer and back"]
         self.assertGreater(more, many + 100)
         self.assertEqual(back, [[after, False, 3], [more, True, 2], [many, True, 1], [many, False, 0]])
+
+    def test_a_missing_stroke_never_costs_somebody_their_lamp(self):
+        for case in "empty then lamp plain", "empty then lamp Multires", "miss then lamp a key", "miss then lamp Multires", "lamp then miss":
+            with self.subTest(case):
+                before, said, after, same, *brushes = self.told[case]
+                self.assertEqual((after, same), (before, True))
+                self.assertTrue(said)
+                if brushes:
+                    self.assertIn("nothing of Root under the first place", brushes[0] or "")
+                    for hit in brushes[1:]:
+                        self.assertIn("Draw: moved", hit)
+
+        said, still, off = self.told["only the hits"]
+        self.assertIsNone(said)
+        self.assertTrue(still)
+        self.assertLess(off, 1e-12)
+
+    def test_undo_stops_before_somebody_elses_face_sets(self):
+        strokes, before, said, after, same = self.told["sets before several"]
+        self.assertEqual(sum("Draw: moved" in line for line in strokes), 3)
+        self.assertEqual((before, after, same), (2, 2, True))
+        self.assertTrue(said)
+
+    def test_a_small_stroke_far_from_the_origin_is_taken_back(self):
+        moved, said, left = self.told["far away"]
+        self.assertGreater(moved, 1e-6)
+        self.assertIsNone(said)
+        self.assertLess(left, 1e-12)
+
+    def test_undo_and_the_next_stroke_go_by_where_the_clay_is_now(self):
+        said, steps, off = self.told["back into several"]
+        self.assertIsNone(said)
+        self.assertEqual(steps, 1)
+        self.assertLess(off, 1e-12)
+        for moved, far, said, back in self.told["a new stroke"]:
+            self.assertGreater(far, 1e-5)
+            self.assertAlmostEqual(moved, far, delta=far * 0.005)
+            self.assertIsNone(said)
+            self.assertTrue(back)
 
     def test_it_works_in_the_window_that_has_the_clay(self):
         apart, moved, own, other, back, printed = self.told["another window"]
@@ -212,10 +280,17 @@ class Hands(unittest.TestCase):
 
     def test_it_refuses_a_brush_that_would_end_blender(self):
         """These did, in Blender 5.3.1. By hand it doesn't let anybody."""
-        whys = ["a mask that's painted from code", *["can't do that with Multires"] * 3, *["only works with Multires"] * 2, "can't do that while fine() is on"]
-        for said, why in zip(self.told["would end it with Multires"] + self.told["would end it"], whys, strict=True):
-            self.assertIn(why, said or "nothing")
-            self.assertIn("so nothing was done", said)
+        for said, why in zip(self.told["would end it"], [*["only works with Multires"] * 2, "can't do that while fine() is on"], strict=True):
+            self.assertIn(f"{why}, so nothing was done", said or "nothing")
+        for brush, (said, there) in self.told["would end it with Multires"].items():  # not every Blender has all of them
+            why = f"no brush is called {brush}" if not there else "a mask that's painted from code ends Blender, so nothing was done" if brush == "Mask" else f"(can't do that with Multires|can't take up {brush}), so nothing was done"
+            self.assertRegex(said or "nothing", why)
+        said, sets, moved = self.told["not with fine()"]
+        self.assertIn("can't do that while fine() is on, so nothing was done", said or "nothing", "also where a setting makes such a brush of another")
+        self.assertIn("Blender can't take back what Face Set Paint does, so nothing was done", sets or "nothing")
+        self.assertGreater(moved, 1e-5, "and it's the same brush as before")
+        for said, *_ in self.told["with copies beside it"]:
+            self.assertIn("has Multires, and Blender can't cut clay finer", said or "nothing")
 
     def test_it_refuses_what_would_do_something_else(self):
         for what, words in (("no mesh", "only Root"), ("before a look", "take a picture"), ("two views", "in one view"), ("no brush", "Clay Strips"), ("in front", "Lid lies in front")):
@@ -394,7 +469,7 @@ class Hands(unittest.TestCase):
 
     def test_with_multires_nobody_elses_work_is_taken_back(self):
         said, back = self.told["nothing to see"]
-        self.assertIn("or the stroke changed nothing, and nobody can tell from here which it is. So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
+        self.assertIsNone(said, "even an empty stroke has its own step")
         self.assertTrue(back, "after which it works again")
         for (said, *rest), why, sets in zip(self.told["after several at once"], ("something else was done in this Blender since that stroke", "something else has changed Many since the last stroke"), (1, 2), strict=True):
             self.assertIn(why, said or "")

@@ -320,7 +320,6 @@ def changes():
     clay.stroke(*draw)
     clay.strokes([draw, nothing])
     told["nothing to see"] = [refused(clay.undo)]
-    back()  # as it says
     while clay.steps:
         clay.undo()
     told["nothing to see"].append(like(first))
@@ -339,8 +338,33 @@ def changes():
         rows += [clay.steps - before, like(after), like(first)]
         clay.undo()
         told["after several at once"].append([*rows, like(first)])
-    told["would end it with Multires"] = [refused(clay.stroke, brush, [place], 0.01) for brush in ("Mask", "Paint Soft", "Smear", "Blur")]
+    clay.stroke(*draw)
+    one = surface(clay)
+    back()
+    clay.strokes([draw] * 3)
+    back()
+    told["back into several"] = [refused(clay.undo), clay.steps, float(np.abs(surface(clay) - one).max())]
+
+    with clay.here():
+        bpy.ops.sculpt.face_sets_init("EXEC_DEFAULT", True, mode="MATERIALS")
+    said = clay.strokes([draw, nothing, nothing])
+    back()
+    back()
+    before = surface(clay)
+    told["sets before several"] = [said, sets(), refused(clay.undo, 2), sets(), np.array_equal(surface(clay), before)]
+
+    told["would end it with Multires"] = {brush: [refused(clay.stroke, brush, [place], 0.01), brush in hands.brushes()] for brush in ("Mask", "Paint Soft", "Smear", "Blur")}
     clay.done()
+
+    bpy.data.objects["Many"].location.x = 500
+    clay = hands.on("Many")
+    clay.look((0, 0), at=(500, 0, 0), tall=TALL)
+    before = surface(clay)
+    clay.stroke("Draw", [middle(clay)], 0.01, 0.2)
+    told["far away"] = [float(np.abs(surface(clay) - before).max()), refused(clay.undo), float(np.abs(surface(clay) - before).max())]
+    clay.done()
+    bpy.data.objects["Many"].location.x = 0
+
     told["without its levels"] = []
     for name, value in ("show_viewport", False), ("sculpt_levels", 0), ("use_sculpt_base_mesh", True):  # each of which leaves the brushes the mesh's own points
         change = bpy.data.objects["Many"].modifiers["Many"]
@@ -542,6 +566,51 @@ def near_and_far():
     told["over a white one"] = [framed(seen["picture"], clay.tiles[0]["reference"]), dark(seen["picture"], clay.tiles[0]["boxes"][-1])]
 
 
+def surface(clay):
+    """The sculpted points in the object's own coordinates, even far from the origin."""
+    with clay.settled():
+        mesh = clay.thing.evaluated_get(clay.graph()).data
+        out = np.empty(len(mesh.vertices) * 3, np.float32)
+        mesh.vertices.foreach_get("co", out)
+        return out.reshape(-1, 3)
+
+
+def branches(clay, kind):
+    """Where a stroke is missing in Blender's row, it mustn't be counted on to keep somebody else's step out of reach."""
+    def lamp():
+        return bpy.data.objects["Lamp"].location.x
+
+    def move():
+        with clay.here():
+            bpy.data.objects["Lamp"].location.x += 1
+            bpy.ops.ed.undo_push(message="a lamp")
+        return lamp()
+
+    def kept(times):
+        before = surface(clay)
+        return [refused(clay.undo, times), lamp(), np.array_equal(surface(clay), before)]
+
+    place = middle(clay)
+    draw = "Draw", [place], 0.01
+    if kind != "a key":
+        clay.stroke(*draw)
+        clay.stroke(*draw, 0.0)
+        with clay.here():
+            bpy.ops.ed.undo()
+        told[f"empty then lamp {kind}"] = [move(), *kept(2)]
+    if kind != "plain":
+        left, top, _, _ = clay.tiles[-1]["boxes"][0]
+        miss = "Draw", [(left + 2, top + 2)], 0.01
+        clay.stroke(*draw)
+        said = refused(clay.stroke, *miss)
+        told[f"miss then lamp {kind}"] = [move(), *kept(2), said]
+        if kind == "Multires":
+            there, before = move(), surface(clay)
+            said = clay.strokes([draw, miss, draw])
+            told["lamp then miss"] = [there, *kept(3), said[1], said[0], said[2]]
+            told["only the hits"] = [refused(clay.undo, 2), lamp() == there, float(np.abs(surface(clay) - before).max())]
+
+
 def kinds():
     """Whatever the clay is like, a stroke is in every picture of it right after it was made, also in the one that shows what stands out, and undo takes back just that."""
     import hands
@@ -566,6 +635,8 @@ def kinds():
             root.modifiers.new("Many", "MULTIRES")
             for _ in range(2):
                 bpy.ops.object.multires_subdivide(modifier="Many", mode="CATMULL_CLARK")
+        if kind in ("plain", "a key", "Multires"):
+            bpy.context.scene.collection.objects.link(bpy.data.objects.new("Lamp", None))
         clay, rows = hands.on("Root"), []
         if kind == "finer":
             clay.fine(0.0008)
@@ -581,6 +652,8 @@ def kinds():
         clay.undo()
         look()
         told["follows"][kind] = [*rows, clay.steps]
+        if kind in ("plain", "a key", "Multires"):
+            branches(clay, kind)
 
 
 def rows():
@@ -600,6 +673,8 @@ def rows():
     yield
     ball()
     bpy.context.scene.collection.objects.link(bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT")))
+    for name in "one", "another":
+        bpy.data.objects["Root"].data.materials.append(bpy.data.materials.new(name))
     clay = yield from on("Root")
     clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     place, first = middle(clay), points()
@@ -618,26 +693,46 @@ def rows():
     told["nothing between"] = [float(np.abs(points() - second).max()), clay.steps]
     clay.stroke("Draw", [place], 0.01, 0.0)
     moved(1.0)
-    clay.undo()  # there's nothing to take back of that
     told["nothing and a lamp"] = [lamp(), clay.steps, refused(clay.undo), lamp(), float(np.abs(points() - second).max())]
     with clay.here():
         bpy.ops.ed.undo()  # as it said, though that leaves the lamp where it is when strokes came before it
-    clay.undo()
+    clay.undo(2)
     told["nothing and a lamp"] += [float(np.abs(points() - first).max()), clay.steps]
     told["gone back by hand"] = []
-    for strong, times in (0.0, 2), (0.5, 1):  # over a stroke that changed nothing, and over one that did
+    for strong in 0.0, 0.5:  # over a stroke that changed nothing, and over one that did
         clay.stroke("Draw", [place], 0.01)
         clay.stroke("Draw", [place], 0.01, strong)
         with clay.here():
             bpy.ops.ed.undo()
-        clay.undo(times)
+        clay.undo()
         told["gone back by hand"].append([float(np.abs(points() - first).max()), clay.steps])
+
+    clay.stroke("Draw", [place], 0.01)
+    before = points()
+    clay.thing.data.polygons[0].material_index = 1  # no step of its own, but going back to the beginning would take it away
+    clay.thing.data.update()
+    told["a material"] = [refused(clay.undo), clay.thing.data.polygons[0].material_index, np.array_equal(points(), before)]
 
     clay.stroke("Draw", [place], 0.01)
     point = clay.thing.data.vertices[7]
     point.co = point.co.zyx  # as many points, and all sums over them are what they were
     swapped = points()
     told["two swapped"] = [refused(clay.undo), float(np.abs(points() - swapped).max())]
+
+    told["a new stroke"] = []
+    for by_hand in True, False:
+        clay.stroke("Draw", [place], 0.01)
+        if by_hand:
+            clay.stroke("Draw", [place], 0.01, 1.0)
+            with clay.here():
+                bpy.ops.ed.undo()
+        else:
+            clay.thing.data.vertices[7].co.x += 0.003
+            clay.thing.data.update()
+        before = points()
+        moved = clay.stroke("Draw", [place], 0.01, 0.6)["moved"]
+        far = float(np.linalg.norm(points() - before, axis=1).max())
+        told["a new stroke"].append([moved, far, refused(clay.undo), np.array_equal(points(), before)])
     clay.done()
 
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=60, y_subdivisions=60, size=0.1, location=(0, -0.1, 0), rotation=(np.pi / 2, 0, 0))
@@ -803,7 +898,9 @@ def work():
     mask = clay.thing.data.attributes.new(".sculpt_mask", "FLOAT", "POINT")
     mask.data.foreach_set("value", np.ones(len(mask.data), np.float32))
     told["masked"] = clay.stroke("Grab", [pixel(0, 0), pixel(0.02, 0)], 0.02, 1.0)
-    clay.undo()  # which takes the mask away as well
+    clay.undo()
+    told["mask kept"] = max(one.value for one in clay.thing.data.attributes[".sculpt_mask"].data)
+    clay.thing.data.attributes.remove(clay.thing.data.attributes[".sculpt_mask"])
     told["weak"] = clay.stroke("Grab", [pixel(0, 0), pixel(0.02, 0)], 0.02, 0.2)
     clay.undo()
     clay.mirror = "X"
@@ -903,6 +1000,80 @@ def work():
     told["unseen"] = [clay.look(str(OUT / "seen.png"), *views)["next"] for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
 
 
+def closer():
+    """Where a look goes, which brush a stroke takes and what's refused, wherever any of that went wrong without a word."""
+    import hands
+
+    bpy.ops.wm.read_homefile(use_empty=True)
+    yield
+    ball()
+    clay = yield from on("Root")
+    clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+    place = middle(clay)
+    clay.stroke("Draw", [place], 0.01)
+    bpy.data.brushes.new("Draw.001", mode="SCULPT").asset_mark()
+    for _ in range(200):  # Blender only sees that one once no code runs
+        yield
+        with clay.here():
+            bpy.ops.brush.asset_activate(asset_library_type="LOCAL", relative_asset_identifier="Brush/Draw.001")
+        if clay.asset()[0] == "LOCAL":
+            break
+    told["a brush of the same name"] = [clay.asset()[0], clay.stroke("Draw", [place], 0.01)["moved"], clay.asset()[0]]
+    clay.fine(0.0008)
+    kind = "sculpt_brush_type" if bpy.app.version >= (5, 0) else "sculpt_tool"
+    told["not with fine()"] = [refused(clay.stroke, "Draw", [place], 0.01, **{kind: "PAINT"}), refused(clay.stroke, "Face Set Paint", [place], 0.02), clay.stroke("Draw", [place], 0.01)["moved"]]
+    clay.fine(None)
+    clay.look()
+    clay.done()
+
+    for name, x in ("Left", -0.3), ("Right", 0.3):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.01, location=(x, 0, 0))
+        bpy.context.view_layer.objects.active.name = name
+    clay = hands.on("Root")
+    told["two at once"] = []
+    for _ in range(2):
+        said = clay.look().get("not in this picture", "")
+        first = clay.tiles[0]["middle"]
+        again = eval(said.partition("To see Right: ")[2] or "clay.look()", {"clay": clay})  # as it says
+        told["two at once"].append([said, float(first[0]), float(clay.tiles[0]["middle"][0]), again.get("not in this picture")])
+        for name in "Left", "Right":
+            bpy.data.objects[name].location.z += 0.01
+    clay.done()
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=R)
+    thing = bpy.context.view_layer.objects.active
+    many, copies = thing.modifiers.new("Many", "MULTIRES"), thing.modifiers.new("Copies", "ARRAY")
+    bpy.ops.object.multires_subdivide(modifier="Many", mode="CATMULL_CLARK")
+    copies.count, copies.use_relative_offset, copies.use_constant_offset, copies.constant_offset_displace = 3, False, True, (0.15, 0, 0)
+    told["with copies beside it"] = []
+    for shown in True, False:
+        many.show_viewport = shown
+        clay = hands.on(thing.name)
+        clay.look((0, 0))
+        tile = clay.tiles[-1]
+        told["with copies beside it"].append([refused(clay.fine, 0.001), float(tile["middle"][0]), tile["tall"] * tile["boxes"][0][2] / tile["boxes"][0][3]])
+        clay.done()
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1))
+    board = bpy.context.view_layer.objects.active
+    board.name, board.scale = "Board", (1, 0.02, 0.1)
+    bpy.ops.object.transform_apply(location=False, rotation=False)
+    window = bpy.context.window_manager.windows[0]
+    with bpy.context.temp_override(window=window, area=max((area for area in window.screen.areas if area.type == "VIEW_3D"), key=lambda one: one.width * one.height)):
+        bpy.ops.screen.area_split(direction="VERTICAL", factor=0.5)
+    yield
+    clay = hands.on("Board")
+    clay.look()
+    board.location.y += 0.1
+    clay.look()
+    region = clay.window()[2]
+    told["higher than wide"] = [region.height / region.width, [tile["tall"] * tile["boxes"][0][2] / tile["boxes"][0][3] for tile in clay.tiles]]
+    clay.done = lambda: 1 / 0
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        hands.forget()
+    told["not put down"] = [printed.getvalue(), dict(hands.HELD)]
+
+
 def everything():
     work()
     yield
@@ -919,6 +1090,8 @@ def everything():
     yield from blocks()
     yield
     yield from windows()
+    yield
+    yield from closer()
 
 
 STEPS = everything()

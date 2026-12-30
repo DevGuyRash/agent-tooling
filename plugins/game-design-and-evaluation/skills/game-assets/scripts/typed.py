@@ -18,16 +18,17 @@ def hint(word, names):
 
 
 def files(words, kinds, folders=("",)):
-    """The files of some kinds that a text names, where they're there, also with spaces in their names, and those most surely in quotes. folders: from where a name counts that doesn't say it from the top."""
+    """The files of some kinds that a text names, where they're there, also with spaces in their names, and those most surely in quotes. folders: from where a name counts that doesn't say it from the top.
+    Without any, only names that do count."""
     found, kind = [], rf"\.(?:{'|'.join(kinds)})"
     for line in words.splitlines():
         for end in re.finditer(rf"(?<!\w)([\"'`])((?:(?!\1).)*?{kind})\1|{kind}\b", line, re.IGNORECASE):
-            if end[2]:  # that's all of its name, so no part of it is another file
-                found += [name for name in (os.path.join(folder, end[2]) for folder in folders) if os.path.isfile(name)][:1]
+            if end[2]:  # that's all of its name, so no part of it is another file, unless it's a whole sentence
+                found += [name for name in (os.path.join(folder, end[2]) for folder in folders) if os.path.isfile(name)][:1] or files(end[2], kinds, ())
                 continue
             text = line[max(0, end.end() - 500) : end.end()]
             starts = [i for i in range(len(text)) if text[i] in "/~" or i == 0 or text[i - 1] in " \t\"'`([{<=:,;|*" or re.match(r"[A-Za-z]:[\\/]", text[i:])]
-            names = (os.path.join(folder, text[i:]) for i in starts for folder in folders)  # the longest first, or else half of a name with a space in it could be taken for all of it
+            names = (os.path.join(folder, text[i:]) for i in starts for folder in folders or [""] * os.path.isabs(text[i:]))  # the longest first, or else half of a name with a space in it could be taken for all of it
             found += [name for name in names if os.path.isfile(name)][:1]
     return list(dict.fromkeys(found))
 

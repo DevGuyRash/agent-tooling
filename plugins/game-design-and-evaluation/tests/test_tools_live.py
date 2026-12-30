@@ -92,6 +92,13 @@ class Live(unittest.TestCase):
         self.assertEqual([int.from_bytes(small[at : at + 4], "big") for at in (16, 20)], [2000, 500])
         self.assertNotIn("structuredContent", answer, "a host can drop the pictures for it")
 
+    def test_a_sentence_in_quotes_can_name_several(self):
+        one, two, end = (self.work / name for name in ("first of two.png", "the second.png", "two.png"))
+        answer = self.run_(f"{DRAW}\nfor path in {[str(one), str(two), str(end)]!r}:\n    draw(path, 8, 8)\n{{'note': {f'saved {one} and {two}'!r}}}")
+        self.assertEqual([part["type"] for part in answer["content"]], ["text", "text", "image", "text", "image"], "and not the one that's called like the end of another")
+        self.assertIn(f"{one}, 8 x 8 pixels", answer["content"][1]["text"])
+        self.assertIn(f"{two}, 8 x 8 pixels", answer["content"][3]["text"])
+
     def test_two_pictures_of_one_name_stay_two(self):
         tall, wide = (self.work / name / "view of it.png" for name in ("a", "b"))
         for path in (tall, wide):
@@ -160,7 +167,7 @@ class Live(unittest.TestCase):
             line = busy.accept()[0]
             self.assertEqual(self.ask("ping", server)["result"], {})
             server.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}).encode() + b"\n")
-            server.stdin.flush()
+            self.assertEqual(self.ask("ping", server)["result"], {})  # by then it has heard that too, on however slow a computer
             line.close()
             line = busy.accept()[0]  # the second has its turn, and nobody hears of the first again
             self.assertEqual(self.ask("ping", server)["result"], {})
