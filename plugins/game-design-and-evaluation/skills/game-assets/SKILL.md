@@ -92,7 +92,7 @@ Refining isn't a step at the end. It's all of the work: many small rounds, from 
 - **Look** at the thing as it is now. A program can report success when nothing has changed.
 - **Name** the biggest difference from the reference, and then what causes it. A cheek that looks wrong in paint is mostly wrong in the bone.
 - **Change** that one thing at its cause. If you can't say how it ought to look from there, stop and get [a picture of just that place from just that side](#references) first, found or drawn. If none can be had, the card says that it's a guess.
-- **Keep** it only if it's better than the best so far, seen from the same places. Compare the two without knowing which is new, where you can. Otherwise put the best one back. The difference you went after is gone when it's gone in the view you found it in, beside the same reference. Until then it stays open, and you don't call it mended. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
+- **Keep** it only if it's better than the best so far, seen from the same places. Compare the two without knowing which is new, where you can. Otherwise put the best one back. The difference you went after is gone when that place has the form its reference shows, the two side by side from where you found it. That the complaint doesn't fit any more isn't enough. Until then it stays open, and you don't call it mended. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
 
 When two rounds bring nothing, or two fresh pairs of eyes name the same fault, ask what both tries took for granted before you make a third of the same kind. When several makers miss in the same way, look at what they share, such as a picture or the place it's seen from. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
 
@@ -127,7 +127,7 @@ Anything that settles something is a reference, and you go for one whenever you 
 - **Measured things.** Sizes, scans, depth, samples of a material under a moving light.
 - **Good work by others.** Models of the same kind, with their wireframes and how they were made.
 
-Note what each one settles, and whether it's real, drawn or generated. Generated pictures invent, drop and add things and contradict each other, so count and compare before you believe them. What the person gave you is right over all of them.
+Note what each one settles, and whether it's real, drawn, generated or only remembered. A size from memory is a guess, even in a table, and overrules no picture until you've looked it up. Generated pictures invent, drop and add things and contradict each other, so count and compare before you believe them. What the person gave you is right over all of them.
 
 ## Breaking it down and sharing it out
 
@@ -171,8 +171,8 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     doesn't count    paint that looks like shape, or a light mesh, whose turn comes at question 6
     ready for you    hook-06.blend, the photographs in hook/refs, an open Blender of your own, python3 scripts/look.py hook-06.blend --part Latch, and me for a picture of any side that none shows
     to do now        the latch goes through the hook when it shuts, and "the tongue looks like rubber"
-    if unsure        how a form goes, get a picture of it first. If something you inherit looks wrong, show me, and leave what rests on it until I've answered
-    done             when somebody who didn't make it has seen that very version and wouldn't send it back
+    if unsure        how a form goes, get a picture of it first. If something you inherit looks wrong, show me, and go on with what doesn't rest on it. If I can't answer before your run ends, hand the question back with the work
+    done             when two pictures of each place above, the hook's and the photograph's, from the same side and equally large, show that it's put right, and somebody who didn't make it has seen that very version and wouldn't send it back
 
     WHERE IT STANDS
     inherits         size, style and where it attaches, from crane arm, version 12
@@ -187,7 +187,7 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     sent back for    "the tongue looks like rubber", on hook-05, not looked at again yet
     unchecked again  nothing
 
-- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked follows from [how the real one came about](#sculpted-modelled-or-grown). Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows. If you have an image tool and they haven't, draw what they ask for.
+- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked follows from [how the real one came about](#sculpted-modelled-or-grown). Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first, or, if nobody can answer before their run ends, try it on a copy and hand that back too. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows. If you have an image tool and they haven't, draw what they ask for.
 - **To hand over work, send the card itself.** Its text, as it stands at that moment, is in the message whenever a maker begins or goes on, and the message says to do what's on it until it's done.
 - **Whenever the question changes, whoever leads puts a new order on the card,** for the whole as well. When fresh eyes let a question pass, that's the next one, as far as the piece goes by itself. When an earlier answer turns out wrong, it's that question again, and anybody can ask for that, because they all have the whole map. If no fresh eyes can be had, the card asks for [the second look of your own](#how-it-begins-goes-on-and-ends) instead, and says that only its maker has seen it.
 - **If you're alone, you write it and then work from it** as if somebody else had. If your program keeps a list of tasks for you, the question on the card is the one you're doing. Open the card again whenever a question is settled, after a break, and before you say that anything is finished.
