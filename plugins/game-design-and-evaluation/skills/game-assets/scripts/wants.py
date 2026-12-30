@@ -123,16 +123,16 @@ def following(file, args, measured, worst, design):
     """The one thing to do next, as an order with the call that works here, for whoever builds from pictures. worst: the part on which an outline lies farthest from its picture. design: the picture it's
     made from, where nobody has said from where that was taken."""
     if measured and args.near:
-        return ["NEXT: put right what differs most there, and run this same look again. It's right when that place agrees with its pictures, and that goes for the forms inside its outline as well"]
+        return ["WORTH DOING NEXT: put right what differs most there, and run this same look again. It's right when that place agrees with its pictures, and that goes for the forms inside its outline as well"]
     if measured:
         how = f"--over {typed(args.over)}" if args.over else ""
         part = shlex.quote(worst) if worst else "PART"
         why = "that's where an outline is farthest off" if worst else "with the part where you see the largest difference"
-        return [f"NEXT: open the picture and hold the model against its pictures, form by form. Then come close, {why}: {' '.join(f'{LOOK} {typed(file)} {how} --near {part}'.split())}"]
+        return [f"WORTH DOING NEXT: open the picture and hold the model against its pictures, form by form. Then come close, {why}: {' '.join(f'{LOOK} {typed(file)} {how} --near {part}'.split())}"]
     if design and (args.question or 1) <= max(ASKED.values()) - 3:
         folder = Path(design).absolute().parent
         return [
-            f"NEXT: find out from where {Path(design).name} was taken, because only then can the model be laid over it. Mark 8 places or more that you can tell in it in {typed(folder / 'points.txt')}, "
+            f"WORTH DOING NEXT: find out from where {Path(design).name} was taken, because only then can the model be laid over it. Mark 8 places or more that you can tell in it in {typed(folder / 'points.txt')}, "
             f"as {SIGHT} --help shows, and run {SIGHT} {typed(folder / 'points.txt')} -o {typed(Path(file).absolute().parent / 'measured.json')}. From then on this look does the rest by itself"
         ]
     return []

@@ -43,7 +43,9 @@ class Card(unittest.TestCase):
             with self.subTest(text):
                 self.write(text)
                 self.assertEqual(card.question(self.model), number)
-                self.assertEqual(len(card.told(self.model)), int(number is not None))
+                self.assertEqual(len(card.told(self.model)), 2 if number else 0)
+                if number:
+                    self.assertIn("open it, because no line on it begins with to do now, ", card.told(self.model)[1])
 
     def test_a_piece_goes_by_the_nearest_card(self):
         self.assertEqual((card.question(self.model), card.told(self.model)), (None, []))
@@ -52,13 +54,21 @@ class Card(unittest.TestCase):
         self.write("the hook, question 4")
         self.assertEqual(card.question(self.model), 4)
 
+    def test_a_card_can_be_named(self):
+        self.write("the whole, question 5", ".")
+        path = self.work / "latch.md"
+        path.write_text("the latch, question 3\nto do now the tongue", encoding="utf-8")
+        self.assertEqual((card.question(self.model, path), card.told(self.model, path)), (3, ["latch.md: the latch, question 3", "- to do now the tongue"]))
+        with self.assertRaisesRegex(ValueError, "no card at"):
+            card.question(self.model, self.work / "gone.md")
+
     def test_a_card_that_fell_behind_is_asked_about(self):
-        path = self.write("the hook, question 4")
+        path = self.write("the hook, question 4\nto do now the eye")
         saved = self.model.stat().st_mtime
         os.utime(path, (saved - 3000, saved - 3000))
         self.assertIn("last written 50 minutes before this file was saved. Does it still say", card.told(self.model)[-1])
         os.utime(path, (saved + 3000, saved + 3000))
-        self.assertEqual(len(card.told(self.model)), 1)
+        self.assertEqual(len(card.told(self.model)), 2)
 
     def test_a_long_line_is_cut(self):
         self.write("question 4\nto do now " + "word " * 200)

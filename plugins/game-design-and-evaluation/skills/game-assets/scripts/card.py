@@ -10,8 +10,12 @@ SAYS = "to do now", "seen by itself", "sent back for", "done"
 LONGEST = 300  # letters of one line of it
 
 
-def beside(model):
-    """The card of the piece a file belongs to, in the same folder or in the one around that, or None."""
+def beside(model, named=None):
+    """The card of the piece a file belongs to: the one that was named, or the one in the same folder or in the one around that, or None."""
+    if named:
+        if not Path(named).is_file():
+            raise ValueError(f"there's no card at {named}")
+        return Path(named)
     folder = Path(model).absolute().parent
     return next((path for path in (folder / NAME, folder.parent / NAME) if QUESTION.search(text(path))), None)
 
@@ -23,15 +27,15 @@ def text(path):
         return ""
 
 
-def question(model):
+def question(model, named=None):
     """The number of the question that's open for this file, or None where no card says one."""
-    found = QUESTION.search(text(card)) if (card := beside(model)) else None
+    found = QUESTION.search(text(card)) if (card := beside(model, named)) else None
     return int(found[1] or found[2]) if found else None
 
 
-def told(model):
+def told(model, named=None):
     """What its card says of the piece, a line each, the first of them its title. Empty where there's none."""
-    if not (card := beside(model)):
+    if not (card := beside(model, named)):
         return []
     lines = [re.sub(r"\s+", " ", line.strip().strip("#*_|- ")) for line in text(card).splitlines()]
     lines = [line for line in lines if line]
@@ -40,6 +44,8 @@ def told(model):
     for words in SAYS:
         if line := next((line for line in lines if re.match(re.escape(words) + r"\b", line.replace("*", ""), re.IGNORECASE)), None):
             said.append(f"- {short(line.replace('*', ''))}")
+    if len(said) == 1:
+        said.append(f"- open it, because no line on it begins with {', '.join(SAYS[:-1])} or {SAYS[-1]}, which would be shown here: {card}")
     behind = Path(model).stat().st_mtime - card.stat().st_mtime if Path(model).is_file() else 0
     if behind > 600:
         said.append(f"- it was last written {span(behind)} before this file was saved. Does it still say where the piece stands?")

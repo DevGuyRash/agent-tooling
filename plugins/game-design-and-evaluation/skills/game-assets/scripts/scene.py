@@ -404,6 +404,8 @@ def run(args, work):
                 lines.extend(notes)
     if rows:
         width = rows[0][0].shape[1] if args.view else args.width
+        if following:
+            rows.insert(0, [picture.banner(" ".join(following), width)])
         studio.sheet(rows, work / "sheet.png", width, borders=not args.view)
         label = "from where the pictures were taken" if args.over else "to paint over" if args.to_paint else "locked camera" if args.camera else "fitted view" if args.view else "sheet"
         if args.view in ("camera", "there") and not args.to_paint:

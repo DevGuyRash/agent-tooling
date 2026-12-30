@@ -94,23 +94,16 @@ class Seen:
         self.solid = self.who >= 0
         self.far = np.where(self.solid, 1 / np.where(self.solid, near.reshape(size, size)[: frame.tall, : frame.wide], 1), np.inf)
 
+        self.dot = float(np.median(self.far[self.solid])) / view.focal / frame.grow if self.solid.any() else 1.0  # how wide one of its dots is
+
     def places(self, down, across):
         """Where in the scene the model is at these dots."""
         pixels = (np.stack([across, down], -1) + 0.5) / self.frame.grow + self.frame.low
         return self.frame.view.place + self.frame.view.toward(pixels) * np.atleast_1d(self.far[down, across])[:, None]
 
-    def folds(self, size):
-        """Where the surface breaks off and something farther away goes on, inside the outline. A steep slope isn't one, because there the next steps are as large."""
-        out = np.zeros(self.solid.shape, bool)
-        for axis in (0, 1):
-            far = np.moveaxis(np.where(self.solid, self.far, np.nan), axis, 0)
-            step = np.abs(np.diff(far, axis=0))
-            if len(step) < 3:
-                continue
-            with np.errstate(invalid="ignore"):
-                breaks = step[1:-1] > np.maximum(3 * np.fmax(step[:-2], step[2:]), 0.004 * size)
-            np.moveaxis(out, axis, 0)[1:-2] |= breaks
-        return out
+    def folds(self):
+        """Where the surface folds, or breaks off and something farther away goes on."""
+        return picture.creases(self.far, self.solid, self.dot)
 
 
 def beside(studio, subject, args):
@@ -139,7 +132,7 @@ def beside(studio, subject, args):
     if args.style == "color":  # paint hides the forms that are to be compared
         studio = Studio(studio.scratch, subject.size, type(args)(**{**vars(args), "style": "clay"}))
     try:
-        rows, lines, worst = lay(studio, subject, args, seen, chosen, light=args.style in ("color", "clay"))
+        rows, lines, worst = lay(studio, subject, args, seen, chosen, relief=args.style in ("color", "clay"))
     except Problem as problem:
         return [], [f"{name} lies with the model, but {problem}"], None
     lines[0] = f"from {name}, which lies with the model, {lines[0]}"
@@ -173,9 +166,9 @@ def through(art, shot, solid, strength):
     return np.where(solid[..., None], art + (tinted - art) * strength, art).astype(np.float32)
 
 
-def lay(studio, subject, args, seen=None, names=None, light=False):
-    """Rows of the picture, the model from the same place and both over each other, what the outlines say, and the part on which they lie farthest apart. light: the model once more, in a light that
-    grazes it."""
+def lay(studio, subject, args, seen=None, names=None, relief=False):
+    """Rows of the picture, the model from the same place and both over each other, what the outlines say, and the part on which they lie farthest apart. relief: the model once more, in
+    red and blue."""
     seen = seen or views.load(args.over)
     names = names or ([args.only_view] if args.only_view else list(seen))
     if args.only_view and args.only_view not in seen:
@@ -183,8 +176,8 @@ def lay(studio, subject, args, seen=None, names=None, light=False):
     marks = np.array(list(seen.points.values()) or [subject.low])
     if (marks.min(0) > subject.high).any() or (marks.max(0) < subject.low).any():
         raise Problem(f"the model stands somewhere else than the points in {args.over_name}. It has to stand where they do, in metres")
-    wide, rows, worst = args.width // (3 + light) - 4, [], (0, None)
-    second = ", the same in a light that grazes it, which shows ridges that the first one hides" * light
+    wide, rows, worst = args.width // (3 + relief) - 4, [], (0, None)
+    second = ", the same in red where it stands out from what's around it and blue where it lies back" * relief
     lines = [f"each row: the picture, the model from where that was taken{second}, and the model in orange over the picture, with its outline (red) and inner edges (blue). --opacity 0 to 1 says how strong"]
     for name in names:
         view = seen[name]
@@ -199,13 +192,11 @@ def lay(studio, subject, args, seen=None, names=None, light=False):
         lines, worst = lines + said, max(worst, off, key=lambda one: one[0])
         shot = frame.shoot(studio)[..., :3]
         laid = through(art, shot, model.solid, THROUGH if args.through is None else args.through)
-        laid[model.folds(subject.size)] = FOLD
+        laid[model.folds()] = FOLD
         laid[picture.spread(picture.spread(model.solid, 1) & ~model.solid, 1)] = RIM
         tiles = [(f"picture: {name}", art), ("the model from there", shot), ("the model over the picture", laid)]
-        if light:
-            studio.grazing = True
-            tiles.insert(2, ("light grazing it", frame.shoot(studio)[..., :3]))
-            studio.grazing = False
+        if relief:
+            tiles.insert(2, ("red stands out, blue lies back", picture.relief(np.where(model.solid, model.far, 0), model.solid, model.dot)))
         if args.grid:
             step = args.grid * view.focal / float((view.rotation @ focus + view.shift)[2]) * frame.grow
             if not 8 <= step <= max(wide, frame.tall):

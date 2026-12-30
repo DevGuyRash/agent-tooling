@@ -130,7 +130,7 @@ class Studio:
         scene.camera = self.eye
         self.sun = self.place(bpy.data.objects.new("look sun", bpy.data.lights.new("look sun", "SUN")))
         self.sun.data.energy, self.sun.data.angle = 2.2 if style == "clay" or self.lit else 1.3, 0.15
-        self.sun.hide_render, self.grazing = self.lit, False
+        self.sun.hide_render = self.lit
         render = scene.render
         scene.timeline_markers.clear()
         for layer in scene.view_layers:
@@ -326,9 +326,6 @@ class Studio:
         render = self.scene.render
         width, height = pixels if isinstance(pixels, list) else (pixels, pixels)
         self.sun.rotation_euler = (math.radians(48), 0, turn - math.radians(35))
-        if self.grazing:  # low over whatever faces the camera, so that every lump and ridge shows, and through whatever would throw a shadow on them
-            self.sun.rotation_euler = (self.eye.rotation_euler.to_matrix() @ Vector((0.9, -0.3, -0.3))).to_track_quat("-Z", "Y").to_euler()
-        self.sun.data.use_shadow = not self.grazing
         self.turn.inputs["Rotation"].default_value = (0, 0, -turn)
         render.resolution_x, render.resolution_y = width, height
         if render.engine == "CYCLES" and not self.ground.hide_render:

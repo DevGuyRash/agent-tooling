@@ -96,7 +96,7 @@ class Over(unittest.TestCase):
         self.assertRegex(said["left"][1], r"cm too little at .* on Tail, seen from there: the outline would have to go back")
         self.assertIn("squares: 2.0 cm wide where the thing you came close to is", rest)
         seen = self.picture("Short.png")
-        self.assertEqual(seen["size"], [800, 288])
+        self.assertEqual(seen["size"], [800, 332], "with two lines above that say what to do next")
         picture, model, laid = seen["yellow"]
         self.assertGreater(min(picture, model), 1000, "both have the squares")
         self.assertEqual(laid, 0, "and the one with the outline doesn't")
@@ -162,6 +162,8 @@ class Over(unittest.TestCase):
         look = lambda: self.run_in(KIT / "look.py", "alone/Right.blend", "--width", "800", "-o", "alone.png", code=None)  # noqa: E731
         self.assertRegex(look(), r"NEXT: find out from where front.png was taken.* and run python3 \S+sight.py alone/points.txt -o alone/measured.json")
         (alone / "card.md").write_text("Beast, question 8\n", encoding="utf-8")
+        (self.work / "beast.md").write_text("Beast, question 3\n", encoding="utf-8")
+        self.assertIn("beast.md: Beast, question 3\n", self.run_in(KIT / "look.py", "alone/Right.blend", "--card", "beast.md", "--width", "800", "-o", "alone.png", code=None))
         self.assertNotIn("NEXT", look())
 
     def test_relief_shows_what_stands_out_and_what_lies_back(self):
@@ -175,6 +177,7 @@ class Over(unittest.TestCase):
         for args, code, words in (
             (("Right.blend", "--over", "front.png"), 2, "the file that sight.py wrote"),
             (("Right.blend", "--grid", ".02"), 2, "--grid needs --over"),
+            (("Right.blend", "--card", "none.md"), 2, "there's none at none.md"),
             (("Right.blend", "--over", "measured.json", "--opacity", "1.5"), 2, "from 0 to 1"),
             (("Right.blend", "--beside", "none", "--opacity", ".5"), 2, "--opacity needs --part, or pictures"),
             (("Right.blend", "--over", "measured.json", "--near", "0,0,.33,.01"), 1, "nothing of the model is at that place"),

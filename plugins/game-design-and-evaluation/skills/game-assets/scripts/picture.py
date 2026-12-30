@@ -409,6 +409,18 @@ def relief(deep, solid, dot):
     return np.where(solid[..., None], (even + (ends - even) * np.abs(much)) * (0.35 + 0.65 * facing[..., None]), 0.13).astype(np.float32)
 
 
+def creases(deep, solid, dot):
+    """Where a surface folds, or one part of it stands in front of another. deep and dot: as for relief()."""
+    deep, step = np.where(solid, deep, np.nan), 2
+    out, (up, across) = np.zeros(solid.shape, bool), np.gradient(np.where(solid, deep, 0))
+    with np.errstate(invalid="ignore"):
+        facing = (1 + (up / dot) ** 2 + (across / dot) ** 2) ** -1.5
+        for right, down in (step, 0), (0, step), (step, step), (step, -step):
+            bent = np.abs(shifted(deep, right, down) + shifted(deep, -right, -down) - 2 * deep) / (math.hypot(right, down) * dot)  # how much steeper it is on one side than on the other
+            out |= (bent > 8) | (bent * facing > 0.35)
+    return out
+
+
 def caption(words, wide, high=22):
     """A dark strip with a line of words on it, to stand above a picture."""
     from paper import ink
@@ -423,6 +435,14 @@ def caption(words, wide, high=22):
         there = strip[y : y + len(dots), max(0, x) : x + dots.shape[1], :3]
         there += 0.85 * dots[: there.shape[0], : there.shape[1], None]
     return strip
+
+
+def banner(words, wide):
+    """A strip as wide as a whole sheet with what to do next on it, large enough to be read when somebody shrinks the sheet before they open it. Whoever passes on only half of an answer still opens the picture."""
+    from paper.type import lines
+
+    high = max(22, wide // 42)
+    return np.concatenate([caption(line, wide, high) for line in lines(words, "text", high * 0.66, wide - 10)])
 
 
 def chart(pictures, wide=1000):

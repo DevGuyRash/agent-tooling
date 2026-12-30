@@ -317,6 +317,7 @@ def parse(argv):
         help="what a finding calls missing and they want left out, with the reason in their words",
     )
     p.add_argument("--facts", action="store_true", help="measure without drawing")
+    p.add_argument("--card", metavar="CARD.md", help="the card of this piece, where that isn't card.md in its folder or the one around that")
     p.add_argument("--width", type=int, choices=WIDTHS, help="pixels across a sheet or a single view")
     p.add_argument(
         "--engine",
@@ -387,7 +388,9 @@ def parse(argv):
     laid += pictures(args.measured) if args.measured else []
     if args.through is not None and not laid:
         p.error("--opacity needs --part, or pictures that sight.py measured, with --over or beside the model")
-    args.question = card.question(args.files[0]) if len(args.files) == 1 else None
+    if args.card is not None and (len(args.files) > 1 or not os.path.isfile(args.card)):
+        p.error(f"--card names the card of one file, and there's none at {args.card}" if len(args.files) == 1 else "--card goes with one file")
+    args.question = card.question(args.files[0], args.card) if len(args.files) == 1 else None
     whole = plain and not args.near
     drawn = drawings(Path(args.files[0])) if whole else []
     args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
@@ -712,7 +715,7 @@ def main(argv):
         print("error: inspection interrupted", file=sys.stderr)
         return 130
     if len(args.files) == 1 and not args.seams:
-        text += "".join(line + "\n" for line in card.told(args.files[0]))
+        text += "".join(line + "\n" for line in card.told(args.files[0], args.card))
     print(text, end="")
     return int(not (args.part or args.seams) and "NOT FINISHED" in text)
 

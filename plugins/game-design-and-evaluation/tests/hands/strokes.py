@@ -1,5 +1,7 @@
 """Sculpts a ball in an open Blender through hands.py and writes down what came of it, for test_tools_hands.py to judge. Runs once the window stands, and closes Blender again."""
 
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -100,21 +102,33 @@ def beside(clay):
     told["in a pair"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
     left, top, wide, high = clay.tiles[1]["boxes"][1]
-    told["in the second light"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
+    told["in red and blue"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
-    told["lights"] = [spot("pairs.png", box, "clay")[3] for box in clay.tiles[1]["boxes"][:2]]
     left, top, wide, high = clay.tiles[1]["boxes"][0]
     told["on a reference"] = refused(clay.stroke, "Draw", [(left - wide / 2, top + high / 2)], 0.01)
-    told["next"] = [clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)["next"], clay.look(str(OUT / "one.png"), (180, 0))["next"]]
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        seen = clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
+    left, top, wide, high = clay.tiles[0]["boxes"][0]
+    told["printed"], told["above"] = printed.getvalue(), spot("one.png", (0, 0, seen["size"][0], top - 25), "clay")
+    told["next"] = [seen["next"], clay.look(str(OUT / "one.png"), (180, 0))["next"]]
     clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
-    left, top, wide, high = clay.tiles[0]["boxes"][3]
+    left, top, wide, high = clay.tiles[0]["boxes"][2]
     told["on top"] = [len(clay.tiles[0]["boxes"]), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
     clay.undo()
     image = bpy.data.images.load(str(OUT / "one.png"))
     across, down = image.size
     tile = np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top : top + high, left : left + wide]
     told["orange"] = [float((tile[..., 0] - tile[..., 2])[place]) for place in ((high // 2, wide // 2), (4, wide // 2))]
-    left, top, wide, high = clay.tiles[0]["boxes"][2]
+    told["not on top"] = []
+    for turned in 4, 20:
+        clay.look(str(OUT / "apart.png"), (turned, 0))
+        told["not on top"].append(len(clay.tiles[0]["boxes"]))
+    clay.like("front", over=False)
+    clay.look(str(OUT / "apart.png"), (0, 0))
+    told["not on top"].append(len(clay.tiles[0]["boxes"]))
+    clay.like("front", over=True)
+    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
+    left, top, wide, high = clay.tiles[0]["boxes"][1]
     told["raised"] = [spot("one.png", (left, top, wide, high), "reddish"), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
     clay.undo()
     alone = clay.look(str(OUT / "alone.png"), alone=True)
@@ -271,9 +285,18 @@ def work():
     bpy.context.view_layer.layer_collection.children["Under"].exclude = True
     before = tuple(root.color)
     told["inside"] = [clay.look(str(OUT / "in.png"), (0, 0)).get("hidden inside it"), clay.look(str(OUT / "in.png"), inside=True)["inside"]]
-    told["inside"] += [spot("in.png", clay.tiles[0]["boxes"][i], "blue") for i in (3, 0)]
+    told["inside"] += [spot("in.png", clay.tiles[0]["boxes"][i], "blue") for i in (2, 0)]
     told["inside"] += [[one.name for one in bone.users_collection], tuple(root.color) == before, root.mode, refused(clay.look, str(OUT / "in.png"), inside="Bonne")]
+    bone.scale = 9, 9, 9
+    bpy.context.view_layer.layer_collection.children["Under"].exclude = False
+    bpy.context.view_layer.update()
+    bone.hide_set(True)
+    small = bpy.data.objects.new("Pin", bone.data)
+    under.objects.link(small)
+    small.hide_set(True)
+    told["much larger"] = clay.look(str(OUT / "in.png"), (0, 0), inside=True)
     bpy.data.objects.remove(bone)
+    bpy.data.objects.remove(small)
     clay.done()
     told["after"], told["mode"] = shown(), bpy.context.object.mode
 
@@ -286,6 +309,8 @@ def work():
     (OUT / "card.md").write_text("root of a tree   question 5, joining\n", encoding="utf-8")
     seen, pixel = front("again.png")
     told["next card"] = seen["card"]
+    (OUT / "ear.md").write_text("ear, question 3\n", encoding="utf-8")
+    told["named card"] = hands.on("Root", card=str(OUT / "ear.md")).look(str(OUT / "card.png"), (0, 0))["card"]
     told["found again"] = seen["beside"]
     told["opened again"] = clay.stroke("Draw", [pixel(0, 0)], 0.01)["moved"]
     told["unseen"] = [clay.look(str(OUT / "seen.png"), *views)["next"] for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
