@@ -29,8 +29,8 @@ def ball():
     bpy.ops.object.voxel_remesh()
 
 
-def points():
-    mesh = bpy.data.objects["Root"].data
+def points(name="Root"):
+    mesh = bpy.data.objects[name].data
     out = np.empty(len(mesh.vertices) * 3, np.float32)
     mesh.vertices.foreach_get("co", out)
     return out.reshape(-1, 3)
@@ -266,6 +266,10 @@ def changes():
     for _ in range(2):
         bpy.ops.object.multires_subdivide(modifier="Many", mode="CATMULL_CLARK")
     many.modifiers["Many"].levels = 1
+    for name in "one", "another":  # so that there can be a face set for each
+        many.data.materials.append(bpy.data.materials.new(name))
+    many.data.polygons[0].material_index = 1
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("Lamp", None))
     clay = hands.on("Many")
     clay.look()  # that everything else is gone
     clay.look((0, 0), at=(0, 0, 0), tall=TALL)
@@ -278,17 +282,68 @@ def changes():
     told["multires back"] = clay.look()["changed"]
     clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     place, first = middle(clay), clay.mark()
-    told["nothing to see"] = []
-    draw, sets, nothing = ("Draw", [place], 0.01), ("Face Set Paint", [place], 0.02), ("Draw", [place], 0.01, 0.0)
-    for calls in ([draw], [sets]), ([draw, nothing],):
-        for those in calls:
-            clay.strokes(those)
-        said = refused(clay.undo)
+    draw, paint, nothing = ("Draw", [place], 0.01), ("Face Set Paint", [place], 0.02), ("Draw", [place], 0.01, 0.0)
+
+    def like(mark):
+        return bool(hands._alike(clay.mark(), mark))
+
+    def sets():
+        there = clay.thing.data.attributes.get(".sculpt_face_set")
+        return len({one.value for one in there.data}) if there else 1
+
+    def back():
         with clay.here():
-            bpy.ops.ed.undo()  # as it says
+            bpy.ops.ed.undo()
+
+    def lamp():
+        bpy.data.objects["Lamp"].location.x += 1
+        bpy.ops.ed.undo_push(message="a lamp")
+
+    clay.stroke(*draw)
+    clay.stroke(*paint)
+    told["face sets with Multires"] = [sets()]
+    for _ in range(2):
         clay.undo()
-        told["nothing to see"].append([said, bool(hands._alike(clay.mark(), first))])
+        told["face sets with Multires"] += [sets(), like(first)]
+    clay.stroke(*draw)
+    clay.strokes([draw, nothing])
+    told["nothing to see"] = [refused(clay.undo)]
+    back()  # as it says
+    while clay.steps:
+        clay.undo()
+    told["nothing to see"].append(like(first))
+    told["after several at once"] = []
+    for theirs in lamp, lambda: bpy.ops.sculpt.face_sets_init("EXEC_DEFAULT", True, mode="MATERIALS"):  # which somebody else does
+        before = clay.steps
+        clay.strokes([draw] * 3)
+        after = clay.mark()
+        with clay.here():
+            theirs()
+        now = bpy.data.objects["Lamp"].location.x, sets()
+        rows = [refused(clay.undo, 2), now[1], (bpy.data.objects["Lamp"].location.x, sets()) == now]
+        back()
+        rows.append(like(after))
+        clay.undo(2)
+        rows += [clay.steps - before, like(after), like(first)]
+        clay.undo()
+        told["after several at once"].append([*rows, like(first)])
     told["would end it with Multires"] = [refused(clay.stroke, brush, [place], 0.01) for brush in ("Mask", "Paint Soft", "Smear", "Blur")]
+    clay.done()
+    told["without its levels"] = []
+    for name, value in ("show_viewport", False), ("sculpt_levels", 0), ("use_sculpt_base_mesh", True):  # each of which leaves the brushes the mesh's own points
+        change = bpy.data.objects["Many"].modifiers["Many"]
+        usual = getattr(change, name)
+        setattr(change, name, value)
+        clay = hands.on("Many")
+        clay.look((0, 0), at=(0, 0, 0), tall=TALL)
+        first = points("Many")
+        moved = clay.stroke("Draw", [middle(clay)], 0.02)["moved"]
+        clay.stroke("Mask", [middle(clay)], 0.02)
+        rows = [moved, max(one.value for one in clay.thing.data.attributes[".sculpt_mask"].data), clay.look()["changed"]]
+        clay.undo(2)
+        told["without its levels"].append([*rows, float(np.abs(points("Many") - first).max())])
+        clay.done()
+        setattr(bpy.data.objects["Many"].modifiers["Many"], name, usual)
 
     best = OUT / "best"
     best.mkdir()
@@ -557,6 +612,14 @@ def rows():
         bpy.ops.ed.undo()  # as it said, though that leaves the lamp where it is when strokes came before it
     clay.undo()
     told["nothing and a lamp"] += [float(np.abs(points() - first).max()), clay.steps]
+    told["gone back by hand"] = []
+    for strong, times in (0.0, 2), (0.5, 1):  # over a stroke that changed nothing, and over one that did
+        clay.stroke("Draw", [place], 0.01)
+        clay.stroke("Draw", [place], 0.01, strong)
+        with clay.here():
+            bpy.ops.ed.undo()
+        clay.undo(times)
+        told["gone back by hand"].append([float(np.abs(points() - first).max()), clay.steps])
 
     clay.stroke("Draw", [place], 0.01)
     point = clay.thing.data.vertices[7]
@@ -594,6 +657,13 @@ def rows():
         told["finer and back"].append([len(clay.points), clay.finer(), clay.steps])
 
 
+def sheet(*squares):
+    """A mesh of these squares, each as the places of its corners."""
+    mesh = bpy.data.meshes.new("Sheet")
+    mesh.from_pydata([corner for square in squares for corner in square], [], [tuple(range(4 * i, 4 * i + 4)) for i in range(len(squares))])
+    return mesh
+
+
 def blocks():
     """Things with so few points that the next one is as far away as the whole is large."""
     import hands
@@ -604,10 +674,14 @@ def blocks():
     lid = bpy.context.object
     bpy.ops.mesh.primitive_cube_add(size=1)
     box = bpy.context.object
+    square = lambda x: [(x, -1, 0), (x + 0.2, -1, 0), (x + 0.2, -1, 0.2), (x, -1, 0.2)]  # noqa: E731
+    apart = bpy.data.objects.new("Apart", sheet(square(-2), square(2)))
+    bpy.context.scene.collection.objects.link(apart)
     clay = hands.on(box.name)
     clay.look((0, 0))
     told["few points"] = []
-    for change in lambda: setattr(box.location, "z", 0.2), lambda: setattr(box.data.vertices[0].co, "x", -0.8), lambda: lid.hide_set(True), lambda: lid.hide_set(False):
+    for change in (lambda: setattr(box.location, "z", 0.2), lambda: setattr(box.data.vertices[0].co, "x", -0.8), lambda: lid.hide_set(True), lambda: lid.hide_set(False),
+                   lambda: apart.hide_set(True), lambda: apart.hide_set(False), lambda: setattr(box.data.polygons[2], "use_smooth", True), lambda: setattr(apart, "data", sheet(square(-2), square(2), square(2)))):
         change()
         box.data.update()
         clay.look()

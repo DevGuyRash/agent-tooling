@@ -126,7 +126,7 @@ class Over(unittest.TestCase):
         told = plain("Short.blend", "--near", "Tail", "-o", "tail.png")
         self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail")
         self.assertIn("the rows below those: it, large", told)
-        self.assertIn("NEXT: find what differs most there and whether that comes from its form", told)
+        self.assertIn("NEXT: find what differs most there, and whether that comes from its form", told)
         told = plain("Short.blend", "--beside", "none", "-o", "none.png")
         self.assertNotIn("measured.json", told)
         self.assertNotIn("NEXT", told)

@@ -37,7 +37,8 @@ class Hands(unittest.TestCase):
         cls.work = Path(folder.name)
         env = {name: value for name, value in os.environ.items() if name not in ("WAYLAND_DISPLAY", "DISPLAY")}
         command = ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24", find_blender(), "--factory-startup", "--python", HERE / "hands" / "strokes.py", "--", KIT, cls.work]
-        done = subprocess.run(command, text=True, capture_output=True, timeout=900, env=dict(env, XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1"))
+        # What Blender leaves as it quits goes in there too, or it would take the place of the last session of whoever works on this computer.
+        done = subprocess.run(command, text=True, capture_output=True, timeout=900, env=dict(env, XDG_SESSION_TYPE="x11", LIBGL_ALWAYS_SOFTWARE="1", TMPDIR=str(cls.work)))
         cls.said = done.stdout + done.stderr
         if not (cls.work / "told.json").is_file():
             raise AssertionError(cls.said[-4000:])
@@ -153,6 +154,7 @@ class Hands(unittest.TestCase):
         self.assertIn("So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
         self.assertEqual((still, off), (1, 0))
         self.assertEqual((first, none), (0, 0), "after which it works again")
+        self.assertEqual(self.told["gone back by hand"], [[0, 0]] * 2, "whoever takes strokes back otherwise doesn't stop it from taking back the rest")
         said, off = self.told["two swapped"]
         self.assertIn("something else has changed Root", said or "")
         self.assertEqual(off, 0)
@@ -355,9 +357,10 @@ class Hands(unittest.TestCase):
         self.assertIn("since the last look Cap moved by up to 3 mm", self.told["taken up after"])
 
     def test_what_changed_is_shown_whole_however_few_points_it_has(self):
-        for (tall, middle), where, least, most in zip(self.told["few points"], [(0, 0, 0.2), (-0.15, 0, 0.2), (0, -0.55, 0), (0, -0.55, 0)], [3**0.5, 3**0.5, 0.4, 0.4], [2.4, 2.4, 0.7, 0.7], strict=True):
+        box, bent, lid, apart, face, doubled = ((0, 0, 0.2), 3**0.5, 2.4), ((-0.15, 0, 0.2), 3**0.5, 2.4), ((0, -0.55, 0), 0.4, 0.7), ((0.1, -1, 0.1), 4.2, 4.7), ((0.5, 0, 0.2), 2**0.5, 2.4), ((2.1, -1, 0.1), 0.2, 0.5)
+        for (tall, middle), (where, least, most) in zip(self.told["few points"], [box, bent, lid, lid, apart, apart, face, doubled], strict=True):
             self.assertLess(math.dist(middle, where), 0.01)
-            self.assertGreater(tall, least)  # as far as it can be from one corner to another, or across the lid
+            self.assertGreater(tall, least)  # as far as it goes from one corner to another, or from side to side
             self.assertLess(tall, most)
 
     def test_any_version_can_stand_beside_it(self):
@@ -377,9 +380,23 @@ class Hands(unittest.TestCase):
             self.assertIn("since the last look it moved by up to", said)
             self.assertEqual((still, levels), (True, 1))
         self.assertIn("it moved by up to", self.told["multires back"])
-        for said, back in self.told["nothing to see"]:
-            self.assertIn("So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
-            self.assertTrue(back, "after which it works again")
+        self.assertEqual(self.told["face sets with Multires"], [2, 1, False, 1, True], "one after the other, the face sets first")
+
+    def test_with_multires_nobody_elses_work_is_taken_back(self):
+        said, back = self.told["nothing to see"]
+        self.assertIn("or the stroke changed nothing, and nobody can tell from here which it is. So nothing was done. bpy.ops.ed.undo() goes back by one step", said or "")
+        self.assertTrue(back, "after which it works again")
+        for (said, *rest), why, sets in zip(self.told["after several at once"], ("something else was done in this Blender since that stroke", "something else has changed Many since the last stroke"), (1, 2), strict=True):
+            self.assertIn(why, said or "")
+            self.assertIn("othing was done", said)
+            self.assertEqual(rest, [sets, True, True, 1, False, False, True], "what they did is still there, and once they take it back themselves, just as many strokes go as were asked for")
+
+    def test_brushes_that_work_on_the_mesh_itself_work_as_without_multires(self):
+        for moved, masked, said, left in self.told["without its levels"]:
+            self.assertGreater(moved or 0, 0.0001)
+            self.assertGreater(masked, 0.1)
+            self.assertIn("it moved by up to", said)
+            self.assertEqual(left, 0)
 
     def test_a_reference_that_cannot_be_placed_is_refused(self):
         self.assertIn("no plain background", self.told["no ground"])

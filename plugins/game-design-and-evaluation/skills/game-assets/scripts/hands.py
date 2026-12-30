@@ -137,15 +137,16 @@ class Kept:
         return np.array_equal(self.corners, other.corners) and np.array_equal(self.begin, other.begin) and np.array_equal(*(np.zeros(0) if one.flat is None else one.flat for one in (self, other)))
 
     def recut(self, other):
-        """The middles of the faces that only one of the two has, or that are shaded otherwise there."""
-        found = []
+        """The corners of the faces that aren't in both of them as often, or that are shaded otherwise there."""
+        faces, places = [], []
         for one in self, other:
             points, flat = one.points.astype(np.float32) + 0, np.zeros(len(one.begin), np.uint64) if one.flat is None else one.flat.astype(np.uint64)
-            around = np.diff(one.begin, append=len(one.corners))
-            middles = np.add.reduceat(points[one.corners], one.begin) / around[:, None] if len(around) else np.zeros((0, 3))
-            found.append((_mixed(_faced(_mixed(_numbers(points, "place"))[one.corners], one.begin) + flat), middles))
-        (a, places), (b, others) = found
-        return np.concatenate([others[~np.isin(b, a)], places[~np.isin(a, b)]])
+            faces.append(_mixed(_faced(_mixed(_numbers(points, "place"))[one.corners], one.begin) + flat))
+            places.append(points[one.corners])
+        which = np.unique(np.concatenate(faces), return_inverse=True)[1]
+        often = [np.bincount(some, minlength=len(which)) for some in np.split(which, [len(faces[0])])]
+        around = np.concatenate([np.diff(one.begin, append=len(one.corners)) for one in (self, other)])
+        return np.concatenate(places)[np.repeat((often[0] != often[1])[which], around)]
 
     def off(self, places):
         """How far some places are from its surface."""
@@ -220,6 +221,8 @@ class Version:
         steps = np.sort(away)
         gaps = np.flatnonzero(steps[1:] > 1.6 * steps[:-1] + 0.02 * size + max(one[3] for one in found))
         reach = float(steps[gaps[0]] if len(gaps) else steps[-1])  # as far as it goes on without a gap, so that the other side of something mirrored counts by itself
+        if name in new + gone:  # that counts as one, however many pieces it's made of
+            reach = max(reach, float(np.linalg.norm(at - spot, axis=1).max()))
         low, high = spots[away <= reach].min(0), spots[away <= reach].max(0)
         ways = np.array(list(np.ndindex(3, 3, 3))[:13]) - 1.0
         broad = np.ptp(everything @ (ways / np.linalg.norm(ways, axis=1, keepdims=True)).T, axis=0).max()  # from whichever side
@@ -419,7 +422,9 @@ class Clay:
         return self.thing.use_dynamic_topology_sculpting
 
     def multires(self):
-        return any(change.type == "MULTIRES" for change in self.thing.modifiers)
+        """The modifier whose finer points the brushes move, or None where they move the mesh's own, as they do where it's switched off, stands at its coarsest or shapes only its base."""
+        change = next((change for change in self.thing.modifiers if change.type == "MULTIRES" and change.show_viewport), None)
+        return change if change and change.sculpt_levels and not change.use_sculpt_base_mesh else None
 
     def read(self):
         """Every point where it is now, or None where Blender keeps the sculpted shape elsewhere."""
@@ -437,33 +442,30 @@ class Clay:
 
     def mark(self):
         """What tells this clay from how it was at any other time: a few numbers for its points, its faces and whatever brushes leave on them. With fine() on, Blender puts those in another order now and then, so there it doesn't count."""
-        if self.multires():  # it works its points out anew each time, and never quite the same, so there it's how far they lie along a few ways through all of them
+        if self.multires():  # it works its points out anew each time, and never quite the same, so there it's how far they lie along a few ways through all of them, and the face sets, which are the mesh's own
             with self.settled():
                 points = _kept(self.thing.evaluated_get(self.graph())).points.astype(np.float64)
-            chance = np.random.default_rng(0)
-            return np.array([len(points), np.linalg.norm(points), *(np.vdot(points, chance.standard_normal(points.shape)) for _ in range(4))])
+            chance, sets = np.random.default_rng(0), self.written("FACE", len(self.thing.data.polygons))
+            return np.array([len(points), np.linalg.norm(points), *(np.vdot(points, chance.standard_normal(points.shape)) for _ in range(4)), *divmod(int(_mixed(sets + np.arange(len(sets), dtype=np.uint64)).sum()), 2**32)])
         if self.finer():  # the new clay isn't in the mesh before that
             with self.here():
                 bpy.ops.ed.flush_edits()
-        mesh = self.thing.data
-        brushed = {"position", ".sculpt_mask", ".sculpt_face_set", mesh.color_attributes.active_color_name}
-
-        def written(domain, many):
-            """A number for all that brushes have left on each point, face or corner of a face."""
-            numbers = np.zeros(many, np.uint64)
-            for one in mesh.attributes:
-                if one.domain == domain and one.name in brushed and one.data_type in WRITTEN:
-                    what, wide, kind = WRITTEN[one.data_type]
-                    values = np.empty(many * wide, kind)
-                    (self.thing.active_shape_key.data if mesh.shape_keys and one.name == "position" else one.data).foreach_get("co" if mesh.shape_keys and one.name == "position" else what, values)
-                    numbers += _numbers(values.reshape(many, wide), one.name)
-            return numbers
-
-        points, (corners, begin) = _mixed(written("POINT", len(mesh.vertices))), self.faces()
-        faces = written("FACE", len(begin)) + _faced(points[corners] + written("CORNER", len(corners)), begin)
+        points, (corners, begin) = _mixed(self.written("POINT", len(self.thing.data.vertices))), self.faces()
+        faces = self.written("FACE", len(begin)) + _faced(points[corners] + self.written("CORNER", len(corners)), begin)
         if not self.finer():
             points, faces = (_mixed(numbers + np.arange(len(numbers), dtype=np.uint64)) for numbers in (points, faces))
         return np.array([len(points), len(begin), self.finer(), points.sum(), _mixed(faces).sum()], np.uint64)
+
+    def written(self, domain, many):
+        """A number for all that brushes have left on each point, face or corner of a face, and 0 where they left nothing."""
+        mesh, numbers = self.thing.data, np.zeros(many, np.uint64)
+        for one in mesh.attributes:
+            if one.domain == domain and one.name in {"position", ".sculpt_mask", ".sculpt_face_set", mesh.color_attributes.active_color_name} and one.data_type in WRITTEN:
+                what, wide, kind = WRITTEN[one.data_type]
+                values = np.empty(many * wide, kind)
+                (self.thing.active_shape_key.data if mesh.shape_keys and one.name == "position" else one.data).foreach_get("co" if mesh.shape_keys and one.name == "position" else what, values)
+                numbers += _numbers(values.reshape(many, wide) - (one.name == ".sculpt_face_set"), one.name)  # every face begins in set 1
+        return numbers
 
     def faces(self):
         """The points of every face, and where each face begins among them."""
@@ -569,11 +571,10 @@ class Clay:
     @contextlib.contextmanager
     def settled(self):
         """What strokes did is in whatever Blender draws and measures, which otherwise still has the clay from before them. With Multires that's so only outside sculpt mode, so that's left meanwhile."""
-        thing = self.thing
-        change = next((change for change in thing.modifiers if change.type == "MULTIRES"), None) if thing.mode == "SCULPT" else None
+        change = self.multires() if self.thing.mode == "SCULPT" else None
         if not change:
             if not self.finer():  # there read() does it
-                thing.data.update_tag()
+                self.thing.data.update_tag()
             yield
             return
         name, levels, change.levels = change.name, change.levels, change.sculpt_levels
@@ -1037,11 +1038,11 @@ class Clay:
         self.marked()
         return said
 
-    def marked(self):
-        """Sees to it that what the last stroke left is known, as the very same mark where it changed nothing. With Multires that takes seconds, so of several strokes at once only the last one gets it, and since face sets don't show there, one that seems to have changed nothing gets a mark of its own."""
+    def marked(self, mark=None):
+        """Sees to it that what the last stroke left is known, as the very same mark where it changed nothing. With Multires that takes seconds, so of several strokes at once only the last one gets it. mark: how the clay is, from whoever knows."""
         if self.marks[-1][0] is None:
-            mark, before = self.mark(), self.marks[-2][0]
-            self.marks[-1] = before if before is not None and _alike(mark, before) and not self.multires() else mark, 0
+            mark, before = self.mark() if mark is None else mark, self.marks[-2][0]
+            self.marks[-1] = before if before is not None and _alike(mark, before) else mark, 0
 
     def stroke(self, brush, places, wide, strength=None, invert=False, press=1, **settings):
         """One stroke through places in the last picture."""
@@ -1220,32 +1221,37 @@ class Clay:
 
     def undo(self, times=1):
         self.ready()
-        most = min(self.steps, bpy.context.preferences.edit.undo_steps - 1)  # Blender forgets what's older than that
+        now, marks = self.mark(), list(self.marks)
+        while marks and (marks[-1][0] is None or not _alike(now, marks[-1][0])):  # whoever went back by bpy.ops.ed.undo() has taken those strokes back already
+            marks.pop()
+        if not marks:
+            raise RuntimeError(f"something else has changed {self.name} since the last stroke, and that would be taken back first. So nothing was done")
+        most = min(len(marks) - 1, bpy.context.preferences.edit.undo_steps - 1)  # Blender forgets what's older than that
         if not 1 <= times <= most:
             raise ValueError(f"{most} can be taken back, counting strokes and every time fine() went on or off")
-        now = self.mark()
-        if not _alike(now, self.marks[-1][0]):
-            raise RuntimeError(f"something else has changed {self.name} since the last stroke, and that would be taken back first. So nothing was done")
         # Blender keeps one row for everything that's done in it, with a step for each stroke. So what each step back has to lead to is known, and one that leads elsewhere is somebody else's.
-        due, left = [self.marks[-1][0]], 0
+        due, left = [marks[-1][0]], 0
         for i in range(1, times + 1):
-            due += [self.marks[-i][0]] * self.marks[-i][1] + [self.marks[-i - 1][0]]
+            due += [marks[-i][0]] * marks[-i][1] + [marks[-i - 1][0]]
         while len(due) > 1 and due[-1] is due[-2] and due[-1] is not None:  # nobody could tell whose a step is that changes nothing, so the last of them stay where they are
             due.pop()
             left += 1
-        stays = "So nothing was done. bpy.ops.ed.undo() goes back by one step, whoever made it, and once that's gone this works again"
-        if blind := next((i for i, (one, other) in enumerate(zip(due, due[1:]), 1) if one is not None and other is not None and one is not other and _alike(one, other)), 0):
-            if blind == 1:  # whoever takes it back otherwise goes on from the one before
-                self.marks.pop()
-            raise RuntimeError(f"{'the last stroke' if blind == 1 else f'number {blind} from the end'} left nothing that can be told from here with Multires, as with face sets, so nobody knows its step from somebody else's. {stays}")
-        came, took, ours, whole = now, 0, False, True
+        came, at, took, ours, whole, why = now, 0, 0, False, True, "something else was done in this Blender since that stroke, and it would be taken back first"
         try:
-            for i, mark in enumerate(due[1:], 1):
+            while at < len(due) - 1:
                 with self.here():
-                    took += bpy.ops.ed.undo() == {"FINISHED"}
-                if mark is not None or i == len(due) - 1:
-                    came = self.mark()
-                    if took < i or (_alike(came, now) if mark is None else not _alike(came, mark)):
+                    if bpy.ops.ed.undo() != {"FINISHED"}:
+                        break
+                took, at, last, mark = took + 1, at + 1, due[at], due[at + 1]
+                if last is not None or mark is not None or at == len(due) - 1:  # the others of several strokes at once lie right under the last one, so once that's found nobody else's step can come before theirs
+                    before, came = came, self.mark()
+                    if mark is last and mark is not None and not _alike(came, mark):  # the step of a stroke that changed nothing isn't there any more, since somebody has gone back over it
+                        at = next(i for i in range(at, len(due)) if due[i] is not last)
+                        mark = due[at]
+                    if mark is not None and not _alike(came, mark):
+                        break
+                    if last is not None and mark is None and _alike(came, before):
+                        why = "something else was done in this Blender since that stroke, or the stroke changed nothing, and nobody can tell from here which it is"
                         break
             else:
                 ours = True
@@ -1254,9 +1260,9 @@ class Clay:
                 with self.here():
                     whole = all([bpy.ops.ed.redo() == {"FINISHED"} for _ in range(took)])
         if ours:
-            del self.marks[-times:]
-            mark, idle = self.marks[-1]
-            self.marks[-1] = came if mark is None else mark, idle + left
+            self.marks = marks[:-times]
+            self.marked(came)
+            self.marks[-1] = self.marks[-1][0], self.marks[-1][1] + left
         else:
             whole = whole and _alike(self.mark(), now)
         if self.thing.mode != "SCULPT":
@@ -1265,7 +1271,8 @@ class Clay:
         self.brush, self.points = None, self.read()
         self.redraw()
         if not ours:
-            raise RuntimeError(f"something else was done in this Blender since that stroke, and it would be taken back first. {stays if whole else 'Not all of it could be put back, so look at everything in the scene before you go on'}")
+            stays = "So nothing was done. bpy.ops.ed.undo() goes back by one step, whoever made it, and once that's gone this works again"
+            raise RuntimeError(f"{why}. {stays if whole else 'Not all of it could be put back, so look at everything in the scene before you go on'}")
 
     def fine(self, edge):
         """Dynamic topology: from now on clay under a brush is cut to edges of this length. None ends it."""
