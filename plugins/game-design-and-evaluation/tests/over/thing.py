@@ -1,7 +1,7 @@
 """A body on two feet with a knob on its nose and a tail, photographed from the front and from its left, and the places in both pictures that sight.py asks for. Then the same thing four
 times more: with a tail that's too short, with the knob too low, somewhere else as a whole, and right again beside a picture that has no plain background.
 
-As thing.py read PICTURE it tells of a picture that was made: how large it is, and where in each third of each row its dots are red, blue or yellow."""
+As thing.py read PICTURE it tells of a picture that was made: how large it is, and where in each third of each row its dots are red, blue or yellow, or nearly."""
 
 import json
 from pathlib import Path
@@ -80,7 +80,22 @@ def read(path):
     out = {"size": [wide, tall]}
     for name, those in ("red", (r > 0.9) & (g < 0.3) & (b < 0.3)), ("blue", (b > 0.9) & (r < 0.2)), ("yellow", (r - b > 0.35) & (g - b > 0.25)):
         out[name] = [int(those[:, k * third : (k + 1) * third].sum()) for k in range(3)]
+    for name, more, less in ("reddish", r, b), ("bluish", b, r):
+        out[name] = [int((more - less > 0.15)[:, k * third : (k + 1) * third].sum()) for k in range(3)]
     print("READ " + json.dumps(out))
+
+
+def plate(folder):
+    """A tilted plate with a low bump on its left half and a dent as deep on its right."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=160, y_subdivisions=80, size=1, rotation=(0.9, 0, 0))
+    ob = bpy.context.object
+    ob.scale = 0.4, 0.2, 1
+    for corner in ob.data.vertices:
+        x, y = corner.co.x * 0.4, corner.co.y * 0.2
+        corner.co.z = 0.006 * sum(way * np.exp(-((x - at) ** 2 + y**2) / 0.02**2) for way, at in ((1, -0.13), (-1, 0.13)))
+    ob.name = "Plate"
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder / "Plate.blend"))
 
 
 words = sys.argv[sys.argv.index("--") + 1 :]
@@ -91,6 +106,7 @@ else:
     build()
     photograph(folder)
     busy(folder)
+    plate(folder)
     for name, how in ("Right", {}), ("Short", {"tail": 0.17}), ("Low", {"knob": 0.17}), ("Moved", {"away": 0.04}), ("Gone", {"away": 5.0}):
         build(**how)
         bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}.blend"))

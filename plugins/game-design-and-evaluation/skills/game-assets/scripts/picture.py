@@ -378,6 +378,37 @@ def number(tile, x, y, value, colour=(1, 0.9, 0)):
         part[glyph[: part.shape[0], : part.shape[1]] > 0] = colour
 
 
+def shifted(field, right, down):
+    """What lies so many dots further right and down from every dot, and nan past the edge."""
+    out, (high, wide) = np.full_like(field, np.nan), field.shape
+    out[max(0, -down) : high - max(0, down), max(0, -right) : wide - max(0, right)] = field[max(0, down) : high - max(0, -down), max(0, right) : wide - max(0, -right)]
+    return out
+
+
+def relief(deep, solid, dot):
+    """Red where a surface stands out from what's around it, blue where it lies back, grey where it runs on evenly, however it's tilted. deep: how far away each dot of it is.
+    dot: how wide a dot is there, in the same measure. Every two places on opposite sides of a dot say how far it lies from the line between them. Where the surface breaks off on the
+    way there, something else begins and doesn't count, so this holds for one smooth form as for many parts."""
+    deep = np.where(solid, deep, np.nan)
+    around = max(6.0, 0.06 * max(deep.shape))
+    out, count = np.zeros(deep.shape), np.zeros(deep.shape)
+    with np.errstate(invalid="ignore"):
+        for turn in np.arange(12) * math.pi / 12:
+            one = other = deep
+            whole, before = np.ones(deep.shape), 0.0
+            for far in np.linspace(0.25, 1, 4) * around:
+                right, down = round(far * math.cos(turn)), round(far * math.sin(turn))
+                last, (one, other) = (one, other), (shifted(deep, right, down), shifted(deep, -right, -down))
+                for new, old in zip((one, other), last):
+                    whole = whole * np.nan_to_num(np.clip(2 - np.abs(new - old) / ((far - before) * dot) / 1.5, 0, 1))
+                out, count, before = out + np.nan_to_num((one + other) / 2 - deep) * whole, count + whole, far
+        slope = np.gradient(np.where(solid, deep, 0))
+    facing = 1 / np.sqrt(1 + (slope[0] / dot) ** 2 + (slope[1] / dot) ** 2)
+    much = np.clip(np.where(count > 4, out / np.maximum(count, 1), 0) * facing / (around * dot) / 0.15, -1, 1)[..., None]
+    even, ends = np.array([0.72, 0.72, 0.7]), np.where(much > 0, (0.85, 0.2, 0.05), (0.08, 0.2, 0.75))
+    return np.where(solid[..., None], (even + (ends - even) * np.abs(much)) * (0.35 + 0.65 * facing[..., None]), 0.13).astype(np.float32)
+
+
 def caption(words, wide, high=22):
     """A dark strip with a line of words on it, to stand above a picture."""
     from paper import ink

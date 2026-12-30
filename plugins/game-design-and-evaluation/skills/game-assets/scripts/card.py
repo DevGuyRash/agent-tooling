@@ -13,7 +13,7 @@ LONGEST = 300  # letters of one line of it
 def beside(model):
     """The card of the piece a file belongs to, in the same folder or in the one around that, or None."""
     folder = Path(model).absolute().parent
-    return next((path for path in (folder / NAME, folder.parent / NAME) if path.is_file()), None)
+    return next((path for path in (folder / NAME, folder.parent / NAME) if QUESTION.search(text(path))), None)
 
 
 def text(path):

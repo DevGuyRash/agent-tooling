@@ -54,20 +54,23 @@ def drawn(name, wide, high, *spots, grey=None):
     image.save()
 
 
-def where(name, box, colour):
+def spot(name, box, colour):
     """The middle of what has this colour in a stretch of a picture, and how far it goes from top to bottom, as shares of that stretch's height, from its middle. And how unevenly bright that is."""
     image = bpy.data.images.load(str(OUT / name))
     wide, high = image.size
     left, top, across, down = box
     r, g, b = np.array(image.pixels[:]).reshape(high, wide, 4)[::-1, :, :3][top : top + down, left : left + across].transpose(2, 0, 1)
-    ys, xs = np.nonzero({"red": (r > 0.7) & (g < 0.4), "grey": abs(r - 0.5) < 0.03, "clay": r > 0.3}[colour])
+    ys, xs = np.nonzero({"red": (r > 0.7) & (g < 0.4), "grey": abs(r - 0.5) < 0.03, "clay": r > 0.3, "reddish": r - b > 0.15, "blue": b - r > 0.23}[colour])
+    if not len(xs):
+        return None
     return [float((xs.mean() + 0.5 - across / 2) / down), float((down / 2 - ys.mean() - 0.5) / down), float((ys.max() + 1 - ys.min()) / down), float(g[ys, xs].std())]
 
 
 def beside(clay):
     """Looks with references: two that were measured, from 1 m in front and from as far away halfway round to its left, one named with what it shows, and one of the whole ball on white."""
     X, Y, Z = 0.02, -0.043, 0.015  # a place on the ball that every picture has its red square on
-    told["none yet"] = clay.look(str(OUT / "none.png"), (0, 0))["beside"]
+    none = clay.look(str(OUT / "none.png"), (0, 0))
+    told["none yet"] = [*none["beside"], none["next"]]
     views = {}
     for name, turned in ("front", 0), ("quarter", 45):
         s, c = np.sin(np.radians(turned)), np.cos(np.radians(turned))
@@ -92,27 +95,39 @@ def beside(clay):
     for tile in clay.tiles:
         left, top, wide, high = tile["boxes"][0]
         if tile["like"]:
-            told["marks"].append(where("pairs.png", (left - wide - 4, top, wide, high), "red"))
+            told["marks"].append(spot("pairs.png", (left - wide - 4, top, wide, high), "red"))
     left, top, wide, high = clay.tiles[1]["boxes"][0]
     told["in a pair"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
     left, top, wide, high = clay.tiles[1]["boxes"][1]
     told["in the second light"] = clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]
     clay.undo()
-    told["lights"] = [where("pairs.png", box, "clay")[3] for box in clay.tiles[1]["boxes"]]
+    told["lights"] = [spot("pairs.png", box, "clay")[3] for box in clay.tiles[1]["boxes"][:2]]
     left, top, wide, high = clay.tiles[1]["boxes"][0]
     told["on a reference"] = refused(clay.stroke, "Draw", [(left - wide / 2, top + high / 2)], 0.01)
+    told["next"] = [clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)["next"], clay.look(str(OUT / "one.png"), (180, 0))["next"]]
+    clay.look(str(OUT / "one.png"), (0, 0), at=(0, 0, 0), tall=0.11)
+    left, top, wide, high = clay.tiles[0]["boxes"][3]
+    told["on top"] = [len(clay.tiles[0]["boxes"]), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
+    clay.undo()
+    image = bpy.data.images.load(str(OUT / "one.png"))
+    across, down = image.size
+    tile = np.array(image.pixels[:]).reshape(down, across, 4)[::-1][top : top + high, left : left + wide]
+    told["orange"] = [float((tile[..., 0] - tile[..., 2])[place]) for place in ((high // 2, wide // 2), (4, wide // 2))]
+    left, top, wide, high = clay.tiles[0]["boxes"][2]
+    told["raised"] = [spot("one.png", (left, top, wide, high), "reddish"), clay.stroke("Draw", [(left + wide / 2 - 0.5, top + high / 2 - 0.5)], 0.01)["landed"]]
+    clay.undo()
     alone = clay.look(str(OUT / "alone.png"), alone=True)
     told["alone"] = ["beside" in alone, bool(clay.tiles[0]["like"])]
 
     told["whole"] = clay.look(str(OUT / "whole.png"), (0, 90))["beside"]
     left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["whole marks"] = where("whole.png", (left - wide - 4, top, wide, high), "grey")
+    told["whole marks"] = spot("whole.png", (left - wide - 4, top, wide, high), "grey")
     told["whole high"] = clay.tiles[0]["tall"]
     bpy.context.scene.unit_settings.scale_length = 0.01
     clay.look(str(OUT / "units.png"), (0, 0), at=(2, 0, 1.5), tall=1)  # it's 100 times too large for its pictures now, so this is the place with the red square in one of a centimetre
     left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["other units"] = where("units.png", (left - wide - 4, top, wide, high), "red")
+    told["other units"] = spot("units.png", (left - wide - 4, top, wide, high), "red")
     bpy.context.scene.unit_settings.scale_length = 1
     told["named"] = clay.look(str(OUT / "named.png"), "quarter")["beside"]
     left, top, wide, high = clay.tiles[0]["boxes"][0]
@@ -135,7 +150,7 @@ def beside(clay):
     clay.like(str(OUT / "more" / "measured.json"))
     told["held askew"] = clay.look(str(OUT / "askew.png"), "turned", at=(0, 0, 0), tall=0.11)["beside"]
     left, top, wide, high = clay.tiles[0]["boxes"][0]
-    told["askew mark"] = where("askew.png", (left - wide - 4, top, wide, high), "red")
+    told["askew mark"] = spot("askew.png", (left - wide - 4, top, wide, high), "red")
 
 
 def refused(what, *args, **how):
@@ -248,6 +263,17 @@ def work():
         told[f"light {name}"] = [float(dots[int(wide / 2 + s * 0.03 * high / TALL)]) for s in (-1, 1)]
     clay.light()
     beside(clay)
+    bone, root = bpy.data.objects.new("Bone", bpy.data.meshes.new("bone")), bpy.data.objects["Root"]
+    bone.data.from_pydata([(x, y, z) for x in (-0.01, 0.01) for y in (-0.01, 0.01) for z in (-0.01, 0.01)], [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+    under = bpy.data.collections.new("Under")
+    bpy.context.scene.collection.children.link(under)
+    under.objects.link(bone)
+    bpy.context.view_layer.layer_collection.children["Under"].exclude = True
+    before = tuple(root.color)
+    told["inside"] = [clay.look(str(OUT / "in.png"), (0, 0)).get("hidden inside it"), clay.look(str(OUT / "in.png"), inside=True)["inside"]]
+    told["inside"] += [spot("in.png", clay.tiles[0]["boxes"][i], "blue") for i in (3, 0)]
+    told["inside"] += [[one.name for one in bone.users_collection], tuple(root.color) == before, root.mode, refused(clay.look, str(OUT / "in.png"), inside="Bonne")]
+    bpy.data.objects.remove(bone)
     clay.done()
     told["after"], told["mode"] = shown(), bpy.context.object.mode
 
@@ -262,7 +288,7 @@ def work():
     told["next card"] = seen["card"]
     told["found again"] = seen["beside"]
     told["opened again"] = clay.stroke("Draw", [pixel(0, 0)], 0.01)["moved"]
-    told["unseen"] = [clay.look(str(OUT / "seen.png"), *views).get("not looked at since the last stroke") for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
+    told["unseen"] = [clay.look(str(OUT / "seen.png"), *views)["next"] for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
 
 
 def once():

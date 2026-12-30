@@ -17,9 +17,10 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/look.py thing.blend --seams                               what touches what, as a list and without pictures
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
-    python3 scripts/look.py thing.blend --over measured.json                  the model beside each of those pictures, seen from there, and its outline on them
+    python3 scripts/look.py thing.blend --over measured.json                  the model beside each of those pictures, seen from there, and see-through on top of them, with --opacity .7 more strongly
     python3 scripts/look.py thing.blend --over measured.json --near jaw --grid .01   that place alone, equally large in all of them, under squares of 1 cm
     python3 scripts/look.py thing.blend --view camera --beside design.png     the same for one picture, from a camera that stands in the file
+    python3 scripts/look.py thing.blend --as relief --near jaw                red where the surface stands out from what's around it, blue where it lies back, which grey clay hides where a change is broad and shallow
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
     python3 scripts/show.py thing.blend --inspect                             a film round it and up close, its best moments on numbered sheets
     python3 scripts/facts thing.blend                                         what can be measured of it, stage by stage
@@ -27,6 +28,8 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/game.py thing.blend --name Thing                          a light copy for a game, checked against the original
     python3 scripts/film.py thing.glb --clip Walk -o walk.gif                 a film of it
     python3 scripts/show.py thing.glb -o thing.png                            the page to show people
+
+What `--as relief` shows is exact, and there's nothing to hold a photograph against it with. So compare it with another model: the version before this one, the sculpt under the working mesh, or a finished one of the same kind.
 
 They estimate how much of a part no view has shown, which says how much the cameras missed and not whether the work is good.
 
@@ -76,7 +79,7 @@ did = clay.strokes([("Grab", [(420, 310), (455, 300)], .02), ("Clay Strips", [(6
 result = {"strokes": did, **clay.look("/work/02.png", (90, 0), (0, 0))}
 ```
 
-It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. The answer says which reference it took for each side, and where there's none, which is where to get one. Its first lines say the rest. Take one or two strokes, look, and then the next. Try a brush you haven't used here yet, look at what it did, and take that back with `clay.undo()`. Once you know it, take more strokes at a time.
+It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. With one or two sides, one picture has the clay on top of its reference, see-through, and `over=.7` makes it stronger. Another shows in red what stands out of the clay from what's around it and in blue what lies back, which is how to find a change that's broad and shallow. Meshes that lie hidden inside the clay, such as a skull, show through it with `inside=True`. The answer says which reference it took for each side, where there's none, and what to do next. The first lines of the file say the rest. Take one or two strokes, look, and then the next. Try a brush you haven't used here yet, look at what it did, and take that back with `clay.undo()`. Once you know it, take more strokes at a time.
 
 - **Begin with dense clay.** Join the rough masses, remesh them by voxels about a third as large as the smallest form you want now, and sculpt that. Remesh again, or use `fine`, when a form needs more. Undo goes back stroke by stroke, and a copy of the file after every good round goes back further.
 - **Grab for the large forms,** Clay Strips to build up, Draw to raise and, inverted, to hollow, Crease Polish for folds, Scrape/Fill for planes, Smooth in between.

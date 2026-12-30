@@ -337,7 +337,7 @@ def shot(model):
 
 def run(args, work):
     paths = [Path(p) for p in args.files]
-    rows, lines = [], []
+    rows, lines, following, args.sheet, args.close = [], [], [], False, False
     if not args.facts:
         import picture
         import studio
@@ -372,7 +372,8 @@ def run(args, work):
             if args.over:
                 import over
 
-                rows, notes = over.lay(view, subject, args)
+                rows, notes, worst = over.lay(view, subject, args)
+                following = wants.following(path, args, True, worst, None)
                 lines.extend(notes)
             elif args.view:
                 tile, notes = studio.single_view(view, subject, args)
@@ -386,7 +387,7 @@ def run(args, work):
                     lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
                 more, notes = studio.draw(view, subject, motions, args)
                 rows.extend(more)
-                pairs = []
+                pairs, worst = [], None
                 if args.bare:  # paint comes off last, and is looked under first
                     subject.clips.reset()
                     pairs, told = bare.look(view, subject, args, drawn)
@@ -394,9 +395,11 @@ def run(args, work):
                 if args.measured:
                     import over
 
-                    more, told = over.beside(view, subject, args)
-                    pairs = more + pairs
-                    notes = told + notes
+                    more, told, worst = over.beside(view, subject, args)
+                    if pairs and more and not (args.sheet or args.close):  # they only show all of it large, as these do, and their first line says so
+                        pairs, notes = [], notes[1:]
+                    pairs, notes = more + pairs, told + notes
+                following = wants.following(path, args, bool(args.measured), worst, None if args.sheet else args.beside)
                 rows[:0] = pairs
                 lines.extend(notes)
     if rows:
@@ -409,6 +412,7 @@ def run(args, work):
         lines.append(f"view: {args.style}, {view.scene.render.engine}, {label}, {width} px wide")
         if args.bare:  # right above the picture's name, where everybody reads
             lines.append(wants.EYES)
+        lines += following
     return "\n".join(lines) + "\n"
 
 

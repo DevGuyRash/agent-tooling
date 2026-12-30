@@ -1,6 +1,7 @@
 """Lays a model over its pictures with look.py --over, as a maker would, and checks that it says what's wrong with one that's known to be wrong. Where each picture was taken from comes from sight.py."""
 
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -61,6 +62,10 @@ class Over(unittest.TestCase):
         seen = self.picture("Right.png")
         self.assertEqual(seen["size"][0], 800)
         self.assertEqual((seen["red"][:2], seen["blue"][:2]), ([0, 0], [0, 0]), "only the last of the three has lines on it")
+        self.assertEqual(seen["reddish"][0], 0)
+        self.assertGreater(seen["reddish"][2], 5000, "and the model, in orange, see-through")
+        self.over("Right", "--opacity", "0")
+        self.assertLess(self.picture("Right.png")["reddish"][2], seen["reddish"][2] / 3)
         self.assertGreater(seen["red"][2], 300)
         self.assertGreater(seen["blue"][2], 50, "the knob stands in front of the body")
 
@@ -104,7 +109,8 @@ class Over(unittest.TestCase):
         self.assertIn("from measured.json, which lies with the model, each row", told)
         self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail, seen from there: the outline would have to go back")
         self.assertNotIn("more: --over", told)
-        self.assertEqual(self.picture("ordinary.png")["red"], [0, 0, 0], "the third shows it in another light")
+        self.assertGreater(self.picture("ordinary.png")["red"][2], 200)
+        self.assertRegex(told, r"NEXT: open the picture .* outline is farthest off: python3 \S+look.py Short.blend --near Tail\n")
         self.assertIn("no picture in measured.json shows it from its right, behind, above, below", told)
         self.assertIn("NOT FINISHED. 2 things left", told)
         (self.work / "card.md").write_text("# Beast, question 3: big forms\n\n**to do now:** the tail\n**done** when it reaches as far as in left.png\n", encoding="utf-8")
@@ -115,8 +121,10 @@ class Over(unittest.TestCase):
         self.assertIn("card.md: Beast, question 3: big forms\n- to do now: the tail\n- done when it reaches as far as in left.png\n", told)
         told = plain("Short.blend", "--near", "Tail", "-o", "tail.png")
         self.assertRegex(told, r"left, from .*\n- \S+ cm too little at .* on Tail")
+        self.assertIn("NEXT: put right what differs most there, and run this same look again", told)
         told = plain("Short.blend", "--beside", "none", "-o", "none.png")
         self.assertNotIn("measured.json", told)
+        self.assertNotIn("NEXT", told)
         told = plain("Gone.blend", "-o", "gone.png")
         self.assertIn("measured.json lies with the model, but the model stands somewhere else", told)
 
@@ -145,10 +153,31 @@ class Over(unittest.TestCase):
         self.assertIn("only your eyes", said["front"][0])
         self.assertEqual(len(said["front"]), 1)
 
+    def test_a_picture_nobody_measured_gets_the_call_that_measures_it(self):
+        alone = self.work / "alone"
+        alone.mkdir()
+        for name in "front.png", "Right.blend":  # the picture first, since what a model was made from is older than the model
+            (alone / name).write_bytes((self.work / name).read_bytes())
+        os.utime(alone / "front.png", (1e9, 1e9))
+        look = lambda: self.run_in(KIT / "look.py", "alone/Right.blend", "--width", "800", "-o", "alone.png", code=None)  # noqa: E731
+        self.assertRegex(look(), r"NEXT: find out from where front.png was taken.* and run python3 \S+sight.py alone/points.txt -o alone/measured.json")
+        (alone / "card.md").write_text("Beast, question 8\n", encoding="utf-8")
+        self.assertNotIn("NEXT", look())
+
+    def test_relief_shows_what_stands_out_and_what_lies_back(self):
+        self.run_in(KIT / "look.py", "Plate.blend", "--as", "relief", "--view", "top", "--width", "800", "-o", "plate.png")
+        seen = self.picture("plate.png")
+        self.assertGreater(seen["reddish"][0], 5 * max(seen["reddish"][1:]), "a bump on the left")
+        self.assertGreater(seen["bluish"][2], 5 * max(seen["bluish"][:2]), "a dent on the right, and nothing on the tilted plate between them")
+        self.assertGreater(min(seen["reddish"][0], seen["bluish"][2]), 1000)
+
     def test_what_cannot_be_laid_over_is_said(self):
         for args, code, words in (
             (("Right.blend", "--over", "front.png"), 2, "the file that sight.py wrote"),
             (("Right.blend", "--grid", ".02"), 2, "--grid needs --over"),
+            (("Right.blend", "--over", "measured.json", "--opacity", "1.5"), 2, "from 0 to 1"),
+            (("Right.blend", "--beside", "none", "--opacity", ".5"), 2, "--opacity needs --part, or pictures"),
+            (("Right.blend", "--over", "measured.json", "--near", "0,0,.33,.01"), 1, "nothing of the model is at that place"),
             (("Right.blend", "--over", "measured.json", "--grid", "0"), 2, "a width in metres"),
             (("Right.blend", "--over", "measured.json", "--part", "Tail"), 2, "--over takes one model"),
             (("Right.blend", "--over", "measured.json", "--view", "back"), 1, "only front, left"),

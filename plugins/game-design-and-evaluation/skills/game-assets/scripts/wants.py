@@ -6,6 +6,7 @@ import shlex
 HERE = Path(__file__).resolve().parent
 LOOK = f"python3 {HERE / 'look.py'}"
 GAME = f"python3 {HERE / 'game.py'}"
+SIGHT = f"python3 {HERE / 'sight.py'}"
 MOVES = f"python3 {HERE / 'move.py'}"
 
 STILL = (
@@ -82,7 +83,7 @@ INSIDE = (
 )
 CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
 SIDES = (
-    "next, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"
+    "its other sides, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"
     '  "A model sheet of this same design in two rows, on a plain background in one flat colour that nothing on it has. Upper row, in full colour: the whole thing three times, from the front, from its left side and from the back, equally tall, from far away so nothing is foreshortened. If it has limbs it stands straight and relaxed, its arms a little away from its body. Every part, marking and proportion exactly as in the reference. Lower row, large, as a sculpture in plain grey clay: its head from the front and from its left side, or on a thing without a head the part people look at first, with nothing hanging in front of it. Eyeballs, lids, nostrils, lips, ears, strands, folds and stitches are really sculpted there. Flat even light, no shadows, no lines and no words."\n'
     "  Where they disagree, {art} is right. If {art} shows all that already, build from it"
 )
@@ -116,6 +117,25 @@ def left(todo, question=None):
         return []
     count = "1 thing" if len(todo) == 1 else f"{len(todo)} things"
     return [f"NOT FINISHED. {count} left:"] + [f"  {i}. {text}" for i, text in enumerate(todo, 1)]
+
+
+def following(file, args, measured, worst, design):
+    """The one thing to do next, as an order with the call that works here, for whoever builds from pictures. worst: the part on which an outline lies farthest from its picture. design: the picture it's
+    made from, where nobody has said from where that was taken."""
+    if measured and args.near:
+        return ["NEXT: put right what differs most there, and run this same look again. It's right when that place agrees with its pictures, and that goes for the forms inside its outline as well"]
+    if measured:
+        how = f"--over {typed(args.over)}" if args.over else ""
+        part = shlex.quote(worst) if worst else "PART"
+        why = "that's where an outline is farthest off" if worst else "with the part where you see the largest difference"
+        return [f"NEXT: open the picture and hold the model against its pictures, form by form. Then come close, {why}: {' '.join(f'{LOOK} {typed(file)} {how} --near {part}'.split())}"]
+    if design and (args.question or 1) <= max(ASKED.values()) - 3:
+        folder = Path(design).absolute().parent
+        return [
+            f"NEXT: find out from where {Path(design).name} was taken, because only then can the model be laid over it. Mark 8 places or more that you can tell in it in {typed(folder / 'points.txt')}, "
+            f"as {SIGHT} --help shows, and run {SIGHT} {typed(folder / 'points.txt')} -o {typed(Path(file).absolute().parent / 'measured.json')}. From then on this look does the rest by itself"
+        ]
+    return []
 
 
 def on_purpose(meant):

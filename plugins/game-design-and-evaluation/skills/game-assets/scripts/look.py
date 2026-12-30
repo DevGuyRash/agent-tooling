@@ -20,6 +20,8 @@ Except with --part or --seams it fails, like a test, while a whole layer is miss
   look.py scene.glb --view camera --beside picture.png
   look.py car.blend --over measured.json            beside every picture sight.py measured, from where it was taken
   look.py car.blend --over measured.json --near Grille --grid .05
+  look.py car.blend --over measured.json --opacity .7
+  look.py car.blend --as relief --near Grille       what stands out there in red, what lies back in blue
   look.py scene.glb --from 0,-4 --near Altar        what someone standing there sees
   look.py guide.png                                 camera and projection as JSON
   look.py design.png                                what to have drawn from it before you build
@@ -35,13 +37,15 @@ its front, left side and back at one scale, their outlines go over the model, an
 report says where they differ.
 With --view, --beside shows the drawing, the model and one laid over the other.
 --over does that for as many pictures at once as you like, once sight.py knows where they
-were taken from. Each row is a picture, the bare model from there and its outline on the
-picture, and the report says where the outlines lie farthest apart, by how much and which
-way the model has to go. The sides tell you what the front can't, how deep it is. With
+were taken from. Each row is a picture, the bare model from there and the model over the
+picture, see-through, with its outline. --opacity makes it stronger or fainter. The report
+says where the outlines lie farthest apart, by how much and which way that has to go. The sides tell you what the front can't, how deep it is. With
 --near all of them show that one place, equally large. --grid lays the same squares over
 picture and model, and --view NAME takes only that picture. Where that file lies with the
 model, the ordinary look has the two pictures that show most of it in the same way, and
 with --near the two that show that place largest. --beside none leaves them out.
+Use --as relief to see what stands out from its surroundings and what lies back, also where
+that's too broad and shallow for grey clay. Hold it against another model in the same look.
 Use --as flat for base colours without light and --as night for its own lamps and
 glow in the dark, as strong as a game shows them.
 Add --clip NAME --time SECONDS to hold a pose. Time starts at the first key.
@@ -95,7 +99,7 @@ FORMATS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz"
 
 
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
-STYLES = ("color", "clay", "flat", "night", "wire", "checker", "facing")
+STYLES = ("color", "clay", "relief", "flat", "night", "wire", "checker", "facing")
 WIDTHS = (800, 1200, 1760)
 TAG = b"tEXtlook.camera.v1\0"
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -291,7 +295,7 @@ def parse(argv):
     p.add_argument("--distance", metavar="N|all", help="with --part, show neighbours through this many joins, 1 for direct, 2 for theirs too, all includes separate pieces")
     p.add_argument("--reach", metavar="METRES", type=float, help="with --part, keep this much of the surroundings, even within one mesh. See across the cut too")
     p.add_argument("--only", action="append", default=[], metavar="NAME", help="keep only this neighbour within reach. Repeat for several. @ID from --seams works too")
-    p.add_argument("--opacity", action="append", default=[], metavar="[NAME=]VALUE", help="0 hides, 1 is solid. For the surroundings or one neighbour. Repeat as needed")
+    p.add_argument("--opacity", action="append", default=[], metavar="[NAME=]VALUE", help="0 hides, 1 is solid. For the surroundings or one neighbour of --part, repeated as needed, or for the model where it lies over a picture")
     p.add_argument("--colour", action="append", default=[], metavar="NAME=#RRGGBB", help="give one neighbour this colour. Gold is reserved for the outline. Repeat for several")
     p.add_argument("--clip", metavar="NAME", help="play one clip or the active Blender Timeline")
     p.add_argument("--time", type=float, metavar="SECONDS", help="freeze one moment of --clip")
@@ -337,9 +341,14 @@ def parse(argv):
         if not args.distance.isdecimal():
             p.error("--distance needs a whole number from 0 up, or all")
         args.distance = int(args.distance)
+    args.through = None
+    if args.opacity and not args.part:
+        args.through, args.opacity = numbers(p, "--opacity", args.opacity[-1], (1,))[0], []
+        if not 0 <= args.through <= 1:
+            p.error("--opacity goes from 0 to 1")
     styling = bool(args.only or args.opacity or args.colour) or args.distance is not None and not args.seams
     if (styling or args.distance is not None) and not args.part:
-        p.error("--distance, --only, --opacity and --colour need --part")
+        p.error("--distance, --only and --colour need --part")
     if args.seams and (args.out or args.style or args.join or args.width or styling):
         p.error("--seams takes one model, optionally --part with --distance, --group and a pose. Drop the picture options")
     if args.group and not (args.part or args.seams):
@@ -376,6 +385,8 @@ def parse(argv):
     plain = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
     args.measured = measured(Path(args.files[0])) if plain and args.beside is None else None
     laid += pictures(args.measured) if args.measured else []
+    if args.through is not None and not laid:
+        p.error("--opacity needs --part, or pictures that sight.py measured, with --over or beside the model")
     args.question = card.question(args.files[0]) if len(args.files) == 1 else None
     whole = plain and not args.near
     drawn = drawings(Path(args.files[0])) if whole else []

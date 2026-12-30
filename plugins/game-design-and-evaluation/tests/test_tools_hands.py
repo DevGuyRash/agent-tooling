@@ -99,6 +99,7 @@ class Hands(unittest.TestCase):
 
     def test_a_look_has_the_reference_beside_the_clay(self):
         self.assertIn("like() takes one", self.told["none yet"][0])
+        self.assertIn('clay.like("PICTURE", (0, 0))', self.told["none yet"][1])
         seen = self.told["pairs"]
         self.assertEqual(seen["beside"][:2], ["front, from just there", "side, from just there"])
         self.assertRegex(seen["beside"][2], r"^no reference from there\. The nearest is \w+, \d+ degrees away")
@@ -124,6 +125,34 @@ class Hands(unittest.TestCase):
         self.assertLess(math.dist(self.told["in a pair"], (0.05, 0, 0)), 0.002)
         self.assertLess(math.dist(self.told["in the second light"], (0.05, 0, 0)), 0.002)
         self.assertIn("A reference lies left of its clay", self.told["on a reference"])
+
+    def test_one_side_has_the_clay_on_top_of_its_reference(self):
+        many, landed = self.told["on top"]
+        self.assertEqual(many, 4)
+        self.assertLess(math.dist(landed, (0, -0.05, 0)), 0.002)
+        on, off = self.told["orange"]
+        self.assertGreater(on, 0.15)
+        self.assertAlmostEqual(off, 0, delta=0.02)
+
+    def test_a_picture_in_red_and_blue_shows_what_stands_out(self):
+        red, landed = self.told["raised"]
+        self.assertLess(math.hypot(*red[:2]), 0.02, "the middle of the ball")
+        self.assertGreater(red[2], 0.3)
+        self.assertLess(math.dist(landed, (0, -0.05, 0)), 0.002, "and a stroke can go into it")
+
+    def test_what_is_hidden_inside_shows_through_the_clay(self):
+        said, those, through, plain, where, coloured, mode, wrong = self.told["inside"]
+        self.assertIn("Bone. To see where", said)
+        self.assertIn("clay.look(FILE, (0, 0), inside=True)", said)
+        self.assertEqual(those, {"Bone": "blue"})
+        self.assertLess(math.hypot(*through[:2]), 0.02)
+        self.assertAlmostEqual(through[2], 0.02 / 0.112, delta=0.02)
+        self.assertIsNone(plain, "but only in the picture that's for it")
+        self.assertEqual((where, coloured, mode), (["Under"], True, "SCULPT"), "all of it is as it was")
+        self.assertIn("no other mesh is called Bonne", wrong)
+
+    def test_a_look_ends_with_the_next_step(self):
+        self.assertIn("look from where nobody has since the last stroke: clay.look(FILE, ", self.told["next"][0])
 
     def test_the_second_light_shades_the_clay_more(self):
         soft, grazing = self.told["lights"]
@@ -171,7 +200,9 @@ class Hands(unittest.TestCase):
         self.assertEqual(self.told["next card"], ["card.md: root of a tree question 5, joining"])
 
     def test_a_look_says_which_sides_nobody_has_seen_since_the_last_stroke(self):
-        self.assertEqual(self.told["unseen"], ["from its right, behind, above, below", "from above, below", None])
+        there = "look from where nobody has since the last stroke: clay.look(FILE, "
+        self.assertEqual(self.told["unseen"][:2], [there + "(-90, 0), (180, 0), (0, 90), (0, -90))", there + "(0, 90), (0, -90))"])
+        self.assertIn('look from where a reference was taken: clay.look(FILE, "', self.told["unseen"][2])
 
     def test_a_reference_that_cannot_be_placed_is_refused(self):
         self.assertIn("no plain background", self.told["no ground"])

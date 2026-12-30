@@ -43,7 +43,7 @@ class Card(unittest.TestCase):
             with self.subTest(text):
                 self.write(text)
                 self.assertEqual(card.question(self.model), number)
-                self.assertEqual(len(card.told(self.model)), 1)
+                self.assertEqual(len(card.told(self.model)), int(number is not None))
 
     def test_a_piece_goes_by_the_nearest_card(self):
         self.assertEqual((card.question(self.model), card.told(self.model)), (None, []))

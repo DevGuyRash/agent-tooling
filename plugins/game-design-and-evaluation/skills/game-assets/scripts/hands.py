@@ -16,7 +16,8 @@ of the last picture from its top left corner, all of a stroke in one of its view
 the old one shows what isn't there any more.
 
 Every view has the clay twice: in a soft light, and in one that grazes it, which shows ridges and dents that the soft one
-hides. A stroke can go into either. Left of them lies what it should look like, wherever there's a reference from about that
+hides. One or two views have it a third time, red where it stands out from what's around it and blue where it lies back,
+which also shows what's too broad and shallow for any light. A stroke can go into each of them. Left of them lies what it should look like, wherever there's a reference from about that
 side: the same place, equally large. The answer says which one that is and how far it was taken from another direction, or
 that there's none from there. The clay is drawn without perspective, so in a picture taken from very near the ends differ.
 look.py --over sees the clay through that very lens.
@@ -28,6 +29,9 @@ What sight.py measured is found by itself if it lies with the open file. Whateve
                                                                8 cm of it from top to bottom. Leave out at and tall where
                                                                it shows the whole thing on a plain background
   clay.look("/work/03.png", "front", "ear")                    from just where these were taken
+  clay.look(FILE, "front", over=.7)                            the clay on top of its reference in one more picture, see-through. One or
+                                                               two views have it anyway, .4 strong. A stroke can go into that one too
+  clay.look(FILE, "front", inside=True)                        what lies hidden inside it, such as bones, in colours through see-through clay. inside="Skull" for one
   clay.look(FILE, alone=True)                                  only the clay, once, to see quickly whether a stroke went right
 
   clay.look(FILE, *views, at=(x, y, z), tall=.05)              that place, five centimetres of it from top to bottom
@@ -50,6 +54,8 @@ brush. A stroke that says it moved nothing, moved nothing. Where a form gets too
 import contextlib
 import difflib
 import io
+import itertools
+import json
 import math
 import os
 from pathlib import Path
@@ -57,6 +63,7 @@ import sys
 import tempfile
 
 import bpy
+import gpu
 from bpy_extras import view3d_utils
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -69,11 +76,14 @@ WIDE, HIGH = 2000, 2600  # the most pixels a picture has across, and about as ma
 MOST, LINE = 12, 22  # how many views fit on one picture, and the pixels above each that say what it is
 NEAR = 30  # degrees: a reference from farther round than that shows another side
 SHOWN = "show_region_ui", "show_region_toolbar", "show_region_header", "show_region_tool_header", "show_region_asset_shelf", "show_gizmo"
-SHADED = "type", "light", "studio_light", "color_type", "single_color", "show_cavity", "show_shadows", "show_xray", "use_world_space_lighting", "studiolight_rotate_z"
-
+BEHIND = 0.01, 0.03, 0.07  # what the view shows around the clay, a dark blue that no grey comes near
+THROUGH = 0.4  # how strongly it lies over a reference
+SHADED = "background_type", "background_color", "type", "light", "studio_light", "color_type", "single_color", "show_cavity", "show_shadows", "show_xray", "use_world_space_lighting", "studiolight_rotate_z"
 
 ROUND = 50  # degrees: a side counts as looked at from within that far round
 
+
+INSIDE = {"blue": (0.05, 0.25, 0.9, 1), "red": (0.85, 0.06, 0.03, 1), "green": (0.05, 0.6, 0.1, 1), "yellow": (0.9, 0.65, 0.02, 1), "purple": (0.5, 0.05, 0.7, 1), "turquoise": (0.02, 0.6, 0.6, 1)}
 
 HELD = {}  # whatever is being sculpted, so that it can be taken up again in the next call
 
@@ -140,6 +150,7 @@ class Clay:
         over.show_overlays = look.show_cavity = look.show_shadows = look.show_xray = False
         bpy.context.tool_settings.sculpt.show_brush = False  # its circle would lie on the picture
         look.type, look.color_type, look.single_color = "SOLID", "SINGLE", (0.62, 0.6, 0.58)
+        look.background_type, look.background_color = "VIEWPORT", BEHIND
         self.light()
         self.points = self.read()
 
@@ -291,8 +302,9 @@ class Clay:
         _, _, region, space = self.window()
         return view3d_utils.location_3d_to_region_2d(region, space.region_3d, Vector(place))
 
-    def look(self, path, *views, at=None, tall=None, alone=False):
-        """A picture of all these views, or of the same as last time, each beside the reference from there and in a second light, unless the clay is to be alone."""
+    def look(self, path, *views, at=None, tall=None, alone=False, over=None, relief=None, inside=None):
+        """A picture of all these views, or of the same as last time, each beside the reference from there and in a second light, unless the clay is to be alone. over: how strongly the clay lies over
+        its reference in one more picture, from 0 to 1. relief: one more in red and blue. One or two views have both anyway. inside: True, or the names of hidden meshes, to see them through the clay."""
         import picture
         from views import SIDES
 
@@ -305,27 +317,38 @@ class Clay:
         self.clear()
         self.points, (seen, gone) = self.read(), self.references()
         path = _free(path, [eye.art for eye in seen.values()])
+        within = self.within() if inside is True else [inside] if isinstance(inside, str) else list(inside or [])
+        if inside and not within:
+            raise ValueError(f"no hidden mesh lies inside {self.name}")
+        if wrong := [name for name in within if getattr(bpy.data.objects.get(name), "type", None) != "MESH" or name == self.name]:
+            raise ValueError(f"no other mesh is called {', '.join(wrong)}")
         tiles, shots, ways = [], [], []
+        relief = not alone and (relief if relief is not None else len(views or self.views) <= 2)
         for view in self.views:
             if isinstance(view, str) and view not in seen:
                 raise ValueError(f"no reference is called {view}, only {', '.join(seen) or 'those that like() is told of, and there are none'}")
             axes = _upright(seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float))) if isinstance(view, str) else _facing(view)
             ways.append(axes[2])
             middle, high, wide = self.turn(axes, at, tall)
-            shot, like, said = [self.shot()], None, None
+            shot, like, said, deep = [self.shot()], None, None, self.deep() if relief else None
             if not alone:
                 shot.append(self.grazed())
                 like, said = _nearest({view: seen[view]} if isinstance(view, str) else seen, axes, middle, high, wide) if seen else (None, "no reference yet. like() takes one")
                 if like and self.own.get(like[0], {"tall": 0})["tall"] is None and self.others():
                     said += ", as large as all meshes that show are together"
-            tiles.append(dict(view=view, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, share=wide * shot[0].shape[0] / high / shot[0].shape[1], boxes=[]))
+            if within:
+                shot.append(self.through(within, shot[0]))
+            tiles.append(dict(deep=deep, view=view, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, share=wide * shot[0].shape[0] / high / shot[0].shape[1], boxes=[]))
             shots.append(shot)
         share = min(1, max(tile["share"] for tile in tiles))  # nothing stands to the sides of that, so it's left out
         tall, whole = shots[0][0].shape[:2]
         cut = max(1, round(whole * share))
         lead = any(tile["like"] for tile in tiles)  # room for a reference in front of the clay
-        group = lead + len(shots[0])
+        over = bool(lead) * (over if over is not None else THROUGH if len(tiles) <= 2 else 0)
+        group = lead + len(shots[0]) + relief + (over > 0)
         across = group * min(len(tiles), max(1, round(math.sqrt(len(tiles) * tall / cut / group * 1.3))))
+        if len(tiles) == 1 and group > 3:  # they'd come out small in one row
+            across = min(range(2, group + 1), key=lambda many: -min(WIDE / many / cut, HIGH / math.ceil(group / many) / tall))
         wide = min(cut, WIDE // across)
         down = math.ceil(len(tiles) * group / across)
         wide = max(1, round(wide * min(1, HIGH / (down * tall * wide / cut))))
@@ -336,28 +359,49 @@ class Clay:
             tile["share"] = cut / whole
             rows = [_small(one[:, (whole - cut) // 2 :][:, :cut], wide, high) for one in shot]
             names = [tile["view"] if isinstance(tile["view"], str) else "{:g}, {:g}".format(*tile["view"])]
-            names += ["the same, light grazing it"] * (len(rows) > 1)
+            names += ["the same, light grazing it"] * (not alone) + ["what's inside"] * bool(within)
+            if relief:
+                rows.insert(len(rows) - bool(within), _relief(tile.pop("deep"), (whole - cut) // 2, cut, tile["tall"], wide, high))
+                names.insert(len(names) - bool(within), "red stands out, blue lies back")
             if lead:
                 rows.insert(0, _shown(tile["like"][1], tile["axes"], tile["middle"], tile["tall"], wide, high) if tile["like"] else None)
                 names.insert(0, "reference: " + tile["like"][0] if tile["like"] else "no reference from here")
+            if over:
+                rows.append(_through(rows[0], rows[1], over) if tile["like"] else None)
+                names.append("the clay over the reference")
             for k, (one, name) in enumerate(zip(rows, names), i * group):
                 down, along = k // across * (high + LINE + 4), k % across * (wide + 4)
                 sheet[down:, along:][:LINE, :wide] = picture.caption(name, wide, LINE)
                 if one is not None:
                     sheet[down + LINE :, along:][:high, :wide] = one
-                if k >= i * group + lead:
+                if one is not None and k >= i * group + lead:
                     tile["boxes"].append((along, down + LINE, wide, high))
         _write(sheet, path)
         self.tiles = tiles
         told = {"picture": path, "size": [sheet.shape[1], sheet.shape[0]], "views": [tile["view"] if isinstance(tile["view"], str) else list(tile["view"]) for tile in tiles], "points": len(self.points) if self.points is not None else None}
         self.unseen = [side for side in (SIDES if self.unseen is None else self.unseen) if all(SIDES[side] @ way < math.cos(math.radians(ROUND)) for way in ways)]
-        if self.unseen and self.steps:
-            told["not looked at since the last stroke"] = "from " + ", ".join(self.unseen)
         if not bpy.context.window and any(getattr(self.window()[3], name, False) for name in SHOWN):
             told["note"] = "Blender's own panels lie over the clay, because this call also opened the file. In the next one they're gone"
         if alone:
             return told
-        return dict(told, beside=[tile["said"] for tile in tiles] + gone, **self.card())
+        if within:
+            told["inside"] = {name: colour for name, colour in zip(within, itertools.cycle(INSIDE))}
+        elif hidden := self.within():
+            told["hidden inside it"] = f"{', '.join(hidden[:6])}{' and more' * (len(hidden) > 6)}. To see where they lie under the clay: clay.look(FILE, {json.dumps(self.views[0])}, inside=True)".replace("[", "(").replace("]", ")")
+        return dict(told, beside=[tile["said"] for tile in tiles] + gone, **self.card(), next=self.next(seen, tiles))
+
+    def next(self, seen, tiles):
+        """The one thing to do now, with the call for it."""
+        from views import SIDES
+
+        if not seen:
+            return 'show it what it should look like: clay.like("PICTURE", (0, 0)), with the side that shows. Until then you compare with your memory'
+        if self.unseen and self.steps:
+            views = ", ".join(str((round(math.degrees(math.atan2(x, 0.0 - y))), round(math.degrees(math.asin(z))))) for x, y, z in (SIDES[side] for side in self.unseen[:4]))
+            return f"look from where nobody has since the last stroke: clay.look(FILE, {views})"
+        if not any(tile["like"] for tile in tiles):
+            return "look from where a reference was taken: clay.look(FILE, " + ", ".join(json.dumps(name) for name in list(seen)[:2]) + ")"
+        return "open the picture and hold every form against its reference, in both lights. Work next where the two differ most"
 
     def card(self):
         """What the card beside the open file says of the piece, in full once and then only which question is open, until somebody writes on it."""
@@ -399,6 +443,76 @@ class Clay:
         shot = self.shot()
         look.light, look.studio_light = kept
         return shot
+
+    def deep(self):
+        """How far away everything in the view is, as rows from the top down, and infinitely far where there's nothing."""
+        window, _, region, space = self.window()
+        eye = space.region_3d
+        seen, lens = eye.view_matrix.copy(), eye.window_matrix.copy()
+        away = [-(seen @ ob.matrix_world @ Vector(corner)).z for ob in (self.thing, *self.others()) for corner in ob.bound_box]
+        if self.points is not None:  # its box can still be the one from before the last strokes
+            away += [float(v) for v in _ends(-(self.points @ np.array(seen)[2, :3]) - seen[2][3])]
+        spare = 0.01 * (max(away) - min(away)) + 1e-6
+        near, far = min(away) - spare, max(away) + spare
+        lens[2][2], lens[2][3] = -2 / (far - near), -(far + near) / (far - near)  # as closely round them as can be, for the finest steps
+        wide, high = region.width, region.height
+        with self.here():
+            screen = gpu.types.GPUOffScreen(wide, high, format="RGBA32F")
+            try:
+                screen.draw_view3d(window.scene, window.view_layer, space, region, seen, lens, do_color_management=False)
+                with screen.bind():
+                    rows = gpu.state.active_framebuffer_get().read_depth(0, 0, wide, high)
+            finally:
+                screen.free()
+        rows.dimensions = wide * high
+        rows = np.array(rows, np.float64).reshape(high, wide)[::-1]
+        return np.where(rows < 1, near + rows * (far - near), np.inf)
+
+    def within(self):
+        """The hidden meshes whose middle lies in the box round the clay and that are no larger than it."""
+        low, high = _ends(self.points) if self.points is not None else _ends(np.array([self.thing.matrix_world @ Vector(corner) for corner in self.thing.bound_box]))
+        found, tools = [], {bone.custom_shape for ob in bpy.data.objects if ob.type == "ARMATURE" for bone in ob.pose.bones}  # what bones are drawn as isn't part of the thing
+        for ob in self.window()[0].scene.objects:
+            if ob.type == "MESH" and ob.name != self.name and ob not in tools and not ob.visible_get() and len(ob.data.polygons):
+                a, b = _ends(np.array([ob.matrix_world @ Vector(corner) for corner in ob.bound_box]))
+                if ((a + b) / 2 > low).all() and ((a + b) / 2 < high).all() and (b - a <= (high - low) * 1.001).all():
+                    found.append(ob.name)
+        return found
+
+    def through(self, names, clay):
+        """The same view with these alone, in colours of their own, and the clay over them, see-through."""
+        look = self.window()[3].shading
+        those = [bpy.data.objects[name] for name in names]
+        layer, top = self.window()[0].view_layer, self.window()[0].scene.collection
+        kept = [(ob, tuple(ob.color), ob.name in layer.objects and ob.hide_get(), ob.hide_viewport) for ob in (self.thing, *self.others(), *those)]
+        lent = []
+        try:
+            for ob, *_ in kept:
+                ob.color = 0, 0, 0, 0  # hiding what's being sculpted would end that
+            for ob, colour in zip(those, itertools.cycle(INSIDE.values())):
+                ob.color, ob.hide_viewport = colour, False
+                if ob.name in layer.objects:
+                    ob.hide_set(False)
+                if not ob.visible_get():  # the collection it's in is hidden, so it's shown in the topmost one meanwhile
+                    top.objects.link(ob)
+                    lent.append(ob)
+                    layer.update()
+                    ob.hide_set(False)
+            look.color_type = "OBJECT"
+            self.redraw()
+            bare = self.shot()
+            return np.where(_solid(bare)[..., None], 0.7 * bare + 0.3 * clay, clay)
+        finally:
+            for ob in lent:
+                top.objects.unlink(ob)
+            layer.update()
+            for ob, colour, hidden, off in kept:
+                ob.color = colour
+                if ob.name in layer.objects:
+                    ob.hide_set(hidden)
+                ob.hide_viewport = off
+            look.color_type = "SINGLE"
+            self.redraw()
 
     def light(self, round_=None):
         """A lamp so many degrees round from the thing's front that stands still while the view turns. Without a number the light comes along with the view."""
@@ -624,6 +738,33 @@ def _plain(value):
     return value if isinstance(value, (str, int, float, bool)) or value is None else tuple(value)
 
 
+def _solid(shot):
+    """Where a view shows a thing and not what's behind it."""
+    behind = [1.055 * value ** (1 / 2.4) - 0.055 for value in BEHIND]  # the way a screen shows it
+    return np.abs(shot[..., :3] - behind).max(2) > 0.03
+
+
+def _through(art, clay, strength):
+    """The clay over its reference, in a colour of its own. The dark behind it is the view's, and stays out."""
+    from over import through
+
+    solid = _solid(clay)
+    return np.dstack([through(art[..., :3], clay[..., :3], solid, strength), np.ones(solid.shape, np.float32)])
+
+
+def _relief(deep, left, cut, tall, wide, high):
+    """What stands out of a view in red and what lies back in blue, from how far away everything in it is."""
+    import picture
+
+    deep = deep[:, left:][:, :cut]
+    solid = np.isfinite(deep)
+    return _small(np.dstack([picture.relief(np.where(solid, deep, 0), solid, tall / len(deep)), np.ones(solid.shape, np.float32)]).astype(np.float32), wide, high)
+
+
+def _ends(places):
+    return places.min(0), places.max(0)
+
+
 def _short(place):
     return [float(f"{v:.4g}") for v in place]
 
@@ -666,7 +807,9 @@ def _nearest(seen, axes, middle, tall, wide):
         return None, f"no reference from there. The nearest is {name}, {off:.0f} degrees away, and it's one of the views you can ask for"
     most = max(one[1] for one in near)
     off, _, _, name = min((one for one in near if one[1] > 0.7 * most), key=lambda one: (one[0] // 5, -one[2]))  # as near to there as can be, and of those the one that shows it largest
-    return (name, seen[name]), f"{name}{f', taken {off:.0f} degrees from there' if off >= 1 else ', from just there'}"
+    close = tall / 2 / float((seen[name].rotation @ middle + seen[name].shift)[2])  # how much larger or smaller its ends come out than its middle, if it's as deep as it's tall
+    said = f"{name}{f', taken {off:.0f} degrees from there' if off >= 1 else ', from just there'}"
+    return (name, seen[name]), said + (", but from so near that only the middle can agree. Come closer, or have look.py --over look through its lens" if close > 0.15 else "")
 
 
 def _shown(eye, axes, middle, tall, wide, high):
