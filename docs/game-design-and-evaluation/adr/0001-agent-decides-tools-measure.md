@@ -21,7 +21,7 @@ Work that did come out well [elsewhere](../research/research.md#what-do-other-ma
 
 **Written for capable models.** The work is mostly judging, and text that makes up for poor judgement stands in the way of good judgement.
 
-**No program enforces the map.** A script that lets nobody pass without the right files was considered. Files can be there while the thing is poor, a check like that is answered instead of the question, and models are getting better at what it would replace. So a place on the map is a card that each agent keeps, and a question is settled by looking at the file and by somebody who didn't make it.
+**No program enforces the map.** A script that lets nobody pass without the right files was considered. Files can be there while the thing is poor, a check like that is answered instead of the question, and models are getting better at what it would replace. So a place on the map is a card. It's the task of whoever works there, with the one question that's open now, and a question is settled by looking at the file and by somebody who didn't make it.
 
 **The commands show and measure.** An agent judges pictures well and measures them badly. It points at things, and a tool works out cameras, positions, contacts, texture space and triangles. What they call missing goes by a finished game model, and the guide says so.
 
