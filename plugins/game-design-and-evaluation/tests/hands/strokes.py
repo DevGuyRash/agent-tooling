@@ -180,6 +180,18 @@ def beside(clay):
     told["askew mark"] = spot("askew.png", clay.tiles[0]["reference"], "red")
 
 
+def on(name):
+    """Takes a mesh up as hands.on() does, and goes on once all brushes are there. Blender reads them anew after every file it opens, and only while no code runs."""
+    import hands
+
+    clay = hands.on(name)
+    for _ in range(200):
+        if not refused(clay.take, "Grab"):  # which no new file has in hand
+            return clay
+        yield
+    raise RuntimeError("Blender never read its brushes")
+
+
 def turned_out(before, after):
     """How far two stretches of a picture, each as (name, box), differ on average."""
     rows = []
@@ -204,7 +216,7 @@ def changes():
     bpy.ops.wm.save_as_mainfile(filepath=file)
     bpy.ops.wm.open_mainfile(filepath=file)
     yield
-    clay, first = hands.on("Root"), points()
+    clay, first = (yield from on("Root")), points()
     clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     told["at first"] = len(clay.tiles[0]["boxes"])
     clay.against(file)
@@ -375,7 +387,7 @@ def others_work():
     lid.hide_set(True)
     here.view_layer.objects.active = bpy.data.objects["Pin"]
     bpy.ops.object.mode_set(mode="EDIT")
-    clay = hands.on("Root")
+    clay = yield from on("Root")
     clay.done()
     told["modes"] = [here.mode, here.view_layer.objects.active.name]
     with clay.here():
@@ -588,7 +600,7 @@ def rows():
     yield
     ball()
     bpy.context.scene.collection.objects.link(bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT")))
-    clay = hands.on("Root")
+    clay = yield from on("Root")
     clay.look((0, 0), at=(0, 0, 0), tall=TALL)
     place, first = middle(clay), points()
     clay.stroke("Mask", [place], 0.02)
@@ -885,6 +897,9 @@ def work():
     told["named card"] = hands.on("Root", card=str(OUT / "ear.md")).look(str(OUT / "card.png"), (0, 0))["card"]
     told["found again"] = seen["beside"]
     told["opened again"] = clay.stroke("Draw", [pixel(0, 0)], 0.01)["moved"]
+    masked = lambda: sum(one.value for one in clay.thing.data.attributes[".sculpt_mask"].data) if ".sculpt_mask" in clay.thing.data.attributes else 0  # noqa: E731
+    before = masked()
+    told["too early"] = [refused(clay.stroke, "Mask", [pixel(0, 0)], 0.01), clay.steps, masked() != before]
     told["unseen"] = [clay.look(str(OUT / "seen.png"), *views)["next"] for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
 
 

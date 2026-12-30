@@ -1177,12 +1177,16 @@ class Clay:
             start = place + toward * max(1e-6, 1e-6 * place.length)
 
     def take(self, brush):
+        which = f"{FILE}/Brush/{brush}"
         try:
-            with self.here():
-                bpy.ops.brush.asset_activate(asset_library_type="ESSENTIALS", relative_asset_identifier=f"{FILE}/Brush/{brush}")
+            with self.here(), contextlib.redirect_stdout(io.StringIO()):
+                did = bpy.ops.brush.asset_activate(asset_library_type="ESSENTIALS", relative_asset_identifier=which)
         except RuntimeError:
             near = difflib.get_close_matches(brush, brushes(), 4, 0.4)
             raise ValueError(f"no brush is called {brush}{', but ' * bool(near)}{', '.join(near)}. hands.brushes() has all of them") from None
+        held = self.asset()
+        if did != {"FINISHED"} and not (held and held[0] == "ESSENTIALS" and held[2].replace("\\", "/") == which):  # Blender only gives a warning then and leaves whichever brush was in hand
+            raise RuntimeError(f"Blender is still reading its brushes, as after every file it opens, and only gets on with that while no code runs. So {brush} isn't there yet and nothing was done. Make this stroke again in your next call")
         self.brush, self.strength = brush, self.tools().sculpt.brush.strength
 
     def moved(self, before, sides, ends, axes, wide, landed):
@@ -1224,11 +1228,11 @@ class Clay:
         now, marks = self.mark(), list(self.marks)
         while marks and (marks[-1][0] is None or not _alike(now, marks[-1][0])):  # whoever went back by bpy.ops.ed.undo() has taken those strokes back already
             marks.pop()
-        if not marks:
-            raise RuntimeError(f"something else has changed {self.name} since the last stroke, and that would be taken back first. So nothing was done")
-        most = min(len(marks) - 1, bpy.context.preferences.edit.undo_steps - 1)  # Blender forgets what's older than that
+        most = min(len(marks or self.marks), bpy.context.preferences.edit.undo_steps) - 1  # Blender forgets what's older than that
         if not 1 <= times <= most:
             raise ValueError(f"{most} can be taken back, counting strokes and every time fine() went on or off")
+        if not marks:
+            raise RuntimeError(f"something else has changed {self.name} since the last stroke, and that would be taken back first. So nothing was done")
         # Blender keeps one row for everything that's done in it, with a step for each stroke. So what each step back has to lead to is known, and one that leads elsewhere is somebody else's.
         due, left = [marks[-1][0]], 0
         for i in range(1, times + 1):

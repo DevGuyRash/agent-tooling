@@ -101,6 +101,16 @@ class Hands(unittest.TestCase):
             self.assertEqual(off, 0)
             self.assertIn(steps, ([], [1]))
 
+    def test_a_brush_that_is_not_there_yet_is_never_another_one(self):
+        self.assertGreater(self.told["opened again"], 1e-4, "the one that's in hand can be used right after a file was opened")
+        said, steps, masked = self.told["too early"]
+        if said is None:  # this Blender has read them already
+            self.assertEqual((steps, masked), (2, True))
+        else:
+            self.assertIn("still reading its brushes", said)
+            self.assertIn("Mask isn't there yet and nothing was done", said)
+            self.assertEqual((steps, masked), (1, False))
+
     def test_a_wrong_word_costs_nothing(self):
         self.assertIn("no reference is called nobody", self.told["wrong name"][0])
         self.assertIsNone(self.told["wrong name"][1], "the next one doesn't ask for it again")
