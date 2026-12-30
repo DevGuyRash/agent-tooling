@@ -28,8 +28,9 @@ class Problem(Exception):
     """A request that cannot be fulfilled on the supplied asset."""
 
 
-def unit():
-    settings = bpy.context.scene.unit_settings
+def unit(scene=None):
+    """How many metres one length of a scene is, the open one's unless another is named."""
+    settings = (scene or bpy.context.scene).unit_settings
     return settings.scale_length if settings.system != "NONE" else 1.0
 
 
@@ -1516,7 +1517,7 @@ def describe(subject, motions, args):
     todo = list(missing(subject, motions, args, bare))
     if not todo and subject.clips.gltf:
         lines.append("nothing that can be measured is missing. The rest is for your eyes: open the picture beside the design")
-    return wants.left(todo) + lines + wants.on_purpose(args.meant)
+    return wants.left(todo, getattr(args, "question", None)) + lines + wants.on_purpose(args.meant)
 
 
 if __name__ == "__main__":  # look.run_blender starts a worker that lies in this folder, and this is its way to the one in facts

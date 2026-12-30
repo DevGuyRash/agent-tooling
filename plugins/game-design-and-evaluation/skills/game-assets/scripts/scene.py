@@ -337,7 +337,7 @@ def shot(model):
 
 def run(args, work):
     paths = [Path(p) for p in args.files]
-    rows, lines = [], []
+    rows, lines, following, args.sheet = [], [], [], False
     if not args.facts:
         import picture
         import studio
@@ -369,7 +369,13 @@ def run(args, work):
 
                 return closeup.study(subject, args, work, lines)
             view = studio.Studio(work, subject.size, args)
-            if args.view:
+            if args.over:
+                import over
+
+                rows, notes, worst = over.lay(view, subject, args)
+                following = wants.following(path, args, True, worst, None)
+                lines.extend(notes)
+            elif args.view:
                 tile, notes = studio.single_view(view, subject, args)
                 rows.append([tile])
                 lines.extend(notes)
@@ -381,22 +387,37 @@ def run(args, work):
                     lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
                 more, notes = studio.draw(view, subject, motions, args)
                 rows.extend(more)
+                args.laid, laid, pairs = [], [], []  # laid: the pictures the model lies beside from just where they were taken
                 if args.bare:  # paint comes off last, and is looked under first
                     subject.clips.reset()
-                    pairs, told = bare.look(view, subject, args, drawn)
-                    rows[:0] = pairs
-                    notes = told + notes
+                if args.measured:
+                    import over
+
+                    laid, told, worst = over.beside(view, subject, args)
+                if args.bare:
+                    pairs, bared = bare.look(view, subject, args, drawn)
+                    notes = bared + notes
+                if args.measured:
+                    pairs, notes = laid + pairs, told + notes
+                    following = wants.following(path, args, True, worst, None) if laid else []
+                else:
+                    following = wants.following(path, args, False, None, None if args.sheet else args.beside)
+                rows[:0] = pairs
                 lines.extend(notes)
     if rows:
         width = rows[0][0].shape[1] if args.view else args.width
+        if following:
+            words = " ".join(following).replace(f"python3 {wants.HERE / 'x'}"[:-1], "")  # the answer has the whole path, and a picture is shown around
+            rows.insert(0, [picture.banner(words, width)])
         studio.sheet(rows, work / "sheet.png", width, borders=not args.view)
-        label = "to paint over" if args.to_paint else "locked camera" if args.camera else "fitted view" if args.view else "sheet"
+        label = "from where the pictures were taken" if args.over else "to paint over" if args.to_paint else "locked camera" if args.camera else "fitted view" if args.view else "sheet"
         if args.view in ("camera", "there") and not args.to_paint:
             label = "the file's own camera" if args.view == "camera" else "from where you stand"
             label += " in its own light, as strong as a game shows it" if view.lit else ""
         lines.append(f"view: {args.style}, {view.scene.render.engine}, {label}, {width} px wide")
         if args.bare:  # right above the picture's name, where everybody reads
             lines.append(wants.EYES)
+        lines += following
     return "\n".join(lines) + "\n"
 
 

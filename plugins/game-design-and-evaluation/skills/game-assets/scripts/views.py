@@ -29,6 +29,7 @@ def facing(azimuth, elevation):
     return np.stack([right, np.cross(ahead, right), ahead])
 
 
+SIDES = {name: np.array(way, float) for name, way in {"in front": (0, -1, 0), "its left": (1, 0, 0), "its right": (-1, 0, 0), "behind": (0, 1, 0), "above": (0, 0, 1), "below": (0, 0, -1)}.items()}
 AROUND = [facing(a, e) for e in (-15, 10, 40, 75) for a in range(0, 360, 45)]
 
 
@@ -101,6 +102,14 @@ class View:
     def place(self):
         return -self.rotation.T @ self.shift
 
+    def aim(self, at):
+        """Right, up and toward the eye for whoever looks at a place from where this was taken."""
+        toward = self.place - at
+        toward /= np.linalg.norm(toward)
+        right = self.rotation[0] - self.rotation[0] @ toward * toward
+        right /= np.linalg.norm(right)
+        return np.stack([right, np.cross(toward, right), toward])
+
     def toward(self, pixels):
         """Directions through pixels, as long as one metre straight ahead."""
         flat = (np.asarray(pixels, float).reshape(-1, 2) - self.center) / self.focal
@@ -162,6 +171,14 @@ class View:
         return eye
 
 
+def straight(art, crop, side, at, dots, pixel):
+    """A picture without perspective from (degrees round, degrees up), as if taken from very far away. The place `at` lies on its `pixel`, and a metre there is so many `dots`."""
+    view, far = View(art, crop, facing(*side)), 1000 * crop[3] / dots
+    view.shift = np.append((np.asarray(pixel, float) - view.center) / dots, far) - view.rotation @ np.asarray(at, float)
+    view.focal = dots * far
+    return view
+
+
 class Seen(dict):
     """The views by name, and the points that were measured."""
 
@@ -170,9 +187,11 @@ class Seen(dict):
 
 def load(path):
     """What sight.py measured."""
+    from look import lying
+
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     seen = Seen(
-        (name, View(v["art"], v["crop"], np.array(v["rotation"]), np.array(v["shift"]), v["focal_px"]))
+        (name, View(lying(v["art"], path), v["crop"], np.array(v["rotation"]), np.array(v["shift"]), v["focal_px"]))
         for name, v in data["views"].items()
     )
     seen.points = {name: np.array(p) for name, p in data["points"].items()}

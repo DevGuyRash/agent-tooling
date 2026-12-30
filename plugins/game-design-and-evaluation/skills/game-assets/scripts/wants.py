@@ -6,6 +6,7 @@ import shlex
 HERE = Path(__file__).resolve().parent
 LOOK = f"python3 {HERE / 'look.py'}"
 GAME = f"python3 {HERE / 'game.py'}"
+SIGHT = f"python3 {HERE / 'sight.py'}"
 MOVES = f"python3 {HERE / 'move.py'}"
 
 STILL = (
@@ -71,18 +72,25 @@ BESIDE = (
     f"{TURNED}. Put the biggest thing right before you go on"
 )
 EYES = (
-    "NOW YOUR EYES, because no number sees this. The picture's top rows are pairs, what it should look like and then the model, in bare grey to show its shape. "
+    "NOW YOUR EYES, because no number sees this. The picture's top rows hold what it should look like and then the model, in bare grey to show its shape. "
     "Is every form there too, down to a face's lids, lips, nostrils and ears? Paint only fakes them, and falls apart from the side and in any other light. Build what's missing before anything else"
 )
 OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"
 OTHER = "{sheet} shows three sides of something, but only {front:.0%} of the front and {side:.0%} of the side match this model, so it's taken for a drawing of something else. If it is this one, the model is far off: --sides {file} shows where"
+INSIDE = (
+    "Outlines that agree say nothing about the forms inside them, and one side says nothing about how deep it is. Compare the first two pictures of every row for those, "
+    "form by form, and come closer with --near. Grey clay beside grey clay shows most, so have a coloured picture redrawn that way if you can, and go by the first one wherever the two differ"
+)
 CLOSER = "a part or bone called head or face comes up close by itself, and --near PART shows any other that way"
 SIDES = (
-    "next, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"
+    "its other sides, if you have an image tool and this isn't a place: one picture can't show how deep it is or what its back looks like. Have the tool draw its other sides from {art}, save that in {folder} and build from it. look.py lays the model over it. Say to it:\n"
     '  "A model sheet of this same design in two rows, on a plain background in one flat colour that nothing on it has. Upper row, in full colour: the whole thing three times, from the front, from its left side and from the back, equally tall, from far away so nothing is foreshortened. If it has limbs it stands straight and relaxed, its arms a little away from its body. Every part, marking and proportion exactly as in the reference. Lower row, large, as a sculpture in plain grey clay: its head from the front and from its left side, or on a thing without a head the part people look at first, with nothing hanging in front of it. Eyeballs, lids, nostrils, lips, ears, strands, folds and stitches are really sculpted there. Flat even light, no shadows, no lines and no words."\n'
     "  Where they disagree, {art} is right. If {art} shows all that already, build from it"
 )
 MEANT = dict(still="movement", plain="paint", pieces="fewer pieces", alone="the place around it")
+
+
+ASKED = {"PAINT": 7, "MOVEMENT": 8, "GAME FILE": 9}  # the question on the map that asks for each of these
 
 
 def typed(path):
@@ -98,12 +106,36 @@ def scene(path):
     return scene if scene.exists() else path
 
 
-def left(todo):
-    """The verdict, first thing anyone reads. todo: what's missing, one sentence each."""
+def left(todo, question=None):
+    """The verdict, first thing anyone reads. todo: what's missing, one sentence each. question: the one that's open on the card, and then what later ones ask is only named."""
+    later = [text for text in todo if question and ASKED.get(text.split(".")[0], 0) > question]
+    todo = [text for text in todo if text not in later]
+    if later:
+        names = ", ".join(dict.fromkeys(text.split(".")[0].lower() for text in later))
+        return left(todo) + [f"for a later question than {question}, which is the open one: {names}"]
     if not todo:
         return []
     count = "1 thing" if len(todo) == 1 else f"{len(todo)} things"
     return [f"NOT FINISHED. {count} left:"] + [f"  {i}. {text}" for i, text in enumerate(todo, 1)]
+
+
+def following(file, args, measured, worst, design):
+    """The one thing to do next, as an order with the call that works here, for whoever builds from pictures. worst: the part on which an outline lies farthest from its picture. design: the picture it's
+    made from, where nobody has said from where that was taken."""
+    if measured and args.near:
+        return ["WORTH DOING NEXT: find what differs most there, and whether that comes from its form, its place, the camera or the picture itself. If it's the model's, put it right and run this same look again. The forms inside its outline count as much as the outline"]
+    if measured:
+        how = f"--over {typed(args.over)}" if args.over else ""
+        part = shlex.quote(worst) if worst else "PART"
+        why = "that's where an outline is farthest off" if worst else "with the part where you see the largest difference"
+        return [f"WORTH DOING NEXT: open the picture and hold the model against its pictures, form by form. Then come close, {why}: {' '.join(f'{LOOK} {typed(file)} {how} --near {part}'.split())}"]
+    if design and (args.question or 1) <= max(ASKED.values()) - 3:
+        folder = Path(design).absolute().parent
+        return [
+            f"WORTH DOING NEXT: find out from where {Path(design).name} was taken, because only then can the model be laid over it. Mark 8 places or more that you can tell in it in {typed(folder / 'points.txt')}, "
+            f"as {SIGHT} --help shows, and run {SIGHT} {typed(folder / 'points.txt')} -o {typed(Path(file).absolute().parent / 'measured.json')}. From then on this look does the rest by itself"
+        ]
+    return []
 
 
 def on_purpose(meant):

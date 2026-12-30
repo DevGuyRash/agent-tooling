@@ -168,6 +168,8 @@ def look(view, subject, args, drawn):
         at = i - (len(drawn.close) == 1 and evenness(drawn.close[0][1]) < 0.85)
         near.append([alone(drawn.close[at][0], side), how] if not args.near and at in range(len(drawn.close)) else pair(how, side))
     design = Path(args.beside) if args.beside and (args.beside != drawn.path or args.crop) else None
+    if design and any(design.samefile(art) for art in args.laid):
+        design = None  # the model lies beside it already, seen from just where it was taken, so there's room for more of its sides
     pairs, told = [], []
     if design:
         left, art, same, right = studio.study(view, subject, args)
@@ -206,7 +208,8 @@ def look(view, subject, args, drawn):
             near[1][0] = near[1][0][:, ::-1]
         notes.append(wants.OUTLINE.format(sheet=Path(drawn.path).name, same=", ".join(same)) + "".join(f"\n- {text}" for _, text in sorted(gaps, reverse=True)[:4]))
     row = [tile if isinstance(tile, np.ndarray) else bare.shoot("", *tile, len(one[0])) for one in (near[0], *pairs) for tile in one]
-    notes.insert(0, f"top rows: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
+    args.sheet = bool(sheet)
+    notes.insert(0, f"{'the rows below those' if args.laid else 'top rows'}: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
     if not focus:
         notes.append(wants.CLOSER)
     if design and args.found and not sheet and limits.guess(subject.high - subject.low, 0) != "place":

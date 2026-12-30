@@ -66,7 +66,7 @@ Which tools and methods you use is yours to choose, as far as your card leaves i
 ## The nine questions
 
 1. **Intent: what is it for?** Talk with them before you build. Settle who will see it and from how near, what it has to be able to do, its true size, and what must not get lost. If it's a base for others, or something they'll keep changing, settle what will vary and prove it on a few very different ones before you finish. The strangest thing they said is usually the point. Ask what pictures they have. Ask about image and video tools only if you can't see for yourself which ones are here.
-2. **References: what settles it?** Have something to look at for everything you would otherwise guess: the whole from all round, every part from close by and from several sides, what lies underneath, how it moves. Go down your list: everything on it has something that shows it from close by, also where it turns inward, or a note that it can't be had. Before you build on them, find out where each picture was taken from and whether they agree with each other, and decide now where they don't.
+2. **References: what settles it?** Have something to look at for everything you would otherwise guess: the whole from all round, every part from close by and from several sides, what lies underneath, how it moves. Go down your list: everything on it has something that shows it from close by, also where it turns inward, or a note that it can't be had. Before you build on them, find out where each picture was taken from and whether they agree with each other, which `sight.py` works out from a few points that you mark in them, and decide now where they don't.
 3. **Big forms: do the masses work?** Build the bare base in plain clay, without anything that grows on it, is worn on it or lies over it, and without paint or fine detail. This is where [sculpting begins](#sculpted-modelled-or-grown), for whatever is going to be sculpted, and not first at the next question. Its proportions, its depth and its stance are right from every side, from above and from below, and small on the screen it still can't be taken for anything else. Nothing later repairs this.
 4. **Parts: how is each one built?** Go on sculpting, model it or grow it by a rule, [as the real one came about](#sculpted-modelled-or-grown), until every part has its full form with every bit that anybody will see, as dense as that takes. Nobody counts points yet. What looks like shape is shape and not paint. The eyeball sits in a socket behind lids that have thickness, and the gear's teeth mesh.
 5. **Joining: is it one thing?** Look at the whole again. Every part grows out of the next, rests on it or is fastened to it the way the real one would be, and all of them share one hand, one scale and one depth of detail. This is the master, and everything after it is made from this file.
@@ -79,11 +79,9 @@ Which tools and methods you use is yours to choose, as far as your card leaves i
 
 Go by how each form of the real thing came about. Most things are more than one of these: a boot's upper is sculpted, its eyelets are modelled, and its stitches follow a rule.
 
-- **What grew, was carved, worn or is soft gets sculpted, from the big forms on:** flesh, bark, stone, bread, leather, the folds of a coat. Begin with whatever gives you clay to work on, such as simple solids, curves or a formula. The masses themselves come from a wide brush in the open program, before question 3 is settled, then the planes, then folds and creases, and the skin last: a few strokes, a look from another side, and the next few answer what you saw. Code may well move the brush. But how the surface rises into a ridge, rolls over and runs out is decided by looking at what the last strokes did, and no formula looks.
+- **What grew, was carved, worn or is soft gets sculpted, from the big forms on:** flesh, bark, stone, bread, leather, the folds of a coat. It's one dense surface that you shape without a thought for its faces yet: the masses before question 3 is settled, then the planes, then folds and creases, and the skin last. What shapes it is up to you: brushes, code that works the form out, solids joined and smoothed, or each where it does best. A brush is good at rolling one form into the next and at what you can point at but not put into numbers, code at what can be measured, worked out or done over. Whichever it is, what comes next is decided by looking at what the last change did, close by and from another side as well. [hands.py](references/tools.md#sculpting) shows that by itself: the place that changed, before and now, beside its reference. It also works in that picture with the real brushes.
 - **What was manufactured gets modelled,** from edges, cuts and bevels, to its measurements.
 - **What repeats by a rule is grown by one,** such as scales, leaves, links or stitches, out of a few good ones that were made in one of the other two ways.
-
-If you can't get at any brushes here, say so on the card and to the person. What you work out in code instead is a makeshift, and you call it that.
 
 ## The loop
 
@@ -92,9 +90,9 @@ Refining isn't a step at the end. It's all of the work: many small rounds, from 
 - **Look** at the thing as it is now. A program can report success when nothing has changed.
 - **Name** the biggest difference from the reference, and then what causes it. A cheek that looks wrong in paint is mostly wrong in the bone.
 - **Change** that one thing at its cause. If you can't say how it ought to look from there, stop and get [a picture of just that place from just that side](#references) first, found or drawn. If none can be had, the card says that it's a guess.
-- **Keep** it only if it's better than the best so far, seen from the same places. Compare the two without knowing which is new, where you can. Otherwise put the best one back. The difference you went after is gone when that place agrees with its reference, the two side by side and seen the way you found it. That the complaint doesn't fit any more isn't enough. Until then it stays open, and you don't call it mended. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
+- **Keep** it only if it's better than the best so far, seen from the same places. Otherwise put the best one back. Look for what got lost as well as for what got better, and now and then hold it against the one you began with, because small losses add up without anybody noticing. Where you can, let somebody choose who doesn't know which is which. The difference you went after is gone when that place agrees with its reference, the two side by side and seen the way you found it. That the complaint doesn't fit any more isn't enough. Until then it stays open, and you don't call it mended. Numbers can improve while the thing gets worse, so let them show you where to look and let eyes decide.
 
-When two rounds bring nothing, or two fresh pairs of eyes name the same fault, ask what both tries took for granted before you make a third of the same kind. When several makers miss in the same way, look at what they share, such as a picture or the place it's seen from. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
+When a round doesn't beat the best so far for somebody who doesn't know which is which, or two fresh pairs of eyes name the same fault, another round of the same kind seldom does. Ask what the tries so far took for granted. When several makers miss in the same way, look at what they share, such as a picture or the place it's seen from. Often it's the method, the reference or the question that has to change. Try the different way on the smallest piece that could show whether it works, and compare that with the best you have before you spend another round on the rest.
 
 ## Who says it's good
 
@@ -110,12 +108,12 @@ When two rounds bring nothing, or two fresh pairs of eyes name the same fault, a
 
 You can only judge what you see, so look all the time, the way somebody sitting at the screen does. If you have a live connection to the 3D program, use everything it offers: turn the view, hide and show, move a lamp, pose, play, take a picture whenever you like. Work by hand in there wherever that's quicker or truer than code. Not everything has to be a script.
 
-- Look at every part three ways, like unit, integration and end-to-end tests: alone with all else hidden, together with just the neighbour it joins, and in the whole while that does its job. Do it from the first rough shape on, because a part that's right alone can still be the wrong size, sit at the wrong angle or tear where it joins. When a neighbour changes, look at the seam again.
-- Open the pictures, and follow whatever they leave uncertain with another view, a closer one, another light, a cut through it or a movement.
+- Look at every part three ways, like unit, integration and end-to-end tests: alone with all else hidden, together with just the neighbour it joins, and in the whole while that does its job. `look.py --part` takes all three at once. Do it from the first rough shape on, because a part that's right alone can still be the wrong size, sit at the wrong angle or tear where it joins. When a neighbour changes, look at the seam again.
+- Open the pictures, and follow whatever they leave uncertain with another view, a closer one, another light, a cut through it or a movement. When a fault comes back after it was put right, cut through the thing there, since what's wrong may lie beside it.
 - Keep a few fixed places to look from, to compare one round with the next, and choose the others by what you haven't seen: from below, from behind, from inside, as near as anybody will come.
 - Hold the light still while you turn the thing, then hold the thing still while a lamp travels over it. The first shows the form, the second every lump and pinch in it.
 - Play what moves at its true speed, loop the few seconds around whatever looks doubtful, and stop it between the poses.
-- Put it in grey clay beside the reference, that in clay too if you have it so, from the same side and at the same size, one part at a time, until that part fills both pictures. An outline that fits says nothing yet about the forms inside it or how deep they are, so compare those as well.
+- Put it in grey clay beside the reference, that in clay too if you have it so, from the same side and at the same size, one part at a time, until that part fills both pictures. A soft light hides ridges, and any light hides what's broad and shallow. Once `sight.py` knows where each picture was taken, `look.py` and `hands.py` lay the two side by side and over each other by themselves, and show the model once more in red where it stands out and blue where it lies back. `look.py --near PART` does it for one part. Without them, look at it once more in a light that grazes it. An outline that fits says nothing yet about the forms inside it or how deep they are, so compare those as well.
 
 ## References
 
@@ -155,13 +153,13 @@ If you can start other agents, work as a swarm, and put several on every piece t
 - **Makers** who try different ways, each in a file and a running program of their own.
 - **Watchers** who only look and say what they see.
 - **One who decides** and holds the piece. They take the best version and may build another's good idea into it. A mean of two versions has the strength of neither. Only one hand works on a surface at a time.
-- **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it.
+- **Fresh eyes** before a question is settled. They get no card, and nothing about what you think or who made it. With `--card none` a look doesn't show it to them either.
 
 Whoever leads puts the pieces together, looks at the whole after each one, and keeps the form of the whole in one hand while it still changes. Everybody but the fresh eyes gets this skill by name, the person's own words as they wrote them, the references for their piece, and [a card as their task](#the-card). If you're alone, take these places one after another. Only the fresh eyes can't be you. How to go on without them, and what you say then, stands [at the top](#how-it-begins-goes-on-and-ends).
 
 ## The card
 
-The map is what everybody knows, and **the card is what somebody does.** It's a file beside the work, for the whole and for every piece that's split off. Its upper half is an order for the one question that's open now, written by whoever leads. The lower half says where the piece stands, and whoever works on it keeps that up to date from the first minute, so that anybody who comes in, or you after a long break, knows it too.
+The map is what everybody knows, and **the card is what somebody does.** It's `card.md` beside the work, for the whole and for every piece that's split off. The commands read it there, or wherever you say with `--card`, so every look comes back with what's open on it, and what only a later question asks isn't called missing. Its upper half is an order for the one question that's open now, written by whoever leads. The lower half says where the piece stands, and whoever works on it keeps that up to date from the first minute, so that anybody who comes in, or you after a long break, knows it too.
 
     postman › crane arm › hook          question 4, parts          round 7
 
@@ -187,7 +185,7 @@ The map is what everybody knows, and **the card is what somebody does.** It's a 
     sent back for    "the tongue looks like rubber", on hook-05, not looked at again yet
     unchecked again  nothing
 
-- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked follows from [how the real one came about](#sculpted-modelled-or-grown). Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. If they know a better way than the card's, they ask first, or, if nobody can answer before their run ends, try it on a copy and hand that back too. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows. If you have an image tool and they haven't, draw what they ask for.
+- **Take the task from the map.** The goal is what [that question](#the-nine-questions) asks of this piece, and how it's worked follows from [how the real one came about](#sculpted-modelled-or-grown). Whoever writes the card chooses what the map leaves open, and whoever works from it chooses what the card leaves open. Where a form has to change, it says what it should become, where that stops and what has to survive it, or names the picture that shows it, and not only what has to go, because a direction alone gets overdone. If they know a better way than the card's, they ask first, or, if nobody can answer before their run ends, try it on a copy and hand that back too. What they'd do well to use stands on it too, with the call that works here, because few go looking for what this page merely allows. If you have an image tool and they haven't, draw what they ask for.
 - **To hand over work, send the card itself.** Its text, as it stands at that moment, is in the message whenever a maker begins or goes on, and the message says to do what's on it until it's done.
 - **Whenever the question changes, whoever leads puts a new order on the card,** for the whole as well. When fresh eyes let a question pass, that's the next one, as far as the piece goes by itself. When an earlier answer turns out wrong, it's that question again, and anybody can ask for that, because they all have the whole map. If no fresh eyes can be had, the card asks for [the second look of your own](#how-it-begins-goes-on-and-ends) instead, and says that only its maker has seen it.
 - **If you're alone, you write it and then work from it** as if somebody else had. If your program keeps a list of tasks for you, the question on the card is the one you're doing. Open the card again whenever a question is settled, after a break, and before you say that anything is finished.
@@ -207,11 +205,16 @@ A 3D program, a live connection to it if there is one, an image tool, a video to
     python3 scripts/look.py thing.blend                             the whole from every side, and faults that a picture hides
     python3 scripts/look.py thing.blend --part jaw -o jaw/07        one part alone, in its place and at its seams, and what no view has shown yet
     python3 scripts/look.py thing.blend --part jaw --distance 2     its neighbours and theirs, each named and coloured
+    python3 scripts/sight.py points.txt -o measured.json            where every reference was taken from, and real positions, from points marked in them
+    python3 scripts/look.py thing.blend --over measured.json        beside every reference from just there, with its outline laid over it
+    hands.py, loaded into an open Blender                           what a change did, before and now, beside the reference, and real brushes that work in that picture
+    live.py, as a server your program starts                        runs your code in the open Blender and gives you its pictures in the same answer
+    python3 scripts/run.py build.py                                 a script of your own in a Blender without a window. A bare `blender -b` can stand still at its end in a sandbox, unless ALSOFT_DRIVERS=null is set
     python3 scripts/look.py design.png                              words for an image tool, to have the design's other sides drawn
     python3 scripts/show.py Before=old.glb After=new.glb --near hand   two versions from the same places, whole and close up
     python3 scripts/game.py thing.blend --name Thing                a light copy for a game, checked against the original
     python3 scripts/show.py thing.glb -o thing.png                  the page to show people
 
-They also say what they think is missing, by the measure of a finished game model. Before question 9 that's often as it should be.
+They also say what they think is missing. Without a card beside the file they go by the measure of a finished game model, and before question 9 that's often as it should be.
 
 [Tools](references/tools.md) has the rest of them, and what the manuals of Blender, image tools and file formats don't tell you.

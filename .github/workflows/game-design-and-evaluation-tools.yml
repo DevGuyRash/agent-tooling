@@ -47,6 +47,7 @@ jobs:
           - facts
           - game 1/2
           - game 2/2
+          - hands live over
           - kinds 1/4
           - kinds 2/4
           - kinds 3/4

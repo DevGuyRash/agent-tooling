@@ -76,9 +76,9 @@ class Hand:
         for name, usual in ("XDG_CACHE_HOME", ".cache"), ("XDG_CONFIG_HOME", ".config"):  # Blender leaves a folder or two in there, which nobody should find who had none of it before
             if name not in env and not Path.home().joinpath(usual).exists():
                 env[name] = str(Path(self.home, usual))
-        command = [blender, "-b", "--factory-startup", "-noaudio", "--disable-autoexec", "-t", str(min(8, os.cpu_count() or 1)), "--python-exit-code", "1",
+        command = [blender, "-b", "--factory-startup", "--disable-autoexec", "-t", str(min(8, os.cpu_count() or 1)), "--python-exit-code", "1",
                    "-P", str(HERE / "worker.py"), "--", str(scratch)]
-        self.running = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, cwd=self.home, **look.ALONE)
+        self.running = look.started(command, env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=self.home)
 
     def do(self, job, heard, tell):
         """Has it do a job. heard: gets each thing it says on the way. Gives back whether it's still there."""

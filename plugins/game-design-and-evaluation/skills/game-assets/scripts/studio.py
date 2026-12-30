@@ -95,7 +95,7 @@ def graphics(scene, samples):
     scene.eevee.taa_render_samples = samples
 
 
-RECOATED = ("flat", "clay", "depth", "pieces")  # looks that swap what each surface is made of and keep its cut-outs. The rest put one material on everything
+RECOATED = ("flat", "clay", "depth", "relief", "pieces")  # looks that swap what each surface is made of and keep its cut-outs. The rest put one material on everything
 FAR, NEAR_FAR = "how far", "near and far"  # the two nodes of a depth coat that the studio sets
 
 
@@ -137,7 +137,8 @@ class Studio:
             layer.use = layer == bpy.context.view_layer
         bpy.context.view_layer.material_override = None
         render.use_multiview = render.use_motion_blur = render.use_freestyle = False
-        if args.engine == "eevee":
+        self.relief = style == "relief"  # worked out from how far away everything is, which only this renderer says exactly
+        if args.engine == "eevee" and not self.relief:
             graphics(scene, 24)
         else:
             # Cycles needs only a processor, so it also works on servers and in sandboxes.
@@ -154,13 +155,16 @@ class Studio:
                 for material in bpy.data.materials:
                     keep_glow_in(material)
         render.use_compositing = render.use_sequencer = render.use_border = False
-        render.film_transparent = self.clear
+        render.film_transparent = self.clear or self.relief
         render.resolution_percentage, render.pixel_aspect_x, render.pixel_aspect_y = 100, 1, 1
         picture = render.image_settings
         if hasattr(picture, "media_type"):
             picture.media_type = "IMAGE"
         picture.file_format, picture.color_mode, picture.color_depth = "PNG", "RGBA", "8"
         picture.color_management = "FOLLOW_SCENE"
+        if self.relief:
+            picture.file_format, picture.color_depth = "OPEN_EXR", "32"
+            scene.cycles.samples, scene.cycles.filter_width = 1, 0.01  # or a dot would hold a bit of both sides of an edge
         view = scene.view_settings
         try:
             view.view_transform = "Khronos PBR Neutral"  # Shows base colors as painted.
@@ -223,7 +227,7 @@ class Studio:
     def extra(self, name, points, faces, color):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(points, [], faces)
-        mesh.materials.append(matte(name, color))
+        mesh.materials.append(plain_material("relief") if self.relief else matte(name, color))
         ob = self.place(bpy.data.objects.new(name, mesh))
         ob.hide_render = True
         return ob
@@ -326,9 +330,9 @@ class Studio:
         render.resolution_x, render.resolution_y = width, height
         if render.engine == "CYCLES" and not self.ground.hide_render:
             self.scene.cycles.use_denoising = True
-        render.use_stamp = bool(label)
+        render.use_stamp = bool(label) and not self.relief
         render.stamp_font_size, render.stamp_note_text = max(12, width // 22), label
-        render.filepath = str(Path(self.scratch, "tile.png"))
+        render.filepath = str(Path(self.scratch, "tile.exr" if self.relief else "tile.png"))
         path = Path(render.filepath)
         path.unlink(missing_ok=True)
         if "FINISHED" not in bpy.ops.render.render(write_still=True) or not path.is_file():
@@ -339,7 +343,17 @@ class Studio:
         colors = np.empty(width * height * 4, np.float32)
         image.pixels.foreach_get(colors)
         bpy.data.images.remove(image)
-        return colors.reshape(height, width, 4)[::-1].copy()
+        colors = colors.reshape(height, width, 4)[::-1].copy()
+        if self.relief:
+            corners = np.array(self.eye.data.view_frame(scene=self.scene))
+            dot = np.ptp(corners[:, 0]) / width
+            solid = colors[..., 3] > 0.5
+            if self.eye.data.type == "PERSP":
+                dot = np.where(solid, colors[..., 0], 1) * dot / -corners[0, 2]
+            colors[..., :3], colors[..., 3] = picture.relief(colors[..., 0].astype(float), solid, dot), 1
+            if label:
+                colors[:22] = picture.caption(label, width)[: len(colors)]
+        return colors
 
     def stand_person(self, x, y, floor, turns=0):
         if self.person is None:
@@ -477,6 +491,8 @@ def telling(nodes, link, style):
         link(nodes.new("ShaderNodeCameraData").outputs["View Z Depth"], far.inputs["Value"])
         link(far.outputs["Result"], mix.inputs["Fac"])
         link(mix.outputs[0], emission.inputs["Color"])
+    if style == "relief":
+        link(nodes.new("ShaderNodeCameraData").outputs["View Z Depth"], emission.inputs["Color"])
     if style == "pieces":  # each separate piece in the colour the studio gave it
         link(nodes.new("ShaderNodeObjectInfo").outputs["Color"], emission.inputs["Color"])
     if style == "wire":

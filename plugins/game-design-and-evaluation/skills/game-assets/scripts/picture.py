@@ -378,6 +378,73 @@ def number(tile, x, y, value, colour=(1, 0.9, 0)):
         part[glyph[: part.shape[0], : part.shape[1]] > 0] = colour
 
 
+def shifted(field, right, down):
+    """What lies so many dots further right and down from every dot, and nan past the edge."""
+    out, (high, wide) = np.full_like(field, np.nan), field.shape
+    out[max(0, -down) : high - max(0, down), max(0, -right) : wide - max(0, right)] = field[max(0, down) : high - max(0, -down), max(0, right) : wide - max(0, -right)]
+    return out
+
+
+def relief(deep, solid, dot):
+    """Red where a surface stands out from what's around it, blue where it lies back, grey where it runs on evenly, however it's tilted. deep: how far away each dot of it is.
+    dot: how wide a dot is there, in the same measure. Every two places on opposite sides of a dot say how far it lies from the line between them. Where the surface breaks off on the
+    way there, something else begins and doesn't count, so this holds for one smooth form as for many parts."""
+    deep = np.where(solid, deep, np.nan)
+    around = max(6.0, 0.06 * max(deep.shape))
+    out, count = np.zeros(deep.shape), np.zeros(deep.shape)
+    with np.errstate(invalid="ignore"):
+        for turn in np.arange(12) * math.pi / 12:
+            one = other = deep
+            whole, before = np.ones(deep.shape), 0.0
+            for far in np.linspace(0.25, 1, 4) * around:
+                right, down = round(far * math.cos(turn)), round(far * math.sin(turn))
+                last, (one, other) = (one, other), (shifted(deep, right, down), shifted(deep, -right, -down))
+                for new, old in zip((one, other), last):
+                    whole = whole * np.nan_to_num(np.clip(2 - np.abs(new - old) / ((far - before) * dot) / 1.5, 0, 1))
+                out, count, before = out + np.nan_to_num((one + other) / 2 - deep) * whole, count + whole, far
+        slope = np.gradient(np.where(solid, deep, 0))
+    facing = 1 / np.sqrt(1 + (slope[0] / dot) ** 2 + (slope[1] / dot) ** 2)
+    much = np.clip(np.where(count > 4, out / np.maximum(count, 1), 0) * facing / (around * dot) / 0.15, -1, 1)[..., None]
+    even, ends = np.array([0.72, 0.72, 0.7]), np.where(much > 0, (0.85, 0.2, 0.05), (0.08, 0.2, 0.75))
+    return np.where(solid[..., None], (even + (ends - even) * np.abs(much)) * (0.35 + 0.65 * facing[..., None]), 0.13).astype(np.float32)
+
+
+def creases(deep, solid, dot):
+    """Where a surface folds, or one part of it stands in front of another. deep and dot: as for relief()."""
+    deep, step = np.where(solid, deep, np.nan), 2
+    out, (up, across) = np.zeros(solid.shape, bool), np.gradient(np.where(solid, deep, 0))
+    with np.errstate(invalid="ignore"):
+        facing = (1 + (up / dot) ** 2 + (across / dot) ** 2) ** -1.5
+        for right, down in (step, 0), (0, step), (step, step), (step, -step):
+            bent = np.abs(shifted(deep, right, down) + shifted(deep, -right, -down) - 2 * deep) / (math.hypot(right, down) * dot)  # how much steeper it is on one side than on the other
+            out |= (bent > 8) | (bent * facing > 0.35)
+    return out
+
+
+def caption(words, wide, high=22):
+    """A dark strip with a line of words on it, to stand above a picture."""
+    from paper import ink
+    from paper.type import line
+
+    strip, size = np.full((high, wide, 4), (0.05, 0.05, 0.05, 1), np.float32), high * 0.66
+    for one in line(words, "text")[0]:
+        dots, left, top = ink.letter(one.face, one.shape, size, 0) if one.face else (None, 0, 0)
+        if dots is None:
+            continue
+        x, y = 5 + round(one.at * size) + left, max(0, round(high * 0.74) + top)
+        there = strip[y : y + len(dots), max(0, x) : x + dots.shape[1], :3]
+        there += 0.85 * dots[: there.shape[0], : there.shape[1], None]
+    return strip
+
+
+def banner(words, wide):
+    """A strip as wide as a whole sheet with what to do next on it, large enough to be read when somebody shrinks the sheet before they open it. Whoever passes on only half of an answer still opens the picture."""
+    from paper.type import lines
+
+    high = max(22, wide // 42)
+    return np.concatenate([caption(line, wide, high) for line in lines(words, "text", high * 0.66, wide - 10)])
+
+
 def chart(pictures, wide=1000):
     """Pictures side by side, two to a row, with numbered marks on them.
 

@@ -371,7 +371,7 @@ class Show(unittest.TestCase):
         """Where it runs inside somebody's own Blender, with preferences that name a card, those are the same afterwards. Blender may save them by itself when it's closed."""
         own = self.work / "own"
         (own / "config").mkdir(parents=True)  # or Blender would read those of whoever runs this
-        env = {**self.giving_up(), "BLENDER_USER_RESOURCES": str(own)}
+        env = {"ALSOFT_DRIVERS": "null", **self.giving_up(), "BLENDER_USER_RESOURCES": str(own)}  # without a network it would wait for the sound server for ever
         subprocess.run([BLENDER, "-b", "--factory-startup", "--python-expr", NAMED + "    print(named(), bpy.ops.wm.save_userpref())"], env=env, check=True, capture_output=True, timeout=600)
         kept = lambda: {path.relative_to(own): (path.read_bytes(), path.stat().st_mtime_ns) for path in own.rglob("*") if path.is_file()}
         before = kept()
