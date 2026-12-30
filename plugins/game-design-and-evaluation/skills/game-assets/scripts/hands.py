@@ -1,27 +1,39 @@
 """Hands and eyes in an open Blender: photograph the 3D view, and work on what's in the picture with the real sculpt brushes.
 
-It runs inside the open Blender, through whatever lets you run Python there, and stays loaded between two calls:
+It runs inside the open Blender, through whatever lets you run Python there, and stays loaded between two calls. live.py beside it gives you the pictures themselves in the answer to your call,
+together with the words. Through anything else you get their paths, and open them.
 
   import sys; sys.path.insert(0, "THE FOLDER THIS FILE IS IN")
-  import hands
+  import hands                                                 through live.py both of these are done already
   clay = hands.on("Root")                                      what you'll sculpt, dense enough to hold the form. Its card is card.md
                                                                beside the open file, or else you name it: hands.on("Root", card="/work/cards/root.md")
-  clay.look("/work/01.png", (0, 0), (90, 0), (35, 25), (0, 90))     from the front, its left, in between and above
+  clay.look((0, 0), (90, 0), (35, 25), (0, 90))                from the front, its left, in between and above. "/work/01.png" in front of them says where to keep it
   clay.stroke("Grab", [(420, 310), (455, 300)], .02)           from place to place in that picture, with a brush 2 cm wide
   clay.strokes([("Clay Strips", [(610, 220), (640, 250), (655, 290)], .008, .4),         several at once, each as brush, places,
                 ("Smooth", [(300, 210)], .01), ("Draw", [(1410, 95)], .006, .3, {"invert": True})])      width, strength and settings
-  clay.look("/work/02.png")                                    the same views again, with what the strokes did
+  clay.look()                                                  what that did: the changed place, before and now
 
 A picture holds all the views you name, each as (degrees round from the front toward +X, degrees up). Places are pixels
 of the last picture from its top left corner, all of a stroke in one of its views. After strokes take a new one, because
 the old one shows what isn't there any more.
 
-Every view has the clay twice: in a soft light, and red where it stands out from what's around it and blue where it lies
-back, which also shows ridges and dents that a light hides, or that are too broad and shallow for any. A stroke can go into
-either. Left of them lies what it should look like, wherever there's a reference from about that
-side: the same place, equally large. The answer says which one that is and how far it was taken from another direction, or
-that there's none from there. The clay is drawn without perspective, so in a picture taken from very near the ends differ.
-look.py --over sees the clay through that very lens. What a look leaves open stands on top of its picture, with the call that would show it. It's there for you to weigh.
+Left in every view lies what it should look like, wherever there's a reference from about that side: the same place, equally
+large. The answer says which one that is and how far it was taken from another direction, or that there's none from there.
+The clay is drawn without perspective, so in a picture taken from very near the ends differ. look.py --over sees the clay through that very lens.
+
+Whenever anything that shows has changed since the last look, by strokes, by code or by an undo, the clay or any other mesh,
+looks have it as it was then too, from the same eye and in the same light, so that you needn't remember it. clay.look()
+without any views goes close to what changed, from where you worked on it and once more from farther round, and
+clay.look((90, 0)) and the rest show before and now from there. How far it moved, where most, and whether anything moved
+elsewhere stands on top.
+
+  clay.against("start")                                        how it was when you began in this file stands beside it as well from now on. "/work/v19.blend" for any version you kept, or
+                                                               the name of another mesh in this file. The next clay.look() goes to where the two differ. None for no other.
+                                                               Unless you say, it's the file that the card's line "Best so far" names
+
+One or two views where nothing has changed are there twice more: red where the clay stands out from what's around it and
+blue where it lies back, which shows ridges and dents that a light hides or that are too broad and shallow for any, and on
+top of its reference. relief=True and over=.4 show these any time. A stroke can go into any picture of the clay as it is now.
 
 What sight.py measured is found by itself if it lies with the open file. Whatever else you have, you say:
 
@@ -30,13 +42,12 @@ What sight.py measured is found by itself if it lies with the open file. Whateve
                                                                8 cm of it from top to bottom. Leave out at and tall where
                                                                it shows the whole thing on a plain background
   clay.like("ear", over=False)                                 a drawing that's right for forms and not for places, so the clay never lies over it
-  clay.look("/work/03.png", "front", "ear")                    from just where these were taken
-  clay.look(FILE, "front", over=.7)                            the clay on top of its reference in one more picture, see-through and with
-                                                               its own lines in blue. One or two views have it anyway, .4 strong
-  clay.look(FILE, "front", inside=True)                        what lies hidden inside it, such as bones, in colours through see-through clay. inside="Skull" for one
-  clay.look(FILE, alone=True)                                  only the clay, once, to see quickly whether a stroke went right
+  clay.look("front", "ear")                                    from just where these were taken
+  clay.look("front", over=.7)                                  the clay on top of its reference, this strong, with its own lines in blue
+  clay.look("front", inside=True)                              what lies hidden inside it, such as bones, in colours through see-through clay. inside="Skull" for one
+  clay.look(alone=True)                                        only the clay, once, to see quickly whether a stroke went right
 
-  clay.look(FILE, *views, at=(x, y, z), tall=.05)              that place, five centimetres of it from top to bottom
+  clay.look(*views, at=(x, y, z), tall=.05)                    that place, five centimetres of it from top to bottom
   clay.stroke(BRUSH, places, wide, strength=None, invert=False, press=1, **settings)
                     strength: the brush's own unless you say. press: how hard along the way, such as (0, 1, 0) for a stroke
                     that fades in and out. settings: any of the brush's own, for this stroke only, such as
@@ -49,11 +60,11 @@ What sight.py measured is found by itself if it lies with the open file. Whateve
   clay.done()       leaves sculpt mode and puts the view back the way it was
   hands.brushes()   the names of all brushes
 
-Lengths and places in the scene are metres, unless its units were changed. Grab first for the large forms, with a wide
-brush. A stroke that says it moved nothing, moved nothing. Where a form gets too large for its clay, use fine() or remesh.
+Lengths and places in the scene are metres, unless its units were changed. Among the brushes, a wide Grab is good at large forms. A stroke that says it moved nothing, moved nothing. Where a form gets too large for its clay, use fine() or remesh.
 """
 
 import contextlib
+import dataclasses
 import difflib
 import io
 import itertools
@@ -64,6 +75,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+import bmesh
 import bpy
 import gpu
 from bpy_extras import view3d_utils
@@ -74,7 +86,7 @@ import numpy as np
 MIRRORS = "use_mirror_x", "use_mirror_y", "use_mirror_z"
 SHARED = "size", "strength", "use_unified_size", "use_unified_strength"
 FILE = "brushes/essentials_brushes-mesh_sculpt.blend"
-WIDE, HIGH = 2000, 2600  # the most pixels a picture has across, and about as many as it has from top to bottom
+WIDE, HIGH = 1568, 1120  # the most pixels a picture has across, and about as many as one or two views have from top to bottom. A model sees no more of a larger one, unless it cuts it up
 MOST, LINE = 12, 22  # how many views fit on one picture, and the pixels above each that say what it is
 NEAR = 30  # degrees: a reference from farther round than that shows another side
 SAME = 6  # degrees: and from farther round than that nothing in the two can lie on top of each other
@@ -83,17 +95,121 @@ BEHIND = 0.01, 0.03, 0.07  # what the view shows around the clay, a dark blue th
 THROUGH = 0.4  # how strongly it lies over a reference
 SHADED = "background_type", "background_color", "type", "light", "studio_light", "color_type", "single_color", "show_cavity", "show_shadows", "show_xray", "use_world_space_lighting", "studiolight_rotate_z"
 
+AROUND = (0, 0), (90, 0), (180, 0), (-90, 0), (45, 30), (-45, 30), (135, 30), (-135, 30), (0, 90), (0, -90)  # ways to look at a place that's hidden from where it was looked at last
 ROUND = 50  # degrees: a side counts as looked at from within that far round
 
 
 INSIDE = {"blue": (0.05, 0.25, 0.9, 1), "red": (0.85, 0.06, 0.03, 1), "green": (0.05, 0.6, 0.1, 1), "yellow": (0.9, 0.65, 0.02, 1), "purple": (0.5, 0.05, 0.7, 1), "turquoise": (0.02, 0.6, 0.6, 1)}
 
+
+@dataclasses.dataclass(eq=False)
+class Kept:
+    """How one mesh was: its points where they stood in the scene, the points of every face, where each face begins among them, and which faces are shaded flat, or None for none."""
+
+    points: np.ndarray
+    corners: np.ndarray
+    begin: np.ndarray
+    flat: np.ndarray = None
+
+    def mesh(self):
+        """A mesh of it, which whoever asks for it takes away again."""
+        mesh = bpy.data.meshes.new("before")
+        for things, what, values in (mesh.vertices, "co", self.points), (mesh.loops, "vertex_index", self.corners), (mesh.polygons, "loop_start", self.begin):
+            things.add(len(values))
+            things.foreach_set(what, values.ravel())
+        mesh.update(calc_edges=True)
+        mesh.shade_smooth()
+        if self.flat is not None:
+            mesh.polygons.foreach_set("use_smooth", ~self.flat)
+        return mesh
+
+    def same(self, other):
+        return self is other or self.points.shape == other.points.shape and np.abs(self.points - other.points).max(initial=0) <= 1e-7 * max(1, np.abs(self.points).max(initial=0))
+
+    def to(self, new):
+        """Where points are in the new one, and how far each of them has moved."""
+        if len(self.points) == len(new.points) and np.array_equal(self.corners, new.corners):
+            return new.points, np.linalg.norm(new.points - self.points, axis=1)
+        mesh, faces = self.mesh(), bmesh.new()  # its points are others now, so it's the way from the new surface to the old one, at some of them
+        faces.from_mesh(mesh)
+        tree = BVHTree.FromBMesh(faces)
+        faces.free()
+        bpy.data.meshes.remove(mesh)
+        at = new.points[:: max(1, len(new.points) // 20000)]
+        return at, np.array([tree.find_nearest(place)[3] or 0 for place in at.tolist()])
+
+
+@dataclasses.dataclass(eq=False)
+class Version:
+    """How everything that shows was at one time, mesh by mesh, or only some of it, and then the rest counts as it is now."""
+
+    name: str
+    parts: dict
+    all: bool = True
+
+    def other(self, now):
+        """The meshes that aren't the same now, and those that came or went."""
+        names = {**self.parts, **(now.parts if self.all else {})}
+        return [name for name in names if not (name in self.parts and name in now.parts and self.parts[name].same(now.parts[name]))]
+
+    def to(self, now):
+        """Where and how far things moved until they were as they are now, or None where all is the same."""
+        import measure
+
+        found, new, gone = [], [], []
+        for name in self.other(now):
+            was, is_ = self.parts.get(name), now.parts.get(name)
+            if was and is_:
+                at, far = was.to(is_)
+                if far.max() < 5e-5 * np.ptp(is_.points, axis=0).max():  # nobody would see that, and a mesh cut finer is off by as much
+                    continue
+            else:  # all of it counts
+                (gone if was else new).append(name)
+                at = (was or is_).points
+                far = np.full(len(at), np.ptp(at, axis=0).max())
+            found.append((name, at, far))
+        if not found:
+            return None
+        name, at, far = max(found, key=lambda one: one[2].max())
+        spot, most = at[far.argmax()], float(far.max())
+        everything, ways = np.concatenate([one[1] for one in found]), np.concatenate([one[2] for one in found])
+        size = float(np.ptp(everything, axis=0).max())
+        spots = everything[ways > most * 0.1]
+        away = np.linalg.norm(spots - spot, axis=1)
+        steps = np.sort(away)
+        gaps = np.flatnonzero(steps[1:] > 1.6 * steps[:-1] + 0.02 * size)
+        reach = float(steps[gaps[0]] if len(gaps) else steps[-1])  # as far as it goes on without a gap, so that the other side of something mirrored counts by itself
+        low, high = spots[away <= reach].min(0), spots[away <= reach].max(0)
+        length = lambda value: measure.length(float(value) * measure.unit())  # noqa: E731
+        fine = max(0, 3 - math.floor(math.log10(size)))
+        place = lambda spot: "(" + ", ".join(f"{round(float(v), fine) + 0:g}" for v in spot) + ")"  # noqa: E731
+        some = lambda names: ", ".join(names[:6]) + f" and {len(names) - 6} more" * (len(names) > 6)  # noqa: E731
+        before, said = self.name == "before", []
+        if name not in new + gone:
+            stretch = float(np.linalg.norm(high - low))
+            words = f"{'since the last look' if before else f'against {self.name}'} {name if len(now.parts) > 1 else 'it'} {'moved' if before else 'differs'} by up to {length(most)}, most at {place(spot)}"
+            said.append(words + f", over a stretch of {length(stretch)}" * (stretch > size / 1000))
+            rest = (far > most * 0.1) & (np.linalg.norm(at - spot, axis=1) > reach)
+            if rest.any():
+                there = np.flatnonzero(rest)[far[rest].argmax()]
+                said.append(f"apart from that by up to {length(far[there])} at {place(at[there])}")
+        if others := [f"{one} by up to {length(ways.max())} at {place(spots[ways.argmax()])}" for one, spots, ways in found if one not in [name, *new, *gone]]:
+            said.append(f"{'also moved' if said else 'moved'}: {some(others)}")
+        if new:
+            said.append(f"{'new since the last look' if before else f'not there in {self.name}'}: {some(new)}")
+        if gone:
+            said.append(f"{'gone or hidden since the last look' if before else f'only in {self.name}'}: {some(gone)}")
+        return {"middle": (low + high) / 2, "most at": spot, "tall": float(np.clip(np.linalg.norm(high - low) * 1.6, size * 0.06, size * 1.1)), "said": ". ".join(said)}
+
+
 HELD = {}  # whatever is being sculpted, so that it can be taken up again in the next call
+SEEN = {}  # whichever mesh is worked on: how everything was when the first one was taken up and at the last look, how it was before the last change and what that was, and how many pictures there are
 
 
 @bpy.app.handlers.persistent
 def _another_file(*_):
     HELD.clear()
+    SEEN.clear()
 
 
 bpy.app.handlers.load_post.append(_another_file)
@@ -127,6 +243,8 @@ class Clay:
     def __init__(self, thing, mirror, held=None):
         self.name, self.mirror, self.views, self.tiles, self.brush, self.steps, self.looks = thing.name, mirror, [(0, 0)], [], None, 0, 0
         self.file, self.own, self.named = (held.file, held.own, held.named) if held else (None, {}, None)  # what sight.py wrote, the references that were named one by one, and its card
+        self.worked = None  # from where the last stroke was made
+        self.named_best, self.other, self.carded = (held.named_best, held.other, held.carded) if held else ("card", None, None)  # what to hold it against
         self.apart = held.apart if held else set()  # the references it never lies over
         self.unseen, self.said, self.hidden = None, None, []  # the sides nobody has looked at since the last stroke, and the card and the hidden meshes as they were last told
         self.area = held.area if held else None
@@ -157,6 +275,9 @@ class Clay:
         look.background_type, look.background_color = "VIEWPORT", BEHIND
         self.light()
         self.points = self.read()
+        with self.settled():
+            if "start" not in SEEN:
+                SEEN["start"] = SEEN["last"] = self.state()
 
     @property
     def thing(self):
@@ -311,111 +432,298 @@ class Clay:
         _, _, region, space = self.window()
         return view3d_utils.location_3d_to_region_2d(region, space.region_3d, Vector(place))
 
-    def look(self, path, *views, at=None, tall=None, alone=False, over=None, inside=None):
-        """A picture of all these views, or of the same as last time, each beside the reference from there and once more in red and blue, unless the clay is to be alone. over: how strongly the clay
-        lies over its reference in one more picture, from 0 to 1. One or two views have that anyway. inside: True, or the names of hidden meshes, to see them through the clay."""
+    @contextlib.contextmanager
+    def settled(self):
+        """Multires strokes are in the mesh only outside sculpt mode, so that's left meanwhile."""
+        thing = self.thing
+        change = next((change for change in thing.modifiers if change.type == "MULTIRES"), None) if thing.mode == "SCULPT" else None
+        if not change:
+            yield
+            return
+        name, levels, change.levels = change.name, change.levels, change.sculpt_levels
+        with self.here():
+            bpy.ops.object.mode_set(mode="OBJECT")
+        try:
+            yield
+        finally:
+            with self.here():
+                bpy.ops.object.mode_set(mode="SCULPT")
+            self.thing.modifiers[name].levels = levels
+
+    def look(self, *views, **how):
+        """look(path=None, *views, at=None, tall=None, alone=False, over=None, relief=None, inside=None, wide=1568)
+
+        A picture of all these views, each with the reference from there and with how it was before the last change. Without any it goes close to what changed, from where it was worked on and from farther
+        round, or shows the same views as last time if nothing ever has. Whatever against() named stands beside them. Without a path it's a new file each time.
+        relief: once more in red and blue. One or two views where nothing changed have that anyway. over: how strongly the clay lies over its reference in one more, from 0 to 1.
+        inside: True, or the names of hidden meshes, to see them through the clay. alone: nothing but the clay. wide: how many pixels the picture may have across."""
+        if HELD.get(self.name) is not self or self.name not in bpy.data.objects or self.thing.mode not in ("SCULPT", "OBJECT"):
+            self.ready()
+        with self.settled():
+            return self.photograph(*views, **how)
+
+    def photograph(self, path=None, *views, at=None, tall=None, alone=False, over=None, relief=None, inside=None, wide=WIDE):
         import picture
         from views import SIDES
 
-        self.ready()
+        self.points, (seen, gone) = self.read(), self.references()
+        if path is not None and (not isinstance(path, str) or path in seen):
+            path, views = None, (path, *views)
         if len(views) > MOST:
             raise ValueError(f"{len(views)} views are too many for one picture. Take {MOST} at most")
-        if views or at or tall:
+        close, now, plain = [], self.state(), not (views or at is not None or tall)
+        fresh = not alone and SEEN["last"].to(now)
+        if fresh:
+            SEEN.update(was=SEEN["last"], moved=fresh)
+        moved = None if alone else SEEN.get("moved")  # until something changes again, so that it can be seen from other sides and in other ways too
+        if not plain:
             self.views, self.framed = list(views) or self.views, (at, tall)
         at, tall = getattr(self, "framed", (None, None))
         self.clear()
-        self.points, (seen, gone) = self.read(), self.references()
-        path = _free(path, [eye.art for eye in seen.values()])
+        SEEN["pictures"] = SEEN.get("pictures", 0) + (path is None)
+        path = _free(path or os.path.join(bpy.app.tempdir, f"look-{SEEN['pictures']:03}.png"), [eye.art for eye in seen.values()])
         hidden, larger = self.within()
         within = hidden if inside is True else [inside] if isinstance(inside, str) else list(inside or [])
         if inside and not within:
             raise ValueError(f"no hidden mesh lies inside {self.name}")
         if wrong := [name for name in within if getattr(bpy.data.objects.get(name), "type", None) != "MESH" or name == self.name]:
             raise ValueError(f"no other mesh is called {', '.join(wrong)}")
-        tiles, shots, ways = [], [], []
+        asked = []
         for view in self.views:
             if isinstance(view, str) and view not in seen:
                 raise ValueError(f"no reference is called {view}, only {', '.join(seen) or 'those that like() is told of, and there are none'}")
-            axes = _upright(seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float))) if isinstance(view, str) else _facing(view)
-            ways.append(axes[2])
             own = self.own.get(view, {}) if isinstance(view, str) and at is None and tall is None else {}
-            middle, high, wide = self.turn(axes, own.get("at", at), own.get("tall", tall))
-            shot, like, said, off, deep = [self.shot()], None, None, 0, None if alone else self.deep()
+            axes = _upright(seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float))) if isinstance(view, str) else _facing(view)
+            asked.append((view, view if isinstance(view, str) else "{:g}, {:g}".format(*view), axes, own.get("at", at), own.get("tall", tall)))
+        if moved:
+            worked = self.worked if self.worked is not None else self.open([asked[0][2], *(_facing(way) for way in AROUND)], moved["most at"], moved["tall"])
+            close = [(None, "where it changed", worked, moved["middle"], moved["tall"])]
+            if plain:  # nobody asked for anything else, so it's seen once more from where its height shows
+                close.append((None, "the same place from farther round", self.beyond(worked, moved["most at"], moved["tall"]), moved["middle"], moved["tall"]))
+                asked = []
+            asked = close * bool(plain or fresh) + asked
+        whereabouts = self.whereabouts(close[0][2], moved) if moved and seen else None
+        relief = not alone and (relief if relief is not None else not moved and len(asked) <= 2)
+        best = None if alone else self.best()
+        old = [kept for kept in (best, SEEN["was"] if moved else None) if kept and kept.other(now)]
+        old = old[1:] if len(old) == 2 and not old[0].other(old[1]) else old
+        tiles, ways = [], []
+        for view, words, axes, spot, high in asked:
+            ways.append(axes[2])
+            middle, high, broad = self.turn(axes, spot, high)
+            shot, like, said, off, deep = self.shot(), None, None, 0, None if alone else self.deep()
             if not alone:
-                like, off, said = _nearest({view: seen[view]} if isinstance(view, str) else seen, axes, middle, high, wide) if seen else (None, 0, "no reference yet. like() takes one")
+                like, off, said = _nearest({view: seen[view]} if isinstance(view, str) else seen, axes, middle, high, broad) if seen else (None, 0, "no reference yet. like() takes one")
                 if like and self.own.get(like[0], {"tall": 0})["tall"] is None and self.others():
                     said += ", as large as all meshes that show are together"
-            if within:
-                shot.append(self.through(within, shot[0]))
-            tiles.append(dict(deep=deep, off=off, view=view, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high, share=wide * shot[0].shape[0] / high / shot[0].shape[1], boxes=[]))
-            shots.append(shot)
+            olds = []
+            for kept in old:
+                with self.instead(kept, now):
+                    olds.append(self.shot())
+            through = self.through(within, shot) if within else None
+            tiles.append(dict(deep=deep, off=off, view=view, words=words, shot=shot, olds=olds, through=through, axes=axes, eye=self.eye(), said=said, like=like, middle=middle, tall=high,
+                              share=broad * shot.shape[0] / high / shot.shape[1], boxes=[]))
         share = min(1, max(tile["share"] for tile in tiles))  # nothing stands to the sides of that, so it's left out
-        tall, whole = shots[0][0].shape[:2]
+        tall, whole = tiles[0]["shot"].shape[:2]
         cut = max(1, round(whole * share))
         lead = any(tile["like"] for tile in tiles)  # room for a reference in front of the clay
-        over = over if over is not None else THROUGH if len(tiles) <= 2 else 0
+        over = over if over is not None else 0 if moved or len(tiles) > 2 else THROUGH
         over = over * any(tile["like"] and tile["like"][0] not in self.apart and tile["off"] <= SAME for tile in tiles)
-        group = lead + (not alone) + len(shots[0]) + (over > 0)
+        group = lead + len(old) + 1 + relief + bool(within) + (over > 0)
+        room = HIGH * (1 if len(tiles) <= 2 else 2) * wide / WIDE
         # Either several views in one row, or one view on several rows, whichever makes them largest.
         layouts = [(group * many, math.ceil(len(tiles) / many), many) for many in range(1, len(tiles) + 1)] + [(many, len(tiles) * math.ceil(group / many), 0) for many in range(2, group)]
-        across, down, abreast = max(layouts, key=lambda one: min(WIDE / one[0] / cut, HIGH / one[1] / tall))
-        wide = min(cut, WIDE // across)
-        wide = max(1, round(wide * min(1, HIGH / (down * tall * wide / cut))))
-        high = max(1, round(tall * wide / cut))
+        across, down, abreast = max(layouts, key=lambda one: min(wide / one[0] / cut, room / one[1] / tall))
+        size = min(cut, (wide + 4) / across - 4, room / down * cut / tall)
+        wide, high = max(1, int(size)), max(1, round(tall * size / cut))
         self.unseen = [side for side in (SIDES if self.unseen is None else self.unseen) if all(SIDES[side] @ way < math.cos(math.radians(ROUND)) for way in ways)]
-        said = {} if alone else self.says(seen, tiles, hidden if not within else [])
+        said = {} if alone else self.says(seen, tiles, hidden if not within else [], fresh)
         broad = across * (wide + 4) - 4
         line = max(LINE, broad // 60)
         top = picture.banner("\n".join(said.values()), broad) if said else np.zeros((0, broad, 4), np.float32)
         sheet = np.zeros((len(top) + down * (high + line + 4) - 4, broad, 4), np.float32)
         sheet[..., 3] = 1
         sheet[: len(top)] = top
-        for i, (tile, shot) in enumerate(zip(tiles, shots)):
-            tile["share"] = cut / whole
-            rows = [_small(one[:, (whole - cut) // 2 :][:, :cut], wide, high) for one in shot]
-            names = [tile["view"] if isinstance(tile["view"], str) else "{:g}, {:g}".format(*tile["view"])]
-            names += ["red stands out, blue lies back"] * (not alone) + ["what's inside"] * bool(within)
-            if not alone:
-                rows.insert(1, _relief(tile["deep"], (whole - cut) // 2, cut, tile["tall"], wide, high))
+        left = (whole - cut) // 2
+        for i, tile in enumerate(tiles):
+            tile["share"], like = cut / whole, tile["like"]
+            shown = lambda one: _small(one[:, left:][:, :cut], wide, high)  # noqa: E731
+            clay = shown(tile["shot"])
+            cells = []
             if lead:
-                rows.insert(0, _shown(tile["like"][1], tile["axes"], tile["middle"], tile["tall"], wide, high) if tile["like"] else None)
-                names.insert(0, f"reference: {tile['like'][0]}{', %.0f degrees from there' % tile['off'] if tile['off'] >= 1 else ''}" if tile["like"] else "no reference from here")
+                art = _shown(like[1], tile["axes"], tile["middle"], tile["tall"], wide, high) if like else None
+                words = f"reference: {like[0]}{', %.0f degrees from there' % tile['off'] if tile['off'] >= 1 else ''}" if like else "no reference from here"
+                if not like and i < len(close):
+                    words, art = "no reference from here, so this is where it lies", _within(*whereabouts, wide, high)
+                cells.append((words, art, False))
+            cells += [(kept.name, shown(one), False) for kept, one in zip(old, tile["olds"])]
+            cells.append((f"now, {tile['words']}" if old else tile["words"], clay, True))
+            if relief:
+                cells.append(("red stands out, blue lies back", _relief(tile["deep"], left, cut, tile["tall"], wide, high), True))
+            if within:
+                cells.append(("what's inside", shown(tile["through"]), True))
             if over:
-                rows.append(_through(rows[0], rows[1], over, _lines(tile["deep"], (whole - cut) // 2, cut, tile["tall"], wide, high)) if (fits := tile["like"] and tile["like"][0] not in self.apart and tile["off"] <= SAME) else None)
-                names.append("the clay over the reference, its lines in blue" if fits else "not over each other, taken from elsewhere" if tile["like"] and tile["off"] > SAME else "")
-            for k, (one, name) in enumerate(zip(rows, names)):
+                fits = like and like[0] not in self.apart and tile["off"] <= SAME
+                laid = _through(art, clay, over, _lines(tile["deep"], left, cut, tile["tall"], wide, high)) if fits else None
+                cells.append(("the clay over the reference, its lines in blue" if fits else "not over each other, taken from elsewhere" if like and tile["off"] > SAME else "", laid, True))
+            for k, (words, one, ours) in enumerate(cells):
                 row, column = (i // abreast, i % abreast * group + k) if abreast else (i * math.ceil(group / across) + k // across, k % across)
-                down, along = len(top) + row * (high + line + 4), column * (wide + 4)
-                sheet[down:, along:][:line, :wide] = picture.caption(name, wide, line)
+                y, x = len(top) + row * (high + line + 4), column * (wide + 4)
+                sheet[y:, x:][:line, :wide] = picture.caption(words, wide, line)
                 if one is not None:
-                    sheet[down + line :, along:][:high, :wide] = one
-                if one is not None and k >= lead:
-                    tile["boxes"].append((along, down + line, wide, high))
+                    sheet[y + line :, x:][:high, :wide] = one
+                    if ours:
+                        tile["boxes"].append((x, y + line, wide, high))
         _write(sheet, path)
         for tile in tiles:
-            del tile["deep"]
-        self.tiles = tiles
-        told = {"picture": path, "size": [sheet.shape[1], sheet.shape[0]], "views": [tile["view"] if isinstance(tile["view"], str) else list(tile["view"]) for tile in tiles], "points": len(self.points) if self.points is not None else None}
+            for name in ("deep", "shot", "olds", "through"):
+                del tile[name]
+        self.tiles, self.worked = tiles, None if fresh else self.worked
+        if not alone:
+            SEEN["last"] = now
+        told = {"picture": path, "size": [sheet.shape[1], sheet.shape[0]], "views": [tile["words"] if not tile["view"] else tile["view"] if isinstance(tile["view"], str) else list(tile["view"]) for tile in tiles],
+                "points": len(self.points) if self.points is not None else None}
         if not bpy.context.window and any(getattr(self.window()[3], name, False) for name in SHOWN):
             told["note"] = "Blender's own panels lie over the clay, because this call also opened the file. In the next one they're gone"
-        if alone:
-            return told
         if within:
             told["inside"] = {name: colour for name, colour in zip(within, itertools.cycle(INSIDE))}
             if inside is True and larger:
                 told["not shown"] = f"{', '.join(larger[:6])}, hidden as well and much larger than {self.name}. inside=[\"NAME\"] shows them"
+        print("picture: " + path)  # most live connections hand on what's printed, also when whoever called picks only some of the answer
         for words in said.values():
-            print(words)  # most live connections hand on what's printed, also when whoever called picks only some of the answer
-        return dict(told, beside=[tile["said"] for tile in tiles] + gone, **self.card(), **said)
+            print(words)
+        return told if alone else dict(told, beside=[tile["said"] for tile in tiles] + gone, **self.card(), **said)
 
-    def says(self, seen, tiles, hidden):
-        """What follows from this look, with the call for it, and nothing where nothing does. What would always read the same comes with the first look and then with every eighth."""
+    # How it was before
+
+    def state(self):
+        """Everything that shows as it is now, to be shown again later."""
+        graph, parts = bpy.context.evaluated_depsgraph_get(), {}
+        for ob in (self.thing, *self.others()):
+            if ob.name == self.name and self.points is not None and not any(change.show_viewport for change in ob.modifiers):
+                parts[ob.name] = Kept(self.points, *self.faces(), _flat(ob.data))
+            else:
+                parts[ob.name] = _kept(ob.evaluated_get(graph))
+        return Version("before", {name: kept for name, kept in parts.items() if len(kept.points)})
+
+    def against(self, what="start", name=None):
+        """Which version stands beside what's there in every look from now on: a .blend, with the mesh in it if that isn't called the same, another mesh in this file, "start" for how everything was
+        when something was first taken up here, or None for no other. The next look() shows where the two differ. Unless somebody says, it's the one that the card calls the best so far."""
+        self.other = self.fetch(what, name) if what not in ("start", None) else None
+        self.named_best = what
+        SEEN["last"] = self.best() or SEEN["last"]  # so that the next look goes to where the two differ
+
+    def fetch(self, what, name=None):
+        """The version that a file holds, of the clay and of whatever else shows here and is called the same there, or another mesh here."""
+        if what in bpy.data.objects:
+            return Version(what, {self.name: _kept(bpy.data.objects[what].evaluated_get(bpy.context.evaluated_depsgraph_get()))}, all=False)
+        path = os.path.abspath(bpy.path.abspath(what))
+        if not os.path.isfile(path) or not path.endswith(".blend"):
+            raise ValueError(f"{what} is neither a mesh in this file nor a .blend that's there")
+        if bpy.data.filepath and os.path.samefile(path, bpy.data.filepath):
+            return dataclasses.replace(SEEN["start"], name=os.path.basename(path))
+        name = name or self.name
+        with bpy.data.libraries.load(path, link=True) as (there, here):
+            if name not in there.objects:
+                raise ValueError(f"no {name} in {os.path.basename(path)}, only {', '.join(there.objects)[:300]}. against(PATH, NAME) takes another")
+            here.objects = [name, *(ob.name for ob in self.others() if ob.name in there.objects and ob.name != name)]
+        obs, library = here.objects, here.objects[0].library
+        top, layer = self.window()[0].scene.collection, self.window()[0].view_layer
+        try:
+            if obs[0].type != "MESH":
+                raise ValueError(f"{name} in {os.path.basename(path)} isn't a mesh")
+            for ob in obs:
+                top.objects.link(ob)
+            layer.update()  # only then do they stand where their parents put them
+            graph = bpy.context.evaluated_depsgraph_get()
+            parts = {self.name if ob == obs[0] else ob.name: _kept(ob.evaluated_get(graph)) for ob in obs if ob.type == "MESH"}
+            for ob in obs:
+                top.objects.unlink(ob)
+        finally:
+            bpy.data.libraries.remove(library)
+        return Version(os.path.basename(path), {name: kept for name, kept in parts.items() if len(kept.points)})
+
+    def best(self):
+        """The version to hold the clay against: what against() named, or else what its card calls the best so far."""
+        import card
+
+        if self.named_best == "start":
+            return dataclasses.replace(SEEN["start"], name="the start")
+        if self.named_best != "card":
+            return self.other
+        file = card.best(bpy.data.filepath, self.named) if self.named or bpy.data.filepath else None
+        if file and self.carded != (key := (file, os.path.getmtime(file))):
+            self.carded = key
+            try:
+                self.other = dataclasses.replace(self.fetch(file), name="best so far: " + os.path.basename(file))
+            except (ValueError, OSError, RuntimeError):  # it can hold something else, and nobody asked for it here
+                self.other = None
+        return self.other if file else None
+
+    @contextlib.contextmanager
+    def instead(self, kept, now):
+        """Shows everything that's different now the way it was in an earlier version."""
+        window = self.window()[0]
+        top, layer = window.scene.collection, window.view_layer
+        picked = [ob.name for ob in layer.objects if ob.select_get()]
+        names, meshes = kept.other(now), []
+        for name in names:
+            if name in now.parts:
+                layer.objects[name].hide_set(True)
+            if name in kept.parts:
+                meshes.append(kept.parts[name].mesh())
+                top.objects.link(bpy.data.objects.new("before", meshes[-1]))
+        self.redraw()
+        try:
+            yield
+        finally:
+            for mesh in meshes:
+                bpy.data.meshes.remove(mesh)  # and what shows it goes with it
+            for name in names:
+                if name in now.parts:
+                    layer.objects[name].hide_set(False)
+                    layer.objects[name].select_set(name in picked)
+            self.redraw()
+
+    def whereabouts(self, axes, moved):
+        """Everything with a frame around the place that changed, and how many dots of its width that needs."""
+        whole = np.concatenate([np.array([ob.matrix_world @ Vector(corner) for ob in (self.thing, *self.others()) for corner in ob.bound_box]), [moved["middle"] + moved["tall"] / 2 * way * sign for way in axes for sign in (1, -1)]]) @ axes.T
+        region = self.window()[2]
+        (across, up, _), middle = np.ptp(whole, axis=0) * 1.1, (whole.min(0) + whole.max(0)) / 2 @ axes
+        middle, high, _ = self.turn(axes, middle, max(up, across * region.height / region.width))
+        shot = self.shot()
+        tall, wide = shot.shape[:2]
+        x, y = (moved["middle"] - middle) @ axes[0] / high * tall + wide / 2, tall / 2 - (moved["middle"] - middle) @ axes[1] / high * tall
+        half, line = moved["tall"] / high * tall / 2, max(2, tall // 120)
+        box = np.zeros((tall, wide), bool)
+        for grow, on in (line, True), (0, False):
+            top, left = max(0, int(y - half - grow)), max(0, int(x - half - grow))
+            box[top : max(0, int(y + half + grow)), left : max(0, int(x + half + grow))] = on
+        shot[box] = 0.1, 0.75, 1, 1
+        return shot, math.ceil(across / high * tall)
+
+    def open(self, ways, spot, tall):
+        """The first of these ways to look at a place from where nothing hides it, or else the first of all."""
+        window = self.window()[0]
+        graph = window.view_layer.depsgraph
+        clear = lambda way: not window.scene.ray_cast(graph, Vector(np.array(spot) + way[2] * tall / 50), Vector(way[2]))[0]  # noqa: E731
+        return next((way for way in ways if clear(way)), ways[0])
+
+    def beyond(self, axes, spot, tall):
+        """Another way to look at a place, from far enough round to tell how high it stands."""
+        round_, up = math.degrees(math.atan2(axes[2][0], -axes[2][1])), math.degrees(math.asin(np.clip(axes[2][2], -1, 1)))
+        return self.open([_facing((round_ + turn, up)) for turn in (60, -60)] + [_facing((round_, up + rise)) for rise in (55, -55) if abs(up + rise) <= 90], spot, tall)
+
+    def says(self, seen, tiles, hidden, moved):
+        """What's new in this look and could change what its maker does, and nothing where nothing is. What would always read the same comes with the first look and then with every eighth."""
         self.looks += 1
         first, said = self.looks % 8 == 1, {}
+        if moved:
+            said["changed"] = moved["said"]
         said["next"] = self.next(seen, tiles, first)
         if hidden and (first or hidden != self.hidden):
             view = json.dumps(self.views[0]).replace("[", "(").replace("]", ")")
-            said["hidden inside it"] = f"{', '.join(hidden[:6])}{' and more' * (len(hidden) > 6)} lies hidden inside the clay. To see where: clay.look(FILE, {view}, inside=True)"
+            said["hidden inside it"] = f"{', '.join(hidden[:6])}{' and more' * (len(hidden) > 6)} lies hidden inside the clay. To see where: clay.look({view}, inside=True)"
         self.hidden = hidden
         return {name: words for name, words in said.items() if words}
 
@@ -425,12 +733,12 @@ class Clay:
 
         if not seen:
             return 'there\'s nothing here to compare it with but your memory. clay.like("PICTURE", (0, 0)) adds what it should look like, with the side that shows'
-        if self.unseen and self.steps:
+        if first and self.unseen and self.steps:
             views = ", ".join(str((round(math.degrees(math.atan2(x, 0.0 - y))), round(math.degrees(math.asin(z))))) for x, y, z in (SIDES[side] for side in self.unseen[:4]))
-            return f"nobody has looked from these sides since the last stroke: clay.look(FILE, {views})"
+            return f"nobody has looked from these sides since the last stroke: clay.look({views})"
         if not any(tile["like"] for tile in tiles):
             if others := [json.dumps(name) for name in seen if name not in self.views][:2]:
-                return f"no reference was taken from about here. These are where some were: clay.look(FILE, {', '.join(others)})"
+                return f"no reference was taken from about here. These are where some were: clay.look({', '.join(others)})"
             return 'no reference shows this place. clay.like("PICTURE", (0, 0), at=(x, y, z), tall=.05) adds one, with the side it shows, what lies in its middle and how much it shows from top to bottom'
         if first:
             return "worth comparing here: forms in grey and in red and blue, and outlines and places where the clay lies on top. The largest difference is usually worth the next stroke"
@@ -601,7 +909,7 @@ class Clay:
                 bpy.ops.sculpt.brush_stroke("EXEC_DEFAULT", stroke=stroke, mode="INVERT" if invert else "NORMAL", override_location=True)
                 bpy.ops.ed.undo_push(message=brush)
             self.steps += 1
-            self.unseen = None
+            self.unseen, self.worked = None, axes
         finally:
             for name, value in kept.items():
                 setattr(tool, name, value)
@@ -628,7 +936,8 @@ class Clay:
         flat = (self.points - start) @ axes.T
         off = np.hypot(flat[:, 0], flat[:, 1])
         near = np.flatnonzero(off <= wide * 0.15)
-        if not len(near) and (place := self.struck(start, axes)) is not None:  # in the middle of a large face
+        place = self.struck(start, axes)  # Blender may still have that from before the last strokes, so it only counts where the points don't say it better
+        if place is not None and (not len(near) or (place - start) @ axes[2] > flat[near, 2].max() + wide / 4):  # in the middle of a large face
             return place, (0, 0)
         if not len(near) and (nearest := float(off.min(initial=math.inf))) < wide / 2:
             near = np.flatnonzero(off <= nearest * 1.01)
@@ -756,6 +1065,23 @@ class Clay:
         eye.view_matrix = matrix
 
 
+def _kept(ob):
+    """How a mesh is now, where it stands in the scene."""
+    mesh, place = ob.data, np.array(ob.matrix_world)
+    points, corners, begin = np.empty(len(mesh.vertices) * 3, np.float32), np.empty(len(mesh.loops), np.int32), np.empty(len(mesh.polygons), np.int32)
+    mesh.vertices.foreach_get("co", points)
+    mesh.loops.foreach_get("vertex_index", corners)
+    mesh.polygons.foreach_get("loop_start", begin)
+    return Kept((points.reshape(-1, 3) @ place[:3, :3].T + place[:3, 3]).astype(np.float32), corners, begin, _flat(mesh))
+
+
+def _flat(mesh):
+    """Which faces of a mesh are shaded flat, or None for none."""
+    smooth = np.empty(len(mesh.polygons), bool)
+    mesh.polygons.foreach_get("use_smooth", smooth)
+    return None if smooth.all() else ~smooth
+
+
 def _plain(value):
     return value if isinstance(value, (str, int, float, bool)) or value is None else tuple(value)
 
@@ -867,6 +1193,19 @@ def _free(path, read):
     if os.path.islink(path) or os.path.isfile(path) and any(os.path.samefile(path, other) for other in read):
         raise ValueError(f"{path} is {'a link' if os.path.islink(path) else 'a reference'}, and it stays as it is. Give the picture another name")
     return path
+
+
+def _within(rows, needed, wide, high):
+    """Rows of colour as large as they fit into these, with at least as much of their width as is needed."""
+    left = max(0, rows.shape[1] - max(needed, round(rows.shape[0] * wide / high))) // 2
+    rows = rows[:, left : rows.shape[1] - left]
+    share = min(wide / rows.shape[1], high / rows.shape[0])
+    rows = _small(rows, max(1, round(rows.shape[1] * share)), max(1, round(rows.shape[0] * share)))
+    sheet = np.zeros((high, wide, 4), np.float32)
+    sheet[..., 3] = 1
+    top, left = (high - rows.shape[0]) // 2, (wide - rows.shape[1]) // 2
+    sheet[top:, left:][: rows.shape[0], : rows.shape[1]] = rows
+    return sheet
 
 
 def _small(rows, wide, high):

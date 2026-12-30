@@ -52,6 +52,18 @@ def told(model, named=None):
     return said
 
 
+def best(model, named=None):
+    """The file that its card calls the best so far, or None where it names none that's there."""
+    if not (card := beside(model, named)):
+        return None
+    line = next((line for line in text(card).splitlines() if re.match(r"[\s*#|_-]*best so far\b", line, re.IGNORECASE)), "")
+    for file in re.findall(r"[^\s,;:|`'\"*]+\.blend\b", line):
+        for folder in (card.parent, Path(model).absolute().parent, card.parent.parent):
+            if (folder / file).is_file():
+                return str(folder / file)
+    return None
+
+
 def short(line):
     return line if len(line) <= LONGEST else line[:LONGEST].rsplit(" ", 1)[0] + " …"
 

@@ -60,26 +60,26 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 
 ## Sculpting
 
-`scripts/hands.py` is loaded into an open Blender that has a window, a virtual one too, through whatever runs Python there. It photographs the 3D view, from as many sides as you like on one picture, and a stroke goes through places in that picture. Every side comes in a soft light, and once more in red where the clay stands out from what's around it and blue where it lies back, which shows ridges and broad, shallow bumps that a light hides. Beside them lies the reference that was taken from there, the same place equally large:
+`scripts/hands.py` is loaded into an open Blender that has a window, a virtual one too. It photographs the 3D view, from as many sides as you like on one picture, each beside the reference that was taken from there, the same place equally large:
 
 ```python
-import sys; sys.path.insert(0, "THE FOLDER OF THE SCRIPTS")
-import hands
 clay = hands.on("Boot")
 clay.like("/work/heel.jpg", (180, 10), at=(0, .1, .03), tall=.07)
-result = clay.look("/work/01.png", (0, 0), (90, 0), (35, 25), "heel")
+clay.look((0, 0), (90, 0), (35, 25), "heel")
 ```
 
-Open that picture. The next call works on places you saw in it and takes a new one, from another side too:
+Strokes go through places in that picture. `clay.look()` without any view then goes to what changed, and shows it before and now from the eye you worked from, and once more from farther round. It does that for any change, whether a stroke, code or an undo made it, on this mesh or on any other that shows:
 
 ```python
-import hands
-clay = hands.on("Boot")
-did = clay.strokes([("Grab", [(420, 310), (455, 300)], .02), ("Clay Strips", [(610, 220), (640, 250)], .008)])
-result = {"strokes": did, **clay.look("/work/02.png", (90, 0), (0, 0))}
+clay.strokes([("Grab", [(420, 310), (455, 300)], .02), ("Clay Strips", [(610, 220), (640, 250)], .008)])
+clay.look()
 ```
 
-It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. With one or two sides, one picture has the clay on top of its reference, see-through, and `over=.7` makes it stronger. Meshes that lie hidden inside the clay, such as a skull, show through it with `inside=True`. A drawing that's right for forms and not for places is kept out of that with `clay.like("NAME", over=False)`. The answer says which reference it took for each side and where there's none. If something follows from what it saw, that stands on top of the picture, with the call for it. The first lines of the file say the rest. Take one or two strokes, look, and then the next. Try a brush you haven't used here yet, look at what it did, and take that back with `clay.undo()`. Once you know it, take more strokes at a time.
+**The pictures come back by themselves** through `scripts/live.py`, a server with one tool, `blender`, that runs Python in the open Blender. The words, and every picture that was written during the call, are in its answer. It speaks to the add-on of [Blender's own server](https://projects.blender.org/lab/blender_mcp), so that has to be on in the Blender, and needs nothing but Python itself. Any program that takes MCP servers starts it as `python3 THE FOLDER OF THE SCRIPTS/live.py`, with `BLENDER_MCP_PORT` for a Blender that listens elsewhere than on 9876. `hands` is loaded there already. Through anything else that runs Python in Blender, begin with `import sys; sys.path.insert(0, "THE FOLDER OF THE SCRIPTS"); import hands`, print or return what `look` gives you, and open the picture it names.
+
+**Hold it against any version.** `clay.against("start")` is how it was when you began in this file, and `clay.against("/work/v19.blend")` any file you kept, with whatever shows here and is called the same there. It stands beside what's there now from then on, and the next `clay.look()` goes to where the two differ. The file that the card calls the best so far stands there without being asked for.
+
+It finds by itself what `sight.py` measured, if that lies with the open file. Any other picture you name once, with the side it shows, the place in its middle and how much it shows from top to bottom. The answer says which reference it took for each side and where there's none. A first look has two pictures more, and later ones have them on request: `relief=True` is red where the clay stands out from what's around it and blue where it lies back, which shows ridges and broad, shallow bumps that a light hides, and `over=.4` lays the clay on top of its reference, see-through. `clay.like("NAME", over=False)` keeps a drawing out of that which is right for forms and not for places. Meshes that lie hidden inside, such as a skull, show through with `inside=True`. The first lines of the file say the rest. With a brush you haven't used here yet, it pays to look after a stroke or two and take them back with `clay.undo()`.
 
 - **Begin with dense clay.** Join the rough masses, remesh them by voxels about a third as large as the smallest form you want now, and sculpt that. Remesh again, or use `fine`, when a form needs more. Undo goes back stroke by stroke, and a copy of the file after every good round goes back further.
 - **Grab for the large forms,** Clay Strips to build up, Draw to raise and, inverted, to hollow, Crease Polish for folds, Scrape/Fill for planes, Smooth in between.
