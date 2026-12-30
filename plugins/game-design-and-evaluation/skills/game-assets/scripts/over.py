@@ -17,6 +17,7 @@ import wants
 RIM, FOLD, LINE = (1, 0.1, 0.05), (0, 0.75, 1), (1, 0.85, 0.1)  # where the model ends, where one part of it stands in front of another, and the grid
 WAYS = ("toward its left", "toward its right"), ("back", "forward"), ("up", "down")  # along X, Y and Z, for a thing that faces -Y
 ANOTHER = 25  # degrees: a picture from farther round than that shows another side
+ROUND = 50  # degrees: whatever nobody looked at from within that far round is a side that nothing shows
 SURE = 3, 2.5  # an outline that's off by less than this many pixels of the picture, or dots of ours, can still be the same one
 
 
@@ -133,6 +134,8 @@ def beside(studio, subject, args):
     except Problem as problem:
         return [], [f"{name} lies with the model, but {problem}"]
     lines[0] = f"from {name}, which lies with the model, {lines[0]}"
+    if unseen := [side for side, way in views.SIDES.items() if all(way @ view.aim(points.mean(0))[2] < math.cos(math.radians(ROUND)) for view in (seen[one] for _, one in found))]:
+        lines.append(f"no picture in {name} shows {'that place' if args.near else 'it'} from {', '.join(unseen)}")
     if len(seen) > len(chosen):
         lines.append(f"{name} has {len(seen) - len(chosen)} more: --over {args.measured} shows all of them")
     return rows, lines

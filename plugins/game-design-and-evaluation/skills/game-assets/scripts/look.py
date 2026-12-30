@@ -83,6 +83,7 @@ import tempfile
 import time
 import zlib
 
+import card
 import record
 from record import fingerprint  # noqa: F401, for whoever asks here
 from signing import sign, signed, untouched
@@ -364,6 +365,7 @@ def parse(argv):
         args.view = "there"
     plain = len(args.files) == 1 and not (args.view or args.stand or args.clip or args.facts or args.to_paint)
     args.measured = measured(Path(args.files[0])) if plain and args.beside is None else None
+    args.question = card.question(args.files[0]) if len(args.files) == 1 else None
     whole = plain and not args.near
     drawn = drawings(Path(args.files[0])) if whole else []
     args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
@@ -687,6 +689,8 @@ def main(argv):
     except KeyboardInterrupt:
         print("error: inspection interrupted", file=sys.stderr)
         return 130
+    if len(args.files) == 1 and not args.seams:
+        text += "".join(line + "\n" for line in card.told(args.files[0]))
     print(text, end="")
     return int(not (args.part or args.seams) and "NOT FINISHED" in text)
 

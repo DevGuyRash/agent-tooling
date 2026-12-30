@@ -161,7 +161,7 @@ Whoever leads puts the pieces together, looks at the whole after each one, and k
 
 ## The card
 
-The map is what everybody knows, and **the card is what somebody does.** It's a file beside the work, for the whole and for every piece that's split off. Its upper half is an order for the one question that's open now, written by whoever leads. The lower half says where the piece stands, and whoever works on it keeps that up to date from the first minute, so that anybody who comes in, or you after a long break, knows it too.
+The map is what everybody knows, and **the card is what somebody does.** It's `card.md` beside the work, for the whole and for every piece that's split off. The commands read it there, so every look comes back with what's open on it, and what only a later question asks isn't called missing. Its upper half is an order for the one question that's open now, written by whoever leads. The lower half says where the piece stands, and whoever works on it keeps that up to date from the first minute, so that anybody who comes in, or you after a long break, knows it too.
 
     postman › crane arm › hook          question 4, parts          round 7
 
@@ -215,6 +215,6 @@ A 3D program, a live connection to it if there is one, an image tool, a video to
     python3 scripts/game.py thing.blend --name Thing                a light copy for a game, checked against the original
     python3 scripts/show.py thing.glb -o thing.png                  the page to show people
 
-They also say what they think is missing, by the measure of a finished game model. Before question 9 that's often as it should be.
+They also say what they think is missing. Without a card beside the file they go by the measure of a finished game model, and before question 9 that's often as it should be.
 
 [Tools](references/tools.md) has the rest of them, and what the manuals of Blender, image tools and file formats don't tell you.

@@ -141,6 +141,13 @@ class Hands(unittest.TestCase):
     def test_what_sight_measured_is_found_with_the_file(self):
         self.assertEqual(self.told["found again"], ["front, from just there"])
 
+    def test_a_look_says_what_the_card_asks_for(self):
+        self.assertEqual(self.told["card"], [["card.md: root of a tree question 4, parts", "- to do now its ends"], ["card.md: root of a tree question 4, parts"]])
+        self.assertEqual(self.told["next card"], ["card.md: root of a tree question 5, joining"])
+
+    def test_a_look_says_which_sides_nobody_has_seen_since_the_last_stroke(self):
+        self.assertEqual(self.told["unseen"], ["from its right, behind, above, below", "from above, below", None])
+
     def test_a_reference_that_cannot_be_placed_is_refused(self):
         self.assertIn("no plain background", self.told["no ground"])
         self.assertIn("which side it shows", self.told["no side"])

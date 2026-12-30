@@ -69,6 +69,9 @@ SHOWN = "show_region_ui", "show_region_toolbar", "show_region_header", "show_reg
 SHADED = "type", "light", "studio_light", "color_type", "single_color", "show_cavity", "show_shadows", "show_xray", "use_world_space_lighting", "studiolight_rotate_z"
 
 
+ROUND = 50  # degrees: a side counts as looked at from within that far round
+
+
 HELD = {}  # whatever is being sculpted, so that it can be taken up again in the next call
 
 
@@ -104,6 +107,7 @@ class Clay:
     def __init__(self, thing, mirror, held=None):
         self.name, self.mirror, self.views, self.tiles, self.brush, self.steps = thing.name, mirror, [(0, 0)], [], None, 0
         self.file, self.own = (held.file, held.own) if held else (None, {})  # what sight.py wrote, and the references that were named one by one
+        self.unseen, self.said = None, None  # the sides nobody has looked at since the last stroke, and the card as it was last told
         area, _, space = self.window()[1:]
         look, over = space.shading, space.overlay
         self.before = [(on, name, _plain(getattr(on, name))) for on, names in ((space, SHOWN), (look, SHADED), (over, ("show_overlays",)), (bpy.context.tool_settings.sculpt, ("show_brush",)))
@@ -260,16 +264,19 @@ class Clay:
 
     def look(self, path, *views, at=None, tall=None, alone=False):
         """A picture of all these views, or of the same as last time, each beside the reference from there and in a second light, unless the clay is to be alone."""
+        from views import SIDES
+
         if views or at or tall:
             self.views, self.framed = list(views) or self.views, (at, tall)
         at, tall = getattr(self, "framed", (None, None))
         self.clear()
         self.points, seen = self.read(), self.references()
-        tiles, shots = [], []
+        tiles, shots, ways = [], [], []
         for view in self.views:
             if isinstance(view, str) and view not in seen:
                 raise ValueError(f"no reference is called {view}, only {', '.join(seen) or 'those that like() is told of, and there are none'}")
             axes = seen[view].aim(self.reach(np.eye(3))[0] if at is None else np.array(at, float)) if isinstance(view, str) else _facing(view)
+            ways.append(axes[2])
             middle, high, wide = self.turn(axes, at, tall)
             shot, like, said = [self.shot()], None, None
             if not alone:
@@ -301,7 +308,22 @@ class Clay:
         self.tiles = tiles
         _write(sheet, path)
         told = {"picture": path, "size": [sheet.shape[1], sheet.shape[0]], "views": [tile["view"] if isinstance(tile["view"], str) else list(tile["view"]) for tile in tiles], "points": len(self.points) if self.points is not None else None}
-        return told if alone else dict(told, beside=[tile["said"] for tile in tiles])
+        self.unseen = [side for side in (SIDES if self.unseen is None else self.unseen) if all(SIDES[side] @ way < math.cos(math.radians(ROUND)) for way in ways)]
+        if self.unseen and self.steps:
+            told["not looked at since the last stroke"] = "from " + ", ".join(self.unseen)
+        if alone:
+            return told
+        return dict(told, beside=[tile["said"] for tile in tiles], **self.card())
+
+    def card(self):
+        """What the card beside the open file says of the piece, in full once and then only which question is open, until somebody writes on it."""
+        import card
+
+        lines = card.told(bpy.data.filepath) if bpy.data.filepath else []
+        if not lines:
+            return {}
+        lines, self.said = (lines[:1] if lines == self.said else lines), lines
+        return {"card": lines}
 
     def eye(self):
         eye = self.window()[3].region_3d
@@ -398,6 +420,7 @@ class Clay:
                 bpy.ops.sculpt.brush_stroke("EXEC_DEFAULT", stroke=stroke, mode="INVERT" if invert else "NORMAL", override_location=True)
                 bpy.ops.ed.undo_push(message=brush)
             self.steps += 1
+            self.unseen = None
         finally:
             for name, value in kept.items():
                 setattr(tool, name, value)

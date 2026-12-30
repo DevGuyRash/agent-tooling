@@ -216,9 +216,14 @@ def work():
     bpy.ops.wm.save_as_mainfile(filepath=file)
     bpy.ops.wm.open_mainfile(filepath=file)
     clay = hands.on("Root")
+    (OUT / "card.md").write_text("root of a tree   question 4, parts\n\nto do now   its ends\n", encoding="utf-8")
+    told["card"] = [clay.look(str(OUT / "card.png"), (0, 0)).get("card") for _ in range(2)]
+    (OUT / "card.md").write_text("root of a tree   question 5, joining\n", encoding="utf-8")
     seen, pixel = front("again.png")
+    told["next card"] = seen["card"]
     told["found again"] = seen["beside"]
     told["opened again"] = clay.stroke("Draw", [pixel(0, 0)], 0.01)["moved"]
+    told["unseen"] = [clay.look(str(OUT / "seen.png"), *views).get("not looked at since the last stroke") for views in ([(0, 0), (90, 0)], [(180, 0), (-90, 10)], [(0, 90), (0, -90)])]
 
 
 def once():

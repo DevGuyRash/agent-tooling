@@ -1,0 +1,55 @@
+"""The card that lies beside a piece, as the commands read it, so that every look answers for the question that's open on it. What a card is stands in the guide. Nobody has to fill one in like a form: only
+the number of its question counts here, and the few lines that begin with the words below. Nothing here judges anything. It says again what the card says, where somebody is looking."""
+
+from pathlib import Path
+import re
+
+NAME = "card.md"
+QUESTION = re.compile(r"\bquestion[\s*_:#]*([1-9])\b|\bQ([1-9])\b", re.IGNORECASE)
+SAYS = "to do now", "seen by itself", "sent back for", "done"
+LONGEST = 300  # letters of one line of it
+
+
+def beside(model):
+    """The card of the piece a file belongs to, in the same folder or in the one around that, or None."""
+    folder = Path(model).absolute().parent
+    return next((path for path in (folder / NAME, folder.parent / NAME) if path.is_file()), None)
+
+
+def text(path):
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def question(model):
+    """The number of the question that's open for this file, or None where no card says one."""
+    found = QUESTION.search(text(card)) if (card := beside(model)) else None
+    return int(found[1] or found[2]) if found else None
+
+
+def told(model):
+    """What its card says of the piece, a line each, the first of them its title. Empty where there's none."""
+    if not (card := beside(model)):
+        return []
+    lines = [re.sub(r"\s+", " ", line.strip().strip("#*_|- ")) for line in text(card).splitlines()]
+    lines = [line for line in lines if line]
+    title = next((line for line in lines if QUESTION.search(line)), lines[0] if lines else "")
+    said = [f"{card.name}: {short(title)}"]
+    for words in SAYS:
+        if line := next((line for line in lines if re.match(re.escape(words) + r"\b", line.replace("*", ""), re.IGNORECASE)), None):
+            said.append(f"- {short(line.replace('*', ''))}")
+    behind = Path(model).stat().st_mtime - card.stat().st_mtime if Path(model).is_file() else 0
+    if behind > 600:
+        said.append(f"- it was last written {span(behind)} before this file was saved. Does it still say where the piece stands?")
+    return said
+
+
+def short(line):
+    return line if len(line) <= LONGEST else line[:LONGEST].rsplit(" ", 1)[0] + " …"
+
+
+def span(seconds):
+    minutes = round(seconds / 60)
+    return f"{minutes} minutes" if minutes < 120 else f"{round(minutes / 60)} hours" if minutes < 2880 else f"{round(minutes / 1440)} days"

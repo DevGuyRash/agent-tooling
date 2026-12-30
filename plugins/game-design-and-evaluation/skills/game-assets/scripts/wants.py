@@ -89,6 +89,9 @@ SIDES = (
 MEANT = dict(still="movement", plain="paint", pieces="fewer pieces", alone="the place around it")
 
 
+ASKED = {"PAINT": 7, "MOVEMENT": 8, "GAME FILE": 9}  # the question on the map that asks for each of these
+
+
 def typed(path):
     """A file the way somebody would type it, from the folder they're in."""
     path = os.path.abspath(path)
@@ -102,8 +105,13 @@ def scene(path):
     return scene if scene.exists() else path
 
 
-def left(todo):
-    """The verdict, first thing anyone reads. todo: what's missing, one sentence each."""
+def left(todo, question=None):
+    """The verdict, first thing anyone reads. todo: what's missing, one sentence each. question: the one that's open on the card, and then what later ones ask is only named."""
+    later = [text for text in todo if question and ASKED.get(text.split(".")[0], 0) > question]
+    todo = [text for text in todo if text not in later]
+    if later:
+        names = ", ".join(dict.fromkeys(text.split(".")[0].lower() for text in later))
+        return left(todo) + [f"for a later question than {question}, which is the open one: {names}"]
     if not todo:
         return []
     count = "1 thing" if len(todo) == 1 else f"{len(todo)} things"

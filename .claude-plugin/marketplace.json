@@ -63,7 +63,7 @@
       "name": "game-design-and-evaluation",
       "source": "./plugins/game-design-and-evaluation",
       "description": "Make anything in 3D, and show, measure and compare 3D files",
-      "version": "0.15.0"
+      "version": "0.16.0"
     }
   ]
 }

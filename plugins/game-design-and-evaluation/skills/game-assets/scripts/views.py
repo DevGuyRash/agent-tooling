@@ -29,6 +29,7 @@ def facing(azimuth, elevation):
     return np.stack([right, np.cross(ahead, right), ahead])
 
 
+SIDES = {name: np.array(way, float) for name, way in {"in front": (0, -1, 0), "its left": (1, 0, 0), "its right": (-1, 0, 0), "behind": (0, 1, 0), "above": (0, 0, 1), "below": (0, 0, -1)}.items()}
 AROUND = [facing(a, e) for e in (-15, 10, 40, 75) for a in range(0, 360, 45)]
 
 

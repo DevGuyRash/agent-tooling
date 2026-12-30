@@ -34,7 +34,7 @@ jobs:
       - name: Test what the commands work out without Blender
         working-directory: plugins/game-design-and-evaluation/tests
         run: >-
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_tools_plain test_tools_rigs.Names
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_tools_card test_tools_plain test_tools_rigs.Names
           test_tools_compare.AnyNumber test_tools_compare.WhichPage test_tools_compare.Numbers test_tools_compare.InABrowser
           test_tools_stages.Laid test_tools_stages.Asked test_tools_stages.Swept test_tools_stages.Film test_tools_stages.Alive
           test_tools_looks.Shapes test_tools_looks.Pages test_tools_worlds.Told test_tools_pieces.Told test_tools_trust.Rules test_changed
