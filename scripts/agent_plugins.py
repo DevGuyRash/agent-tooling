@@ -1036,6 +1036,21 @@ def apply_task(native: NativeClient | AntigravityClient, options: Options, task:
     action.applied = True
 
 
+def disable_failure(reason: str, client: str, plugins: Sequence[str]) -> PluginError:
+    return PluginError(f"{reason}; may still be enabled, so turn off in {client}: {', '.join(plugins)}")
+
+
+def setup_failure(exc: PluginError, options: Options, disables: Sequence[Task], report: Report) -> None:
+    if not disables:
+        raise exc
+    if isinstance(exc, Cancelled):
+        if options.dry_run:
+            raise exc
+        # Cancellation also stops the inventory and disable commands.
+        raise disable_failure(str(exc), options.client, [task.resource for task in disables]) from exc
+    report.failures.append(f"{options.client}: {exc}")  # still turn off what did install
+
+
 def turn_off(native: NativeClient | AntigravityClient, manifest: Manifest, options: Options, tasks: Sequence[Task], report: Report, admission: Callable[[], None]) -> None:
     """Turn off the plugins this run installed that start disabled, once nothing more will be installed.
 
@@ -1066,7 +1081,7 @@ def turn_off(native: NativeClient | AntigravityClient, manifest: Manifest, optio
     except PluginError as exc:
         reason = str(exc)
     if left_on:
-        raise PluginError(f"{reason}; may still be enabled, so turn off in {options.client}: {', '.join(left_on)}")
+        raise disable_failure(reason, options.client, left_on)
 
 
 def pause(seconds: float, stop: Callable[[], None]) -> None:
@@ -1208,9 +1223,7 @@ def _run_native(manifest: Manifest, native: NativeClient, options: Options, repo
                     continue
             apply_task(native, options, task, report, admission)
     except PluginError as exc:
-        if not disables:
-            raise
-        report.failures.append(f"{client}: {exc}")  # what did install must still not stay on
+        setup_failure(exc, options, disables, report)
     if options.dry_run:
         for task in disables:
             apply_task(native, options, task, report, admission)
@@ -1378,6 +1391,8 @@ def run_agents(manifest: Manifest, native: NativeClient, options: Options, codex
     report = Report()
     try:
         _run_agents(manifest, native, options, codex_home, admission, report)
+    except Cancelled as exc:
+        report.failures.append(str(exc))
     except (PluginError, agent_install.AgentInstallError, plugin_port.PluginPortError, OSError) as exc:
         report.failures.append(f"codex agents: {exc}")
     report.verified = report.succeeded() and not options.dry_run
@@ -2119,9 +2134,7 @@ class LocalRun:
                 else:
                     self.setup()
             except PluginError as exc:
-                if not self.newly_disabled():
-                    raise
-                self.report.failures.append(f"{self.options.client}: {exc}")  # what did install must still not stay on
+                setup_failure(exc, self.options, self.newly_disabled(), self.report)
             self.turn_off_new()
         if not self.options.dry_run:
             self.store.verify(self.observed)
@@ -2306,6 +2319,8 @@ class LocalRun:
     def converge(self, checkout: Checkout, path: PublishedAt, receipt: dict, clean: bool, plugin: str) -> tuple[str, dict | None] | None:
         try:
             candidate = tree_digest(self.store.payload(checkout, path, plugin.split("@")[0], self.options.timeout))
+        except Cancelled:
+            raise
         except PluginError as exc:
             self.report.failures.append(f"{self.options.client}: {plugin}: {exc}")
             return None
@@ -2662,8 +2677,12 @@ def native_environment(public_git: Path | None, home: Path) -> dict[str, str]:
 
 
 def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
+    cancellation_raised = False
+
     def stop() -> None:
+        nonlocal cancellation_raised
         if stopped():
+            cancellation_raised = True
             raise Cancelled("plugin task cancelled")
 
     home = args.home
@@ -2681,6 +2700,8 @@ def execute(args: argparse.Namespace, stopped: Callable[[], bool]) -> Report:
             stop()
 
         for client in args.client:
+            if cancellation_raised:  # the interrupted step already reported the failure
+                break
             if stopped():
                 report.failures.append("plugin task cancelled")  # what already ran stays reported
                 report.verified = False

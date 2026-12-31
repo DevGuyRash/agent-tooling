@@ -32,6 +32,9 @@ state = json.loads(state_path.read_text())
 args = sys.argv[1:]
 with open(Path(os.environ["FAKE_STATE"]) / "calls.jsonl", "a") as log:
     log.write(json.dumps([client, *args]) + "\n")
+if state.get("cancel") or state.get("cancel_after") in state["installed"]:
+    import signal
+    os.kill(os.getppid(), signal.SIGTERM)
 def save():
     state_path.write_text(json.dumps(state))
 def fail_if(key):
@@ -231,6 +234,16 @@ class NativeClientTests(unittest.TestCase):
         self.assertTrue(result.stdout, result.stderr)
         return json.loads(result.stdout)
 
+    @unittest.skipUnless(os.name == "posix", "uses SIGTERM to cancel the updater")
+    def test_cancellation_during_native_inventory_stops_before_next_client(self) -> None:
+        self.f.update_state("codex", cancel=True)
+        result = self.f.run("--client", "codex", "--client", "claude-code", "--dry-run", "--format", "json")
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        self.assertFalse(report["verified"])
+        self.assertEqual(report["failures"], ["codex: plugin task cancelled"])
+        self.assertEqual([call[0] for call in self.f.calls()], ["codex"])
+
     def test_setup_registers_installs_required_selections_and_verifies(self) -> None:
         result = self.f.run("--client", "codex", "--client", "claude-code", "--format", "json", "--profile", "mobile_dev")
         report = self.report(result)
@@ -350,6 +363,19 @@ class NativeClientTests(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, report)
                         self.assertEqual(self.enabled("claude"), {"beta@tools": False, "gamma@tools": False})
                         self.assertTrue(all(action["applied"] for action in report["actions"]), report)
+
+    @unittest.skipUnless(os.name == "posix", "uses SIGTERM to cancel the updater")
+    def test_cancelled_native_setup_reports_recovery_once(self) -> None:
+        self.f.update_state("codex", cancel_after="gamma@tools")
+        selection = {"mode": "include", "plugins": [{"name": "gamma", "default_enabled": False}, "alpha"]}
+        value = manifest(codex={**CODEX_SPEC, "selection": selection})
+        result = self.f.run("--client", "codex", "--format", "json", manifest_value=value)
+        report = self.report(result)
+        self.assertEqual(result.returncode, 1, report)
+        failure, = report["failures"]
+        self.assertRegex(failure, "plugin task cancelled.*may still be enabled.*gamma@tools")
+        self.assertTrue(self.enabled("codex")["gamma@tools"])
+        self.assertIn("gamma@tools", [a["resource"] for a in report["actions"] if a["applied"]])
 
     def test_a_later_failed_install_does_not_leave_an_earlier_plugin_on(self) -> None:
         selection = {"mode": "include", "plugins": [{"name": "gamma", "default_enabled": False}, "alpha"]}
@@ -718,6 +744,8 @@ elif arguments[:2] == ["plugin", "validate"] and arguments[3:] == ["--json"]:
     print(json.dumps(dict(named, findings=findings)))
     sys.exit(bool(findings))
 elif arguments == ["plugin", "list", "--json"]:
+    if (plugins.parent / "cancel-second-list").exists() and len(Path({log!r}).read_text().splitlines()) == 2:
+        os.kill(os.getppid(), 15)
     rows = []
     for folder in sorted(path for path in plugins.iterdir() if (path / "plugin.json").is_file()):
         manifest = json.loads((folder / "plugin.json").read_text())
@@ -896,6 +924,17 @@ class AntigravityTests(unittest.TestCase):
         self.assertTrue(any("absent from its marketplace" in failure for failure in failures), failures)
         self.assertRegex(failures[-1], "settings are read-only.*may still be enabled.*antigravity: alpha@agent-tooling")
 
+    def test_cancelled_dry_run_does_not_ask_to_disable_a_planned_plugin(self) -> None:
+        self.stand_in()
+        self.target.parent.mkdir(parents=True)
+        (self.target.parent.parent / "cancel-second-list").touch()
+        self.spec.update(marketplace="antigravity-plugins-partners", registration={"mode": "existing"},
+                         selection={"mode": "include", "plugins": [{"name": "alpha", "default_enabled": False}, "beta"]})
+        report = self.reconcile("--dry-run", code=1)
+        self.assertEqual(report["failures"], ["plugin task cancelled"])
+        self.assertEqual([a["applied"] for a in report["actions"]], [False])
+        self.assertFalse(self.target.exists())
+
     def test_a_cancelled_setup_names_the_plugin_it_left_on(self) -> None:
         self.stand_in()
         stopping = self.market / "plugins/beta"
@@ -905,8 +944,22 @@ class AntigravityTests(unittest.TestCase):
         self.publish({"name": "beta", "source": "./plugins/beta"})
         self.spec["selection"]["plugins"] = [{"name": "alpha", "default_enabled": False}, "beta"]
         failures = self.reconcile(code=1)["failures"]
-        self.assertRegex(failures[-1], "may still be enabled.*antigravity: alpha@agent-tooling")
+        failure, = failures
+        self.assertRegex(failure, "plugin task cancelled.*may still be enabled.*antigravity: alpha@agent-tooling")
         self.assertEqual(self.states(), {"alpha": True})
+
+    def test_cancelled_conversion_stops_the_update_and_keeps_the_installed_copy(self) -> None:
+        self.stand_in()
+        self.reconcile()
+        original = self.installed.read_bytes()
+        self.skill.write_text(self.skill.read_text().replace("One", "Two"))
+        (self.market / "plugins/alpha/CANCEL").touch()
+        self.commit("two")
+        report = self.reconcile("--update", code=1)
+        self.assertEqual(report["failures"], ["plugin task cancelled"])
+        self.assertFalse(report["verified"])
+        self.assertFalse(report["changed"])
+        self.assertEqual(self.installed.read_bytes(), original)
 
     def test_turning_a_plugin_off_never_reaches_another_with_its_name(self) -> None:
         self.stand_in()
@@ -1585,21 +1638,35 @@ class FailureContainmentTests(unittest.TestCase):
                 self.fail("the grandchild survived the timeout")
 
     def test_cancellation_between_clients_keeps_what_already_ran(self) -> None:
+        self.check_cancellation(owners=[], clients=["codex", "claude-code"])
+
+    @unittest.skipUnless(os.name == "posix", "Codex agent projection requires a POSIX host")
+    def test_cancellation_during_agent_projection_is_reported_once(self) -> None:
+        for clients in (["codex"], ["codex", "claude-code"]):
+            with self.subTest(clients=clients):
+                self.check_cancellation(owners=["alpha@tools"], clients=clients)
+
+    def check_cancellation(self, owners: list[str], clients: list[str]) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             fixture = Fixture(root)
+            codex_home = fixture.home / ".codex"
+            if owners:
+                codex_home.mkdir()
+                (codex_home / agent_plugins.AGENT_INTENT).write_text(json.dumps({"schema_version": 1, "owners": owners}))
             fixture.manifest.write_text(json.dumps(manifest(codex=CODEX_SPEC, **{"claude-code": CLAUDE_SPEC})))
             args = agent_plugins.parse_args(["--manifest", str(fixture.manifest), "--home", str(fixture.home), "--dry-run",
-                                             "--client", "codex", "--client", "claude-code"])
-            calls = []
+                                             *(arg for client in clients for arg in ("--client", client))])
             done = agent_plugins.Report(actions=[agent_plugins.Action("codex", "install-plugin", "alpha@tools", True)], changed=True)
-            with unittest.mock.patch.object(agent_plugins, "run_native", side_effect=lambda *a: calls.append(a) or done), \
-                    unittest.mock.patch.object(agent_plugins.shutil, "which", return_value="/bin/true"), \
-                    unittest.mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(root / "state-home")}):
-                report = agent_plugins.execute(args, lambda: bool(calls))
-            self.assertEqual(len(calls), 1)
+            with unittest.mock.patch.object(agent_plugins, "run_native", return_value=done) as run, \
+                    unittest.mock.patch.object(agent_plugins.shutil, "which", return_value=str(fixture.bin / "codex")), \
+                    unittest.mock.patch.dict(os.environ, {"CODEX_HOME": str(codex_home),
+                                                         "XDG_STATE_HOME": str(root / "state-home")}):
+                report = agent_plugins.execute(args, lambda: run.called)
+            run.assert_called_once()
             self.assertEqual([a.resource for a in report.actions], ["alpha@tools"])
             self.assertTrue(report.changed)
+            self.assertFalse(report.verified)
             self.assertEqual(report.failures, ["plugin task cancelled"])
 
     def test_updater_and_install_all_take_one_agent_tooling_lock(self) -> None:
