@@ -1,6 +1,6 @@
 ---
 name: game-assets
-description: Commands that show, inspect, measure, compare, move, film and lighten any 3D file with Blender, and the research on what helps agents make things in 3D and what doesn't. Use to see and check a model while you make or change it, to show or compare 3D files, to animate one or turn it into a light file for a game, or to look up what has been tried. Not for flat art, game rules or code with nothing to model in it.
+description: Commands that show, inspect, measure, compare, move, film and lighten 3D files with Blender, and the research on what helps agents make things in 3D and what doesn't. Use to see and check a model while you make or change it, to show or compare 3D files, to animate one or turn it into a light file for a game, or to look up what has been tried. Not for flat art, game rules or code with nothing to model in it.
 compatibility: The commands need Blender 4.5 or newer and Python 3.9 or newer.
 ---
 
@@ -10,8 +10,9 @@ Commands for anything in 3D, and the research behind them. How you make a thing 
 
 ## The commands
 
-They're in [scripts](scripts) and work on any 3D file that Blender opens, whoever made it. `--help` after each says all it can do.
+They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. `--help` says all that each can do, and `run.py` says it when you give it nothing.
 
+    python3 scripts/run.py build.py                                    a script of your own inside Blender, without its chatter
     python3 scripts/look.py thing.blend                                the whole from every side, and faults that a picture hides
     python3 scripts/look.py thing.blend --part jaw -o jaw              one part alone, in its place and at its seams
     python3 scripts/look.py thing.blend --view camera --beside a.png   the model laid over a picture
@@ -22,13 +23,12 @@ They're in [scripts](scripts) and work on any 3D file that Blender opens, whoeve
     python3 scripts/move.py thing.blend moves.json                     pivots, poses and contacts turned into movement
     python3 scripts/film.py thing.glb --clip Walk -o walk.gif          a film of it
     python3 scripts/game.py thing.blend --name Thing                   a light copy for a game, checked against the original
+    python3 scripts/worlds --find "wet metal at night"                 places to stand it in, as a picture or a scene to go on with
 
-What they call missing goes by a finished game model. In the middle of the work that's often as it should be, and so it is for a model that was never meant for a game.
+What they call missing or not finished goes by a finished game model, and what they tell you to do about it is a suggestion. What the person asked for decides. `look.py` ends with 1 when it calls something not finished, also where the look itself worked and its picture is there.
 
 [Tools](references/tools.md) has more ways to call them, and what the manuals of Blender, image tools and file formats don't tell you.
 
 ## The research
 
 [The research](references/research.md) is a record of what was tried, how, what came out and how far that reaches. It gives no orders, and its results hold for the models and versions they name. It's far too long to read through. Start with [a few findings](references/research.md#a-few-findings-to-start-from), or list its questions with `grep -n '^#' references/research.md` and read the one that's yours.
-
-[What survives a change of tools](references/changing-tools.md) shows how to find out what a model loses on its way through a program you don't know.

@@ -1,6 +1,6 @@
 # Game Design & Evaluation
 
-See any 3D model from every side, measure it, hold two versions against each other, make it move, film it, or turn it into a light file for a game.
+See a 3D model from every side, measure it, hold two versions against each other, make it move, film it, or turn it into a light file for a game.
 
 ![A bald druid in a red robe and a cloak of bark feathers stands on a path through an old wood at night. Behind him stoops a giant as tall as the trees, a black shape in the mist with the moon in its antlers, and reaches out a hand over him. A lantern hangs from a bough, and light burns in the window of a tiny house between the roots.](assets/in-the-old-wood.webp)
 
@@ -10,13 +10,13 @@ One command stands a model in that wood. The trees, the ferns, the mist, the gia
 python3 show-anywhere.py wizard.glb --world old-one --parts photo
 ```
 
-There are two things in here: [a set of commands](#the-commands) that show, measure and change any 3D file, and [the research](#the-research) on what helps agents make things in 3D and what doesn't.
+There are two things in here: [a set of commands](#the-commands) that show, measure and change 3D files, and [the research](#the-research) on what helps agents make things in 3D and what doesn't.
 
 How something is made is left to your agent. Earlier versions also had a guide that led it through the work step by step. In [the last comparison](skills/game-assets/references/research.md#does-a-written-workflow-make-a-strong-model-better) that didn't pay, so it's gone.
 
 ## The commands
 
-Your agent runs them for you, and you can run any of them yourself on any 3D file Blender can open. They're in `skills/game-assets/scripts/` of this plugin.
+Your agent runs them for you, and you can run any of them yourself. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file, and they're in `skills/game-assets/scripts/` of this plugin.
 
 | Command | What it does |
 | --- | --- |
@@ -27,6 +27,8 @@ Your agent runs them for you, and you can run any of them yourself on any 3D fil
 | [move.py](skills/game-assets/scripts/move.py) | Turns pivots, poses and contacts into finished movement |
 | [game.py](skills/game-assets/scripts/game.py) | Makes a light file for a game from the heavy original, and takes paint from a picture. `--by` and `--licence` write into it who made it and what it may be used for |
 | [film.py](skills/game-assets/scripts/film.py) | Films a scene or a movement, in pixel art too |
+| [worlds](skills/game-assets/scripts/worlds) | Finds a place for a model and stands it there, as a picture or a scene to go on with in Blender |
+| [run.py](skills/game-assets/scripts/run.py) | Runs a Python script of your own inside Blender, without Blender's chatter |
 
 Beside a model you make with these commands lies a small file with its name, such as `goblin.making.jsonl`. It begins with the first script you run for it, or with your own first note. From then on each command adds a line with what it did and how long that took, so that the page can show how long every stage of the work was. No command can know which stage you're at, so say it when you begin one: `python3 skills/game-assets/scripts/facts goblin.blend --log sculpting by="your name"`. A model that was made elsewhere gets no such file, since nobody could tell what came before, and you can delete it at any time.
 
@@ -148,10 +150,10 @@ When you have it make something new, give it any picture you have. If your game 
 
 ## Questions people ask
 
-**Why do I get two versions?** The master has its wrinkles, folds and chips as real shape and can be very heavy. The game gets a light copy wearing a picture of those details, so it looks almost the same and runs fast. Keep the master, because every later change starts there.
+**Why does `game.py` give me two versions?** The master has its wrinkles, folds and chips as real shape and can be very heavy. The game gets a light copy wearing a picture of those details, so it looks almost the same and runs fast. Keep the master, because every later change starts there.
 
 **How many triangles should a model have?** As many as its outline and its bends need, for how close the player gets and how many are on screen at once. A villain you talk to can spend far more than a barrel in the corner. `show.py` tells you where yours stands.
 
-**Can't it all be pure code, with no model at all?** Code that draws as it runs is a wonderful way to make fire, water, skies and portals. It stays tiny and never gets blurry. For characters and things you pick up, the work moves to every pixel of every frame, and other tools can't open or animate the result. So you get an ordinary model that any engine can load.
+**Can't it all be pure code, with no model at all?** Code that draws as it runs is a wonderful way to make fire, water, skies and portals. It stays tiny and never gets blurry. For characters and things you pick up, the work moves to every pixel of every frame, and other tools can't open or animate the result. So these commands work with ordinary models that an engine can load.
 
-**What do I do with the file?** Import it. The agent tells you how fast a walk should travel and when an attack lands. Some engines play each clip once unless you switch on looping for walks and idles.
+**What do I do with the file?** Import it. If something in it walks or strikes, ask your agent how fast the walk should travel and when the blow lands. Some engines play each clip once unless you switch on looping for walks and idles.

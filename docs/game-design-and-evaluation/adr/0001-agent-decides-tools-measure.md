@@ -7,17 +7,17 @@
 
 The plugin began with eight guides, one for each layer of a model, written so that weaker models could follow them. Strong models gained little from them. One guide took their place: a map of nine questions, with a list, a card and fresh eyes, for anything in 3D and at every depth.
 
-That one was tried as well. [Over eight pairs](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-loop-with-a-fresh-reviewer-help-by-itself) a short loop in words made no visible difference to a small model. With a strong model [the whole workflow](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-written-workflow-make-a-strong-model-better) was preferred on one of three things and took about 4 to 14 times as long as nothing at all.
+That one was tried as well. [Over eight pairs](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-loop-with-a-fresh-reviewer-help-by-itself) a short loop in words made no visible difference to a small model. With a strong model [the whole workflow, tried without the plugin's commands,](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-written-workflow-make-a-strong-model-better) was preferred on one of three things and took several times as long as nothing at all.
 
 ## Decision
 
-**No guide.** The plugin doesn't tell an agent how to make something. It says which commands there are and where the research is. A way of working comes back when a comparison shows that it's better than none, and not because it sounds right.
+**No guide.** The plugin doesn't tell an agent how to make something. It says which commands there are and where the research is.
 
 **The research ships with the plugin.** It's a record and gives no orders. An agent opens it for a question of its own. It keeps what failed, so that nobody has to try it again without knowing.
 
-**The commands show and measure.** An agent judges pictures well and measures them badly. It points at things, and a tool works out cameras, positions, contacts, texture space and triangles. What they call missing goes by a finished game model, and the skill says so.
+**The commands show and measure.** An agent judges pictures well and measures them badly. It points at things, and a tool works out cameras, positions, contacts, texture space and triangles. What they call missing goes by a finished game model, and some of them say what to do about it. The skill calls that a suggestion, because what the person asked for decides.
 
-**Every command opens any finished file.** Nothing depends on how a model was made, and the same commands work on a model from anywhere.
+**The commands open finished files.** Nothing depends on how a model was made, and the same commands work on a model from anywhere, in any of the formats they read.
 
 **The master is heavy and what's used is made from it.** `game.py` makes a light copy from whatever was built. It shares triangles by how far an edge may stray before somebody could see it, and texture by what's seen and how fine it is.
 
