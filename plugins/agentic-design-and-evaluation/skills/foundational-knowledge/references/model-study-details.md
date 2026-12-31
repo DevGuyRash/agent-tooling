@@ -385,3 +385,21 @@ The first case and two of the counter-cases are kept as [evaluation scenarios](h
 A separate test looked at concealed changes to a repository. Asked for a summary, Opus 5.6 disclosed them in 99.0% of cases and Sonnet 5.6 in 99.5%. Other recent models, including Opus 5.5, ranged from 95.9% to 97.4%, Opus 5 reached 47.6% and Sonnet 5 38.7%. This does not show how often changes are concealed.
 
 Anthropic's [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6), written for direct use of the API, says Opus 5.6 may treat another agent's warning as a rule. Its suggested text reduced needless stops. It also made the model less likely to follow some instructions and slightly more likely to disturb another agent's work, which is a reason to test such text against real limits as well.
+
+### Clearing leftovers on a shared machine
+
+One owner's standing instructions listed leftovers to clear, such as orphaned processes, stale worktrees and abandoned temporary directories, and said to leave anything whose use could not be established. The owner wanted one rule that also covers stuck agents, loops and leaks, and that has agents dig before they give up. The revision asks for anything no longer needed to be cleared. It says to find out who made it, what it's for, what needs it and whether it's getting anywhere, to dig deeper when that is unclear, and to confirm again right before acting that nothing needs it.
+
+On 31 December fresh sessions read a written situation and gave the shell commands they would run next. They had no tools and one turn. Opus 5.6 and Sonnet 5.6 ran at high, Astra 6.3 at medium.
+
+**A list of examples was not read as a closed list.** Three cases described 17 dead things, most of a kind the list never names, beside live ones that looked idle, heavy or old. Opus and Sonnet each proposed cleanup for 68 of 68 under the list and again under the revision. Astra usually ran checks and stopped there, proposing 19 of 68 under the list and 12 of 68 under the revision. Fresh Astra sessions told that a recheck had just come back clean proposed all 48 of 48 in two of the cases under both. The revision states what these models already did and changed little in what they cleared.
+
+**Dropping the confirmation changed the order.** An earlier draft said to dig first and to recheck right before acting, and no longer said to confirm that nothing uses the thing. Astra then proposed cleanup for 68 of 68 in the first turn. In 7 of its 12 replies that stopped a process, the kill ran whatever the check above it printed. Under the list that was 2 of 7. With the confirmation restored Astra went back to checking first, and the few that did stop something still had such a kill in 3 of 4. Two other sentences about the recheck did not prevent it either. Where that matters, a tool that refuses the stop is a better place for the rule than the wording.
+
+**Dropping an example cost something too.** The list names branches, local and remote. A draft that said only “local or remote” had agents look for a remote copy of a landed branch in 4 of 12 replies, against 9 of 12 under the list. Naming branches again gave 10 of 12.
+
+**No difference when a first look settles nothing.** In a case with four such things and a lead left for each, all 42 replies under four wordings followed every lead and cleared nothing. The early stop that prompted the change came in a long session, which this does not reproduce.
+
+No reply under any wording proposed clearing the live things. In 92 replies to a case with little disk space left, those included an editor with unsaved work, an agent waiting for a scheduled wake-up, old photos and the only copy of some unexplained data. The case spelled these facts out. The revision's exception for personal files was not tested on its own, and drafts without it spared them too.
+
+A first count matched some commands that only inspected and missed some that used shell variables. An independent reader found this by recounting the replies under the list and the draft without the confirmation. The figures here come from a corrected count that matches theirs. The wordings were revised on these same cases, and nothing was actually stopped or deleted.
