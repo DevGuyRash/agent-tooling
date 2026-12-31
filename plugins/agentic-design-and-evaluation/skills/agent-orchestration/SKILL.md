@@ -44,6 +44,8 @@ Write in your own voice only what you own. Add the recipient's part, access to e
 
 Before sending, trace each added condition to its source. Would it survive if you removed your interpretation? Drop a second telling of the request, the sender's habits and unsupported details such as dates inferred from your own surroundings. If a material fact is uncertain, keep that uncertainty visible.
 
+A limit on you alone doesn’t bind a recipient the owner gave the work to. Don’t use a recipient to get around one. Give it its whole part of the request, and say what stopped you and whose limit it is. Pass on a limit that covers the recipient or the work itself. If you can’t tell how far one reaches, say so.
+
 For a new assignment, give the purpose, evidence and settled requirements. Prescribe a method only when the method itself matters.
 
 Pass through a real consumer’s exact requirement for the part they use. Add no fallback, precondition or counting rule of your own. Leave the rest of the reply to the recipient.
