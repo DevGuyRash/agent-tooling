@@ -4,4 +4,4 @@ These records cover the package's current architecture. See the [package guide](
 
 | ADR | Decision |
 | --- | --- |
-| [0001](0001-agent-decides-tools-measure.md) | One map for everything in 3D, agents that judge, and tools that only show and measure. |
+| [0001](0001-agent-decides-tools-measure.md) | Tools that show and measure, research beside them, and no guide. |

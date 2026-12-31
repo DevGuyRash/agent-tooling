@@ -75,7 +75,7 @@ The two ways differ in more than who looks: one fault or three, a program's list
 
 ## A step in a guide, and the same step as an order
 
-Near its end, the plugin's guide says to give the finished thing to another agent that starts clean. Of the builds whose session had read that sentence, **none of 37 by Haiku and two of 21 by Opus** started one. In an [earlier trial](https://github.com/DevGuyRash/agent-tooling/blob/main/docs/game-design-and-evaluation/research/research.md#what-the-reviewer-is-asked) with other models all four makers did, and two of them did not wait for the answer.
+Near its end, the guide that the plugin had then said to give the finished thing to another agent that starts clean. Of the builds whose session had read that sentence, **none of 37 by Haiku and two of 21 by Opus** started one. In an [earlier trial](https://github.com/DevGuyRash/agent-tooling/blob/main/plugins/game-design-and-evaluation/skills/game-assets/references/research.md#what-the-reviewer-is-asked) with other models all four makers did, and two of them did not wait for the answer.
 
 In the eight finishing sessions above that used a helper, Haiku got the same step as an explicit order. It stood in the opening request, and the host repeated it when Haiku wanted to stop. **It started a helper all 23 times,** eight times after the request and 15 times at a later stop. That says nothing about how well it used the advice. These sessions also had other work than the builds, so the moment, the wording and the force of an order can't be told apart.
 

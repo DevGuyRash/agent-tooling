@@ -1,7 +1,7 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.14.0",
-  "description": "Make anything in 3D, from a single head to a whole place, by one map for every agent that works on it, and show, measure and compare any 3D file with Blender.",
+  "version": "0.15.0",
+  "description": "Show, measure, compare, animate and lighten 3D files with Blender, and look up what has helped agents make things in 3D.",
   "author": {
     "name": "Agent Tooling Contributors"
   },
@@ -19,14 +19,14 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Game Design & Evaluation",
-    "shortDescription": "Make, look at and compare anything in 3D",
-    "longDescription": "One map for making anything in 3D: nine questions, from what it's for to whether it survived into the file you get, each worked in a loop of looking and improving, for the whole and for every part, by one agent or a swarm. With commands that show, measure and compare any 3D file.",
+    "shortDescription": "Show, measure and compare anything in 3D",
+    "longDescription": "Commands that show, measure, compare, animate, film and lighten 3D files with Blender, whoever made them, and the research on what helps agents make things in 3D and what doesn't.",
     "developerName": "Agent Tooling Contributors",
     "category": "Productivity",
     "capabilities": [
       "Read",
       "Write"
     ],
-    "defaultPrompt": "Make this in 3D."
+    "defaultPrompt": "Show me this model from every side."
   }
 }

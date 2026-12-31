@@ -64,7 +64,7 @@ class PackageTests(unittest.TestCase):
             lines = re.sub(r"(?ms)^```.*?^```$", "", text).split("\n")
             for line, following in zip(lines, lines[1:]):
                 with self.subTest(file=path.name, line=line[-60:]):
-                    self.assertNotRegex(line, r"[.!?:)]\d+\. [A-Z]")
+                    self.assertNotRegex(line, r"(?<!\d)[.!?:)]\d+\. [A-Z]")  # and not the end of a number such as 5.5
                     self.assertFalse(prose(line) and prose(following), "paragraphs need a blank line between them")
 
     def test_the_check_of_a_pull_request_runs_every_kind_of_test(self):

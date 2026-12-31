@@ -4,8 +4,9 @@ Every command of this skill, and what we've run into that other tools' own manua
 
 ## The commands
 
-They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Anything else has to be turned into one of these first. `--help` says the rest.
+They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Anything else has to be turned into one of these first. `--help` says the rest, and `run.py` says it when you give it nothing.
 
+    python3 scripts/run.py build.py                                           a script of your own inside Blender, without its chatter, an error last
     python3 scripts/look.py thing.blend                                       every side and movement, and faults that a picture hides
     python3 scripts/look.py thing.blend --part jaw -o jaw/07                  one part alone, in its place and at its seams, and what's still unseen
     python3 scripts/look.py thing.blend --part jaw --join throat              that one seam first, with only the two in it
@@ -24,6 +25,8 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/game.py thing.blend --name Thing                          a light copy for a game, checked against the original
     python3 scripts/film.py thing.glb --clip Walk -o walk.gif                 a film of it
     python3 scripts/show.py thing.glb -o thing.png                            the page to show people
+    python3 scripts/worlds                                                    every place there is to stand a model in
+    python3 scripts/worlds sand-sea thing.glb -o thing.blend                  one of them with the model in it, as a scene to go on with
 
 They estimate how much of a part no view has shown, which says how much the cameras missed and not whether the work is good.
 
