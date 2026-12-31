@@ -624,7 +624,7 @@ A suggestion can become a plan, a subtask, an expected artifact, and finally the
 
 Summaries, diagrams, conversations, and records can preserve a conclusion while losing its tentative status. Repetition, familiarity, polish, and prior effort do not establish truth or authority.
 
-An agent's own caution can take the same path. In one [earlier session](model-study-details.md#limits-that-travel) a browser tool refused to open a local file and barred workarounds. The agent recorded a wider restriction in the project's notes. It later said that it had let one denial spill into overly broad notes, and removed them. In another, permission to reword blocked requests "as needed" became one rewording, which a later message attributed to the owner.
+An agent's own caution can take the same path. In one [earlier session](model-study-details.md#limits-that-travel) a browser tool refused to open a local file and barred workarounds. The agent recorded a wider restriction in the project's notes. It later said that it had let one denial spill into overly broad notes, and removed them. In another, permission to reword blocked requests "as needed" became one rewording, which a later message attributed to the owner. A limit written down without its author reads as the owner's to whoever opens the note next, so the note needs to say who set it.
 
 A second possibility is influence without mistaken authority. Participants may understand that a suggestion is optional and still organize the work around it. Clarifying its status addresses the normative ambiguity; whether it removes the behavioral effect is an empirical question.
 
