@@ -1737,7 +1737,7 @@ A difference observed on one recipient is a hypothesis about another. It may ref
 
 Provider reports describe changes in how versions respond to inherited reminders and how performance varies with effort. Effort labels have no common unit across providers. These reports suggest comparisons to try under the intended conditions of use. ([3][3], [31][31], [32][32])
 
-Capability, reasoning effort and time available can vary independently. More deliberation cannot reveal an observation no one supplied. Longer operation can allow a task to finish without improving a particular judgment. A worker can inherit some settings and receive new defaults for others. What was requested, what was available and what ran are separate claims.
+Capability, reasoning effort and time available can vary independently. More deliberation cannot reveal an observation no one supplied. Longer operation can allow a task to finish without improving a particular judgment. A worker can inherit some settings and receive new defaults for others. In one check with Codex 0.180.0, where the settings gave full access by default, three runs were started in the `workspace-write` sandbox. Resumed without naming it, each was recorded with full access. Resumed with it named, each was back in that sandbox. Three `read-only` runs stayed read-only throughout. The documentation says that a resumed run keeps its sandbox permissions. ([55][55]) What was requested, what was available and what ran are separate claims.
 
 Whether a task is difficult and whether more reasoning will help are different questions. Across four benchmarks, greater effort sometimes lost cases solved at lower effort. Choosing effort from the opening description alone gave no consistent cost–accuracy advantage over random allocation or a checked retry. The latter kept successes at the lowest effort and retried verified failures at the highest. It matched or improved success against using the highest throughout, sometimes at higher cost. That comparison relied on an external check and counted both attempts. ([49][49])
 
@@ -2055,3 +2055,4 @@ Local ADE trials are observations from this project. Their samples, settings and
 [52]: <https://arxiv.org/abs/2606.04402> "Not All Errors Are Equal: Consequence-Aware Reasoning Compute Allocation"
 [53]: <https://arxiv.org/abs/2612.16188> "Retaining Truth while Correcting Errors: Pareto-Frontier Communication Topologies for LLM-Based Multi-Agent Systems"
 [54]: <https://arxiv.org/abs/2606.26529> "The inattentional gap in task conditioned AI models that omit otherwise reportable safety critical signals"
+[55]: <https://learn.chatgpt.com/docs/non-interactive-mode#resume-a-non-interactive-session> "Codex documentation on resuming a non-interactive session"
