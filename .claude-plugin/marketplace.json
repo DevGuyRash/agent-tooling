@@ -39,7 +39,7 @@
       "name": "agentic-design-and-evaluation",
       "source": "./plugins/agentic-design-and-evaluation",
       "description": "Design instructions, coordinate agents and evaluate results",
-      "version": "5.5.16"
+      "version": "5.5.17"
     },
     {
       "name": "chatgpt-browser",
@@ -62,8 +62,8 @@
     {
       "name": "game-design-and-evaluation",
       "source": "./plugins/game-design-and-evaluation",
-      "description": "Make anything in 3D, and show, measure and compare 3D files",
-      "version": "0.14.0"
+      "description": "Show, measure, compare and lighten 3D files, with research on making them",
+      "version": "0.15.0"
     }
   ]
 }

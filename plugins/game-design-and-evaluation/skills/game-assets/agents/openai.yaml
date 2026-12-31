@@ -1,4 +1,4 @@
 interface:
   display_name: "Game Assets"
-  short_description: "Make anything in 3D, from a head to a whole place"
-  default_prompt: "Use $game-assets to make this in 3D."
+  short_description: "Show, measure and compare anything in 3D"
+  default_prompt: "Use $game-assets to show me this model from every side."

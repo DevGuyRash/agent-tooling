@@ -1,29 +1,21 @@
-# ADR 0001: One map for everything in 3D, agents that judge, and tools that only show and measure
+# ADR 0001: Tools that show and measure, research beside them, and no guide
 
-- Status: Accepted. The map is new and has only been through [small trials](../research/research.md#and-when-it-has-to-build-the-piece-itself), so parts of it will change.
-- Scope: the guide [Game Assets](../../../plugins/game-design-and-evaluation/skills/game-assets/SKILL.md) and the commands beside it.
+- Status: Accepted.
+- Scope: the skill [Game Assets](../../../plugins/game-design-and-evaluation/skills/game-assets/SKILL.md), its commands and its research.
 
 ## Context
 
-The plugin began with eight guides, one for each layer of a model: shape, mesh, surface, movement, light, effects, review and one that led through them. They said a good deal about how, and they were written so that weaker models could follow them. Strong models gained little from them. Faces came out poorly with and without them: hair, lashes and paint went onto heads whose bones were wrong, and nobody had looked at the bare form alone.
+The plugin began with eight guides, one for each layer of a model, written so that weaker models could follow them. Strong models gained little from them. One guide took their place: a map of nine questions, with a list, a card and fresh eyes, for anything in 3D and at every depth.
 
-Work that did come out well [elsewhere](../research/research.md#what-do-other-makers-report) had a few things in common. The base was right before anything went on top of it. One thing was worked on at a time. What was built was compared with something real from many fixed places, over dozens of rounds. The maker went back when an earlier step turned out to be wrong.
+That one was tried as well. [Over eight pairs](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-loop-with-a-fresh-reviewer-help-by-itself) a short loop in words made no visible difference to a small model. With a strong model [the whole workflow](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#does-a-written-workflow-make-a-strong-model-better) was preferred on one of three things and took about 4 to 14 times as long as nothing at all.
 
 ## Decision
 
-**One guide with one map, for anything in 3D.** Nine questions are asked of everything, in the same order. What differs between a face, a machine and a forest is how they're answered. The map says what has to be true and how that shows, and leaves the how to whoever does the work.
+**No guide.** The plugin doesn't tell an agent how to make something. It says which commands there are and where the research is. A way of working comes back when a comparison shows that it's better than none, and not because it sounds right.
 
-**The same map at every depth.** A part, a layer or a seam that's too much for one agent becomes a piece of work of its own with the same questions. Seams are given to somebody, because otherwise the hardest place belongs to nobody.
+**The research ships with the plugin.** It's a record and gives no orders. An agent opens it for a question of its own. It keeps what failed, so that nobody has to try it again without knowing.
 
-**Refining is the loop inside every question and not a stage.** Joining has the place where a stage of refining might stand, because parts that are good one by one can still make a poor whole. Going back makes unchecked whatever was built on the old answer.
-
-**A swarm where there can be one.** Several agents may try different ways at the same part, but only one hand changes a surface at a time and one agent decides. Versions are chosen between and never averaged. Whether more agents make every part better hasn't been shown.
-
-**Written for capable models.** The work is mostly judging, and text that makes up for poor judgement stands in the way of good judgement.
-
-**No program enforces the map.** A script that lets nobody pass without the right files was considered. Files can be there while the thing is poor, a check like that is answered instead of the question, and models are getting better at what it would replace. So a place on the map is a card. It's the task of whoever works there, with the one question that's open now, and a question is settled by looking at the file and by somebody who didn't make it.
-
-**The commands show and measure.** An agent judges pictures well and measures them badly. It points at things, and a tool works out cameras, positions, contacts, texture space and triangles. What they call missing goes by a finished game model, and the guide says so.
+**The commands show and measure.** An agent judges pictures well and measures them badly. It points at things, and a tool works out cameras, positions, contacts, texture space and triangles. What they call missing goes by a finished game model, and the skill says so.
 
 **Every command opens any finished file.** Nothing depends on how a model was made, and the same commands work on a model from anywhere.
 
@@ -35,15 +27,13 @@ Work that did come out well [elsewhere](../research/research.md#what-do-other-ma
 
 **What a page draws on knows nothing of pages.** [facts/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/facts/) is the one home of every number, its wording, its limits and the stages of production. [rigs/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/rigs/) is the one home of every camera, light and floor. Parts of a page and looks are found by lying in [figures/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/figures/) and [looks/](../../../plugins/game-design-and-evaluation/skills/game-assets/scripts/looks/), so one more is one more file and nothing else has to change. `show.py --pack` puts all of it into one file for somebody who has only Blender.
 
-**The guide names tools by what they do.** What's known of a particular program stands on [a page of its own](../../../plugins/game-design-and-evaluation/skills/game-assets/references/tools.md), so another program can take its place without a change to the map. The commands themselves need Blender.
+**What's known of a particular program stands on [a page of its own](../../../plugins/game-design-and-evaluation/skills/game-assets/references/tools.md).** The commands themselves need Blender.
 
 **Python, unless a measured step needs more.** The slow steps spend their time inside Blender and NumPy, which are compiled already.
 
 ## Consequences
 
-- An agent reads one guide, and so does everybody it hands a part to.
-- Nothing stops an agent that skips a question except its own reading, whoever leads it and the fresh eyes. If trials show that this isn't enough, the first thing to change is the text.
-- A thing takes longer and costs more than with one agent that goes through it once.
-- The evidence for the map is thin. [A short loop in words](../research/research.md#does-a-loop-with-a-fresh-reviewer-help-by-itself) made no visible difference to a small model over eight pairs, and [one maker for each part](../research/research.md#does-one-maker-for-each-part-help) was better on some parts in a single run at six times the price. In [short trials](../research/research.md#and-when-it-has-to-build-the-piece-itself) of drafts, makers wrote the list and the card and looked at the bare form first only once the guide said so at its very top. The ears they made got no better. Nobody has yet made anything large with the map.
-- The [research](../research/research.md) from before the map stays as a record of what was tried and found. Agents aren't sent to it.
-- When a better model makes a sentence unnecessary, it goes.
+- An agent that makes something in 3D works as it would without the plugin, with eyes and measures at hand.
+- Nothing makes an agent use the commands. Strong models [seldom reached for them](../../../plugins/game-design-and-evaluation/skills/game-assets/references/research.md#do-capable-models-use-the-librarys-commands) by themselves.
+- The comparison was small. A gain that shows three times in four could have been missed, and with the guide gone it's lost until somebody tries again.
+- Git keeps the old guides.

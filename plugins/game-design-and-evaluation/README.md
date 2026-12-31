@@ -1,6 +1,6 @@
 # Game Design & Evaluation
 
-Ask for anything in 3D, and have your agents work it out the way a good studio would: one question at a time, one part at a time, looking all the while.
+See any 3D model from every side, measure it, hold two versions against each other, make it move, film it, or turn it into a light file for a game.
 
 ![A bald druid in a red robe and a cloak of bark feathers stands on a path through an old wood at night. Behind him stoops a giant as tall as the trees, a black shape in the mist with the moon in its antlers, and reaches out a hand over him. A lantern hangs from a bough, and light burns in the window of a tiny house between the roots.](assets/in-the-old-wood.webp)
 
@@ -10,34 +10,9 @@ One command stands a model in that wood. The trees, the ferns, the mist, the gia
 python3 show-anywhere.py wizard.glb --world old-one --parts photo
 ```
 
-There are two things in here, and each works without the other: [a map](#the-map) for the agents who make something, and [a set of commands](#the-commands) that show and measure any 3D file.
+There are two things in here: [a set of commands](#the-commands) that show, measure and change any 3D file, and [the research](#the-research) on what helps agents make things in 3D and what doesn't.
 
-The map is new and still being tried out, so expect it to change.
-
-## The map
-
-It's one guide, [Game Assets](skills/game-assets/SKILL.md), and it's the same for a human head, a spaceship, a forest or a postman with cranes for arms and the body of a moose. The work is different every time. What has to be settled isn't:
-
-| | Question | |
-| --- | --- | --- |
-| 1 | **Intent** | What is it for? |
-| 2 | **References** | What settles how it looks and how it's made? |
-| 3 | **Big forms** | Do the masses work, bare and in clay? Whatever is sculpted is sculpted from here on |
-| 4 | **Parts** | How is each one built? |
-| 5 | **Joining** | Is it one thing? |
-| 6 | **Working mesh** | Can it bend, open and do its job? |
-| 7 | **Surface** | Is it right in any light? |
-| 8 | **Behaviour** | Is it right in use? |
-| 9 | **Delivery** | Did all of that survive into the file you get? |
-
-- **It begins with a list.** Everything the thing is made of gets written down before anything is built, down to single forms and the places where they meet, so that nothing is made in passing and forgotten.
-- **Refining never stops.** Inside every question runs the same loop: look, name the biggest difference and its cause, change one thing, and keep it only if it's better than the best so far. When an earlier answer turns out wrong, the work goes back to it, and whatever was built on it counts as unchecked again.
-- **It goes as deep as it has to.** An arm, the hook at the end of it and the seam where it leaves the shoulder each go through the same nine questions. Everybody but the fresh eyes works from a card. It gives them the one question that's open now as their task, and says where the piece stands.
-- **It's made for a swarm.** Several agents can work on one part: some try different ways, some only watch, and one decides. A single agent takes these places one after another, and says what nobody else has looked at.
-- **Nobody passes their own piece.** Somebody who didn't make it looks at that very version and says what they'd send back. A piece that's stuck is handed over as open, with what's still wrong, and not called finished.
-- **It begins with a talk, and then you're asked three times:** about the references, about the whole form in bare clay before any paint goes on, and about the finished thing in use. On the way you hear the names of what you see, because it's hard to ask for what you can't name.
-
-The guide says what has to be true and leaves the how to the agent. It's written for capable models.
+How something is made is left to your agent. Earlier versions also had a guide that led it through the work step by step. In [the last comparison](skills/game-assets/references/research.md#does-a-written-workflow-make-a-strong-model-better) that didn't pay, so it's gone.
 
 ## The commands
 
@@ -54,6 +29,10 @@ Your agent runs them for you, and you can run any of them yourself on any 3D fil
 | [film.py](skills/game-assets/scripts/film.py) | Films a scene or a movement, in pixel art too |
 
 Beside a model you make with these commands lies a small file with its name, such as `goblin.making.jsonl`. It begins with the first script you run for it, or with your own first note. From then on each command adds a line with what it did and how long that took, so that the page can show how long every stage of the work was. No command can know which stage you're at, so say it when you begin one: `python3 skills/game-assets/scripts/facts goblin.blend --log sculpting by="your name"`. A model that was made elsewhere gets no such file, since nobody could tell what came before, and you can delete it at any time.
+
+## The research
+
+[The research](skills/game-assets/references/research.md) is the whole record of what was tried here, with what came out, how far it reaches and what's still open. [A few findings](skills/game-assets/references/research.md#a-few-findings-to-start-from) are at its top. Your agent has it at hand and only looks things up in it when a question comes up.
 
 ## Just want the script?
 
@@ -133,7 +112,7 @@ If you have the plugin or a copy of this repository, `skills/game-assets/scripts
 ## What you need
 
 - [Blender](https://www.blender.org/download/), which is free, and Python 3.9 or newer. It's being built on Blender 5.3 and is meant for 4.5 onwards.
-- For the map, an agent that can run commands on your computer and see pictures, such as Codex or Claude Code.
+- To have an agent run the commands for you, one that can work on your computer and see pictures, such as Codex or Claude Code.
 - If you have them, a live connection between your agent and Blender, such as [Blender Lab's own](https://projects.blender.org/lab/blender_mcp), an image tool and a video tool. The first lets the agent look and work in the open program, the others draw references.
 
 You don't need a model generator, an account, an API key or any other paid tool.
@@ -154,18 +133,18 @@ codex plugin marketplace add DevGuyRash/agent-tooling
 codex plugin add game-design-and-evaluation@agent-tooling
 ```
 
-Then start a new conversation and ask for something in 3D. If the agent doesn't reach for the guide by itself, name it: "use game-assets".
+Then start a new conversation. If the agent doesn't reach for the commands by itself, name them: "use game-assets".
 
 ## What you can ask for
 
-- "a lighthouse keeper's cottage, inside and out"
-- "a beetle the size of a bus that people ride to work in"
-- "an old man's face, as real as you can get it"
-- "a rainy street where you're a frog detective"
-- "the animations on my dragon are really stiff"
 - "show me the old goblin beside the new one"
+- "what's wrong with this model that I can't see in the picture?"
+- "how far off is my car from this photo?"
+- "make a light version of this statue for my game"
+- "film my dragon while it walks, as pixel art"
+- "has anybody tried building a head from a video?"
 
-Give it any picture you have, because nothing helps more. If your game already has models, point to them so the new one fits in.
+When you have it make something new, give it any picture you have. If your game already has models, point to them so the new one fits in.
 
 ## Questions people ask
 
