@@ -187,14 +187,7 @@ class Studio:
         if style not in ("color", "night"):
             # Override only the subject. Scene-wide overrides also repaint our scale references.
             override = bpy.data.materials.new("unpainted") if kept else plain_material(style)
-            for obj in bpy.data.objects:
-                if obj.type not in measure.SOLID:
-                    continue
-                if not obj.material_slots:
-                    obj.data.materials.append(override)
-                for slot in obj.material_slots:
-                    if not kept or not slot.material:
-                        slot.material = override
+            cover(override, all_of_it=not kept)
         if kept:
             for material in bpy.data.materials:
                 if not material.users:
@@ -408,15 +401,27 @@ def surface_output(material):
     return material.node_tree.get_output_node(target)
 
 
+def cover(material, all_of_it=False):
+    """Give a material to whatever has none, or to everything."""
+    for obj in bpy.data.objects:
+        if obj.type not in measure.SOLID:
+            continue
+        if not obj.material_slots:
+            obj.data.materials.append(material)
+        for slot in obj.material_slots:
+            if all_of_it or not slot.material:
+                slot.material = material
+
+
 def recoat(material, style):
-    """Swap what a surface is made of, for its own colour without any light, grey clay, or a coat that tells its depth or its piece,
-    and keep its cut-outs and, on clay, its relief."""
+    """Swap what a surface is made of, for its own colour without any light, grey clay, clay with the lines of its mesh, or a coat that tells its depth or its piece,
+    and keep its cut-outs and, on clay, its relief. Gives what takes it off again."""
     had_nodes = material.node_tree is not None
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
     output = surface_output(material)
     if output is None:
-        return
+        return lambda: None
     target = output.inputs["Surface"]
     shader = target.links[0].from_node if had_nodes and target.is_linked else None
     while shader and shader.type == "MIX_SHADER":
@@ -426,9 +431,11 @@ def recoat(material, style):
             break
         target, shader = halves[0], halves[0].links[0].from_node
     alpha = shader.inputs.get("Alpha") if shader else None
-    if style == "clay":
+    if style in ("clay", "mesh"):
         coat = nodes.new("ShaderNodeBsdfDiffuse")
         coat.inputs["Color"].default_value = (*CLAY, 1)
+        if style == "mesh":
+            link(mesh_lines(nodes, link, CLAY), coat.inputs["Color"])
         relief = shader.inputs.get("Normal") if shader else None
         if relief and relief.is_linked:
             link(relief.links[0].from_socket, coat.inputs["Normal"])
@@ -449,7 +456,18 @@ def recoat(material, style):
         link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
         link(coat.outputs[0], mix.inputs[2])
         coat = mix
-    link(coat.outputs[0], target)
+    was = target.links[0].from_socket if target.is_linked else None
+    worn = link(coat.outputs[0], target)
+    return lambda: link(was, target) if was else material.node_tree.links.remove(worn)
+
+
+def stretch(near, far):
+    """Have every depth coat in the file go from black to white between two distances from the camera."""
+    for material in bpy.data.materials:
+        if material.node_tree and FAR in material.node_tree.nodes:
+            ends, mix = material.node_tree.nodes[FAR], material.node_tree.nodes[NEAR_FAR]
+            ends.inputs["From Min"].default_value, ends.inputs["From Max"].default_value = near, far
+            mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = (0, 0, 0, 1), (1, 1, 1, 1)
 
 
 def own_colour(material, shader, into):
@@ -466,6 +484,15 @@ def own_colour(material, shader, into):
         material.node_tree.links.new(color.links[0].from_socket, into)
     else:
         into.default_value = color.default_value
+
+
+def mesh_lines(nodes, link, under):
+    """The lines of the mesh, dark on a colour."""
+    lines, mix = nodes.new("ShaderNodeWireframe"), nodes.new("ShaderNodeMixRGB")
+    lines.use_pixel_size, lines.inputs["Size"].default_value = True, 1.1
+    mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = (*under, 1), (0.01, 0.02, 0.05, 1)
+    link(lines.outputs[0], mix.inputs["Fac"])
+    return mix.outputs[0]
 
 
 def telling(nodes, link, style):
@@ -494,16 +521,7 @@ def telling(nodes, link, style):
     if style == "pieces":  # each separate piece in the colour the studio gave it
         link(nodes.new("ShaderNodeObjectInfo").outputs["Color"], emission.inputs["Color"])
     if style == "wire":
-        lines, mix = nodes.new("ShaderNodeWireframe"), nodes.new("ShaderNodeMixRGB")
-        lines.use_pixel_size, lines.inputs["Size"].default_value = True, 1.1
-        mix.inputs["Color1"].default_value, mix.inputs["Color2"].default_value = (0.6, 0.6, 0.6, 1), (
-            0.01,
-            0.02,
-            0.05,
-            1,
-        )
-        link(lines.outputs[0], mix.inputs["Fac"])
-        link(mix.outputs[0], emission.inputs["Color"])
+        link(mesh_lines(nodes, link, (0.6, 0.6, 0.6)), emission.inputs["Color"])
     return emission
 
 

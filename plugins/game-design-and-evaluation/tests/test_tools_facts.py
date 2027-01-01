@@ -394,6 +394,134 @@ def put_beside(work):
     (work / "Kept.json").write_text(json.dumps(dict(made_from=dict(model="Sculpt.blend"), master=dict(triangles=1200), game_triangles=12, difference_percent=2.0, worst_percent=30, faults=[])), encoding="utf-8")
 
 
+class Beside(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        # 100 and 50 pixels per metre. The pictures occupy different places on the same sheet.
+        card = (180, 35, 30)
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), (90, 50, 80, 70, card), (305, 60, 40, 35, card)))
+        view = dict(art="card.png", crop=[20, 0, 200, 160], rotation=[[1, 0, 0], [0, 0, -1], [0, 1, 0]], shift=[0, 0, 2], focal_px=200)
+        far = dict(view, crop=[220, 0, 200, 160], shift=[0, -.1, 4])
+        measured = dict(views=dict(front=view, far=far), points=dict(side=[.5, 0, .1]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        (self.work / "second.obj").write_text("v -.3 -.4 0\nv .5 -.4 0\nv .5 .3 0\nv -.3 .3 0\nf 1 2 3 4\n", encoding="utf-8")
+
+    def see(self, *args, ok=True):
+        done = subprocess.run([sys.executable, KIT / "beside.py", "card.json", *args], cwd=self.work, text=True, capture_output=True, timeout=300)
+        self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def read(self, what):
+        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", what, self.work / "beside.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        return [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith(what.upper() + " ")]
+
+    def test_one_place_two_distances_and_a_known_offset(self):
+        made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--as", "lines,clay", "--bare", "--pictures", "tiles")
+        self.assertIn("(134, 54)", told)
+        self.assertIn("(117, 62)", told)
+        for expected, actual in zip((5, 2.5, 0, 0), re.findall(r"Median ([0-9.]+)", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=.15)
+        self.assertEqual(told.count("Median"), 4)
+        for expected, actual in zip((50, 50, 0, 0), re.findall(r"~([0-9.]+) /", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=2)
+        self.assertEqual(len(re.findall(r"~[0-9.]+ / [0-9.]+ mm", told)), 4)
+        # The first version sticks out by 5 and 2.5 pixels, from wherever along the picture's edge. The second one doesn't part from it.
+        for expected, actual in zip((5, 2.5), re.findall(r"widest ([0-9.]+) px, ~", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=.4)
+        bands = self.read("edges")
+        self.assertEqual(len(bands), 2, bands)
+        # 50 mm out of 320 mm occupies 160 of the 1024 pixels in both columns.
+        for x in (528, 1568):
+            self.assertTrue(any(abs(at-x-160) <= 2 for at in bands[0]), bands)
+            self.assertTrue(any(abs(at-x) <= 2 for at in bands[1]), bands)
+        # Each tile by itself too, at its full size: the picture, its grey twin, and two versions in two looks, from two distances.
+        tiles = sorted((self.work / "tiles").iterdir())
+        self.assertEqual(len(tiles), 2 * (2 + 2 * 2), tiles)
+        self.assertEqual({struct.unpack(">II", tile.read_bytes()[16:24]) for tile in tiles}, {(1024, 1024)})
+        # Only numbers, and the same ones.
+        sheet = (self.work / "beside.png").read_bytes()
+        numbers = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--stats", "-o", "card.png")
+        self.assertEqual(numbers.count("Median"), 4)
+        self.assertNotIn("sheet:", numbers)
+        self.assertEqual((self.work / "beside.png").read_bytes(), sheet)
+        # On the full sheet those 50 mm out of 320 are red in the first version's frame, which is on the left and 826 dots wide.
+        self.see("Before=first.blend", "After=second.obj", "--near", "side,.16")
+        bands = self.read("red")
+        self.assertEqual(len(bands), 2, bands)
+        for both, left in bands:
+            self.assertAlmostEqual(left, 826 * 50 / 320, delta=8)
+            self.assertLess(both - left, 8)
+
+    def test_a_table_that_is_lit_from_one_side_and_a_glint_are_no_part_of_the_thing(self):
+        table = [(x, 0, 1, 160, (round(245 - 50 * (x / 199)**2),) * 3) for x in range(200)]
+        card, glint, hole = (70, 50, 80, 70, (180, 35, 30)), (90, 70, 2, 2, (238, 238, 238)), (105, 80, 12, 12, (233, 233, 233))
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["views"] = dict(front=dict(measured["views"]["front"], crop=[0, 0, 200, 160]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        most = []
+        for more in (), (hole,):
+            (self.work / "card.png").write_bytes(png(200, 160, (255, 255, 255), *table, card, glint, *more))
+            told = self.see("second.obj")
+            self.assertIn("plain rim", told)
+            most.append(float(re.search(r"p95 ([0-9.]+)", told)[1]))
+        self.assertLess(most[0], .6)
+        self.assertGreater(most[1], 20)
+
+    def test_a_look_says_the_same_whatever_else_is_asked_for_and_references_stay(self):
+        # A panel nobody can see, which clay would show, and a small block before it.
+        (self.work / "glass.py").write_text("""import bpy
+glass = bpy.data.materials.new("Glass")
+glass.use_nodes = True
+glass.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0
+for name, size, far in ("Panel", .35, 0), ("Block", .1, -.2):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(.1 - size, far, -size), (.1 + size, far, -size), (.1 + size, far, size), (.1 - size, far, size)], [], [(0, 1, 2, 3)])
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
+bpy.data.meshes["Panel"].materials.append(glass)
+""", encoding="utf-8")
+        args = "glass.py", "--box", "front,60,20,100,100", "--size", "200", "--bare", "--as"
+        self.see(*args, "lines", "--pictures", "alone")
+        self.see(*args, "clay,mesh,lines", "--pictures", "among")
+        lines = "1-detail-front-glass-lines.png"
+        self.assertEqual((self.work / "alone" / lines).read_bytes(), (self.work / "among" / lines).read_bytes())
+        # One of our own tiles may be a reference by now. Then it stays, and so does everything else.
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["views"] = dict(front=dict(measured["views"]["front"], art=f"alone/{lines}", crop=[0, 0, 200, 160]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        before = {path: path.read_bytes() for path in (self.work / "alone" / lines, self.work / "beside.png")}
+        self.assertIn("stays", self.see(*args, "lines", "--pictures", "alone", ok=False))
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+    def test_repeat_boxes_and_keep_originals(self):
+        (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
+        # The same card out of a script, in a file of its own.
+        (self.work / "second.py").write_text("import bpy\nmesh = bpy.data.meshes.new('Card')\nmesh.from_pydata([(-.3, 0, -.4), (.5, 0, -.4), (.5, 0, .3), (-.3, 0, .3)], [], [(0, 1, 2, 3)])\n"
+                                             "bpy.context.scene.collection.objects.link(bpy.data.objects.new('Card', mesh))\n", encoding="utf-8")
+        told = self.see("second.py", "--places", "places.txt", "--contrast", "--light", "front=-1,2,1", "--cpu")
+        self.assertIn("CPU", told)
+        self.assertIn("p95 0.", told)
+        self.assertNotIn("mm/px", told)
+        out = self.work / "beside.png"
+        before = out.read_bytes()
+        self.see("second.py", "--places", "places.txt", "--light", "front=-1,2,1", "--cpu")
+        self.assertNotEqual(out.read_bytes(), before)  # the large pictures had their tones stretched
+        before = out.read_bytes()
+        self.assertIn("inside front", self.see("second.obj", "--box", "front,180,0,50,60", ok=False))
+        self.assertEqual(out.read_bytes(), before)
+        self.assertIn("stays", self.see("second.obj", "-o", "card.png", ok=False))
+        # A picture with no single background colour on its rim cannot support the same measurement.
+        (self.work / "card.png").write_bytes(png(440, 180, (180, 35, 30), (120, 0, 100, 180, (40, 90, 190))))
+        told = self.see("second.obj", "--box", "front,102,2,80,72,4")
+        self.assertIn("No plain background", told)
+        self.assertNotIn("Median", told)
+        self.assertNotEqual(out.read_bytes(), before)
+
+
 class Facts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

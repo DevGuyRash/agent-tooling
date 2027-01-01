@@ -18,7 +18,14 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
     python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
+    python3 scripts/beside.py measured.json old.glb new.glb --near hub        one place in every picture from sight.py, and where each version parts from it
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
+    python3 scripts/cuts.py old.glb new.glb                                   what changed, cut through, from three sides and place by place
+    python3 scripts/cuts.py old.glb new.glb --bare                            only the cuts. --stats prints the numbers and draws nothing
+    python3 scripts/cuts.py a.glb b.glb c.glb --above .1                      where each step differs by over 0.1 mm and how much surface that covers
+    python3 scripts/cuts.py case.blend --part hinge                           a broad section of the hinge with its surroundings
+    python3 scripts/cuts.py case.blend --plane z=12                           a level cut 12 mm above world zero
+    python3 scripts/cuts.py case.blend --plane 1,0,1 --mark 0 8 4 --radius 5  a slanted cut through that point, 10 mm across
     python3 scripts/show.py thing.blend --inspect                             a film round it and up close, its best moments on numbered sheets
     python3 scripts/facts thing.blend                                         what can be measured of it, stage by stage
     python3 scripts/move.py thing.blend moves.json                            pivots, poses and contacts turned into movement
@@ -29,6 +36,47 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/worlds sand-sea thing.glb -o thing.blend                  one of them with the model in it, as a scene to go on with
 
 They estimate how much of a part no view has shown, which says how much the cameras missed and not whether the work is good.
+
+**Cuts.** One to six files, in order, each optionally named as in `Before=old.glb`. The picture goes beside the last file as `new.cuts.png` or wherever `-o` says. They keep their world positions and sizes. What stayed is grey, what's new red and what's gone yellow. Each frame is its own ruler, and the sheet says how long its bars are. Behind the cut stands what's left of the newest version in white, seen from the cut side. The crossings along the two lines through the cross and the spaces between them are printed, which can be material or air. Faces flat in the plane are skipped. The floor or backdrop that a `.blend` was photographed on stays out, and the command names what it left out. `--all` keeps it.
+
+For each successive pair, the command samples vertices, triangle centres and points spread by area in both directions and finds the nearest surface of the other file, even inside. This can miss changes between samples or find a different part nearby. It measures separation. A point may have travelled farther. By default the cut goes through the ends of the largest gap found and zooms in if the marks would hide it. A normal starting with a minus sign goes after the equals sign in `--plane=-1,0,1`. With `--part` it looks for long outlines on that part of the last model. `--plane` takes x, y, z or a normal, optionally followed by `=` and the signed distance from world zero in mm. `--mark` sets the position instead.
+
+The whole model stands below from three sides, redder where its surface lies further from the version before, with the number of each place on it. A hollow number lies behind or inside. Then come the places that changed most, each cut through and enlarged, with a line across its gap. `--places` draws up to nine of them instead of three, or none with 0.
+
+`--above .1` counts gaps over 0.1 mm in the colours and areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place, unless it holds several peaks that lie well apart. This can still join close edits or split one. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
+
+## One place in several pictures
+
+    python3 scripts/beside.py measured.json Before=old.glb After=new.glb --near hub,.15
+    python3 scripts/beside.py measured.json car.blend --places details.txt --as lines -o rims.png
+    python3 scripts/beside.py measured.json car.blend --near hub --as color,clay,lines --bare --pictures hub/
+
+The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` shows 15 cm either side of the point in every view that frames it. A name can also be a part, material or weighted group in the first model. The versions share coordinates in metres. The camera stays put even when the object moves. A point behind another surface shows what covers it. What a `.blend` was photographed on stays out.
+
+A places file holds one request per line, for example `hub,.15`, `0,-2,.7,.2` for X,Y,Z and radius, or `side,420,80,160,120,4` for a box in one view at four times the size. Box pixels count from that view’s top left, even on a larger sheet. The same box works with `--box`. `--contrast` stretches tones separately. `--light side=-1,2,1` puts the sun to the left, above and towards the viewer in that picture.
+
+For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place, or in pixels for a box.
+
+Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges and bright spots for holes. Without a plain background there are no colours and no gaps, only the lines of the model over the picture. Millimetres assume the selected depth and the scale from `sight.py`. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
+
+`--as` says what to compare, and takes several at once:
+
+| Look | The picture | The model |
+| --- | --- | --- |
+| `color` | as it is | as it is |
+| `grey` | light and dark alone | the same |
+| `clay` | light and dark alone | in grey clay, which leaves its form and the light on it |
+| `mesh` | light and dark alone | in clay, with the lines of its triangles |
+| `lines` | as it is, under the model's lines | its outline, the rim of whatever stands in front of another part of it, and strong changes of shade, which can also be paint or a shadow |
+| `apart` | pale, under the rest | red where only the model is, yellow where only the picture has something, its outline and the widest gap |
+
+On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Only the outline is measured. The full sheet always has `color` and `apart`, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+
+In `cuts.py`, what's solid in both versions is grey, what only the newer one has is red and what only the older one has is yellow. Anything that's open in both, such as a boot, is hollow and keeps only its line. Where a part is closed in one version and has an opening in the other, it's filled in both, and the command says how wide the opening is. The close-ups show the largest change of each thing first, so the rims and the wall of one hole don't take all of them. Its numbers are those of the list it prints. With `--plane`, `--mark` or `--part` a small cross marks where the crossings are counted. Several versions are compared one step at a time, also with `--bare`, and never all on top of each other.
+
+## Just what you need while you work
+
+`cuts.py` and `beside.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, close together, which is quicker to look at over and over. `beside.py` draws those 1,024 dots long, or as long as `--size` says. Many of them make a sheet that may get shrunk before an agent sees it, and `--pictures FOLDER` saves each tile as a file of its own at its full size. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `cut`, `spans` and `crossings`.
 
 ## Blender
 

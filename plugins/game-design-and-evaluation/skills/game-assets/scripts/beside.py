@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Put the same detail of every version under each picture that sight.py measured.
+
+  beside.py measured.json Before=old.glb After=new.blend --near hub
+  beside.py measured.json car.glb --near hub,.15 --near=0,-2,.7,.2 --as lines
+  beside.py measured.json car.glb --near hub --as color,clay,lines --bare --pictures hub/
+  beside.py measured.json car.glb --box side,420,80,160,120,4 --light side=-1,1,2
+  beside.py measured.json car.glb --places details.txt -o details.png
+
+The files share sight.py's coordinates in metres. Nothing moves to fit a version.
+Repeat --near or --box, or leave both out for the whole pictures. The sheet
+replaces an earlier one of ours at the same path. It leaves other files alone.
+
+Outline gaps are nearest distances both ways within the crop, including holes.
+They use transparency or estimate the background from a plain rim. Shadows,
+clutter and similar colours can fool that estimate. Millimetres are approximate,
+on a plane through the chosen place facing the camera. They depend on the scale
+and camera fit in measured.json. A pixel box alone gives no depth.
+"""
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import asking
+import look
+import signing
+import record
+from typed import Reader
+
+
+LOOKS = "color", "grey", "clay", "mesh", "lines", "apart"
+LARGE = 1024  # large enough to judge a detail by
+
+
+def main():
+    parser = Reader(description=__doc__, allow_abbrev=False)
+    parser.add_argument("measured", metavar="MEASURED.json")
+    parser.add_argument("files", nargs="+", metavar="[NAME=]MODEL")
+    parser.add_argument("--near", action="append", default=[], metavar="PLACE", help="sight point or first model's part, or X,Y,Z. Append ,RADIUS in metres")
+    parser.add_argument("--box", action="append", default=[], metavar="VIEW,X,Y,W,H[,ZOOM]", help="pixels from the view's top left. Zoom is a multiplier")
+    parser.add_argument("--places", metavar="FILE", help="one PLACE or box per line, as above, without flags")
+    parser.add_argument("--as", dest="looks", metavar="LOOK[,LOOK]", help="what to compare, any of color, grey (light and dark alone), clay (its form beside the picture in grey), mesh (that with the lines of its triangles), lines "
+                        "(over the picture, its outline, where one part of it stands in front of another and strong changes of shade) and apart (red where only the model is, yellow where only the picture "
+                        "has something, and the widest gap). The sheet always has color and apart, and with --bare or --pictures they're the default")
+    parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version in every look")
+    parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {LARGE})")
+    parser.add_argument("--pictures", metavar="FOLDER", help="save every tile as a picture of its own too, which stays sharp where a large sheet gets shrunk to be looked at")
+    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing")
+    parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
+    parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
+    parser.add_argument("--cpu", action="store_true", help="ask for the processor even with a graphics card")
+    parser.add_argument("-o", "--out", default="beside.png", help="PNG sheet (default beside.png)")
+    args = parser.parse_args()
+    measured, out = Path(args.measured).absolute(), Path(args.out).absolute()
+    if not measured.is_file() or measured.suffix.lower() != ".json" or out.suffix.lower() != ".png":
+        parser.error("give the .json from sight.py and a .png for the sheet")
+    args.looks = list(dict.fromkeys(one.strip().replace("colour", "color") for one in (args.looks or ("color,apart" if args.bare or args.pictures else "color")).split(",")))
+    if strange := [one for one in args.looks if one not in LOOKS]:
+        parser.error(f"--as {strange[0]}: choose from {', '.join(LOOKS)}")
+    args.size = args.size or LARGE
+    if not 64 <= args.size <= 4096:
+        parser.error("--size takes 64 to 4096")
+    if args.stats:
+        if args.pictures:
+            parser.error("--stats draws nothing, so leave out --pictures")
+        args.looks = []  # the outline is all that's measured
+    if args.pictures and Path(args.pictures).exists() and not Path(args.pictures).is_dir():
+        parser.error(f"--pictures {args.pictures}: that's a file, give a folder")
+    args.measured = str(measured)
+    args.models = []
+    for entry in args.files:
+        models, _ = asking.found(entry)
+        if not models or len(models) != 1 or Path(models[0]["file"]).suffix.lower() not in asking.MODELS:
+            parser.error(f"{entry}: give one 3D file per version")
+        args.models.extend(models)
+    asking.told_apart(args.models)
+    if any(place.count(",") > 3 for place in args.near) or any(box.count(",") not in (4, 5) for box in args.box):
+        parser.error("give --near PLACE[,RADIUS] or --box VIEW,X,Y,W,H[,ZOOM]")
+    args.places_list = args.near + args.box
+    if args.places:
+        for line in Path(args.places).read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.lstrip().startswith("#"):
+                args.places_list.append(line.strip())
+        if not args.places_list:
+            parser.error("no places in the file, give one point or box per line")
+    files = [model["file"] for model in args.models]
+    read = [measured, *files, *([args.places] if args.places else [])]
+
+    def may(*written):
+        """Stop before anything is written, unless all of it can be."""
+        look.unharmed(read, written)
+        for one in filter(signing.theirs, written):
+            raise RuntimeError(signing.stays(one))
+
+    if not args.stats:
+        may(out)
+    args.engine = "cpu" if args.cpu else "auto"
+    args.out, args.pictures = str(out), args.pictures and str(Path(args.pictures).absolute())
+    with record.timed(files, "testing", "beside.py", begin=False), tempfile.TemporaryDirectory(prefix="beside-") as folder:
+        work = Path(folder)
+        report = look.run_blender(args, work, "details.py")
+        if args.stats:
+            print(report, end="")
+            return
+        read += json.loads((work / "read.json").read_text(encoding="utf-8"))  # the pictures it was held against
+        tiles = sorted((work / "tiles").glob("*.png"))
+        made = {out: work / "sheet.png", **{Path(args.pictures, tile.name): tile for tile in tiles}}
+        if len(made) <= len(tiles):
+            raise RuntimeError(f"{out} is the name of a tile too. Give the sheet another one with -o")
+        may(*made)
+        for to, one in made.items():
+            signing.sign(one)
+            signing.put(one, to)
+        print(report + f"sheet: {out}" + (f"\npictures: {args.pictures}\n" + "\n".join(f"  {tile.name}" for tile in tiles) if tiles else ""))
+
+
+if __name__ == "__main__":
+    look.unwind()
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, asking.Trouble) as error:
+        sys.exit(f"error: {error}")

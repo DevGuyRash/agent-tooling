@@ -33,9 +33,7 @@ class Opened:
     def __init__(self, path):
         self.path = Path(path)
         self.subject = scene.Subject(self.path, reopen=True)  # check and measure what the other workers will open
-        if self.path.suffix.lower() in belongings.SCENES and (stage := door.stage()):
-            for ob in stage:
-                ob.hide_render = True
+        if door.set_aside(self.path):
             self.subject.read()
         self.clips = self.subject.clips
         low, high = self.subject.low, self.subject.high

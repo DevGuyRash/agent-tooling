@@ -205,8 +205,27 @@ def wound(starts, ends, tall, wide, finer=3):
     return shrunk(np.cumsum(turns.reshape(tall * finer, -1), 1)[:, :-1].astype(np.float32), tall, wide)
 
 
+def within(starts, ends, size, more):
+    """What's left of straight lines no further than so much outside a picture. A close look at something large has lines that run on for many thousand dots past its edge."""
+    starts, ends = np.asarray(starts, float), np.asarray(ends, float)
+    low, high = np.full(2, -float(more)), np.asarray(size, float) + more
+    if ((starts >= low) & (starts <= high) & (ends >= low) & (ends <= high)).all():
+        return starts, ends
+    along = ends - starts
+    still = along == 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        one, two = (low - starts) / along, (high - starts) / along
+    outside = still & ((starts < low) | (starts > high))
+    enter = np.where(still, np.where(outside, np.inf, 0), np.minimum(one, two)).max(1).clip(0)
+    leave = np.where(still, 1, np.maximum(one, two)).min(1).clip(max=1)
+    kept = enter < leave
+    starts, along, enter, leave = starts[kept], along[kept], enter[kept, None], leave[kept, None]
+    return starts + along * enter, np.where(leave < 1, starts + along * leave, ends[kept])
+
+
 def strokes(starts, ends, thick, tall, wide):
     """Straight lines from (x, y) to (x, y), so many dots thick, as how much of each dot they cover."""
+    starts, ends = within(starts, ends, (wide, tall), wide + tall + thick)
     along = ends - starts
     long = np.hypot(*along.T)
     kept = long > 1e-9
