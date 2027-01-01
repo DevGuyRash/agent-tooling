@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn parse_preserves_logical_lines_with_continuations() {
         let content = r#"
-FROM debian:12
+FROM debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
 RUN apt-get update && \
     apt-get install -y curl
 "#;
