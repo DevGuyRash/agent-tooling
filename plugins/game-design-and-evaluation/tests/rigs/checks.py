@@ -1114,6 +1114,19 @@ def left():
     return found
 
 
+def painted_sides():
+    """Opposite faces share a material, with an unused slot before the three colours."""
+    models.fresh()
+    block = models.box("Die", (1, 1, 1))
+    for name, colour in zip("RGB", np.eye(3)):
+        block.data.materials.append(models.paint(name, colour))
+    for face in block.data.polygons:
+        face.material_index = 1 + int(np.argmax(np.abs(face.normal)))
+    bpy.context.view_layer.update()
+    model = rigs.read([block])
+    return float(np.abs(model.colours - np.abs(model.normals)).max())
+
+
 def outermost():
     """Whether the points that stick out farthest are found in strips of any size as they are among all of them at once, also where several lie at the same place."""
     from rigs import reading
@@ -1122,7 +1135,8 @@ def outermost():
     points = np.round(dice.normal(size=(20000, 3)) * (1, 0.6, 2), 3)
     points = np.concatenate([points, points[dice.integers(0, len(points), 9000)]])
     plain = (points @ reading.around(260).T).argmax(0)
-    return [bool(np.array_equal(plain, reading.farthest(points, 260, strip))) for strip in (8192, 1000, 10**6)]
+    found = [reading.farthest(points, 260), *(reading.farthest(points, 260, strip) for strip in (8192, 1000, 10**6))]
+    return [bool(np.array_equal(plain, one)) for one in found]
 
 
 def outlined():

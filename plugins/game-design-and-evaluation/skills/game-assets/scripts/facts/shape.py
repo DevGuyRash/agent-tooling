@@ -507,8 +507,12 @@ def crumbs(m):
 def placed_copies(m):
     from collections import Counter
 
-    times = Counter(part.owner.data for part in m.parts)
-    many = [f"{next(part.name for part in m.parts if part.owner.data == data)} {n} times" for data, n in times.most_common() if n > 1]
+    times, first = Counter(), {}
+    for part in m.parts:
+        data = part.owner.data
+        times[data] += 1
+        first.setdefault(data, part.name)
+    many = [f"{first[data]} {n} times" for data, n in times.most_common() if n > 1]
     return Known(len(m.parts) - len(times), note=listing(many, 4))
 
 

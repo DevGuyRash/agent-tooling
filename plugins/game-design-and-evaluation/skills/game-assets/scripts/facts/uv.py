@@ -81,11 +81,9 @@ def room_between_patches(m):
 @fact("uv", "Repeats", "how many times over its pictures are laid, in one direction. 1 is once", "times", "measured",
       beware="A wall or a floor repeats on purpose. The eye finds the pattern as soon as it sees four together")
 def repeats(m):
-    lies, which, images = m.layout
-    good = (which >= 0) & np.isfinite(lies).all((1, 2))
-    if not good.any():
+    most = {image.name: float(max(1.0, np.ptp(lies.reshape(-1, 2), axis=0).max())) for image, _, lies in m.on_pictures()}
+    if not most:
         raise Nothing(PLAIN)
-    most = {images[i].name: float(max(1.0, np.ptp(lies[good & (which == i)].reshape(-1, 2), axis=0).max())) for i in np.unique(which[good])}
     top = max(most, key=most.get)
     return Known(most[top], note=top if most[top] > 1.01 else "", each=most)
 
@@ -164,18 +162,18 @@ def unevenly_fine(m):
       beware="Can't tell a bake from a map that was painted for this model alone")
 def printed_from_its_shape(m):
     from .paint import flat_area, hollows_of, pictures_of
-    from measure import image_nodes
+    from measure import by_slot, image_nodes
 
     lies, found = m.layout[0], {}
     room = np.bincount(m.material, m.wide, len(m.materials)) / m.wide.sum()
-    for i, material in enumerate(m.materials):
-        mine = lies[m.material == i]
-        if material is None or not room[i] or not np.isfinite(mine).all() or np.ptp(mine.reshape(-1, 2), axis=0).max() > 1.001 or flat_area(mine).sum() > 2.2:
+    for (material, indices), area in zip(by_slot(m.materials, m.material), room):
+        mine = lies[indices]
+        if material is None or not area or not np.isfinite(mine).all() or np.ptp(mine.reshape(-1, 2), axis=0).max() > 1.001 or flat_area(mine).sum() > 2.2:
             continue  # it repeats, or lies on itself again and again. Twice is a mirrored half, which bakes often share
         shade = hollows_of(material)
         for name, nodes in ("relief", pictures_of(material, "Normal")), ("ambient occlusion", image_nodes(material.node_tree, shade) if shade else ()):
             if any(node.image.size[0] for node in nodes):
-                found[name] = found.get(name, 0) + float(room[i])
+                found[name] = found.get(name, 0) + float(area)
     if not found:
         return Known([], "nothing", skipped="no map of relief or shade is laid over it just once, so nothing was baked")
     return Known(list(found), ", ".join(f"{name} {share(part)}" for name, part in found.items()), each=found)

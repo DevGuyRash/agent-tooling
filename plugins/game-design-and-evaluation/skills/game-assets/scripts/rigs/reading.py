@@ -423,7 +423,7 @@ def outermost(points, ways=240):
     return np.asarray(points if len(points) <= ways else points[np.unique(farthest(points, ways))], float)
 
 
-def farthest(points, ways, strip=8192):
+def farthest(points, ways, strip=1024):
     """Which point sticks out farthest in each of so many directions, by its number. A strip of them at a time, since a master can have millions, and of a size that stays close to the processor, which is
     several times as fast."""
     toward, each, large = around(ways), np.arange(ways), float(np.abs(points).max(initial=0)) * 2
@@ -584,8 +584,10 @@ def _spread(piece, count, rng):
     paint[""] = paint.get(piece["first"], np.ones((count, 4)))
     slot = piece["slot"][pick]
     made = dict(colours=np.zeros((count, 3)), **{key: np.zeros(count) for key in ("metal", "rough", "clear", "glow", "single", "drawn", "solid")})
-    for i in np.unique(slot):
-        here = slot == i
+    # Group the samples once, in their original order within each material.
+    order = np.argsort(slot, kind="stable")
+    for here in np.split(order, np.flatnonzero(np.diff(slot[order])) + 1):
+        i = slot[here[0]]
         for key, value in piece["coats"][i](uv[here], {name: values[here] for name, values in paint.items()}).items():
             made[key][here] = value
     made["single"] = made["single"] > 0.5

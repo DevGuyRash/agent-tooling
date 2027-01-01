@@ -32,7 +32,12 @@ class Single(NamedTuple):
 
 def found(models, page):
     """Every picture of a page that's taken of a model, as Singles in the order of the page. models: all of those it's about."""
-    out, names, counts = [], set(), {}
+    return [Single(name, place, group[0].part, *alone(page, group)) for name, place, group in named(models, page)]
+
+
+def named(models, page):
+    """The same pictures by name, without laying each out on its own ground for --explain."""
+    names, counts = set(), {}
     for group in together([mark for mark in page.marks if taken(mark)]):
         place, whose = called(models, group)
         while True:  # what there are several of gets a number, the same one in every model
@@ -41,8 +46,7 @@ def found(models, page):
             if name not in names:  # as it is where a model is called just like another one with a number behind it
                 break
         names.add(name)
-        out.append(Single(name, place, group[0].part, *alone(page, group)))
-    return out
+        yield name, place, group
 
 
 def taken(mark):

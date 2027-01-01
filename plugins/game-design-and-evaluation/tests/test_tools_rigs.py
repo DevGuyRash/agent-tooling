@@ -88,6 +88,9 @@ class Programme(unittest.TestCase):
 
 
 class Pictures(unittest.TestCase):
+    def test_each_sample_keeps_the_colour_of_its_face(self):
+        self.assertLess(ask("painted_sides"), 1e-9)
+
     def test_everything_is_in_the_picture_and_fills_it(self):
         for shape, (left, right, foot, top, nearest) in ask("held").items():
             with self.subTest(shape=shape):
@@ -323,7 +326,7 @@ class Films(unittest.TestCase):
         self.assertLess(most, 3 * mostly)
 
     def test_what_sticks_out_is_found_in_strips_as_it_is_all_at_once(self):
-        self.assertEqual(ask("outermost"), [True, True, True])
+        self.assertEqual(ask("outermost"), [True, True, True, True])
 
     def test_a_plan_tells_every_view_before_anything_is_there(self):
         found = ask("planned")

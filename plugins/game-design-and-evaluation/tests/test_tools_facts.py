@@ -604,6 +604,17 @@ class Facts(unittest.TestCase):
         apart = self.ask("Stone.glb", "Ball.glb", "--pick", "all", "--differ", "3")
         self.assertEqual(sum(line.startswith("  ") for line in apart.splitlines()), 3)
 
+    def test_linked_pairs_keep_the_first_names_and_only_the_painted_slots(self):
+        known = self.known_of("Pairs.blend", "--pick", "placed_copies", "materials_nobody_wears")["Pairs.blend"]
+        self.check(known, placed_copies=6, materials_nobody_wears=1)
+        self.assertEqual(known["placed_copies"]["note"], "Post 0 2 times, Post 1 2 times, Post 2 2 times, Post 3 2 times and 2 more")
+        self.assertEqual(known["materials_nobody_wears"]["note"], "Spare")
+
+    def test_interleaved_materials_keep_their_own_pictures(self):
+        known = self.known_of("Swatches.blend", "--pick", "repeats", "sheet_in_use", "without_a_mark", "materials_nobody_wears")["Swatches.blend"]
+        self.check(known, repeats=5, sheet_in_use=1, without_a_mark=0.5, materials_nobody_wears=1)
+        self.assertEqual(known["repeats"]["each"], {"Map 0": 1, "Map 1": 2, "Map 3": 4, "Map 4": 5})
+
     def test_what_a_file_carries_twice_or_for_nothing(self):
         hand = Handmade()
         cloth = hand.told["materials"][0]

@@ -351,7 +351,10 @@ class Png:
 
     def rows(self, dots):
         dots = dots.reshape(len(dots), -1)
-        data = self.pack.compress(filtered(dots, self.above).tobytes())
+        # Try the five filters on a few rows at a time. Only the preceding row crosses a batch.
+        batch = 16
+        parts = (filtered(dots[i : i + batch], dots[i - 1] if i else self.above).tobytes() for i in range(0, len(dots), batch))
+        data = self.pack.compress(b"".join(parts))
         self.above = dots[-1].copy()
         if data:
             self.chunk(b"IDAT", data)
