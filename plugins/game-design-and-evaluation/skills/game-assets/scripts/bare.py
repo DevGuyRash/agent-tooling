@@ -286,7 +286,7 @@ def turned(sheet, solids, places, middle, radius):
         return [sheet.line_up(i, solids[(turn + way) % 360], *places(middle, radius, turn)) for i, (_, turn) in enumerate(VIEWS)]
 
     scores = {way: sum(lined_up(way)) for way in (0, 90, 270)}
-    best = max(scores, key=scores.get)
+    best = next(way for way, score in scores.items() if score > max(scores.values()) - 0.02)  # many things look the same from both their sides, and no rounding is to choose then
     way = best if scores[best] > 1.25 * scores[0] else 0
     return way, lined_up(way)
 
