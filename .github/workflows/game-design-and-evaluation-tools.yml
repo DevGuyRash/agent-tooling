@@ -66,7 +66,7 @@ jobs:
           - trust 3/3
           - worlds
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: See what these tests go by
         id: goes
         env:
@@ -84,7 +84,7 @@ jobs:
           echo "by=$(sha256sum < goes-by.txt | cut -c1-40)" >> "$GITHUB_OUTPUT"
       - name: See whether they passed with just that before
         id: passed
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: passed
           key: ${{ matrix.tests }} on ${{ matrix.blender }} by ${{ steps.goes.outputs.by }}
@@ -107,8 +107,8 @@ jobs:
       matrix:
         system: [ubuntu-latest, macos-15, windows-latest]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.x'
       - name: Install the newest Blender where its installer puts it

@@ -181,9 +181,9 @@ RUN apt-get update && \
     #[test]
     fn parse_detects_multiple_stages_and_final_stage() {
         let content = r#"
-FROM rust:1.84 AS builder
+FROM rust:1.84@sha256:738ae99a3d75623f41e6882566b4ef37e38a9840244a47efd4a0ca22e9628b88 AS builder
 RUN cargo build --release
-FROM gcr.io/distroless/static:nonroot
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=builder /app /app
 "#;
         let parsed = ParsedDockerfile::parse(content).expect("parse should succeed");

@@ -20,14 +20,14 @@ jobs:
       matrix: ${{ steps.detect.outputs.matrix }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       # -----------------------------
       # Optional: cargo metadata (opt-in)
       # -----------------------------
       - name: Install Rust toolchain (opt-in for cargo metadata)
         if: env.CI_USE_CARGO_METADATA == 'true'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Detect Cargo workspaces/crates
         id: detect
@@ -264,7 +264,7 @@ jobs:
       packaging_changed: ${{ steps.detect.outputs.packaging_changed }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
@@ -308,12 +308,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Set up Python for instruction package tests
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.x'
 
@@ -400,12 +400,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Set up Python for instruction package tests
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.x'
 
@@ -467,7 +467,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       # -----------------------------------------------------------------------
       # Config step: ALL toggles are opt-in via optional env vars, with defaults.
@@ -563,7 +563,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
 
@@ -572,7 +572,7 @@ jobs:
       # -----------------------------
       - name: Install mold (opt-in)
         if: steps.cfg.outputs.use_mold == 'true'
-        uses: rui314/setup-mold@v1
+        uses: rui314/setup-mold@994fdadcbca47d3bda98b229de2e82f050bd4bdf # v1
 
       - name: Enable mold linker (opt-in, best-effort)
         if: steps.cfg.outputs.use_mold == 'true'
@@ -590,7 +590,7 @@ jobs:
       # -----------------------------
       - name: Install sccache (opt-in)
         if: steps.cfg.outputs.use_sccache == 'true'
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
 
       - name: Start sccache (opt-in, best-effort)
         if: steps.cfg.outputs.use_sccache == 'true'
@@ -624,7 +624,7 @@ jobs:
           fi
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: ${{ matrix.dir }}
 
