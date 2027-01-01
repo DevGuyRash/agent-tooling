@@ -21,6 +21,7 @@ import sys
 import tempfile
 import look
 import record
+import revisions
 import run
 from typed import Reader
 
@@ -119,7 +120,7 @@ def gif(path, work, told):
 
 def main():
     p = Reader(description=__doc__)
-    p.add_argument("scene")
+    p.add_argument("scene", type=revisions.model)
     p.add_argument("-o", "--out", required=True, metavar="FILE", help="ends in .gif, .mp4 or .png")
     p.add_argument("--pixels", type=pair, metavar="WxH", help="pixel art: how many dots across and down")
     p.add_argument("--colours", type=int, default=0, help="pixel art: how many colours in all, 64 unless you say, at most 255")

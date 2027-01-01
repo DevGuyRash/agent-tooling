@@ -17,6 +17,8 @@ import math
 import re
 import statistics
 
+import revisions
+
 FEW, MANY = 6, 40  # up to so many stand side by side with everything there is to see of them, and up to so many have a line each
 TRIES = 16  # up to so many answers to one request get everything too
 ALIKE = 0.035  # versions of one thing have outlines that lie no farther apart than this, as a share of how long it is. Copies with less detail come out below 0.003, and different
@@ -84,6 +86,8 @@ def versions(models):
     they're read nobody can know."""
     if len(models) < 2 or not all(model.told for model in models):
         return False
+    if any(revisions.moment(model.file) for model in models) and len({revisions.today(model.file) for model in models}) == 1:  # one program at several moments
+        return True
     named = all(NAMED.search(model.name) for model in models)
     return all(laid_over(models[0], model)[0] < (RENAMED if named else ALIKE) or named and grown(models[0], model) != 1 for model in models[1:])
 

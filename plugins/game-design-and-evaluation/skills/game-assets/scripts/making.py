@@ -19,6 +19,7 @@ import look
 import looks
 import own
 from photo.work import Trouble, Works
+import revisions
 from rigs.repertoire import Turn
 import signing
 import singles
@@ -107,7 +108,7 @@ def wanted(args, ask, models, home, marked, tell, single):
     """Where the page goes. A name that nobody asked for never takes the place of something else. single: whether there's none unless somebody said where it goes, and only its name counts."""
     if args.out:
         return [Path(out).absolute() for out in args.out]
-    name = Path(models[0]["file"]).stem if len(models) == 1 else asking.slug(ask.title)
+    name = revisions.beside(models[0]["file"]).stem if len(models) == 1 else asking.slug(ask.title)
     plain = home.with_suffix(".png") if home else Path(f"{name}{'-' + args.try_ if args.try_ else ''}.png").absolute()
     if single:
         return [plain]
@@ -216,7 +217,7 @@ class Making:
         read = self.works.read(wanted, ask.names, self.options["units"] == "imperial", sorted(self.reads))
         for (one, model), told in zip(solid, read):
             if not isinstance(told, dict):
-                lost.append(f"{Path(one.file).name}: {told}")
+                lost.append(f"{revisions.name(one.file)}: {told}")
                 if Path(one.file).suffix.lower() == ".py":
                     raise Trouble("\n".join(lost))
                 if one is model:

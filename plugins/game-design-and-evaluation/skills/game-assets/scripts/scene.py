@@ -15,6 +15,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import belongings
 import measure
+import revisions
 import wants
 from measure import Problem
 
@@ -383,7 +384,7 @@ def run(args, work):
         report, motions = subject.inspect(args)
         lines.extend(report)
         if subject.aside:
-            lines.append(belongings.left_out(path.name, sorted(ob.name for ob in subject.aside)))
+            lines.append(belongings.left_out(revisions.name(path), sorted(ob.name for ob in subject.aside)))
         if not args.facts:
             if not seams and args.engine == "auto":
                 args.engine = "eevee" if studio.auto_engine(work) == "eevee" else "cycles"
@@ -405,7 +406,7 @@ def run(args, work):
                 rows.append([tile])
                 lines.extend(notes)
             elif len(paths) > 1:
-                rows.append(studio.compare(view, subject, args.near, radius, f"{i}. {path.name}"))
+                rows.append(studio.compare(view, subject, args.near, radius, f"{i}. {revisions.name(path)}"))
             else:
                 if args.beside and not args.bare:
                     rows.append(studio.study(view, subject, args))

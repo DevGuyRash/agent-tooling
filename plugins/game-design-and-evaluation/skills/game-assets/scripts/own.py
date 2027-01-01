@@ -22,6 +22,7 @@ import traceback
 from typing import NamedTuple
 
 from belongings import near
+import revisions
 
 HERE = "SHOW_WITH"  # says to every program that these commands start where the copies lie that this run goes by
 
@@ -112,7 +113,10 @@ def told_from(given):
         raise ValueError(f"--with takes files that end in .py, and not {given[0]}")
     files, others = [], []
     for one in given:
-        (files if not files or extension(one) else others).append(one)
+        if not files or extension(one):
+            files.append(one)
+        else:
+            others.append(revisions.model(one))
     return files, others
 
 

@@ -8,6 +8,7 @@ import checks
 import look
 import menu
 import packs
+import revisions
 from paper import type as letters
 from photo.work import Works
 
@@ -67,7 +68,7 @@ def models(files, works, tell):
     for one in entries:
         if Path(one["file"]).suffix.lower() not in asking.MODELS:
             continue
-        name = Path(one["file"]).name
+        name = revisions.name(one["file"])
         told, = works.read([(one["file"], "", False)], [])
         if not isinstance(told, dict):
             lacks.append(f"{name}: {told}")

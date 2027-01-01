@@ -16,6 +16,7 @@ import sys
 sys.dont_write_bytecode = True
 import look
 import record
+import revisions
 import run
 from typed import Reader
 
@@ -28,7 +29,7 @@ def outputs(folder, name):
 
 def main():
     p = Reader(description=__doc__)
-    p.add_argument("model")
+    p.add_argument("model", type=revisions.model)
     p.add_argument("-o", "--out", help="folder for the game files, 'game' beside the model unless you say")
     p.add_argument("--name", help="what to call it, the model's own name unless you say")
     p.add_argument("--only", action="append", metavar="NAMES", help="only objects whose names match, with * for anything")
@@ -41,8 +42,8 @@ def main():
     a = p.parse_args()
     if not os.path.exists(a.model):
         sys.exit(a.model + ": no such file")
-    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.model)), "game")
-    name = a.name or os.path.splitext(os.path.basename(a.model))[0]
+    out = a.out or os.path.join(os.path.dirname(revisions.beside(os.path.abspath(a.model))), "game")
+    name = a.name or revisions.beside(a.model).stem
     paint = [x if "=" in x else os.path.abspath(x) for x in a.paint or ()]
     made = outputs(out, name)
     try:

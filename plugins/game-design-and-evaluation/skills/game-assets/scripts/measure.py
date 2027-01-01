@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import belongings
 from facts import limits
 from facts.say import length, listing, quantity
+import revisions
 import wants
 
 
@@ -1480,7 +1481,7 @@ def describe(subject, motions, args):
     z = subject.low[2]
     base = "at ground level" if abs(z) < 1e-6 else f"{length(abs(z))} {'above' if z > 0 else 'below'} ground"
     lines = [
-        f"{subject.path.name} ({subject.path.stat().st_size / 1e6:.2f} MB) · Blender {bpy.app.version_string}",
+        f"{revisions.name(subject.path)} ({subject.path.stat().st_size / 1e6:.2f} MB) · Blender {bpy.app.version_string}",
         f"size: {width} wide, {depth} deep, {height} tall, lowest point {base}, centred at X {x:.3g} m, Y {y:.3g} m",
         f"mesh: {many}, {quantity(len(parts), 'part')} drawn in {drawn}, "
         f"{quantity(len(materials), 'material')}, {texture}, {quantity(bones, 'bone')}",

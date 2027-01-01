@@ -21,6 +21,7 @@ from photo.work import Trouble
 import rigs
 import signing
 from typed import hint
+import revisions
 
 KEPT = "page.json"  # what a page was asked to be, in the folder where its pictures are kept
 PICTURES = ".png .jpg .jpeg .webp".split()
@@ -72,10 +73,11 @@ def listed(names):
 
 
 def said(file):
-    """A name out of the name of a file: 'treasure-chest_v2.glb' becomes 'Treasure chest v2'."""
+    """A name out of the name of a file: 'treasure-chest_v2.glb' becomes 'Treasure chest v2', and one of another moment says which."""
+    moment = revisions.moment(file)
     words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[-_.]+", " ", Path(file).stem)).split()
     text = " ".join(word if word.isupper() else word.lower() for word in words)
-    return text[:1].upper() + text[1:] or "Untitled"
+    return (text[:1].upper() + text[1:] or "Untitled") + (f" @ {moment}" if moment else "")
 
 
 # What somebody may want otherwise about a whole page. Those of its parts lie with them.
@@ -322,7 +324,7 @@ EYES = {"person": (2400, 8000), "agent": (1600, 2000)}
 
 def found(entry):
     """What one FILE stands for: {file, name} for each model, or the options of a page that was kept."""
-    name, _, path = entry.rpartition("=") if not os.path.exists(entry) else ("", "", entry)
+    name, path = revisions.apart(revisions.model(entry))
     path = Path(path).absolute()
     if path.suffix == ".show" and (path / KEPT).is_file():
         return None, path / KEPT
@@ -374,7 +376,10 @@ def told_apart(models):
 
 def swallowed(args):
     """The files that an option before them took for its own, as --parts cover fox.glb and --earlier blocking=a.glb fox.glb do."""
-    solid = lambda text: Path(text).suffix.lower() in (*MODELS, ".show", ".json") and os.path.exists(text)
+    def solid(text):
+        text = revisions.model(text)
+        return Path(text).suffix.lower() in (*MODELS, ".show", ".json") and os.path.exists(text)
+
     out = []
     for name in ("photo", "pictures"):
         if (given := getattr(args, name, None)) and solid(given):
@@ -476,7 +481,7 @@ def before(pairs):
     out = {}
     for pair in pairs:
         word, _, file = pair.partition("=")
-        path = Path(file).absolute()
+        path = Path(revisions.model(file)).absolute()
         if not file or not path.is_file() or path.suffix.lower() not in MODELS:
             raise Trouble(f"--earlier {pair}: give a stage and a 3D file, as blocking=rough.blend")
         stage, *more = joined.stages_of([word])
@@ -520,7 +525,7 @@ def asked(models, options):
 
 def written_down(models, options, folder, mark):
     """What was asked for, for the next time. Files are named from where this lies, so that it can move along with them. mark: whose it is: see signing.py."""
-    here = lambda path: near(path, folder) if path else ""
+    here = lambda path: near(revisions.shown(path), folder) if path else ""
     told = {"made": mark, **{name: value for name, value in options.items() if value != USUAL.get(name)}}
     paths = lambda name, value: here(value) if name in ("file", "match") else {stage: here(file) for stage, file in value.items()} if name == "earlier" else value
     told["models"] = [{name: paths(name, value) for name, value in one.items() if value} for one in models]

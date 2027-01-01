@@ -75,6 +75,7 @@ import zlib
 
 import belongings
 import record
+import revisions
 from record import fingerprint  # noqa: F401, for whoever asks here
 from signing import sign, signed, untouched
 from typed import Reader
@@ -221,7 +222,7 @@ def numbers(parser, option, value, lengths):
 
 def parse(argv):
     p = Reader(usage="%(prog)s FILE [FILE ...] [options]", description=__doc__, allow_abbrev=False)
-    p.add_argument("files", nargs="+", metavar="FILE", help=FORMATS + ". A .py builds the model in Blender. Only run scripts you trust")
+    p.add_argument("files", nargs="+", type=revisions.model, metavar="FILE", help=FORMATS + ". A .py builds the model in Blender. Only run scripts you trust")
     p.add_argument("-o", "--out", metavar="PATH", help="a new folder for --part, otherwise replace this PNG on success (default: new temporary folder)")
     p.add_argument(
         "--view",
@@ -617,14 +618,14 @@ def publish_part(args, scratch, text):
 
 def photographed(args, text):
     """Where paint is missing, take the photograph to paint over, so that only the painting is left to do. Nobody asked for it, so it never takes the place of anything somebody made, and without it there's still the report."""
-    model = Path(args.files[0])
+    model = revisions.beside(args.files[0])
     photo, more = model.with_name(model.stem + "-plain.png"), 1
     try:
         while photo.is_symlink() or photo.exists() and not untouched(photo):
             more += 1
             photo = model.with_name(f"{model.stem}-plain-{more}.png")
         with tempfile.TemporaryDirectory(prefix="look-") as work:
-            inspect(parse([str(model), "--to-paint", *["--ground"] * args.ground, "--engine", args.engine, "-o", str(photo)]), Path(work))
+            inspect(parse([args.files[0], "--to-paint", *["--ground"] * args.ground, "--engine", args.engine, "-o", str(photo)]), Path(work))
     except (OSError, RuntimeError):
         return text
     return text.replace(wants.PHOTO, wants.TAKEN.format(photo=wants.typed(photo)))
@@ -632,7 +633,7 @@ def photographed(args, text):
 
 def main(argv):
     try:
-        if len(argv) == 1 and argv[0].lower().endswith(PICTURES):
+        if len(argv) == 1 and argv[0].lower().endswith(PICTURES) and revisions.model(argv[0]) == argv[0]:
             art = Path(argv[0])
             with art.open("rb") as file:
                 locked = TAG[4:] in file.read(64)

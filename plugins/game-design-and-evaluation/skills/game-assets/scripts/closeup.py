@@ -14,6 +14,7 @@ from photo import solids
 from photo.parts import Selection, sources
 from photo.neighbours import Surroundings, caption, labels
 import picture
+import revisions
 from rigs import framing
 import studio
 from ties import highest
@@ -250,7 +251,7 @@ def pair(view, row, rest, side, fill, graph, styles):
 
 def study(subject, args, work, lines):
     notes = subject.notes
-    source = dict(model=str(subject.path), clip=args.clip, seconds=args.time, notes=notes)
+    source = dict(model=revisions.shown(subject.path), clip=args.clip, seconds=args.time, notes=notes)
     groups = neighbours.Groups(sources(subject), args.group)
     if not args.part:
         return json.dumps(dict(**source, **neighbours.Graph(subject.surface, groups=groups).describe())) + "\n"

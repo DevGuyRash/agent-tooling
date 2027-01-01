@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import shlex
 
+import revisions
+
 HERE = Path(__file__).resolve().parent
 LOOK = f"python3 {HERE / 'look.py'}"
 GAME = f"python3 {HERE / 'game.py'}"
@@ -87,7 +89,7 @@ MEANT = dict(still="movement", plain="paint", pieces="fewer pieces", alone="the 
 
 def typed(path):
     """A file the way somebody would type it, from the folder they're in."""
-    path = os.path.abspath(path)
+    path = revisions.shown(os.path.abspath(path))
     home = os.environ.get("GDE_FROM", os.getcwd()) + os.sep
     return shlex.quote(path[len(home) :] if path.startswith(home) else path)
 

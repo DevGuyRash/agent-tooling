@@ -20,6 +20,7 @@ from gde.matched import contour, crests
 import looks
 from looks.survey.gauge import told
 import measure
+import revisions
 from measure import Problem, unit
 from paper import Page, Words, paint
 from photo.taking import Room
@@ -608,7 +609,7 @@ def run(work, args):
     for i, model in enumerate(args.models):
         subject = scene.Subject(Path(model["file"]))
         if subject.aside:
-            report.append(belongings.left_out(model["name"] or Path(model["file"]).stem, sorted(ob.name for ob in subject.aside)))
+            report.append(belongings.left_out(model["name"] or revisions.beside(model["file"]).stem, sorted(ob.name for ob in subject.aside)))
         if not i:
             found = [(*one, None) for one in places(seen, args.places_list, report, subject)] if args.places_list or not args.traces else []
             found += traced(seen, list(matched.read(args.traces)), report, subject) if args.traces else []
@@ -640,7 +641,7 @@ def run(work, args):
         sun = bpy.data.objects.new("Key", bpy.data.lights.new("Key", "SUN"))
         room.scene.collection.objects.link(sun)
         sun.data.energy, sun.data.angle = 3, 0.2
-        label = model["name"] or Path(model["file"]).stem
+        label = model["name"] or revisions.beside(model["file"]).stem
         for detail in details:
             detail.measure(room, sun, lights.get(detail.name, (-1, 1, 1)), label, report)
         depths(details, room, sun, lights, parts, label, report)
@@ -659,7 +660,7 @@ def run(work, args):
         raise ValueError(f"no version has that part: {why[name]}")
     for detail in details:
         if "together" in detail.looks:
-            report.append(f"{detail.title}, {detail.together([model['name'] or Path(model['file']).stem for model in args.models])}")
+            report.append(f"{detail.title}, {detail.together([model['name'] or revisions.beside(model['file']).stem for model in args.models])}")
     if args.pictures:
         (work / "tiles").mkdir()
         for detail in details:

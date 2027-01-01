@@ -1,6 +1,7 @@
 """Open whatever somebody built, however they built it."""
 from contextlib import contextmanager
 import fnmatch
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import numpy as np
 from mathutils import Vector
 import belongings
 import measure
+import revisions
 import scene
 import wants
 from . import look
@@ -57,20 +59,34 @@ def _beside(path, argv):
         with tempfile.TemporaryDirectory() as cache:
             sys.pycache_prefix, sys.dont_write_bytecode = cache, True
             sys.path.insert(0, str(path.parent))
-            if argv is None:  # look, facts and show start their workers in scratch
-                os.chdir(os.environ.get("GDE_FROM", cwd))
+            if begun := revisions.begun_in(path) or (os.environ.get("GDE_FROM") if argv is None else None):  # look, facts and show start their workers in scratch
+                os.chdir(begun)
             sys.argv = argv if argv is not None else [str(path), "--"]
             yield
     finally:
         sys.pycache_prefix, sys.dont_write_bytecode = prefix, disabled
         sys.path[:], sys.argv = search, args
         os.chdir(cwd)
-        for name in set(sys.modules) - modules:
-            module = sys.modules.get(name)
-            file = getattr(module, "__file__", None)
-            if (file and path.parent in Path(file).parents) or (not file and any(path.parent in Path(folder).parents for folder in getattr(module, "__path__", ()))):
+        known, then = [Path(os.path.abspath(folder)) for folder in search if folder], revisions.source(path)[0]
+        # Before any of them goes, since a package without a file of its own asks the one around it where it lies.
+        come = {name: [Path(one).absolute() for one in (getattr(module, "__file__", None), *getattr(module, "__path__", ())) if one] for name, module in sys.modules.copy().items() if name not in modules}
+        for name, places in come.items():
+            # What the program brought along goes, wherever it lies, or the next version would be built with it. What's installed stays, since much of that can't be taken in twice.
+            if any(path.parent in one.parents or then in one.parents or not (any(folder in one.parents for folder in known) or _installed(one)) for one in places):
                 sys.modules.pop(name, None)
         sys.modules.update(hidden)
+
+
+def _installed(file):
+    """Whether a package manager put this file where it is, which keeps a list of what it put there. In dist-packages, which only some systems have, all of it is theirs."""
+    return any(folder.name == "dist-packages" or folder.name == "site-packages" and file.relative_to(folder).as_posix() in _put_in(folder) for folder in file.parents)
+
+
+@lru_cache(None)
+def _put_in(folder):
+    """What package managers put in there, its folders too."""
+    with_ = [line.rpartition(",")[0].rpartition(",")[0].strip('"') for told in folder.glob("*.dist-info/RECORD") for line in told.read_text(encoding="utf-8", errors="replace").splitlines()]
+    return {name for file in with_ for name in (file, *(one.as_posix() for one in Path(file).parents))}
 
 
 def build(path, *, command=False, argv=None):
@@ -91,7 +107,7 @@ def build(path, *, command=False, argv=None):
                 if command or error.code not in (None, 0):
                     raise
             if not command:
-                _keep_resources()
+                _keep_resources(path)
                 bpy.context.view_layer.update()
     except (Exception, SystemExit) as error:
         if command:
@@ -99,15 +115,15 @@ def build(path, *, command=False, argv=None):
         frames = traceback.extract_tb(error.__traceback__)
         frame = next((f for f in reversed(frames) if path.parent in Path(f.filename).parents), frames[-1])
         file, line = (error.filename, error.lineno) if isinstance(error, SyntaxError) and error.filename else (frame.filename, frame.lineno)
-        raise scene.Problem(f"{Path(file).name}, line {line}: {type(error).__name__}: {error}") from None
+        raise scene.Problem(f"{revisions.name(file)}, line {line}: {type(error).__name__}: {error}") from None
     finally:
         for group, hook in added:
             if hook in group:
                 group.remove(hook)
 
 
-def _keep_resources():
-    """Blender may read a file long after the script and in another working directory."""
+def _keep_resources(path):
+    """Blender may read a file long after the script and in another working directory. What a program of another moment reads is gone by then, so the scene takes that along."""
     base = os.path.dirname(bpy.data.filepath) or os.getcwd()
 
     def absolute(name):
@@ -134,6 +150,12 @@ def _keep_resources():
             image.pack()
             if not image.packed_file:
                 raise RuntimeError(f"could not pack painted image {image.name}")
+    if revisions.moment(path):
+        for block in (*bpy.data.images, *bpy.data.fonts, *bpy.data.sounds):
+            if block.filepath and block.filepath != "<builtin>" and not block.library and not block.packed_file and os.path.isfile(block.filepath):
+                block.pack()
+        if left := sorted({os.path.basename(file) for file in belongings.drawn_on(path) if revisions.moment(file)}):
+            print(f"{revisions.name(path)}: a .blend that's saved of it can't hold {', '.join(left)}, and lacks what's made of that. A .glb has all of it")
 
 
 def snapshot(path, folder):

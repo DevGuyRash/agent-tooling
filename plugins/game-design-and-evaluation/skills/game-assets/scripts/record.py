@@ -25,6 +25,8 @@ from pathlib import Path
 import re
 import time
 
+import revisions
+
 END = ".making.jsonl"
 KEYS = "stage", "seconds", "what", "file", "by", "effort", "tokens", "cost", "failed", "note"
 
@@ -56,6 +58,8 @@ def note(model, stage, begin=True, **more):
     where there's none, for whatever begins a model. more: any of KEYS, and at, when it began, on time.time()."""
     if set(more) - {*KEYS, "at"}:
         raise ValueError(f"nothing to note under {', '.join(sorted(set(more) - {*KEYS, 'at'}))}. There is {', '.join(KEYS[1:])}")
+    if revisions.moment(model):  # looking back at something is no work on it
+        return False
     began = datetime.fromtimestamp(more.pop("at", time.time() - float(more.get("seconds") or 0)), timezone.utc)
     line = dict(at=began.isoformat(timespec="milliseconds").replace("+00:00", "Z"), stage=stage, **{key: more[key] for key in KEYS if more.get(key) not in (None, "", False)})
     try:
