@@ -17,6 +17,7 @@ They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`
     python3 scripts/look.py thing.blend --part jaw -o jaw              one part alone, in its place and at its seams
     python3 scripts/look.py thing.blend --view camera --beside a.png   the model laid over a picture
     python3 scripts/show.py Before=old.glb After=new.glb --near hand   two versions from the same places, whole and close up
+    python3 scripts/cuts.py old.glb new.glb                           where the cut runs, gaps across each version and the area they cover
     python3 scripts/show.py thing.glb -o thing.png                     the page to show people
     python3 scripts/facts thing.blend                                  what can be measured of it
     python3 scripts/sight.py points.txt -o measured.json               where a picture was taken from, and real positions read off it

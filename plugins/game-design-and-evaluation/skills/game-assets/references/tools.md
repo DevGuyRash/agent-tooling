@@ -19,6 +19,11 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
     python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
+    python3 scripts/cuts.py old.glb new.glb                                  the largest sampled gap in section and maps of each step
+    python3 scripts/cuts.py a.glb b.glb c.glb --above .1                     where each step differs by over 0.1 mm and how much surface that covers
+    python3 scripts/cuts.py case.blend --part hinge                          a broad section of the hinge with its surroundings
+    python3 scripts/cuts.py case.blend --plane z=12                          a level cut 12 mm above world zero
+    python3 scripts/cuts.py case.blend --plane 1,0,1 --mark 0 8 4 --radius 5  a slanted cut through that point, 10 mm across
     python3 scripts/show.py thing.blend --inspect                             a film round it and up close, its best moments on numbered sheets
     python3 scripts/facts thing.blend                                         what can be measured of it, stage by stage
     python3 scripts/move.py thing.blend moves.json                            pivots, poses and contacts turned into movement
@@ -29,6 +34,14 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/worlds sand-sea thing.glb -o thing.blend                  one of them with the model in it, as a scene to go on with
 
 They estimate how much of a part no view has shown, which says how much the cameras missed and not whether the work is good.
+
+**Cuts.** One to six files, in order, each optionally named as in `Before=old.glb`. The picture goes beside the last file as `new.cuts.png` or wherever `-o` says. They keep their world positions and sizes. The ruler reads from the cross in millimetres. The numbers give the crossings along its two lines and the spaces between them, which can be material or air. Faces flat in the plane are skipped.
+
+For each successive pair, the command samples vertices, triangle centres and points spread by area in both directions and finds the nearest surface of the other file, even inside. This can miss changes between samples or find a different part nearby. It measures separation. A point may have travelled farther. By default the cut goes through the ends of the largest gap found and zooms in if the marks would hide it. A normal starting with a minus sign goes after the equals sign in `--plane=-1,0,1`. With `--part` it looks for long outlines on that part of the last model. `--plane` takes x, y, z or a normal, optionally followed by `=` and the signed distance from world zero in mm. `--mark` sets the position instead.
+
+Front, right and top views trace all the cuts over the last model. The arrows show which way is right and up on the section. A dot means that direction points almost straight toward or away from you. The gold ring marks the measured gap or the centre of the ruler. Below the section, each pair of neighbours has its own maps on that same model. They share a colour scale in mm. Each dot shows the largest sampled gap nearby along the line of sight, even behind or inside the model. A larger gap can hide a smaller one.
+
+`--above .1` counts gaps over 0.1 mm on the maps and in the areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place. This can join close edits or split distant surfaces. The sheet numbers up to five places by peak gap when there are several. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
 
 ## Blender
 
