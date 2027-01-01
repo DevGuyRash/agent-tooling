@@ -137,9 +137,6 @@ def main():
 
 if __name__ == "__main__":
     look.unwind()
-    for stream in (sys.stdout, sys.stderr):
-        if not stream.isatty():
-            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         main()
     except (OSError, ValueError, RuntimeError, asking.Trouble) as error:

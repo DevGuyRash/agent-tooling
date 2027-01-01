@@ -1,5 +1,5 @@
 """Open whatever somebody built, however they built it."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fnmatch
 from functools import lru_cache
 import hashlib
@@ -19,13 +19,14 @@ import measure
 import revisions
 import scene
 import wants
-from . import look
+from . import look, origins
 
 GLTF = belongings.GLTF
 KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
 opened = ""         # what it was asked to open last
+LISTENS = False     # whether it notes which line of a program made what: see origins.py
 KEEPS = False       # whether what a model was photographed on counts as part of it: see set_aside()
 
 
@@ -102,7 +103,8 @@ def build(path, *, command=False, argv=None):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         with _beside(path, argv):
             try:
-                runpy.run_path(str(path), run_name="__main__")
+                with origins.listening(path) if LISTENS else nullcontext():
+                    runpy.run_path(str(path), run_name="__main__")
             except SystemExit as error:
                 if command or error.code not in (None, 0):
                     raise
@@ -110,7 +112,7 @@ def build(path, *, command=False, argv=None):
                 _keep_resources(path)
                 bpy.context.view_layer.update()
     except (Exception, SystemExit) as error:
-        if command:
+        if command or isinstance(error, scene.Problem):  # which says all there is to say
             raise
         frames = traceback.extract_tb(error.__traceback__)
         frame = next((f for f in reversed(frames) if path.parent in Path(f.filename).parents), frames[-1])

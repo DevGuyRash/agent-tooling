@@ -255,9 +255,6 @@ def done(args, tell):
 
 def run():
     look.unwind()
-    for stream in (sys.stdout, sys.stderr):
-        if not stream.isatty():
-            stream.reconfigure(encoding="utf-8", errors="replace")
     argv = sys.argv[1:]
     if "bpy" in sys.modules:  # started as blender -b -P show.py -- lantern.glb, by a Blender that may be nowhere on PATH
         os.environ.setdefault("BLENDER", sys.modules["bpy"].app.binary_path)

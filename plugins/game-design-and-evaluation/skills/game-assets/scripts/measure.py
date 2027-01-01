@@ -84,6 +84,7 @@ class Part:
     sheet: str = ""  # the layout a game uses
     tints: dict = None  # painted straight onto the mesh, (triangles, 3, 4) in linear light, for each such coat by name
     shading: np.ndarray = None  # the way light takes it to face, (triangles, 3, 3)
+    carried: np.ndarray = None  # the number that a mesh carries on each face under a name that was asked for, (triangles,), and 0 where it carries none
 
 
 def shown(graph):
@@ -103,8 +104,8 @@ def shown(graph):
             yield item
 
 
-def collect(close=False):
-    """Every surface the file would put on screen, including instances. close: with what lies on each corner too, which takes longer."""
+def collect(close=False, carried=""):
+    """Every surface the file would put on screen, including instances. close: with what lies on each corner too, which takes longer. carried: the name of whole numbers that faces carry."""
     found = []
     scale = unit()
     for item in shown(bpy.context.evaluated_depsgraph_get()):
@@ -144,6 +145,7 @@ def collect(close=False):
                     materials,
                     bool(mesh.uv_layers),
                     matrix[:3],
+                    carried=on_faces(mesh, carried) if carried else None,
                     **(on_corners(mesh, matrix[:3, :3], mirrored) if close else {}),
                 )
             )
@@ -151,6 +153,17 @@ def collect(close=False):
     if not found:
         raise Problem("nothing to see, check the active scene and visible mesh selection")
     return sorted(found, key=lambda part: part.key)
+
+
+def on_faces(mesh, name):
+    """The whole number that each triangle's face carries under that name, or 0."""
+    layer = mesh.attributes.get(name)
+    if layer is None or (layer.domain, layer.data_type) != ("FACE", "INT"):
+        return np.zeros(len(mesh.loop_triangles), np.int32)
+    face, value = np.empty(len(mesh.loop_triangles), np.int32), np.empty(len(mesh.polygons), np.int32)
+    mesh.loop_triangles.foreach_get("polygon_index", face)
+    layer.data.foreach_get("value", value)
+    return value[face]
 
 
 def on_corners(mesh, turn, mirrored):
@@ -680,18 +693,23 @@ def match(target, names, kind):
     return hits[0]
 
 
-def surface(parts, target):
-    """The triangles of a region, as the places of their corners: those that wear a material, or those that lie on the corners of anything else."""
+def within(parts, target):
+    """The triangles of a region, for each part that has some: those that wear a material, or those that lie on the corners of anything else."""
     found = {}
     for name, what, i, indices in chosen(parts, target):
         part = parts[i]
         if what == "materials":  # by its corners alone it would take in whatever it surrounds
             mine = np.concatenate([some for material, some in by_slot(part.materials, part.paint) if material and called(material) == name])
         else:
-            within = np.isin(part.corners, indices)
-            mine = np.flatnonzero(within.all(1) if within.all(1).any() else within.any(1))
+            on = np.isin(part.corners, indices)
+            mine = np.flatnonzero(on.all(1) if on.all(1).any() else on.any(1))
         found[i] = np.union1d(found.get(i, []), mine).astype(int)
-    return np.concatenate([parts[i].points[parts[i].corners[mine]] for i, mine in found.items()])
+    return found
+
+
+def surface(parts, target):
+    """The same triangles as the places of their corners."""
+    return np.concatenate([parts[i].points[parts[i].corners[mine]] for i, mine in within(parts, target).items()])
 
 
 def positions(parts, selection):

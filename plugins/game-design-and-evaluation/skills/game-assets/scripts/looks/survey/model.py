@@ -37,6 +37,7 @@ class Plaster(Room):
         sun.data.energy, sun.data.angle = 2.1, 0.3
         self.scene.world = bench.world(bpy.data.worlds.new("sky"), (1, 1, 1), 0.62)
         self.plaster, self.ob = bench.material("plaster", self._plaster), None
+        self.wash = bench.material("wash", lambda nodes, link: bench.glowing(nodes, link, bench.told(nodes, "wash", "Color")))
 
     def _plaster(self, nodes, link):
         """White, and red by as much as each corner is told to be."""
@@ -88,8 +89,21 @@ class Plaster(Room):
                 one = np.zeros(len(self.at))
                 np.maximum.at(one, self.one, told)
             self._show(self.at, self.corners, one)
-        middle = (window.low + window.high) / 2 @ axes[:2] + self.home @ axes[2] * axes[2]
-        return self._seen(path, axes, middle, window.wide / window.unit, *dots_of(window, finer), 0.01)
+        return self._seen(path, axes, self._middle(axes, window), window.wide / window.unit, *dots_of(window, finer), 0.01)
+
+    def washed(self, path, axes, window, finer, washes):
+        """Where whole() has shown all of it, each triangle in a colour of its own and without any light. washes: those, as a screen shows them."""
+        shape = self.ob.data
+        layer = shape.attributes.get("wash") or shape.attributes.new("wash", "FLOAT_COLOR", "FACE")
+        layer.data.foreach_set("color", np.column_stack([d.linear(washes), np.ones(len(washes))]).astype(np.float32).ravel())
+        shape.materials[0] = self.wash
+        try:
+            return self._seen(path, axes, self._middle(axes, window), window.wide / window.unit, *dots_of(window, finer), 0.01)
+        finally:
+            shape.materials[0] = self.plaster
+
+    def _middle(self, axes, window):
+        return (window.low + window.high) / 2 @ axes[:2] + self.home @ axes[2] * axes[2]
 
     def ghost(self, path, axes, window, finer, points, triangles):
         """Something that isn't there any more, as far as what whole() has shown doesn't stand before it."""
@@ -99,8 +113,7 @@ class Plaster(Room):
         self.scene.collection.objects.link(ghost)
         self.ob.is_holdout = True
         try:
-            middle = (window.low + window.high) / 2 @ axes[:2] + self.home @ axes[2] * axes[2]
-            return self._seen(path, axes, middle, window.wide / window.unit, *dots_of(window, finer), 0.01)
+            return self._seen(path, axes, self._middle(axes, window), window.wide / window.unit, *dots_of(window, finer), 0.01)
         finally:
             self.ob.is_holdout = False
             bpy.data.objects.remove(ghost)
@@ -111,10 +124,27 @@ def dots_of(window, finer):
     return round(window.wide * finer), round(window.tall * finer)
 
 
-def toned(picture, red):
-    """A photograph of plaster as a wash of cool greys, with what was told to be red in that colour, and how much of each dot the model covers."""
+def _lit(picture):
+    """The colours of a photograph of plaster, how bright each dot is from 0 to 1, and how much of it the model covers."""
     cover = picture[..., 3]
     colour = picture[..., :3] / np.maximum(cover, 1e-3)[..., None]
-    light = np.clip((colour[..., 0] - 0.16) / 0.84, 0, 1)
+    return colour, np.clip((colour[..., 0] - 0.16) / 0.84, 0, 1), cover
+
+
+def toned(picture, red):
+    """A photograph of plaster as a wash of cool greys, with what was told to be red in that colour, and how much of each dot the model covers."""
+    colour, light, cover = _lit(picture)
     much = np.clip((colour[..., 0] - colour[..., 2]) / np.maximum(colour[..., 0], 1e-3) * 1.02 - 0.01, 0, 1)
     return d.over(d.ramp(light, TONES), d.tint(red) * (0.62 + 0.38 * light[..., None]), much), cover
+
+
+def washed(picture, washes):
+    """The same with its light laid over the colours of another picture, as washed() draws that."""
+    _, light, cover = _lit(picture)
+    return np.clip(washes * (0.58 + 0.56 * light[..., None]) + 0.22 * np.clip(light - 0.7, 0, 1)[..., None], 0, 1), cover
+
+
+def rimmed(colour, cover, tone):
+    """With a thin line round it, so that pale plaster stands out from white paper."""
+    rim = np.clip(d.slope(d.softened(cover, 0.8)) * 2.4, 0, 1) * 0.8
+    return d.over(colour, d.tint(tone), np.where(cover > 0.02, rim, (rim > 0) * 1.0)), np.maximum(cover, rim)

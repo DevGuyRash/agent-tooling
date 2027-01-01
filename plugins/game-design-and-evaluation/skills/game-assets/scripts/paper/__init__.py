@@ -88,7 +88,9 @@ class Page:
     def words(self, text, x, y, style="body", colour=None, size=None, align="left", fade=1.0, z=2, tag=""):
         """One line of words. y is the line they stand on. align: which end of them x is, "left", "middle" or "right". Gives back how wide they are."""
         wears = self.style(style)
-        size, text = size or wears.size, text.replace("'", "\u2019")  # as print has it
+        size = size or wears.size
+        if style != "code":
+            text = text.replace("'", "\u2019")  # as print has it
         wide = letters.width(text, wears.face, size, wears.spread)
         x -= {"left": 0, "middle": wide / 2, "right": wide}[align]
         self.mark("words", z, text=text, x=x, y=y, wide=wide, face=wears.face, size=size, spread=wears.spread, colour=self.colour(colour or wears.colour), fade=fade, tag=tag)

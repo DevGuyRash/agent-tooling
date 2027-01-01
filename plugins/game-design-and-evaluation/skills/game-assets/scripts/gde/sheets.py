@@ -11,7 +11,7 @@ import looks
 from looks.drawing import dots as d
 from looks.survey import OTHERS, WASHES, gauge
 from looks.survey.gauge import EDGE, FINER, GAP, INNER, WIDE, Window, fitted, told
-from looks.survey.model import Plaster, dots_of, toned
+from looks.survey.model import Plaster, dots_of, rimmed, toned
 from paper import Page, paint, type as letters
 
 VIEWS = (("From the front", [[1, 0, 0], [0, 0, 1], [0, -1, 0]]), ("From the right", [[0, 1, 0], [0, 0, 1], [1, 0, 0]]), ("From above", [[1, 0, 0], [0, 1, 0], [0, 0, 1]]))
@@ -182,9 +182,7 @@ class Drawer:
                 both = much + cover * (1 - much)
                 rgb = d.over(rgb, d.tint(colours["gone"]) * (0.7 + 0.3 * light[..., None]), np.where(cover > 0.02, much, (much > 0) * 1.0))
                 cover = both
-        rim = np.clip(d.slope(d.softened(cover, 0.8)) * 2.4, 0, 1) * 0.8  # so that white plaster stands out from white paper
-        rgb = d.over(rgb, d.tint(colours["soft"]), np.where(cover > 0.02, rim, (rim > 0) * 1.0))
-        cover = np.maximum(cover, rim)
+        rgb, cover = rimmed(rgb, cover, colours["soft"])
         line = [window.dots((one @ axes[:2].T), FINER) for one in trace]
         if line:
             a, b = np.concatenate([one[:-1] for one in line]), np.concatenate([one[1:] for one in line])
@@ -211,13 +209,6 @@ class Sheet:
     def __init__(self, drawer, page, y, edge=EDGE, gap=GAP):
         self.by, self.page, self.y, self.edge, self.gap, self.inner = drawer, page, y, edge, gap, WIDE - 2 * edge
 
-    def busy(self, full, window):
-        def much(x, y):
-            j, i = ((np.array([x, y]) - [window.x, window.y]) * FINER).astype(int)
-            one = full[max(i - 26, 0):i + 26, max(j - 26, 0):j + 26]
-            return float(one.max()) if one.size else 1.0
-        return much
-
     def main(self, axes, height, low, high, places, cross=None):
         """The cut, in a frame that is its ruler. cross: where the lines go through that the crossings are counted on, if it's to be marked."""
         size = high - low
@@ -238,7 +229,7 @@ class Sheet:
             if max(abs(one @ axes[2] - height) for one in (place.start, place.end)) > self.by.size * 0.004 or not window.holds(at @ axes[:2].T):
                 continue
             tip = window.put(at @ axes[:2].T)
-            spot = gauge.free(tip, taken, self.busy(full, window), window.put([window.low[0], window.high[1]]), window.put([window.high[0], window.low[1]]))
+            spot = gauge.free(tip, taken, gauge.busy(full, window), window.put([window.low[0], window.high[1]]), window.put([window.high[0], window.low[1]]))
             taken.append(spot)
             way = (spot - tip) / max(np.linalg.norm(spot - tip), 1e-9)
             if place.far * window.unit > 30 and window.holds(np.stack([place.start, place.end]) @ axes[:2].T).all():
@@ -269,7 +260,7 @@ class Sheet:
             for k, place in places:
                 at = self.by.tip(place)
                 tip = window.put(at @ axes[:2].T)
-                spot = gauge.free(tip, taken, self.busy(full, window), (window.x, window.y), (window.x + wide, window.y + window.tall), size=36, least=40, most=300)
+                spot = gauge.free(tip, taken, gauge.busy(full, window), (window.x, window.y), (window.x + wide, window.y + window.tall), size=36, least=40, most=300)
                 taken.append(spot)
                 hidden = place.far > 0 and self.by.step.sides[0].other.hides(at, axes[2])  # the middle of a cut lies inside anyway
                 self.page.line([tip, spot], 4.5, "paper", z=3)

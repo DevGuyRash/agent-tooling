@@ -27,6 +27,12 @@ def shown(light):
     return np.clip(np.where(light <= 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - 0.055), 0, 1).astype(np.float32)
 
 
+def linear(seen):
+    """And back: the amounts of light in what a screen shows."""
+    seen = np.asarray(seen, np.float32)
+    return np.where(seen <= 0.04045, seen / 12.92, ((seen + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
 def over(under, colour, much):
     """Colour laid over a picture, so much of it at each dot."""
     return under + (colour - under) * np.asarray(much, np.float32)[..., None]
