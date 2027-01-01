@@ -86,20 +86,6 @@ def line(a, p, q, color, w=1):
     return a
 
 
-def apart(before, after, top=0):
-    """How far two sets of pictures of the same views differ: the average, then the worst patch as its share, which picture, x, y and width. An average hides a small
-    fault, and a single dot along an edge is none, so a patch is a twentieth of the picture wide. The first rows hold a label."""
-    worst = (0., 0, 0, 0, 1)
-    for i, (a, b) in enumerate(zip(before, after)):
-        n = a.shape[0] // 20
-        d = np.abs(a[top:, :, :3] - b[top:, :, :3]).max(2)
-        c = np.pad(d, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
-        d = (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / n ** 2
-        y, x = np.unravel_index(d.argmax(), d.shape)
-        worst = max(worst, (float(d[y, x]), i, int(x), int(y) + top, n), key=lambda w: w[0])
-    return float(np.mean([np.abs(a[top:, :, :3] - b[top:, :, :3]).mean() for a, b in zip(before, after)])), worst
-
-
 def grid(tiles, cols, gap=4, back=.12):
     """Several pictures on one page."""
     H, W = max(t.shape[0] for t in tiles), max(t.shape[1] for t in tiles)
@@ -398,7 +384,8 @@ class _Quiet:
                 o.hide_render = True
                 self.hid.append(o)
         self.world, self.cam = self.s.world, self.s.camera
-        self.vt, self.film, self.ex = self.s.view_settings.view_transform, self.s.render.film_transparent, self.s.view_settings.exposure
+        shown, render = self.s.view_settings, self.s.render
+        self.set = [(thing, name, getattr(thing, name)) for thing, names in ((shown, ("view_transform", "exposure")), (render, ("film_transparent", "resolution_x", "resolution_y", "resolution_percentage")), (render.image_settings, ("color_mode",))) for name in names]
 
     def clear_lamps(self):
         while self.lamps:
@@ -414,7 +401,8 @@ class _Quiet:
         self.s.world = self.world
         if self.cam:
             self.s.camera = self.cam
-        self.s.view_settings.view_transform, self.s.render.film_transparent, self.s.view_settings.exposure = self.vt, self.film, self.ex
+        for thing, name, value in self.set:
+            setattr(thing, name, value)
         bpy.context.view_layer.material_override = None
 
 
@@ -457,15 +445,16 @@ def is_flat(obs):
     return drawn > lit or not lit and any(shows(m)[0] == "drawn" for m in ms)
 
 
-def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspect=1., samples=24, label=None, own_light=False, lens=70, clear=False):
-    """The pictures of a sheet, as arrays. clear: before nothing and without words, with how much of each dot is covered as the fourth value."""
+def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspect=1., samples=24, label=None, own_light=False, lens=70, clear=False, fit=None):
+    """The pictures of a sheet, as arrays. fit: points that fill them instead of the things themselves. clear: before nothing and without words, with how much of each dot is covered as the fourth value."""
     obs = shown(obs)
     mid, rad, _, _ = extent(obs)
     target, rad = (mid if focus is None else focus), (r or rad)
     q = _Quiet(obs, own_light)
     s, out = bpy.context.scene, []
     flat = is_flat(obs)
-    fit = cloud(obs) if focus is None else None
+    if fit is None and focus is None:
+        fit = cloud(obs)
     prepare_cycles()
     s.cycles.denoising_use_gpu = s.cycles.device == "GPU"
     s.render.use_persistent_data = True

@@ -295,10 +295,24 @@ class Game(unittest.TestCase):
         sides = [f"{side}, the {which}" for side in ("Front-left", "Left", "Back", "Front") for which in ("original", "game file")]
         self.assertEqual(names[:8], sides)
         self.assertRegex(" ".join(names[8:10]), r"^[\w-]+, where the two are least alike, the original [\w-]+, where the two are least alike, the game file$")
-        self.assertEqual(names[10:], [f"Stall{end}.glb, half painted and half as a mesh" for end in ("", "_lod1", "_lod2")] + ["The picture with its colours"])
+        self.assertEqual(names[10:14], [f"{side}, the mesh of the game file" for side in ("Front-left", "Left", "Back", "Front")])
+        self.assertEqual(names[14:], [f"Stall{end}.glb, half painted and half as a mesh" for end in ("_lod1", "_lod2")] + ["The picture with its colours"])
+        # Looking at the files it made leaves nothing behind in the one that's kept.
+        kept = self.blender("kept.py", self.work / "Stall" / "Stall.blend")
+        self.assertEqual([name for name in kept["materials"] + kept["images"] if re.search(r"\.\d{3}$", name)], [])
+        self.assertEqual(kept["size"], [1920, 1080])
         self.assertTrue(all(float(share) > 0.02 for _, share in page), page)  # something is to be seen on each
         self.assertTrue([x for x, y, z in points(self.work / "Stall" / "Stall.glb") if y < 0.7 and x > 1.6], "its twin is gone as well")
         self.assertTrue(any("emissiveTexture" in material for material in told(self.work / "Stall" / "Stall.glb")["materials"]))
+
+    def test_what_gets_lost_is_told_whatever_its_colour(self):
+        said = self.game("Slate.blend", "--tris", "32", "--tex", "128")
+        worst, view = re.search(r"by (\d+)% at its worst, framed in the view ([\w-]+)", said).groups()
+        self.assertGreater(int(worst), 20, said)
+        page = re.search(r"^picture: (.+)", said, re.MULTILINE).group(1)
+        self.assertTrue(Path(self.work, page).samefile(self.work / "Slate" / "before-after.png"))
+        names = [says for says, _ in self.page("Slate")]
+        self.assertIn(f"{view.capitalize()}, where the two are least alike, the game file", names)
 
     def test_a_picture_the_model_uses_is_not_written_over(self):
         for model in "Linked.blend", "Twin.blend", "Fetched/Fetched.gltf":

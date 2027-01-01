@@ -35,7 +35,6 @@ from rigs.taking import bake
 from .unfold import _loops
 from . import coat, door, look, parts, proof, shapes, shipped, unfold
 
-GROUND = "#6b6f78"  # what both stand before when they're held against each other, whatever the page shows them on
 PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
 
@@ -1236,11 +1235,11 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     found = len(groups)
     if own := sorted({g["src"].name for g in groups if g["kind"] == "own"}):
         print("  see-through, so it keeps its own material and stays a part of its own: %s. Colour and alpha reach the game as plain values or pictures only" % ", ".join(own[:6]))
+    master_tris, sheet = sum(g["n"] * len(g["at"]) for g in groups), None
     _once(groups, R)
     both = _outward([g for g in groups if not g["line"]], R)
     if not arm:
         groups = _alike(groups)
-    master_tris = sum(g["n"] * len(g["at"]) for g in groups)
     stage("found %d pieces, %d of them different" % (found, len(groups)))
 
     # ---- what no eye can reach goes, then every part is thinned until it would start to show
@@ -1689,6 +1688,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             _px(im, a)
             _store(im, os.path.join(folder, "textures", "%s_%s" % (name, k)), 95 if k == "normal" else 90)      # relief shows every blemish, the others don't
             out[k] = im
+            if k == "color":
+                sheet = im.filepath_raw
         body["both"] = both                 # thin sheets seen from behind too: cloth, leaves, hair
         _material(body, out, flat, masters)
         stage("printed corner shadow")
@@ -1771,13 +1772,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     report = dict(name=name, master=dict(triangles=int(master_tris), **heavy), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
                   materials=len({m for o in game for m in o.data.materials}), draws=sum(len({p.material_index for p in o.data.polygons}) for o in game), bones=len(arm.data.bones) if arm else 0,
                   clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
-    if check:
-        sheet = os.path.join(folder, "textures", name + "_color.jpg")
-        report.update(_check(folder, report, views, master_tiles, fit, sheet if os.path.exists(sheet) else None, laid))
     for o in game:
         o.hide_render = True
         o.hide_viewport = True
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)      # before the check, which loads more
+    if check:
+        report.update(_check(folder, report, views, master_tiles, fit, sheet, laid))
     area = [float(_normals(parts.points(o)[_tris(o)])[1].sum()) for o in masters]
     bare = [(a, o.name) for a, o in zip(area, masters) if o.data.materials and all(_plain(m, flat) for m in o.data.materials)]
     todo = [] if report["clips"] else [wants.STILL]
@@ -2281,31 +2281,31 @@ def _shipped(path):
             o.hide_render = h
 
 
-def _proof(obs, views, fit, mode="color", size=None):
+def _proof(obs, views, fit, mode="color"):
     """Pictures for the page that holds the two against each other. fit: the points that fill them, so that both are framed alike."""
-    keep = look.cloud
-    look.cloud = lambda _: fit
-    try:
-        return look.tiles(obs, list(views), mode=mode, size=size or shipped.large(), samples=48 if mode == "color" else 12, clear=True)
-    finally:
-        look.cloud = keep
+    return look.tiles(obs, list(views), mode=mode, size=shipped.large(), samples=48 if mode == "color" else 12, clear=True, fit=fit)
 
 
 def _check(folder, report, views, before, fit, sheet, newly):
     """Load the exported files, photograph them as the master was, and lay it all on a page."""
-    steps = []
-    for i, file in enumerate(report["files"]):
-        with _shipped(os.path.join(folder, file["file"])) as meshes:
-            if not i:
-                after = _proof(meshes, views, fit)
-            steps.append((after[0] if not i else _proof(meshes, views[:1], fit)[0], _proof(meshes, views[:1], fit, "wires")[0]))
-    diff, worst = look.apart(shipped.plain(before, GROUND), shipped.plain(after, GROUND))
+    full, *others = (os.path.join(folder, file["file"]) for file in report["files"])
+    with _shipped(full) as meshes:
+        after, mesh = _proof(meshes, views, fit), _proof(meshes, views, fit, "wires")
+    lighter = []
+    for path in others:
+        with _shipped(path) as meshes:
+            lighter.append([_proof(meshes, views[:1], fit, mode)[0] for mode in ("color", "wires")])
+    diff, worst = shipped.apart(before, after)
+    spot = shipped.apart(shipped.outlines(before), shipped.outlines(after))[1] if newly else worst
 
     def sized(dots, wide):
         dots = look.resize(np.concatenate([dots[..., :3] * dots[..., 3:], dots[..., 3:]], 2), wide)
         return np.concatenate([dots[..., :3] / np.maximum(dots[..., 3:], 1e-4), dots[..., 3:]], 2).astype(np.float32)
 
-    names = [v.capitalize() for v in views]
-    shipped.page(os.path.join(folder, "before-after.png"), report, names, before, after, worst, steps, look.load(sheet, clear=True) if sheet else None, sized, newly)
-    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, framed in %s" % (diff * 100, len(views), worst[0] * 100, views[worst[1]]))
+    names = [v.capitalize() if isinstance(v, str) else "%g degrees round and %g up" % tuple(v) for v in views]
+    page = os.path.join(folder, "before-after.png")
+    shipped.page(page, report, names, before, after, mesh, spot, lighter, look.load(sheet, clear=True) if sheet else None, sized, newly)
+    where = ", framed in the view " + names[spot[1]].lower() if spot[0] >= shipped.SEEN else ""
+    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst%s" % (diff * 100, len(views), worst[0] * 100, ". It has a new paint. Its outline differs by %.0f%% at its worst%s" % (spot[0] * 100, where) if newly else where))
+    print("picture:", page)
     return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst[0] * 100, 1))

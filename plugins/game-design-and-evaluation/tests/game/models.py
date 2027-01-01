@@ -540,3 +540,9 @@ shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
 tree.links.new(look.outputs["Color"], shader.inputs["Base Color"])
 tree.links.new(look.outputs["Alpha"], shader.inputs["Alpha"])
 save("Fence")
+
+fresh()
+# A ball whose grey is the one pictures are often taken on, which hides it there.
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
+bpy.context.object.data.materials.append(drawn("Slate", [((channel / 255 + 0.055) / 1.055) ** 2.4 for channel in (107, 111, 120)]))
+save("Slate")
