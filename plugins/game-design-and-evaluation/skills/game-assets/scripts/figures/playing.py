@@ -63,7 +63,9 @@ class Grid(Box):
         self.model, self.side, self.most = model, side, most
         self.seen = Seen(ask, model, "own", view=SIDES[side] if side == "above" else (90, 0), shade=False, far=8)
         self.ground = 0.0 if side == "above" else -model.foot[2]
-        self.step = next(size for power in range(-3, 4) for size in (10.0**power, 2 * 10.0**power, 5 * 10.0**power) if size * 7 > max(self.seen.right - self.seen.left, self.seen.top - self.seen.foot))
+        long = max(self.seen.right - self.seen.left, self.seen.top - self.seen.foot, 1e-9)
+        least = math.floor(math.log10(long / 7))
+        self.step = next(size for power in (least, least + 1) for size in (10.0**power, 2 * 10.0**power, 5 * 10.0**power) if size * 7 > long)
 
     def edges(self):
         step, ground = self.step, self.ground
@@ -79,7 +81,7 @@ class Grid(Box):
         return (top - foot) * self.unit(wide) + 14 + self.words().tall(page, wide)
 
     def words(self):
-        size = f"{self.step:g} m" if self.step >= 1 else f"{self.step * 100:g} cm" if self.step >= 0.01 else f"{self.step * 1000:g} mm"
+        size = f"{self.step / 1000:,.0f} km" if self.step >= 1000 else f"{self.step:g} m" if self.step >= 1 else f"{self.step * 100:g} cm" if self.step >= 0.01 else f"{self.step * 1000:g} mm"
         return Words(f"From {'above' if self.side == 'above' else 'the side'}, on squares of {size}", "note", align="middle", most=2)
 
     def put(self, page, x, y, wide):
