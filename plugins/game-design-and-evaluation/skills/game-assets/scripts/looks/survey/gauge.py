@@ -126,6 +126,15 @@ def number(page, place, text, size=26, hollow=False, z=4):
     page.words(str(text), x, y + size * 0.35, "label", "ink" if hollow else "paper", size, "middle", z=z + 0.2)
 
 
+def busy(full, window):
+    """What free() asks of a picture in that window. full: for each of its dots whether something is drawn there."""
+    def much(x, y):
+        j, i = ((np.array([x, y]) - [window.x, window.y]) * FINER).astype(int)
+        one = full[max(i - 26, 0):i + 26, max(j - 26, 0):j + 26]
+        return float(one.max()) if one.size else 1.0
+    return much
+
+
 def free(place, taken, full, low, high, size=44, least=60, most=460):
     """Somewhere near a place for its number, clear of the others and if possible of what's drawn. taken: where numbers are already. full(x, y): how much of what's there is drawn on, 0 to 1."""
     best = None

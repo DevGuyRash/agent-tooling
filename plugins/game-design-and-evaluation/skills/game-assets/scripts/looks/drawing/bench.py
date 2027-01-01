@@ -192,10 +192,10 @@ def tell(shape, name, values):
     shape.attributes.new(name, "FLOAT", "FACE").data.foreach_set("value", np.asarray(values, np.float32))
 
 
-def told(nodes, name):
+def told(nodes, name, what="Fac"):
     node = nodes.new("ShaderNodeAttribute")
     node.attribute_name = name
-    return node.outputs["Fac"]
+    return node.outputs[what]
 
 
 def glowing(nodes, link, colour):

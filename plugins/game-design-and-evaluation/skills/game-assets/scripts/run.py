@@ -59,8 +59,8 @@ def play(code, args=(), saves=None, *, cpu=False):
     except OSError as error:
         sys.exit("error: %s" % error)
     cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr",
-           "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True); sys.path.insert(0, %r); import gde; from gde import look; look.CPU_ONLY = %r; gde.fresh(); %s" % (HERE, cpu, code), "--"] + list(args)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **look.ALONE)
+           "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True, encoding='utf-8', errors='replace'); sys.path.insert(0, %r); import gde; from gde import look; look.CPU_ONLY = %r; gde.fresh(); %s" % (HERE, cpu, code), "--"] + list(args)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", **look.ALONE)
     def stop(*_):           # stopping this stops Blender too
         look.stop(p)
         sys.exit(130)

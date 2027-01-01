@@ -47,6 +47,7 @@ def voice(large, middle, tight):
         "body": Style("text", 25, 1.42, 0.0, "ink"),
         "label": Style("strong", 25, 1.30, 0.0, "ink"),
         "note": Style("text", 22, 1.40, 0.0, "soft"),
+        "code": Style("typed", 26, 1.50, 0.0, "ink"),
     }
 
 

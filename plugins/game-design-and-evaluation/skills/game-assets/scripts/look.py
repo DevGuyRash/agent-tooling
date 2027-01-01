@@ -443,7 +443,11 @@ def waited(program):
 
 
 def unwind():
-    """Has a command that's asked to stop, or whose terminal is closed, end what's running first, so that Blender stops too and no folder stays behind."""
+    """What every command begins with. One that's asked to stop, or whose terminal is closed, ends what's running first, so that Blender stops too and no folder stays behind. And what it prints for a file
+    or for another program is the same everywhere, whatever language it's in."""
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
     def stopped(number, _):
         raise SystemExit(128 + number)
@@ -662,7 +666,4 @@ def main(argv):
 
 if __name__ == "__main__":
     unwind()
-    for stream in (sys.stdout, sys.stderr):
-        if not stream.isatty():
-            stream.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main(sys.argv[1:]))

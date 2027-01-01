@@ -12,3 +12,4 @@ LOOK = dict(
 # What the parts of a single model are washed in, one after the other, when there's nothing to compare it with.
 WASHES = "#5c707e", "#3f8c86", "#a8794f", "#8a5f7d", "#6f8f5b", "#7a83b5", "#b77d8a", "#b3a878"
 OTHERS = "#b4bfc4"  # all that are left
+AMONG = "#b4bfc4", "#c6c0b4", "#a3b3b6", "#c3b9c3", "#b3bda9"  # and the same where they're still to be told from what's beside them

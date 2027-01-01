@@ -51,6 +51,16 @@ The whole model stands below from three sides, redder where its surface lies fur
 
 `--above .1` counts gaps over 0.1 mm in the colours and areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place, unless it holds several peaks that lie well apart. This can still join close edits or split one. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
 
+## Which line made what
+
+`lines.py build.py` runs your program, notes which of its lines makes which faces, and paints the model in one colour for each of them, above those lines of the program. `--at 812,640` names the line behind that dot of its picture, and every call on the way there. Give `--at` the same `--near`, `--line`, `--bare` and `--ground` as the picture had, since they change where things stand on it. Three numbers are a place in the model in metres, and a minus in front needs `--at=-.15,0,.2`. `--line 9` turns it round and shows everything that line 9 had a hand in.
+
+Faces keep the line that made them through joins, modifiers and later edits. So a line that only moves, scales, bends or paints something isn't named. What an extrusion, an inset or a copy adds counts for the line that does it, with the line that made the original after it. What a modifier adds counts for the faces it grew from. One that puts other faces there, such as a remesh or a node tree, counts itself, and where several of those follow each other no line can be told. Calls are followed through the program's own files, those beside it or deeper, and what a library elsewhere does counts for the line that called it. A program that gathers corners in lists and builds one mesh of them at the end has only that last line to show.
+
+At most eight colours are given out, to what covers the most surface. The model is shown from the two sides that show most of them, and with `--line` what lies behind something else shines through it, paler. `--stats` draws nothing and prints the largest 24 lines, each for itself. `--stats size` prints only how large each part is, and `triangles`, `surface` and `place` work the same way.
+
+The program runs as it would by itself, only slower, and a file that it saves has nothing of this in it. This takes a Blender whose Python is 3.12 or newer, which 4.5 doesn't have, and a program, since a saved model doesn't know what made it.
+
 ## One place in several pictures
 
     python3 scripts/beside.py measured.json Before=old.glb After=new.glb --near hub,.15
@@ -106,7 +116,7 @@ In `cuts.py`, what's solid in both versions is grey, what only the newer one has
 
 ## Just what you need while you work
 
-`cuts.py` and `beside.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, close together, which is quicker to look at over and over. `beside.py` draws those 1,024 dots long, or as long as `--size` says. Many of them make a sheet that may get shrunk before an agent sees it, and `--pictures FOLDER` saves each tile as a file of its own at its full size. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `along`, `cut`, `spans` and `crossings`.
+`cuts.py`, `beside.py` and `lines.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, close together, which is quicker to look at over and over. `beside.py` draws those 1,024 dots long, or as long as `--size` says. Many of them make a sheet that may get shrunk before an agent sees it, and `--pictures FOLDER` saves each tile as a file of its own at its full size. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `along`, `cut`, `spans` and `crossings`.
 
 ## Blender
 

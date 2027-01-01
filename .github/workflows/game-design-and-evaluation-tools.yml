@@ -41,7 +41,7 @@ jobs:
         blender: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["4.5lts", "5.2lts", "latest"]' || '["4.5lts", "latest"]') }}
         # Files in plugins/game-design-and-evaluation/tests, without their "test_tools_", and which part of them where they take long: see part.py there.
         tests:
-          - film look motion originals scripts
+          - film lines look motion originals scripts
           - claw
           - compare
           - facts
