@@ -1035,30 +1035,71 @@ class Sections(unittest.TestCase):
         self.assertEqual(bool(done.returncode), fails, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
-    def test_a_change_in_either_direction_with_the_two_sizes_left_alone(self):
+    def seen(self, picture):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "sections.py", self.work / picture], text=True, capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return json.loads(re.search(r"SEEN (.*)", done.stdout)[1])
+
+    def test_what_stayed_what_is_new_and_what_is_gone_in_either_direction(self):
         for name, half in (("big", .5), ("small", .25)):
             (self.work / f"{name}.obj").write_text(self.box("body", half), encoding="utf-8")
-        said = self.cut("Before=big.obj", "small.obj", "After=big.obj")
+        said = self.cut("Before=big.obj", "small.obj", "--plane", "y=0", "--bare", "--places", "0")
         # The farthest corners are 250 mm away along each of three axes.
-        self.assertEqual(said.count("largest sampled 3D gap 433.013 mm"), 2, said)
-        self.assertIn("1 Before", said)
-        self.assertIn("3 After", said)
-        spans = [float(value) for value in re.findall(r"visible span ([\d.]+)", said)]
-        self.assertEqual(len(spans), 3, said)
-        self.assertAlmostEqual(spans[0] / spans[1], 2, places=4)
-        self.assertEqual(spans[0], spans[2])
-        picture = self.work / "big.cuts.png"
-        self.assertEqual(asking.picture_size(picture)[0], 1280)
-        seen = subprocess.run([sys.executable, KIT / "run.py", HERE / "show" / "seen.py", picture], text=True, capture_output=True, timeout=120, check=True)
-        self.assertGreater(float(re.search(r"SEEN cyan (\S+)", seen.stdout)[1]), .001)
+        self.assertIn("largest sampled 3D gap 433.013 mm", said)
+        self.assertIn("Before: spans 1000, 1000 mm", said)
+        self.assertIn("small: spans 500, 500 mm", said)
+        shrunk = self.seen("small.cuts.png")
+        self.cut("small.obj", "After=big.obj", "--plane", "y=0", "--bare", "--places", "0")
+        grown = self.seen("big.cuts.png")
+        # Half as wide and half as high is a quarter of the cut, so three quarters go, or come back.
+        for found, much, none in ((shrunk, "gone", "new"), (grown, "new", "gone")):
+            self.assertAlmostEqual(found[much][0] / found["kept"][0], 3, delta=.1)
+            self.assertEqual(found[none][0], 0)
+
+    def test_a_move_is_drawn_on_the_side_that_it_went_to(self):
+        for name, centre in (("left", 0), ("right", .5)):
+            (self.work / f"{name}.obj").write_text(self.box("body", .5, centre), encoding="utf-8")
+        self.cut("left.obj", "right.obj", "--plane", "y=0", "--bare", "--places", "0")
+        found = self.seen("right.cuts.png")
+        self.assertAlmostEqual(found["new"][0] / found["gone"][0], 1, delta=.05)
+        self.assertAlmostEqual(found["new"][0] / found["kept"][0], 1, delta=.05)
+        self.assertLess(found["gone"][1] + .2, found["kept"][1])
+        self.assertLess(found["kept"][1] + .2, found["new"][1])
 
     def test_a_small_change_is_large_enough_to_see(self):
         for name, centre in (("left", 0), ("right", .001)):
             (self.work / f"{name}.obj").write_text(self.box("body", 1, centre), encoding="utf-8")
-        said = self.cut("left.obj", "right.obj")
-        self.assertIn("close up", said)
+        said = self.cut("left.obj", "right.obj", "--bare", "--places", "1")
         self.assertAlmostEqual(float(re.search(r"gap ([^ ]+) mm", said)[1]), 1, places=3)
         self.assertNotIn("outside this cut", said)
+        # One mm of two metres is under a dot of the whole cut. Up close it's a broad band.
+        found = self.seen("right.cuts.png")
+        self.assertGreater(found["new"][0] + found["gone"][0], .01 * found["size"][0] * found["size"][1])
+
+    def test_numbers_alone_and_only_those_asked_for(self):
+        (self.work / "big.obj").write_text(self.box("body", .5), encoding="utf-8")
+        (self.work / "small.obj").write_text(self.box("body", .25), encoding="utf-8")
+        every = self.cut("big.obj", "small.obj", "--stats")
+        gap = self.cut("big.obj", "small.obj", "--stats", "gap")
+        self.assertIn("places: ", every)
+        self.assertIn("through the cross", every)
+        self.assertIn("433.013 mm", gap)
+        self.assertNotIn("places: ", gap)
+        self.assertNotIn("through the cross", gap)
+        self.assertEqual(sorted(one.name for one in self.work.iterdir()), ["big.obj", "small.obj"])
+
+    def test_one_model_by_itself_and_what_it_was_photographed_on(self):
+        made = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "staged.py", self.work / "thing.blend"], text=True, capture_output=True, timeout=120)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        said = self.cut("thing.blend")
+        self.assertIn("left out Floor", said)
+        self.assertIn("thing: spans 200, 200 mm", said)
+        kept = self.cut("thing.blend", "--all", "--stats", "spans")
+        self.assertIn("thing: spans 18000, 200 mm", kept)
+        self.assertNotIn("left out", kept)
+        found = self.seen("thing.cuts.png")
+        self.assertGreater(found["kept"][0], 1000)
+        self.assertEqual(found["new"][0] + found["gone"][0], 0)
 
     def test_every_step_maps_the_parts_that_moved_and_counts_their_area_once_per_side(self):
         # Three flat squares facing front, 100, 50 and 25 mm across. Even the biggest move
@@ -1081,12 +1122,13 @@ class Sections(unittest.TestCase):
         for found, gap, area in zip(places, (.5, 10, 2), (10000, 2500, 625)):
             for actual, expected in zip(found, (gap, area, area)):
                 self.assertAlmostEqual(float(actual), expected, delta=.01)
-        page = self.work / "C.cuts.png"
-        seen = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "sections.py", page], text=True, capture_output=True, timeout=120)
-        self.assertEqual(seen.returncode, 0, seen.stdout + seen.stderr)
+        # A chapter for the step that isn't the cut's makes the sheet taller.
+        three = self.seen("C.cuts.png")["size"]
+        self.cut("B.obj", "C.obj", "--above", ".1", "--plane", "z=10", "-o", "two.png")
+        self.assertGreater(three[1], 1.3 * self.seen("two.png")["size"][1])
         high = self.cut("A.obj", "C.obj", "--above", "3", "--plane", "z=10", "-o", "large.png")
         self.assertEqual(high.count("above 3 mm: about 2500 mm²"), 2, high)
-        self.assertIn("places: 1 ", high)
+        self.assertIn("places: 1,", high)
 
     def test_unchanged_versions_and_more_places_than_fit_on_a_sheet(self):
         for name, shift in (("start", 0), ("end", .001)):
@@ -1095,9 +1137,8 @@ class Sections(unittest.TestCase):
         same = self.cut("start.obj", "start.obj")
         self.assertIn("largest sampled 3D gap 0 mm", same)
         self.assertEqual(same.count("about 0 mm²"), 2)
-        self.assertNotIn("close up", same)
         moved = self.cut("start.obj", "end.obj", "--plane", "z=50", "--all-places")
-        self.assertIn("places: 25 ", moved)
+        self.assertIn("places: 25,", moved)
         self.assertIn("25. peak ", moved)
         self.assertNotIn("more places", moved)
 
@@ -1115,7 +1156,7 @@ class Sections(unittest.TestCase):
         (self.work / "shell.obj").write_text(self.box("outside", .5) + self.box("inside", .499), encoding="utf-8")
         said = self.cut("shell.obj", "--plane", "z=45")
         self.assertAlmostEqual(float(re.search(r"cross \([^,]+, [^,]+, ([^)]+)", said)[1]), 45, places=4)
-        intervals = re.findall(r"intervals .*?: (.*)", said)
+        intervals = re.findall(r"between them \(mm\): (.*)", said)
         self.assertEqual(len(intervals), 2, said)
         for line in intervals:
             wall, hollow, other = map(float, line.split(","))
@@ -1127,9 +1168,9 @@ class Sections(unittest.TestCase):
         (self.work / "assembly.obj").write_text(self.box("body", 1) + self.box("pin", .125, 10), encoding="utf-8")
         said = self.cut("assembly.obj", "--part", "pin")
         self.assertIn("cross (10000, 0, 0)", said)
-        self.assertIn("intervals (mm): 250", said)
+        self.assertIn("between them (mm): 250", said)
         said = self.cut("assembly.obj", "--plane", "1,0,1", "--mark", "10000", "0", "0", "--radius", "200", "-o", "detail.png")
-        self.assertIn("intervals (mm): 353.5534", said)
+        self.assertIn("between them (mm): 353.5534", said)
         picture = self.work / "detail.png"
         before = picture.read_bytes()
         missed = self.cut("assembly.obj", "same=assembly.obj", "--plane", "z=2000", "-o", "detail.png", fails=True)
