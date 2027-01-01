@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Turn what you built into the light file a game loads, and photograph the two side by side.
+A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
   game.py Fox.blend                          or .glb .fbx .obj and so on, or build.py, which is run first
   game.py Fox.blend -o game --tris 12000     where to put it, and how many triangles to aim for

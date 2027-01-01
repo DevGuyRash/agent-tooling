@@ -1,9 +1,14 @@
 """Open whatever somebody built, however they built it."""
+from contextlib import contextmanager
 import fnmatch
 import json
 import os
 import re
+import runpy
 import sys
+import tempfile
+import traceback
+from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -12,7 +17,7 @@ import scene
 import wants
 from . import look
 
-GLTF = (".glb", ".gltf")
+GLTF = belongings.GLTF
 KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_import",
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
@@ -30,7 +35,78 @@ def _baking(*_):
     look.processor(bpy.context.scene, baking=True)
 
 
-def open_any(path, only=None):
+@contextmanager
+def _beside(path, command, argv):
+    """Give each build its own imports, including when two versions use the same helper names."""
+    cwd, search, args = os.getcwd(), sys.path[:], sys.argv
+    prefix, disabled = sys.pycache_prefix, sys.dont_write_bytecode
+    # A local scene.py or look.py must win even if the command already imported its own.
+    root = Path(__file__).resolve().parents[1]
+    hidden = {name: module for name, module in sys.modules.copy().items()
+              if "." not in name and (file := getattr(module, "__file__", None)) and root in Path(file).parents
+              and ((path.parent / (name + ".py")).is_file() or (path.parent / name / "__init__.py").is_file())}
+    for name in hidden:
+        del sys.modules[name]
+    modules = set(sys.modules)
+    try:
+        # Ignore even existing bytecode. A same-size edit in the same second can look current.
+        with tempfile.TemporaryDirectory() as cache:
+            sys.pycache_prefix, sys.dont_write_bytecode = cache, True
+            sys.path.insert(0, str(path.parent))
+            if not command:
+                os.chdir(path.parent)
+            sys.argv = argv if argv is not None else [str(path), "--"]
+            yield
+    finally:
+        sys.pycache_prefix, sys.dont_write_bytecode = prefix, disabled
+        sys.path[:], sys.argv = search, args
+        os.chdir(cwd)
+        for name in set(sys.modules) - modules:
+            module = sys.modules.get(name)
+            file = getattr(module, "__file__", None)
+            if (file and path.parent in Path(file).parents) or (not file and any(path.parent in Path(folder).parents for folder in getattr(module, "__path__", ()))):
+                sys.modules.pop(name, None)
+        sys.modules.update(hidden)
+
+
+def build(path, *, command=False, argv=None):
+    """Build a scene in place. A model reads relative to itself. run.py keeps the caller's working directory for its arguments."""
+    path = Path(path).absolute()
+    handlers = bpy.app.handlers
+    hooks = [(handlers.load_post, _choose_device), (handlers.render_pre, look.processor), (handlers.object_bake_pre, _baking)]
+    added = [(group, hook) for group, hook in hooks if hook not in group]
+    for group, hook in added:
+        group.append(hook)
+    try:
+        belongings.strangers.clear()
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        with _beside(path, command, argv):
+            try:
+                runpy.run_path(str(path), run_name="__main__")
+            except SystemExit as error:
+                if command or error.code not in (None, 0):
+                    raise
+            if not command:
+                # Blender may wait until drawing to read an image. The worker will have moved on by then.
+                base = os.path.dirname(bpy.data.filepath) or str(path.parent)
+                for image in bpy.data.images:
+                    if image.filepath and not image.library and not image.packed_file:
+                        image.filepath_raw = os.path.abspath(bpy.path.abspath(image.filepath, start=base))
+                bpy.context.view_layer.update()
+    except (Exception, SystemExit) as error:
+        if command:
+            raise
+        frames = traceback.extract_tb(error.__traceback__)
+        frame = next((f for f in reversed(frames) if path.parent in Path(f.filename).parents), frames[-1])
+        file, line = (error.filename, error.lineno) if isinstance(error, SyntaxError) and error.filename else (frame.filename, frame.lineno)
+        raise scene.Problem(f"{Path(file).name}, line {line}: {type(error).__name__}: {error}") from None
+    finally:
+        for group, hook in added:
+            if hook in group:
+                group.remove(hook)
+
+
+def open_any(path, only=None, *, command=False):
     """The scene in a .blend, a game file or any common 3D format, or the one a .py script builds, in metres. only: names of parts that are wanted, however much one looks like a backdrop."""
     global opened
     opened = path = os.path.abspath(path)
@@ -41,20 +117,10 @@ def open_any(path, only=None):
         if _choose_device not in bpy.app.handlers.load_post:
             _choose_device(path)
     elif kind == ".py":
-        handlers = bpy.app.handlers
-        hooks = [(handlers.load_post, _choose_device), (handlers.render_pre, look.processor), (handlers.object_bake_pre, _baking)]
-        added = [(group, hook) for group, hook in hooks if hook not in group]
-        for group, hook in added:
-            group.append(hook)
         try:
-            bpy.ops.wm.read_factory_settings(use_empty=True)
-            sys.path.insert(0, os.path.dirname(path))
-            with open(path, encoding="utf-8") as f:
-                exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
-        finally:
-            for group, hook in added:
-                if hook in group:
-                    group.remove(hook)
+            build(path, command=command, argv=sys.argv[:])
+        except scene.Problem as error:
+            raise SystemExit(f"error: {error}") from None
     elif kind in GLTF or kind in KINDS:
 
         def read(rate=None):
@@ -94,7 +160,7 @@ def open_any(path, only=None):
         bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
     _in_metres()
-    aside = [o for o in stage() if not named(o, only or ())] if kind in (".blend", ".py") else []        # nobody exports their studio
+    aside = [o for o in stage() if not named(o, only or ())] if kind in belongings.SCENES else []        # nobody exports their studio
     for o in aside:
         o["stage"] = True
     if aside:

@@ -9,7 +9,8 @@
   python3 show.py lantern.glb -o lantern.html      a page for a browser, where the model can be turned
   python3 show.py lantern.glb -o lantern.mp4       a film that loops
 
-Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. Needs Blender, which is free: https://www.blender.org/download/
+Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files.
+A .py builds a model in Blender. Only name scripts you trust. Needs Blender, which is free: https://www.blender.org/download/
 Under Windows it's py in place of python3.
 
   python3 show.py --check                          whether everything it needs is here
@@ -78,7 +79,8 @@ MORE = """What to ask for, by example. Under Windows it's py in place of python3
   show.py lantern.glb --with budget.py             a page with it. Such a file is a program, so only bring one whose maker you trust
   show.py --pack show-anywhere.py                  all of this in one file, for somebody who only has Blender
 
-Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
+Opens .blend .glb .gltf .fbx .obj .ply .stl and .usd files.
+A .py builds a model in Blender. Only name scripts you trust. A flat picture can stand among them on a cover. What's written for the models, such as --by, takes one for all of
 them or one for each. Needs Blender, where its installer puts it, on PATH or named in BLENDER.
 """
 
@@ -190,7 +192,7 @@ def parser():
     does.add_argument("--try", dest="try_", choices=("looks", "lights", "worlds"), help="your model in each of them, to choose by eye")
     does.add_argument("--list", nargs="?", const="", metavar="WHAT", help="what there is to choose from. Name a kind or a stage for more")
     does.add_argument("--explain", action="store_true", help="what the page would settle by itself for these models, why, and how to have each thing otherwise. Makes no page. Versions of one thing are held against each other for it, which takes small pictures of them the first time")
-    does.add_argument("--check", action="store_true", help="what's here to work with, and what the models are missing. Given a file of your own that ends in .py, or a name out of --list worlds, looks, parts or numbers: whether that fulfils all it has to")
+    does.add_argument("--check", action="store_true", help="check models and extensions. A .py defining a place, look, part or number is checked as one. Use NAME=FILE.py to check it as a model")
     does.add_argument("--new", choices=own.KINDS, help="make one of your own: say what it has to have and what there is to make it with, or, given the name of a file that ends in .py, write a beginning there that works")
     does.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="a background, a look, a part or a number of your own, which then stands in every list beside those that come with this. "
                       "Such a file is a program, so only name one whose maker you trust. --new makes one")
@@ -211,7 +213,7 @@ def main(argv):
     try:
         args.own, others = own.told_from(args.own)
         args.files += others
-        files = [one for one in args.files if args.check and one.endswith(".py")]  # which are named to be checked, so they may be run
+        files = [one for one in args.files if args.check and own.extension(one)]  # which are named to be checked, so they may be run
         args.files = [one for one in args.files if one not in files]
         with own.brought([*args.own, *files]) as there:
             args.things = [name for name, (_, file) in there.items() if file.name in {Path(one).name for one in files}]

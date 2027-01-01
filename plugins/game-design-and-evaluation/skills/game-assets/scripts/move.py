@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Add movement to a copy. Reads Blender scenes, GLBs and the other formats game.py opens.
+A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
   move.py Fox.blend                         list joints, ground contacts, clips and part bounds
   move.py Fox.blend --walk 1.2             in place, for the game to carry at 1.2 metres/second
@@ -69,7 +70,7 @@ def main():
     for f in (a.model, a.moves):
         if f and not f.is_file():
             p.error(f"{f} is not a file")
-    src = a.model.resolve()
+    src = a.model.absolute()
     out = a.out or src.with_name(src.stem + "-motion.blend")
     if out.suffix.lower() not in (".blend", ".glb"):
         p.error("the output ends in .blend or .glb")

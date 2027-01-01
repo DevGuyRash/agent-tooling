@@ -95,7 +95,7 @@ def typed(path):
 def scene(path):
     """The Blender scene a file came from, where it lies beside it, or else the file."""
     scene = Path(path).with_suffix(".blend")
-    return scene if scene.exists() else path
+    return scene if Path(path).suffix.lower() != ".py" and scene.exists() else path
 
 
 def left(todo):

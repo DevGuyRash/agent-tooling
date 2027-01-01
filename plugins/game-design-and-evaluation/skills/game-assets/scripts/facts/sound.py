@@ -59,7 +59,7 @@ def _heard(m):
 @fact("sound", "Sounds", "sound files that belong to it, by their names", "count", "counted", tells=True, beware="Those beside it or in a folder called sounds that carry its name or the name of one of its movements")
 def sounds(m):
     names = [file.name for file in _files(m)]
-    if not names and m.path.suffix.lower() == ".blend":
+    if not names and m.native:
         import bpy
 
         m.subject

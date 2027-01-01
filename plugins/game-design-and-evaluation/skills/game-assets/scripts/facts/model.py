@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+import belongings
 import measure
 from . import limits, raw
 from .eye import HANDFUL, Eye
@@ -68,7 +69,8 @@ class Model:
         """role: what it's for, where that isn't what it most likely is. subject: the scene.Subject of this file, where it's open already and stands as it was opened. given: what
         some facts need besides, under the name they take it by."""
         self.path, self.target, self.asked, self.imperial, self.given = Path(path), target, role, imperial, given
-        self.gltf = self.path.suffix.lower() in (".glb", ".gltf")
+        self.gltf = self.path.suffix.lower() in belongings.GLTF
+        self.native = self.path.suffix.lower() in belongings.SCENES
         self.kept = {"subject": (subject, None)} if subject else {}  # {what was asked: (the answer, or why there is none)}
         self.eyes, self.solids, self.outlines = {}, {}, {}
         self.took = {}  # {a fact: how many seconds it took}

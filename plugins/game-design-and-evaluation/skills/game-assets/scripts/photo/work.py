@@ -300,6 +300,9 @@ class Works:
         return self.known[file]
 
     def _marked(self, file, made_of):
+        # A program can depend on anything, even the time. Only share its pictures within this run and path.
+        if Path(file).suffix.lower() == ".py":
+            return digest(self.scratch, file, made_of, self.up.get(file, ""))
         return digest({name: mark for name, mark in made_of.items() if mark}, self.up.get(file, ""))  # by what's there, so that copies of a model under other names share their pictures
 
     def steady(self, file):
@@ -463,7 +466,7 @@ class Works:
 
     def frames(self, told, which=None):
         """Takes the pictures of a film that aren't here yet, or only those of them that are named, by their numbers from 0 on. Gives back the folder they're in, each under its number."""
-        same = dict(told, model=self.identity(told["model"]), among=[os.path.basename(one) for one in told.get("among", ())], others=[(name, self.identity(file)) for name, file in told.get("others", ())])
+        same = dict(told, model=self.identity(told["model"]), among=[self.identity(one) for one in told.get("among", ())], others=[(name, self.identity(file)) for name, file in told.get("others", ())])
         folder = self.shelf.place("films", digest(same, self.quality, self.engine, self.seed, written("worlds") + own.mark() if told.get("world") else ""))
         rough = self.shelf.rough(folder / "00000.png").parent
         some = range(told["frames"]) if which is None else sorted(set(which))

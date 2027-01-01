@@ -4,7 +4,7 @@ Every command of this skill, and what we've run into that other tools' own manua
 
 ## The commands
 
-They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Anything else has to be turned into one of these first. `--help` says the rest, and `run.py` says it when you give it nothing.
+They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Wherever a command takes a model, a named `.py` script can build it in an empty Blender scene instead. Only run scripts and imports you trust, even with `--check`. For example, `show.py Before=old.blend After=new.py` compares two versions. A model script runs from its own folder. Leave the scene open and avoid side effects such as overwriting a file. Name scripts directly each time, since folder searches skip them and saved pages cannot run them. With `--keep`, pictures of ordinary files can be reused across runs. A script can read changing inputs, so its pictures are taken anew. `--help` says the rest, and `run.py` says it when you give it nothing.
 
     python3 scripts/run.py build.py                                           a script of your own inside Blender, without its chatter, an error last
     python3 scripts/look.py thing.blend                                       every side and movement, and faults that a picture hides

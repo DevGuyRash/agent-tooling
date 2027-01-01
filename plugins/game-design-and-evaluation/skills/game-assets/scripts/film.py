@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Film a 3D scene as a GIF or a video, in pixel art if that's the look.
+A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
   film.py Stall.blend -o stall.gif                                   through its own camera, for as long as it moves
   film.py Stall.blend -o stall.gif --pixels 320x180 --colours 64     the same scene as pixel art, every dot sharp and none of them crawling

@@ -1,4 +1,5 @@
 """Stand a model in a place: under a wave of sand, before a black hole. Every place has its own light and weather, moves in a loop, and hides a few things.
+A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
   worlds                                              every place there is, with what each is good for
   worlds --find "wet metal at night"                  the ones that suit what you want to see

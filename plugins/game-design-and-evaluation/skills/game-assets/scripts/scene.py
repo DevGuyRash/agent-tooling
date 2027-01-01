@@ -1,10 +1,12 @@
 """Blender worker for look.py. Open a private request and publish observations after completion."""
 
 from functools import cached_property
+import hashlib
 import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 
 import bpy
@@ -101,13 +103,43 @@ def import_gltf(path, **options):
     return result
 
 
+BUILDS = None  # private scratch shared by the workers of one command, when a model can be opened more than once
 TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}
 
 
 def load(path, empty=True):
-    """Open a file, and nothing that it names and that isn't its own. empty: without what was open before."""
-    extension = path.suffix.lower()
+    """Build a trusted script or open a model with its own files. empty: without what was open before."""
+    if path.suffix.lower() == ".py":
+        from gde import door
+
+        # Measure and photograph the same build, even when the script uses randomness.
+        saved = BUILDS / (hashlib.sha256(str(path).encode()).hexdigest() + ".blend") if BUILDS else None
+        if saved and saved.is_file():
+            _import(saved, empty)
+        else:
+            door.build(path)
+            if saved:
+                with tempfile.TemporaryDirectory(dir=BUILDS) as folder:
+                    copy = Path(folder, saved.name)
+                    if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(copy), copy=True):
+                        raise Problem(f"Blender could not keep the scene built by {path.name}")
+                    copy.replace(saved)
+    else:
+        _import(path, empty)
     name = str(path)
+    if name in TURNED:
+        around, angle = TURNED[name]
+        whole = bpy.data.objects.new("turned", None)
+        bpy.context.scene.collection.objects.link(whole)
+        for obj in bpy.context.scene.objects:
+            if obj.parent is None and obj is not whole:
+                obj.parent = whole
+        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
+        bpy.context.view_layer.update()
+
+
+def _import(path, empty):
+    extension, name = path.suffix.lower(), str(path)
     try:
         if extension != ".blend" and empty:
             bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -134,15 +166,6 @@ def load(path, empty=True):
         raise Problem(f"Blender can't open {path.name}: {plainly(exc)}") from exc
     if "FINISHED" not in result:
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
-    if name in TURNED:
-        around, angle = TURNED[name]
-        whole = bpy.data.objects.new("turned", None)
-        bpy.context.scene.collection.objects.link(whole)
-        for obj in bpy.context.scene.objects:
-            if obj.parent is None and obj is not whole:
-                obj.parent = whole
-        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
-        bpy.context.view_layer.update()
 
 
 def beside(path):
@@ -267,7 +290,7 @@ class Subject:
     def __init__(self, path, rest=False, timeline=False, part_view=False):
         self.path = path
         load(path)
-        if path.suffix.lower() == ".blend":
+        if path.suffix.lower() in belongings.SCENES:
             render_visibility()
         self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"), timeline)
         self.clips.reset()
@@ -326,7 +349,7 @@ class Subject:
 
 def shot(model):
     """Which side its design shows: the direction the camera in the model's .blend looks from, in degrees around and up, and what to call that. A little to one side if there's none."""
-    blend = model.with_suffix(".blend")
+    blend = model if model.suffix.lower() in belongings.SCENES else model.with_suffix(".blend")
     if blend.is_file():
         load(blend)
         if eye := bpy.context.scene.camera:
@@ -409,7 +432,7 @@ def run(args, work):
 
 
 if __name__ == "__main__":
-    scratch = Path(sys.argv[-1])
+    scratch = BUILDS = Path(sys.argv[-1])
     request = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
     try:
         text = run(request, scratch)

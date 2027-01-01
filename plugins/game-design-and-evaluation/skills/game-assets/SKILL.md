@@ -10,7 +10,7 @@ Commands for anything in 3D, and the research behind them. How you make a thing 
 
 ## The commands
 
-They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. `--help` says all that each can do, and `run.py` says it when you give it nothing.
+They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Wherever a command takes a model, a named `.py` script can build it in an empty Blender scene instead. Only run scripts and imports you trust, even with `--check`. `--help` says all that each can do, and `run.py` says it when you give it nothing.
 
     python3 scripts/run.py build.py                                    a script of your own inside Blender, without its chatter
     python3 scripts/look.py thing.blend                                the whole from every side, and faults that a picture hides

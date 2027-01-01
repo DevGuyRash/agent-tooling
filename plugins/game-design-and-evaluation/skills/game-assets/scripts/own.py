@@ -63,7 +63,7 @@ def text_of(file):
     return file.read_text(encoding="utf-8-sig")
 
 
-def kind_of(file):
+def kind_of(file, *, required=True):
     """What such a file holds, by one of KINDS. It's read and not run."""
     try:
         tree = ast.parse(text_of(file), file.name)
@@ -78,6 +78,8 @@ def kind_of(file):
     for by, kind in ("figure", "part"), ("fact", "number"):
         if any(by in over for over in makes.values()):
             return kind
+    if not required:
+        return None
     raise ValueError(f"{file.name} is none of these: " + ", ".join(f"a {kind}, which has {one.has}" for kind, one in KINDS.items()) + ". --new makes one to begin with")
 
 
@@ -99,11 +101,19 @@ def free(file, kind, others=()):
     return name, module
 
 
+def extension(one):
+    """Recognise a named extension without executing a possible model script outside Blender."""
+    return one.endswith(".py") and Path(one).is_file() and kind_of(Path(one), required=False)
+
+
 def told_from(given):
     """What was given after --with, as (the files of one's own, whatever else came after them and was meant for the command)."""
     if given and not given[0].endswith(".py"):
         raise ValueError(f"--with takes files that end in .py, and not {given[0]}")
-    return [one for one in given if one.endswith(".py")], [one for one in given if not one.endswith(".py")]
+    files, others = [], []
+    for one in given:
+        (files if not files or extension(one) else others).append(one)
+    return files, others
 
 
 @contextmanager

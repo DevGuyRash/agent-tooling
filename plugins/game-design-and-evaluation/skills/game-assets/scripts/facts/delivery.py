@@ -72,7 +72,7 @@ def licence(m):
 
 @fact("handover", "Can be changed", "whether a file of its name that one can go on working in lies beside it, or it is one", "", "read", beware="Whether that is the latest version nobody can tell from here")
 def can_be_changed(m):
-    if m.path.suffix.lower() in SOURCES:
+    if m.native or m.path.suffix.lower() in SOURCES:
         return Known(True, "yes", "it is such a file itself")
     name = stem(m.path).lower()
     near = [file for place in (m.path.parent, m.path.parent.parent) for file in place.iterdir() if file.suffix.lower() in SOURCES and file.is_file() and file.stem.lower().startswith(name)]
@@ -119,6 +119,6 @@ def made_with(m):
     if not m.gltf:
         import bpy
 
-        return f"Blender {'.'.join(map(str, bpy.data.version))}" if m.path.suffix.lower() == ".blend" else m.path.suffix[1:].upper()
+        return f"Blender {'.'.join(map(str, bpy.data.version))}" if m.native else m.path.suffix[1:].upper()
     about = m.raw.told.get("asset", {})
     return Known(about.get("generator") or "it doesn't say", note=". ".join(filter(None, (about.get("copyright"), about.get("extras", {}).get("license") if isinstance(about.get("extras"), dict) else None))))
