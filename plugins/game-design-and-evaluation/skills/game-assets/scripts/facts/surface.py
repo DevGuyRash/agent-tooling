@@ -55,7 +55,7 @@ def materials_nobody_wears(m):
     else:
         import bpy
 
-        painted = {material for part in m.parts for i, material in enumerate(part.materials) if material and (part.paint == i).any()}
+        painted = {part.materials[i] for part in m.parts for i in np.flatnonzero(np.bincount(part.paint))}
         names = [material.name for material in bpy.data.materials if material not in painted and not material.is_grease_pencil]
     return Known(len(names), note=listing(names, 5))
 
