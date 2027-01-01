@@ -4,7 +4,10 @@ import sys
 
 import bpy
 
+import studio
+
 folder = Path(sys.argv[-1])
+(folder / "engine").write_text("quick" if studio.auto_engine(Path(bpy.app.tempdir)) == "eevee" else "cpu")
 bpy.ops.mesh.primitive_cube_add()
 ob = bpy.context.object
 ob.name = "Rounded"

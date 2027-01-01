@@ -663,7 +663,7 @@ class Stills(unittest.TestCase):
             boxes = [(x, 20, w, 120, (100, 100, 100)) for x, w in [(20, 240), (300, 100), (440, 240)]]
             (work / "sides.png").write_bytes(png(700, 160, (0, 255, 0), *boxes))
             sheet = ["--sides", "sides.png", "--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"]
-            around = ["--jobs", "1", "--fresh", "--engine", "quick", "--parts", "around", "--quality", "draft", "--wide", "480"]
+            around = ["--jobs", "1", "--fresh", "--engine", (work / "engine").read_text(), "--parts", "around", "--quality", "draft", "--wide", "480"]
             for command, options, name, model, expected in [
                 ("look.py", sheet, "sheet.png", "still.blend", finished),
                 ("look.py", ["--to-paint"], "guide.png", "moving.blend", live),
@@ -686,7 +686,7 @@ class Stills(unittest.TestCase):
                     self.assertGreaterEqual(len(events), 4)
                     for event in events:
                         engine, shape = event.split(" ", 1)
-                        # On a machine without EEVEE, show uses persistent Cycles data instead.
+                        # Without EEVEE the processor draws it, from the model as it is: Cycles keeps its data from picture to picture.
                         self.assertEqual(shape, live if command == "show.py" and engine == "CYCLES" else expected)
 
 
