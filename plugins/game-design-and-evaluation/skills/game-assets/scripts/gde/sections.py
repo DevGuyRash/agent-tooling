@@ -39,13 +39,7 @@ def read(name, path, part, all_of_it=False):
     faces = np.concatenate([p.corners + k for p, k in zip(parts, offsets)])
     focus = points[faces]
     if part:
-        selected = []
-        for i, ids in measure.select(parts, part):
-            p = parts[i]
-            within = np.isin(p.corners, ids)
-            whole = within.all(1)
-            selected.append(p.points[p.corners[whole if whole.any() else within.any(1)]])
-        focus = np.concatenate(selected) * 1000
+        focus = np.concatenate([parts[i].points[measure.lying_on(parts[i], ids)] for i, ids in measure.select(parts, part)]) * 1000
     return Model(name, points, faces, np.repeat(np.arange(len(parts)), [len(p.corners) for p in parts]), [p.name for p in parts], focus)
 
 
@@ -232,13 +226,118 @@ def crossings(args, lines, at, low, high, name):
                 cuts.say(args, "crossings", f"  {name}between them (mm): {numbers(np.diff(places[:24]))}")
 
 
+class Station(NamedTuple):
+    """One of the cuts along a way."""
+
+    gone: float  # how far along that is
+    at: np.ndarray
+    axes: np.ndarray
+    far: float  # the most that the two versions are apart on it, inside its frame
+    start: np.ndarray  # and where, from one to the other
+    end: np.ndarray
+
+
+def way_through(triangles):
+    """The way a part goes: from end to end of its longest direction, through the middles of cuts across it."""
+    area = np.linalg.norm(np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]), axis=1)
+    middles = triangles.mean(1)
+    centre = (middles * area[:, None]).sum(0) / area.sum() if area.any() else middles.mean(0)
+    off, out = triangles - centre, middles - centre
+    spread = np.einsum("n,nki,nkj->ij", area, off, off) + 9 * np.einsum("n,ni,nj->ij", area, out, out)  # of its surface, however that's split into triangles
+    long = np.linalg.eigh(spread)[1][:, -1]
+    long *= 1 if long[ties.highest(abs(long))] > 0 else -1
+    if abs(long).max() > 0.9998:  # a degree off is what an uneven mesh does to it
+        long = np.round(long)
+    far = (triangles.reshape(-1, 3) - centre) @ long
+    low, high = far.min(), far.max()
+    axes, known = frame(long), []
+    for mark in low + (high - low) * (np.arange(10) + 0.5) / 10:
+        lines = cut(triangles, axes, centre + mark * long)
+        much = np.linalg.norm(lines[:, 1] - lines[:, 0], axis=1) if len(lines) else np.zeros(1)
+        if much.any():
+            known.append((mark, (lines.mean(1) * much[:, None]).sum(0) / much.sum() - centre @ axes[:2].T))
+    marks = np.linspace(low, high, 11)
+    if not known:
+        return centre + marks[:, None] * long
+    here, aside = [mark for mark, _ in known], np.array([one for _, one in known])
+    return centre + marks[:, None] * long + np.stack([np.interp(marks, here, aside[:, k]) for k in (0, 1)], 1) @ axes[:2]
+
+
+def stations(way, count, step, pair, half):
+    """Cuts at even distances along a way, straight across it, and how long that is. Each looks up as the one before it does, turned by no more than the way turns."""
+    way = np.asarray(way, float)
+    gone = np.append(0, np.linalg.norm(np.diff(way, axis=0), axis=1).cumsum())
+
+    def there(much):
+        return np.array([np.interp(much, gone, way[:, k]) for k in range(3)])
+
+    found, axes, back = [], None, 1
+    for much in gone[-1] * (np.arange(count) + 0.5) / count:
+        along = there(much + gone[-1] / count / 2) - there(much - gone[-1] / count / 2)  # over the stretch it stands for, so that a corner doesn't flip it
+        if np.linalg.norm(along) > 1e-6 * gone[-1]:
+            if axes is None:
+                axes = frame(unit(along))
+                back = 1 if axes[2] @ along > 0 else -1
+            out = unit(along) * back
+            right, up, other = frame(out)  # as upright as any other cut, unless that would turn it round
+            right = right if other @ out > 0 else -right
+            right = right if right @ axes[0] > -0.7 else -right
+            if right @ axes[0] < 0.7:
+                right = unit(axes[0] - (axes[0] @ out) * out) if abs(axes[0] @ out) < 0.999 else axes[1]
+            axes = np.stack([right, np.cross(out, right), out])
+        elif axes is None:
+            axes = frame(unit(way[-1] - way[0]))
+        at = beside(pair, axes, there(much))
+        far, start, end = 0.0, at, at
+        for side, model in zip(step.sides if step else (), pair):
+            for line, _, _ in outlines(model, axes, at @ axes[2]):
+                line = sheets.stepped(line, half / 60)
+                line = line[(abs(line - at @ axes[:2].T) <= half).all(1)]
+                if len(line):
+                    solid = line @ axes[:2] + (at @ axes[2]) * axes[2]
+                    to, away, _ = side.other.find(solid)
+                    i = ties.highest(away)
+                    if away[i] > far * (1 + 1e-6):
+                        far, start, end = float(away[i]), solid[i], to[i]
+        found.append(Station(much, at, axes, far if step and far > step.threshold else 0.0, start, end))
+    return found, gone[-1]
+
+
+def row(args, models, changed):
+    """The cuts along a way, of the two versions that are furthest apart on them. Gives those, their step and what sheets.draw needs."""
+    way = args.way or way_through(models[-1].focus)
+    if args.way:
+        half = args.radius or 1.5 * sum(math.dist(*two) for two in zip(way, way[1:])) / args.count
+    else:
+        points = models[-1].focus.reshape(-1, 3)
+        long = unit(way[-1] - way[0])
+        off = points - way[0]
+        half = args.radius or 1.15 * np.linalg.norm(off - (off @ long)[:, None] * long, axis=1).max()
+    tries = [(step, *stations(way, args.count, step, models[step.first:step.first + 2], half)) for step in changed] or [(None, *stations(way, args.count, None, models[-1:], half))]
+    step, found, long = ties.best(tries, key=lambda one: max(place.far for place in one[1]))
+    pair = models[step.first:step.first + 2] if step else models[-1:]
+    if not any(len(line) and ((line.max(0) >= one.at @ one.axes[:2].T - half) & (line.min(0) <= one.at @ one.axes[:2].T + half)).all() for one in found for model in pair for line, _, _ in outlines(model, one.axes, one.at @ one.axes[2])):
+        raise Problem("none of these cuts meets the model. Check the places, which are in mm, or try a larger --radius")
+    cuts.say(args, "along", f"{len(found)} cuts along {numbers([long])} mm, each {numbers([2 * half])} mm across" + (f", {pair[0].name} to {pair[1].name}" if step else ""))
+    for k, one in enumerate(found):
+        cuts.say(args, "along", f"  {k + 1}. {numbers([one.gone])} mm along, at ({numbers(one.at)})" + (f": {one.far:.5g} mm apart" + (f" at ({numbers(one.start)})" if one.far else "") if step else ""))
+    return pair, step, (found, long, half)
+
+
 def main():
     path, *argv = sys.argv[sys.argv.index("--") + 1:]
     args = cuts.parse(argv)
     try:
+        args.part = args.along if args.along and not args.way else args.part
         models = [read(name, file, args.part if i == len(args.models) - 1 else None, args.all) for i, (name, file) in enumerate(args.models)]
         steps = [Step(models, i, args) for i in range(len(models) - 1)]
         changed = [step for step in steps if step.peak[0] > 0]
+        if args.along:
+            pair, step, along = row(args, models, changed)
+            if args.stats is None:
+                for note in sheets.draw(path, args, pair, step, steps, models, along=along):
+                    print(note)
+            return
         if args.part:  # which is looked for in the last model, so the cut is of that
             changed = [step for step in changed if step is steps[-1]]
         step = ties.best(changed, key=lambda one: one.peak[0]) if changed else None

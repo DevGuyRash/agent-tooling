@@ -8,15 +8,17 @@ import sys
 from types import SimpleNamespace
 
 import bpy
-from mathutils import Vector, kdtree
+from mathutils import Vector
 import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asking
-from gde import door, held, look
+from gde import door, held, look, matched
+from gde.matched import contour, crests
 import looks
 from looks.survey.gauge import told
+import measure
 from measure import Problem, unit
 from paper import Page, Words, paint
 from photo.taking import Room
@@ -27,11 +29,49 @@ from studio import region
 import views
 
 
+def inside(box, many=9):
+    """Places spread evenly over a rectangle."""
+    x, y, w, h = box
+    share = (np.arange(many) + 0.5) / many
+    return np.stack(np.meshgrid(x + w * share, y + h * share), -1).reshape(-1, 2)
+
+
+def traced(seen, asked, report, subject):
+    """A frame round each shape that somebody traced in a picture."""
+    for name, v in seen.items():
+        art = None
+        for given in asked:
+            if given[0] != name:
+                continue
+            art = picture.load(v.art)[v.crop[1] : v.crop[1] + v.height, v.crop[0] : v.crop[0] + v.width, :3] if art is None else art
+            trace = matched.settled(*given, art)
+            low, high = trace.line.reshape(-1, 2).min(0), trace.line.reshape(-1, 2).max(0)
+            half = max((high - low).max() * 0.8, 12)
+            (left, top), (right, foot) = (np.clip((low + high) / 2 + way * half, 0, [v.width, v.height]).round().astype(int).tolist() for way in (-1, 1))
+            if trace.part:
+                try:
+                    deep = (region(subject.parts, trace.part, subject.size)[0] @ v.rotation.T + v.shift)[2]
+                except Problem as error:
+                    raise ValueError(f"{trace.name}: {error}") from None
+            else:
+                deep = v.depth(matched.fewer(matched.stepped(trace.line, 1), 60))
+            if not deep:
+                report.append(f"{name}, {trace.name}: nothing of the model lies there, so it's measured in pixels")
+            yield name, trace.name, (left, top, right - left, foot - top), None, deep and deep / v.focal * 1000, trace
+    if strange := {given[0] for given in asked} - set(seen):
+        raise ValueError(f"unknown view {min(strange)}, choose from {', '.join(seen)}")
+
+
 def places(seen, specs, report, subject):
     """Resolve once, with the first version open. All rectangles are local to a sight view."""
+    def scale(v, box):
+        deep = v.depth(inside(box))
+        return deep and deep / v.focal * 1000
+
     if not specs:
         for name, v in seen.items():
-            yield name, held.WHOLE, (0, 0, v.width, v.height), None, None
+            box = 0, 0, v.width, v.height
+            yield name, held.WHOLE, box, None, scale(v, box)
     for spec in specs:
         fields = spec.split(",")
         name = fields[0]
@@ -40,7 +80,8 @@ def places(seen, specs, report, subject):
         if len(fields) in (5, 6):
             if name not in seen:
                 raise ValueError(f"unknown view {name}, choose from {', '.join(seen)}")
-            yield name, "Detail", tuple(map(int, fields[1:5])), float(fields[5]) if len(fields) == 6 else None, None
+            box = tuple(map(int, fields[1:5]))
+            yield name, "Detail", box, float(fields[5]) if len(fields) == 6 else None, scale(seen[name], box)
             continue
         size = subject.size * 0.06
         if len(fields) in (3, 4):
@@ -75,6 +116,7 @@ def places(seen, specs, report, subject):
 
 CUT_OUT = 0.01  # the share of a picture that has to be clear before that says where its subject ends
 GREY = {"grey", "clay", "mesh"}  # the looks that are held against the picture without its colours
+OVER = {"color", "lines", "apart", "over", "edges", "together", "difference"}  # and with them
 RIM, FRONT, SHADE = (0, 0.95, 1), (0.45, 1, 0.1), (0.96, 0.24, 0.58)  # its outline, the rim of what stands in front of the rest of it, and a strong change of shade
 
 
@@ -87,16 +129,12 @@ def gaps(a, b, step, between):
     """How far apart two outlines are, and the widest gap from one to the other as places from the left and the top. between: where only one of the two has something, which such a gap has to cross.
     Otherwise a bright spot inside that was taken for a hole would be the widest."""
     def toward(one, other):
-        tree = kdtree.KDTree(len(other))
-        for i, point in enumerate(other):
-            tree.insert(point, i)
-        tree.balance()
-        found = [tree.find(p) for p in one]
-        return np.array([p[:2] for p in one]), np.array([p[0][:2] for p in found]), np.array([p[2] for p in found])
+        which, far = matched.nearest(one, other)
+        return one, other[which], far
 
     if not a.any() or not b.any():
         return None
-    x, y = ([(i, j, 0) for i, j in np.argwhere(mask) * step] for mask in (a, b))
+    x, y = (np.argwhere(mask) * step for mask in (a, b))
     start, end, far = (np.concatenate(both) for both in zip(toward(x, y), toward(y, x)))
     median, most = np.percentile(far, [50, 95])
     # What's nearer to the rim than that may have its counterpart outside.
@@ -111,14 +149,6 @@ def gaps(a, b, step, between):
 def grey(rgb):
     """Only how light it is."""
     return np.repeat((rgb @ np.float32([0.21, 0.72, 0.07]))[..., None], 3, 2)
-
-
-def crests(strength, along, least):
-    """Where something changes most, one dot wide. along: for each axis, where it changes that way."""
-    found = np.zeros(strength.shape, bool)
-    for axis, here in enumerate(along):
-        found |= here & (strength > np.roll(strength, 1, axis)) & (strength >= np.roll(strength, -1, axis))
-    return found & (strength > least)
 
 
 def steps(deep, solid, least):
@@ -137,9 +167,10 @@ def steps(deep, solid, least):
 
 
 class Detail:
-    def __init__(self, work, index, view, name, label, box, zoom, mm, args):
+    def __init__(self, work, index, view, name, label, box, zoom, mm, trace, args):
         self.view, self.name, self.mm = view, name, mm
-        self.place, self.title = label, f"{name}   /   {label}"
+        self.place, self.title, self.trace = label, f"{name}   /   {label}", trace
+        self.looks = [] if trace and not args.asked else args.looks  # a traced shape has a look of its own
         self.box = x, y, w, h = box
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > view.width or y + h > view.height:
             raise ValueError(f"{box} must be inside {name} ({view.width} x {view.height})")
@@ -180,9 +211,19 @@ class Detail:
         self.reference = work / f"ref{index}.npy"
         np.save(self.reference, rim(tile[..., 3] >= 0.5))
         self.method = method
-        if {"color", "lines", "apart"} & set(args.looks):
+        self.scale = np.array([self.width / w, self.height / h])
+        self.partners = {}  # what stands beside the model where that isn't the picture as it is
+        if trace and not args.stats:
+            self.line = (trace.line - [x, y]) * self.scale
+            given = (trace.points - [x, y]) * self.scale
+            self.partners["traced"] = self.add(0, "traced", held.drawn(tile[..., :3], [("gone", self.line, None)], given if trace.kind != "inside" else None), self.title, self.info, self.mask)
+        elif OVER & set(self.looks):
             self.back = self.add(0, "picture", tile[..., :3], self.title, self.info, self.mask)
-        if GREY & set(args.looks):
+        if "edges" in self.looks:
+            self.own = matched.own_lines(tile[..., :3])
+        if "levels" in self.looks:
+            self.partners["levels"] = self.add(3.5, "picture, levels", held.levels(tile[..., :3], self.mask), f"{self.title}   /   levels of light", self.info, None)
+        if GREY & set(self.looks):
             self.grey = self.add(3, "picture, grey", grey(tile[..., :3]), f"{self.title}   /   grey", self.info, self.mask)
 
     def toned(self, rgb, subject):
@@ -233,7 +274,7 @@ class Detail:
         return model[..., :3] * model[..., 3:] + self.round * (1 - model[..., 3:])
 
     def measure(self, room, sun, light, label, report):
-        (x, y, w, h), looks_ = self.box, self.args.looks
+        (x, y, w, h), looks_ = self.box, self.looks
         model = self.draw(room, sun, light)
         alpha = model[..., 3:]
         if room.engine == "gpu" and alpha.any() and not model[..., :3].any():
@@ -251,7 +292,11 @@ class Detail:
                 across, down = gap["start"] + self.box[:2]
                 widest = f"  ·  widest {gap['far']:.2f} px" + (f", ~{told(gap['far'] * self.mm)} mm," if self.mm else "") + f" at ({across:.0f}, {down:.0f})"
         report.append(f"{self.title} {self.box} / {label}: {note}{widest}")
-        take = dict(gap=gap, note=note, looks={}, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
+        outline = contour(alpha[..., 0], 0.5) / self.scale
+        fit = self.fitted(outline)
+        if fit:
+            report.append(f"  the model's outline: {matched.put(fit, self.mm or 1, 'mm' if self.mm else 'px')}")
+        take = dict(gap=gap, note=note, looks={}, outline=outline, fit=fit, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
         look.save(take["art"], self.toned(self.on_ground(model), alpha[..., 0] >= 0.5))
         np.save(take["cover"], alpha[..., 0].astype(np.float32))
         self.takes.append(take)
@@ -270,8 +315,121 @@ class Detail:
             self.add(7, f"{label}, apart", picture.artwork(held.apart(self, take, path, False, gap)), f"{label}   /   red: only the model, yellow: only the picture" if self.plain else f"{label}   /   over the picture", note, None)
         if "color" in looks_:
             self.add(1, label, over, label, note, alpha[..., 0] >= 0.5)
+        photo = np.load(self.photo) if {"over", "edges", "difference"} & set(looks_) else None
+        if "over" in looks_:
+            take["looks"]["over"] = self.add(8, f"{label}, over", held.over(photo, over, alpha[..., 0]), f"{label}   /   laid over the picture", note, None)
+        if "edges" in looks_:
+            ours = matched.own_lines(over)
+            art, both, half = held.edges(photo, self.own, ours)
+            says = f"{100 * both:.0f} % of the picture's lines lie on the model's, half within {told(half / self.scale.mean() * (self.mm or 1))} {'mm' if self.mm else 'px'}" if half is not None else "one of them has no lines here"
+            report.append(f"  {says}")
+            take["looks"]["edges"] = self.add(9, f"{label}, edges", art, f"{label}   /   red: only its lines, yellow: only the picture's, dark: both", says, None)
+            take["edges"] = says
+        if "levels" in looks_:
+            take["looks"]["levels"] = self.add(5.5, f"{label}, levels", held.levels(over, alpha[..., 0] >= 0.5), f"{label}   /   levels of light", note, None)
+        if "difference" in looks_:
+            art, much = held.difference(photo, over, self.mask & (alpha[..., 0] >= 0.5) if self.plain else alpha[..., 0] >= 0.5)
+            take["looks"]["difference"] = self.add(10, f"{label}, difference", art, f"{label}   /   lighter or darker than the picture", f"half of it within {100 * much:.0f} % of the picture's range of light", None)
         if "grey" in looks_:
             take["looks"]["grey"] = self.add(4, f"{label}, grey", grey(over), f"{label}   /   grey", note, alpha[..., 0] >= 0.5)
+
+    def fitted(self, outline):
+        """How the model's outline lies on the picture's, where both are in the frame as a whole."""
+        if not self.plain or not self.mask.any() or not len(outline):
+            return None
+        theirs = contour(self.mask, 0.5) / self.scale
+        size = np.array(self.box[2:])
+        if any((line.min((0, 1)) < 2 / self.scale.min() + 0.5).any() or (line.max((0, 1)) > size - 2 / self.scale.min() - 0.5).any() for line in (theirs, outline)):
+            return None
+        return matched.compared(*(matched.stepped(line, 0.5) for line in (theirs, outline)), "area", True)
+
+    def match(self, room, sun, light, label, part, report):
+        """What somebody traced in the picture beside the same on the model: the edge of a part, if they said which, or whichever of its own lines lie nearest. part: its triangles."""
+        trace, take, (x, y, w, h) = self.trace, self.takes[-1], self.box
+        theirs, marks = matched.stepped((trace.line - [x, y]), 0.5), None
+        if trace.part and part is None:
+            report.append(f"  {trace.name}: {label} has no {trace.part}")
+            line = np.zeros((0, 2, 2))
+        elif trace.part:
+            line, hidden = self.edge(room, sun, light, part)
+            if hidden:
+                report.append(f"  {trace.name}: {trace.part} is out of sight in {label}, and was taken as if nothing covered it")
+            line = line / self.scale
+        else:
+            marks = matched.own_lines(picture.load(take["art"])[..., :3])
+            line = take["outline"]
+        ours = matched.stepped(line, 0.5) if len(line) else np.zeros((0, 2))
+        if marks is not None:
+            ours = np.concatenate([ours, (np.argwhere(marks)[:, ::-1] + 0.5) / self.scale])
+        scale, unit_ = self.mm or 1, "mm" if self.mm else "px"
+        says, much, fit = "nothing of it on the model here", "", None
+        if len(ours):
+            back = trace.part and trace.kind in matched.CLOSED  # only some of it may be in sight, and then the rest of the shape has nothing to lie on
+            one, other = (ours, theirs) if back else (theirs, ours)
+            which, far = matched.nearest(one, other)
+            reach = np.inf if trace.part else 0.25 * max(w, h)
+            good = far <= reach
+            if good.mean() > 0.5:
+                i = int(np.argmax(np.where(good, far, -1)))
+                start, end = one[i], other[which[i]]
+                take["match"] = dict(median=np.median(far[good]), most=np.percentile(far[good], 95), far=far[i], start=end if back else start, end=start if back else end)
+                fit = matched.compared(theirs, ours, trace.kind, bool(trace.part))
+                much, half = (f"{told(one * scale)} {unit_}" for one in (far[i], take["match"]["median"]))
+                if fit and not trace.part and fit.left > 0.02 * np.ptp(theirs, axis=0).max():
+                    fit, says = None, "unclear, its lines there have another shape. Say which part it is"
+                else:
+                    says = matched.put(fit, scale, unit_) if fit else f"half within {half}"
+                report.append(f"  {trace.name}, {label}: median {half}, p95 {told(take['match']['most'] * scale)}, widest {told(far[i] * scale)} at ({start[0] + x:.0f}, {start[1] + y:.0f}). {says[0].upper()}{says[1:]}")
+                if not trace.part:  # only the lines it was held against
+                    near = matched.nearest(ours, theirs)[1] <= max(3 * np.median(far), 2)
+                    marks &= np.isin(np.arange(marks.size), np.flatnonzero(marks)[near[len(ours) - marks.sum():]]).reshape(marks.shape)
+                    line = line[matched.nearest(line.mean(1), theirs)[1] <= max(3 * np.median(far), 2)]
+        if "match" not in take:
+            report.append(f"  {trace.name}, {label}: {says}")
+        take.update(told=says, much=much, fits=fit)
+        if self.args.stats:
+            return
+        crosses = [("gone", self.line.mean((0, 1)))] + ([("new", self.line.mean((0, 1)) + np.array([fit.right, fit.down]) * self.scale)] if fit else []) if trace.kind in matched.CLOSED else []
+        art = held.drawn(picture.load(take["art"])[..., :3], [("gone", self.line, None), ("new", line * self.scale, marks)], None, crosses)
+        take["looks"]["traced"] = self.add(1, f"{label}, traced", art, f"{label}   /   yellow: as traced, red: the model's", says, None)
+
+    def edge(self, room, sun, light, part):
+        """The edge of a part as far as it's in sight, in dots, and whether none of it is. Where something else covers it, that's no edge of its own."""
+        cover, deep = self.deep
+        mesh = bpy.data.meshes.new("part")
+        mesh.from_pydata((part.reshape(-1, 3) / unit()).tolist(), [], np.arange(len(part) * 3).reshape(-1, 3).tolist())
+        mesh.materials.append(room.coat)
+        ob = bpy.data.objects.new("part", mesh)
+        room.scene.collection.objects.link(ob)
+        others = [one for one in room.objects if not one.hide_render]
+        for one in others:
+            one.hide_render = True
+        alone = self.draw(room, sun, light, look_="Raw", depth="16")
+        for one in others:
+            one.hide_render = False
+        bpy.data.objects.remove(ob, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+        whole = alone[..., 3]
+        behind = (whole >= 0.5) & (cover >= 0.5) & (deep < alone[..., 0] - 0.004)
+        seen = np.where(behind, 0, whole)
+        if (whole >= 0.5).any() and (seen >= 0.5).sum() < 0.02 * (whole >= 0.5).sum():
+            return contour(whole, 0.5), True
+        line = contour(seen, 0.5)
+        beside = picture.spread(behind, 2)
+        i, j = np.minimum(line.mean(1).astype(int), [self.width - 1, self.height - 1]).T[::-1]
+        return line[~beside[i, j]], False
+
+    def depths(self, room, sun, light):
+        """How far each dot of the model is, from 0 to 1. By now it wears the coat that tells that."""
+        model = self.draw(room, sun, light, look_="Raw", depth="16")
+        self.deep = model[..., 3], model[..., 0]
+
+    def together(self, labels):
+        """Every version's outline over one picture, each in a colour of its own."""
+        scale, unit_ = self.mm or 1, "mm" if self.mm else "px"
+        names = [f"{held.VERSIONS[i][0]}: {label}" + (f" {told(take['gap']['median'] * scale)} {unit_}" if take["gap"] else "") for i, (label, take) in enumerate(zip(labels, self.takes))]
+        art = held.together(np.load(self.photo), [take["outline"] * self.scale for take in self.takes])
+        self.partners["together"] = self.add(11, "together", art, "all of them over the picture", ", ".join(names), None)
 
     def dressed(self, room, sun, light, label, style):
         """The same in clay, with or without the lines of its mesh."""
@@ -299,25 +457,60 @@ class Detail:
 
 
 def sheet(details, path):
-    gap, across = 16, min(3, len(details))
-    wide = max(460, max(d.width for d in details))
+    """The tiles alone: a column for each place, or one place's tiles side by side. Traced shapes have others than places, and rows of their own."""
+    gap, rows = 16, []
+    for some in ([d for d in details if not d.trace], [d for d in details if d.trace]):
+        for d in some:
+            d.rows.sort(key=lambda row: row[0])
+        if len(some) == 1:
+            one, = some
+            many = min(max(round(math.sqrt(len(one.rows) * one.height / one.width)), 1), 4, len(one.rows))
+            rows += [[(one, row) for row in one.rows[i : i + many]] for i in range(0, len(one.rows), many)]
+        for start in range(0, len(some) if len(some) > 1 else 0, 3):
+            rows += [[(d, d.rows[k]) for d in some[start : start + 3]] for k in range(len(some[start].rows))]
+            rows.append([])
+    wide, across = max(460, max(d.width for d in details)), max(map(len, rows))
     page = Page((wide + gap) * across + gap, looks.plain("#15212e", "bold"))
     y = gap
-    for d in details:
-        d.rows.sort(key=lambda row: row[0])
-    for start in range(0, len(details), across):
-        group = details[start : start + across]
-        for row in range(len(group[0].rows)):
-            for i, d in enumerate(group):
-                _, image, title, note, _ = d.rows[row]
-                x = gap + i * (wide + gap)
-                Words(title, colour="#66e0e5" if title.startswith(d.title) else "#ffffff", size=24, most=1).put(page, x, y, wide)
-                Words(note, colour="#c2d0dc", size=18, most=1).put(page, x, y + 33, wide)
-                page.picture(image, x + (wide - d.width) // 2, y + 64, d.width, d.height)
-            y += max(d.height for d in group) + 64 + gap
-        y += gap
+    for row in rows:
+        for i, (d, (_, image, title, note, _)) in enumerate(row):
+            x = gap + i * (wide + gap)
+            Words(title, colour="#66e0e5" if title.startswith(d.title) else "#ffffff", size=24, most=1).put(page, x, y, wide)
+            Words(note, colour="#c2d0dc", size=18, most=1).put(page, x, y + 33, wide)
+            page.picture(image, x + (wide - d.width) // 2, y + 64, d.width, d.height)
+        y += max(d.height for d, _ in row) + 64 + gap if row else gap
     page.panel(0, 0, page.wide, y, "#15212e", z=-1)
     paint.paint(page.marks, page.wide, y, 1, path)
+
+
+def depths(details, room, sun, lights, parts, label, report):
+    """Hold each traced shape against the model. Whatever is a part of it has to be told from what stands before it, which takes how deep everything lies."""
+    some = [detail for detail in details if detail.trace]
+    if any(parts.get(detail.trace.part) is not None for detail in some):
+        room.coat = studio.plain_material("depth")
+        studio.cover(room.coat)
+        off = [studio.recoat(material, "depth") for material in bpy.data.materials if material.users and material is not room.coat]
+        room.scene.cycles.use_denoising = False  # see lines
+    for detail in some:
+        light, part = lights.get(detail.name, (-1, 1, 1)), parts.get(detail.trace.part)
+        if part is not None:
+            stretched(detail.view, room)
+            detail.depths(room, sun, light)
+        detail.match(room, sun, light, label, part, report)
+    if any(parts.get(detail.trace.part) is not None for detail in some):
+        room.scene.cycles.use_denoising = True
+        for one in off:
+            one()
+
+
+def stretched(view, room):
+    """Have the coat that tells depth go from black to white over the model, as seen from there. Gives how many metres that is."""
+    corners = np.array([ob.matrix_world @ Vector(corner) for ob in room.objects for corner in ob.bound_box])
+    away = corners @ view.rotation[2] + view.shift[2] / unit()
+    near, far = max(0, away.min()), away.max()
+    near -= max(far - near, 1e-3 * far) / 8  # nothing may come out black, which looks like a card that failed
+    studio.stretch(near, far)
+    return (far - near) * unit()
 
 
 def dress(details, room, sun, lights, label, asked):
@@ -327,17 +520,14 @@ def dress(details, room, sun, lights, label, asked):
         studio.cover(bpy.data.materials.new("unpainted"))
     for style in styles:
         off = [studio.recoat(material, "depth" if style == "lines" else style) for material in bpy.data.materials if material.users]
-        corners = np.array([ob.matrix_world @ Vector(corner) for ob in room.objects for corner in ob.bound_box])
         for detail in details:
+            if style not in detail.looks:
+                continue
             light = lights.get(detail.name, (-1, 1, 1))
             if style != "lines":
                 detail.dressed(room, sun, light, label, style)
                 continue
-            away = corners @ detail.view.rotation[2] + detail.view.shift[2] / unit()
-            near, far = max(0, away.min()), away.max()
-            near -= max(far - near, 1e-3 * far) / 8  # nothing may come out black, which looks like a card that failed
-            studio.stretch(near, far)
-            detail.lines(room, sun, light, label, (far - near) * unit())
+            detail.lines(room, sun, light, label, stretched(detail.view, room))
         for one in off:
             one()
 
@@ -368,7 +558,9 @@ def run(work, args):
             subject.read()
             report.append(f"{model['name'] or Path(model['file']).stem}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on")
         if not i:
-            details = [Detail(work, j, seen[key], key, *rest, args) for j, (key, *rest) in enumerate(places(seen, args.places_list, report, subject))]
+            found = [(*one, None) for one in places(seen, args.places_list, report, subject)] if args.places_list or not args.traces else []
+            found += traced(seen, list(matched.read(args.traces)), report, subject) if args.traces else []
+            details = [Detail(work, j, seen[key], key, *rest, args) for j, (key, *rest) in enumerate(found)]
             if not details:
                 raise ValueError("no views in this file")
             report.extend(f"{d.title}: {d.info} ({d.method})" for d in details)
@@ -376,6 +568,12 @@ def run(work, args):
                 report.append("Gaps measured on reduced tiles. One tile pixel spans 1 / zoom source pixels.")
             if any(d.method == "plain rim estimate" for d in details):
                 report.append("A plain rim estimates the background. Shadows and similar colours can change the outline.")
+        parts = {}
+        for name in {detail.trace.part for detail in details if detail.trace and detail.trace.part}:
+            try:
+                parts[name] = np.concatenate([subject.parts[j].points[measure.lying_on(subject.parts[j], ids)] for j, ids in measure.select(subject.parts, name)])
+            except Problem:
+                parts[name] = None  # this version has none
         del subject
         if args.engine == "auto":
             (work / "gpu").touch()
@@ -387,6 +585,7 @@ def run(work, args):
         label = model["name"] or Path(model["file"]).stem
         for detail in details:
             detail.measure(room, sun, lights.get(detail.name, (-1, 1, 1)), label, report)
+        depths(details, room, sun, lights, parts, label, report)
         dress(details, room, sun, lights, label, args.looks)
         (work / "gpu").unlink(missing_ok=True)
         report.extend(room.notes)
@@ -398,6 +597,9 @@ def run(work, args):
                 raise RuntimeError("no active Cycles card")
             device = f"GPU {prefs.compute_device_type} {', '.join(cards)}"
         report.append(f"{label}: {device}")
+    for detail in details:
+        if "together" in detail.looks:
+            detail.together([model["name"] or Path(model["file"]).stem for model in args.models])
     if args.pictures:
         (work / "tiles").mkdir()
         for detail in details:

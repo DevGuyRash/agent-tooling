@@ -413,8 +413,8 @@ class Beside(unittest.TestCase):
         self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
-    def read(self, what):
-        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", what, self.work / "beside.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+    def read(self, what, picture="beside.png"):
+        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", what, self.work / picture], cwd=self.work, text=True, capture_output=True, timeout=120)
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
         return [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith(what.upper() + " ")]
 
@@ -497,6 +497,68 @@ bpy.data.meshes["Panel"].materials.append(glass)
         self.assertIn("stays", self.see(*args, "lines", "--pictures", "alone", ok=False))
         self.assertEqual({path: path.read_bytes() for path in before}, before)
 
+    def discs(self, **versions):
+        """A disc of 300 mm in the picture, whose middle is 100 mm right of and above the board's, and versions of it that are scripts."""
+        rows = [(y, math.sqrt(900 - (y + .5 - 70)**2)) for y in range(40, 100)]
+        (self.work / "card.png").write_bytes(png(200, 160, (255, 255, 255), (20, 20, 160, 120, (230, 230, 230)), *((round(110 - half), y, round(2 * half), 1, (180, 35, 30)) for y, half in rows)))
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["views"] = dict(front=dict(measured["views"]["front"], crop=[0, 0, 200, 160]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        for name, disc in versions.items():
+            (self.work / f"{name}.py").write_text(f"import os, runpy\nos.environ['DISC'] = {disc!r}\nrunpy.run_path({str(HERE / 'disc.py')!r})\n", encoding="utf-8")
+        ring = [[110 + 30 * math.cos(at), 70 + 30 * math.sin(at)] for at in (.3, 1.9, 3, 4.4, 5.5)]
+        return dict(ring=dict(circle=ring, part="Disc"), patch=dict(inside=[115, 72], part="Disc"), loose=dict(ellipse=ring))
+
+    def test_a_shape_in_the_picture_is_held_against_the_same_on_the_model(self):
+        # 50 mm right, 40 mm lower and a tenth wider. Once more with a bar over its left half, and once without a disc.
+        shapes = self.discs(right=".1 .1 .3", off=".15 .06 .33", lid=".15 .06 .33 lid", bare="0 0 1 bare")
+        (self.work / "shapes.json").write_text(json.dumps(dict(front=shapes)), encoding="utf-8")
+        told = self.see("right.py", "off.py", "lid.py", "bare.py", "--trace", "shapes.json", "--stats")
+        says = {(one[1].strip(), one[2]): one[3] for one in re.finditer(r"^  ([a-z]+), ([A-Za-z]+): (.*)$", told, re.M)}
+        self.assertIn("In place", says["ring", "right"])
+        self.assertNotRegex(says["patch", "right"], "further|lower|higher")
+        for shape, version in ("ring", "off"), ("patch", "off"), ("loose", "off"), ("ring", "lid"), ("patch", "lid"):
+            right, lower, larger = map(float, re.search(r"([0-9.]+) mm further right, ([0-9.]+) mm lower, ([0-9.]+) % larger", says[shape, version]).groups())
+            self.assertAlmostEqual(right, 50, delta=3, msg=(shape, version))
+            self.assertAlmostEqual(lower, 40, delta=3, msg=(shape, version))
+            self.assertAlmostEqual(larger, 10, delta=2, msg=(shape, version))
+            # At most as far off as the two rims are on the side it moved to: 64 mm between the middles and 30 more in width.
+            self.assertAlmostEqual(float(re.search(r"widest ([0-9.]+)", says[shape, version])[1]), 94, delta=3)
+        self.assertIn("Unclear", says["loose", "lid"])
+        self.assertIn("bare has no Disc", told)
+        self.assertIn("nothing of it", says["ring", "bare"])
+        self.assertFalse((self.work / "beside.png").exists())
+        for wrong, why in (dict(back=shapes), "back"), (dict(front=dict(ring=dict(circle=[[1, 2]]))), "ring"), (dict(front=dict(ring=dict(blob=[[1, 2]]))), "ring"), (dict(front=dict(ring=dict(line=[[1, 2], [900, 2]]))), "outside"):
+            (self.work / "wrong.json").write_text(json.dumps(wrong), encoding="utf-8")
+            self.assertIn(why, self.see("right.py", "--trace", "wrong.json", "--stats", ok=False))
+
+    def test_the_model_over_the_picture_and_what_is_lighter_or_darker(self):
+        self.discs(right=".1 .1 .3", off=".15 .06 .33")
+        told = self.see("right.py", "off.py", "--as", "over,edges,levels,difference,together", "--bare", "--pictures", "tiles")
+        shares = [float(one) for one in re.findall(r"([0-9]+) % of the picture's lines", told)]
+        self.assertEqual(len(shares), 2, told)
+        self.assertGreater(shares[0], 90)
+        self.assertLess(shares[1], 25)
+        tiles = {path.name: path for path in (self.work / "tiles").iterdir()}
+
+        def one(*words):
+            found = [name for name in tiles if all(word in name for word in words)]
+            self.assertEqual(len(found), 1, (words, sorted(tiles)))
+            return self.read("shares", f"tiles/{found[0]}")[0]
+
+        # Nothing is lighter or darker by much on the version that's right. On the other, a moon of 19500 dots is dark on the side it moved to and another of 4000 light where it left.
+        # Both have soft rims, which don't count.
+        blue, red, black, white = one("right", "difference")
+        self.assertLess(black + white, 500)
+        blue, red, black, white = one("off", "difference")
+        self.assertTrue(13000 < black < 20000, black)
+        self.assertTrue(1800 < white < 4200, white)
+        # Both outlines run along the same board, and both can be seen.
+        blue, red, *_ = one("together")
+        self.assertGreater(blue, 1000)
+        self.assertGreater(red, 1000)
+        self.assertIn("up to 6", self.see(*["right.py"] * 7, "--as", "together", ok=False))
+
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
         # The same card out of a script, in a file of its own.
@@ -505,7 +567,7 @@ bpy.data.meshes["Panel"].materials.append(glass)
         told = self.see("second.py", "--places", "places.txt", "--contrast", "--light", "front=-1,2,1", "--cpu")
         self.assertIn("CPU", told)
         self.assertIn("p95 0.", told)
-        self.assertNotIn("mm/px", told)
+        self.assertIn("~10 mm/px", told)
         out = self.work / "beside.png"
         before = out.read_bytes()
         self.see("second.py", "--places", "places.txt", "--light", "front=-1,2,1", "--cpu")

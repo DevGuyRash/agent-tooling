@@ -312,6 +312,40 @@ class Sheet:
                 gauge.gap(self.page, *(window.put(p @ axes[:2].T) for p in (place.start, place.end)))
             self.y += 96 + tall + 8 + 70
 
+    def row(self, stations, half, plain=False):
+        """Cuts along a way, all at one scale and each with its number, how far along it lies and how far apart the versions are on it."""
+        each = len(stations) if len(stations) <= 4 else 4 if len(stations) <= 12 else 5 if len(stations) <= 20 else 6
+        gap = self.gap * 0.7
+        wide = (self.inner - (each - 1) * gap) / each
+        for start in range(0, len(stations), each):
+            for i, one in enumerate(stations[start:start + each]):
+                x, top, centre = self.edge + i * (wide + gap), self.y, one.at @ one.axes[:2].T
+                window = Window(centre - half, centre + half, x, top + 86, wide, exact=True, most=24)
+                path, _ = self.by.section(one.axes, one.at @ one.axes[2], window, 2.6)
+                gauge.number(self.page, (x + 17, top + 17), start + i + 1, 21)
+                much = told(one.far) + " mm" if self.by.step else ""
+                self.page.words(much, x + wide, top + 27, "label", size=27, align="right")
+                self.page.words(f"{told(one.gone)} mm along", x, top + 66, "note", size=22)
+                gauge.frame(self.page, window, 7, 0)
+                self.page.picture(path, window.x, window.y, window.wide, window.tall, z=2)
+                if one.far * window.unit > 9:
+                    gauge.gap(self.page, *(window.put(p @ one.axes[:2].T) for p in (one.start, one.end)), thick=2.2)
+            self.y += 86 + wide + 7 + (34 if plain else 52)
+
+    def profile(self, stations, long):
+        """How far apart the versions are all along a way, as a bar for each cut."""
+        tall, most = 190, max(one.far for one in stations)
+        foot, each = self.y + tall, self.inner / len(stations)
+        for k, one in enumerate(stations):
+            x = self.edge + self.inner * one.gone / long
+            up = tall * one.far / most
+            if up > 0.5:
+                self.page.panel(x - each * 0.32, foot - up, each * 0.64, up, "new")
+            self.page.words(told(one.far), x, foot - up - 12, "note", size=min(23, each * 0.3), align="middle")
+            self.page.words(str(k + 1), x, foot + 34, "label", size=min(23, each * 0.4), align="middle")
+        self.page.line([(self.edge, foot), (self.edge + self.inner, foot)], 2.5, "ink")
+        self.y = foot + 34
+
     def key(self, entries):
         wide = (self.inner - 2 * self.gap) / 3
         for i, (colour, name, says, draw) in enumerate(entries):
@@ -319,21 +353,21 @@ class Sheet:
         self.y += (len(entries) + 2) // 3 * 104 - 38
 
 
-def draw(path, args, pair, step, steps, models, axes, at, low, high):
-    """Gives what there is to say about how it was drawn."""
+def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, high=None, along=None):
+    """Gives what there is to say about how it was drawn. Either one large cut, by its axes, a place on it and its frame, or some along a way, as what sections.row gives."""
     from gde.sections import outlines, seen_from
 
     wears = looks.named("survey")
     page, folder = Page(WIDE, wears), Path(path).parent
     peak = max((max(one.sides[1].spread.max(), one.sides[1].peak[0]) for one in steps), default=0)  # what's only gone shows in yellow, and would leave everything else pale
-    height = at @ axes[2]
+    height = None if along else at @ axes[2]
     names = [name for name, _ in args.models]
     drawer = Drawer(folder, pair, step, peak, args.engine)
     newest = names[step.first + 1 if step else next(i for i, one in enumerate(models) if one is pair[-1])]
     places = step.chosen(args.places) if step else []
     others = [one for one in steps if one is not step and one.places]
     asked = args.plane or args.mark or args.part  # where to cut
-    cross = at @ axes[:2].T if asked else None
+    cross = at @ axes[:2].T if asked and not along else None
     drawers = [drawer]
 
     def another(one):
@@ -359,6 +393,11 @@ def draw(path, args, pair, step, steps, models, axes, at, low, high):
             sheet.y += 58
 
         label(between(step) if step else newest)
+        if along:
+            sheet.row(along[0], along[2], True)
+            page.panel(0, 0, WIDE, sheet.y, wears.colours["ground"], z=-9)
+            paint.paint(page.marks, WIDE, sheet.y, 1, path)
+            return notes()
         sheet.main(axes, height, low, high, places, cross)
         sheet.y += 30
         sheet.plates(places)
@@ -373,13 +412,37 @@ def draw(path, args, pair, step, steps, models, axes, at, low, high):
     title, size = fitted(args.part or newest, "serif", 150, INNER)
     sheet = Sheet(drawer, page, 100)
     page.words(title, EDGE - size * 0.04, 100 + 96, "name", size=size)
-    says = f"Cut {'open' if asked or not step else 'through the largest change'}, seen from {seen_from(axes)}." + (f" {newest} is drawn over {names[step.first]}." if step else "" if others or len(names) < 2 else f" Nothing differs between {listed(names)}.")
+    if along:
+        stations, long, half = along
+        says = f"{len(stations)} cuts straight across it, {told(long / len(stations))} mm apart." if args.part else f"{len(stations)} cuts straight across a way {told(long)} mm long."
+        says += f" {newest} is drawn over {names[step.first]}." if step else ""
+    else:
+        says = f"Cut {'open' if asked or not step else 'through the largest change'}, seen from {seen_from(axes)}." + (f" {newest} is drawn over {names[step.first]}." if step else "" if others or len(names) < 2 else f" Nothing differs between {listed(names)}.")
     says, small = fitted(says, "text", 30, INNER)
     page.words(says, EDGE + 2, 270, "body", "soft", small)
     sheet.y = 332
-    sheet.main(axes, height, low, high, places, cross)
-    sheet.y += 128
-    trace = [line @ axes[:2] + height * axes[2] for line, _, _ in outlines(pair[-1], axes, height) if np.ptp(line, axis=0).max() > drawer.size * 0.04]
+    if along:
+        from gde.changes import Place
+
+        sheet.row(stations, half)
+        if step and any(one.far for one in stations):
+            sheet.y += 62
+            page.words("How far apart, all along", EDGE, sheet.y, "title", size=54)
+            page.words("mm, at the widest place on each cut", WIDE - EDGE, sheet.y, "body", "soft", 30, "right")
+            sheet.y += 78
+            sheet.profile(stations, long)
+        sheet.y += 128
+        page.words("Where they run", EDGE, sheet.y, "title", size=54)
+        sheet.y += 44
+        corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]) * half
+        some = sorted({round(i) for i in np.linspace(0, len(stations) - 1, 3)})  # enough to tell which way they count
+        sheet.views([np.stack([one.at for one in stations]), *(one.at + corners @ one.axes[:2] for one in stations)], [(k, Place(stations[k].far, stations[k].at, stations[k].at, [], 1)) for k in some])
+        sheet.y += 78
+        others = []
+    else:
+        sheet.main(axes, height, low, high, places, cross)
+        sheet.y += 128
+    trace = [] if along else [line @ axes[:2] + height * axes[2] for line, _, _ in outlines(pair[-1], axes, height) if np.ptp(line, axis=0).max() > drawer.size * 0.04]
 
     def chapter(sheet, trace, heading):
         one = sheet.by.step
@@ -395,7 +458,7 @@ def draw(path, args, pair, step, steps, models, axes, at, low, high):
         sheet.y += 78
         sheet.plates(many)
 
-    if step:
+    if step and not along:
         chapter(sheet, trace, between(step) if others else "Where it changed")
     for one in others:
         more = Sheet(another(one), page, sheet.y + 40 * bool(step))
@@ -428,7 +491,7 @@ def draw(path, args, pair, step, steps, models, axes, at, low, high):
             entries.append((OTHERS, f"{more} smaller part{'s' * (more > 1)}", "", None))
     if any(one.skins for one in drawers):
         entries.append((None, "A line alone", "a skin with nothing behind it", skin))
-    if asked:
+    if cross is not None:
         entries.append((None, "The cross", "the printed crossings go through it", lambda x, y: gauge.cross(page, x + 33, y + 33)))
     sheet.key(entries)
     page.panel(0, 0, WIDE, sheet.y + 90, wears.colours["ground"], z=-9)

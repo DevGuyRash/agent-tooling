@@ -1,8 +1,12 @@
 """The page of beside.py: a picture and the model from the same camera, in frames that are rulers, and for each version where the two part. Lengths are in mm at the depth of the place, or in
 pixels of the picture where nobody knows how deep that is."""
+import re
+
 import numpy as np
 
 from asking import listed, said
+from gde import matched
+from gde.matched import contour
 import looks
 from looks.drawing import dots as d
 from looks.survey import gauge
@@ -12,7 +16,11 @@ from paper import Page, paint
 import picture
 
 WHOLE = "Whole"  # the place that a picture has when nobody asks for one
-LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles"}
+LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles", "levels": "levels of light", "over": "laid over the picture", "edges": "its lines and the picture's",
+         "difference": "lighter or darker than the picture"}
+VERSIONS = ("blue", "#1663c7"), ("red", "#d8322a"), ("green", "#178a4c"), ("purple", "#8b3fb5"), ("orange", "#d97a00"), ("teal", "#0a8f9c")  # for the outlines of several versions over one picture
+LIGHT = np.float32([0.21, 0.72, 0.07])
+BANDS = 8
 
 
 def called(place):
@@ -34,13 +42,108 @@ def solid(mask):
     return d.softened(wide[1:-1, 1:-1].astype(np.float32), 0.6)
 
 
+def pale(photo, mask=None):
+    """A picture as a pale wash, which leaves room for what's drawn on it."""
+    light = photo @ LIGHT
+    low, high = np.percentile(light[mask] if mask is not None and mask.any() else light, [2, 98])
+    return d.ramp(np.clip((light - low) / max(high - low, 0.2), 0, 1) * 0.72 + 0.26, TONES)
+
+
+def stroked(art, line, colour, thick, edge="paper", more=2.4):
+    """A line over a picture, with a rim of its own, if edge isn't None, so that it reads on any colour."""
+    colours = looks.named("survey").colours
+    if len(line):
+        for tone, wide, much in ((edge, thick * more, 0.85),) * bool(edge) + ((colour, thick, 1),):
+            art = d.over(art, d.tint(colours.get(tone, tone)), d.strokes(line[:, 0], line[:, 1], wide, *art.shape[:2]) * much)
+    return art
+
+
+def drawn(art, lines, points=None, crosses=()):
+    """A picture with lines on it, each as (colour, its pieces, the dots it has beside them). points: what somebody gave the first one by. crosses: the middles, as (colour, place)."""
+    colours = looks.named("survey").colours
+    thick = max(2.2, max(art.shape[:2]) / 330)
+    for colour, line, dots_ in lines:
+        if dots_ is not None and dots_.any():
+            on = picture.spread(dots_, max(1, round(thick / 3)))
+            art = d.over(art, d.tint(colours["paper"]), d.softened(picture.spread(on, round(thick / 2)).astype(np.float32), 0.6) * 0.85)
+            art = d.over(art, d.tint(colours[colour]), d.softened(on.astype(np.float32), 0.6))
+        art = stroked(art, line, colour, thick, "ink" if colour == "gone" else "paper", 1.9 if colour == "gone" else 2.4)
+    for k, (colour, place) in enumerate(crosses):
+        arms = np.array([[-1, 0], [0, -1]]) * thick * 5
+        art = stroked(art, np.stack([place + arms, place - arms], 1), colour, thick * 0.8, "ink" if colour == "gone" else "paper", 2.4)
+    if points is not None:
+        for tone, size in ("ink", 3.4), ("paper", 2.2):
+            art = d.over(art, d.tint(colours[tone]), d.strokes(points - [0.01, 0], points + [0.01, 0], thick * size, *art.shape[:2]))
+    return art
+
+
+def over(photo, model, cover):
+    """The model half see-through over the picture, with its outline."""
+    art = d.over(photo, model, cover * 0.5)
+    return stroked(art, contour(cover, 0.5), "ink", max(1.4, max(cover.shape) / 700))
+
+
+def edges(photo, theirs, ours):
+    """The lines that a picture and a model have in themselves over each other. Gives the picture, what share of the picture's lies on the model's, and within how many dots half of them lie."""
+    colours = looks.named("survey").colours
+    size = max(theirs.shape)
+    fine, art = max(1, round(size / 900)), pale(photo)
+    same = [one & picture.spread(other, max(2, round(size / 250))) for one, other in ((theirs, ours), (ours, theirs))]
+    for colour, mask in ("goneline", theirs & ~same[0]), ("new", ours & ~same[1]), ("ink", same[1]):
+        on = d.softened(picture.spread(mask, fine).astype(np.float32), 0.6)
+        if colour == "goneline":
+            art = d.over(art, d.tint(colours["ink"]), d.softened(picture.spread(mask, fine + 1).astype(np.float32), 0.6) * 0.55)
+            colour = "gone"
+        art = d.over(art, d.tint(colours[colour]), on)
+    if not theirs.any() or not ours.any():
+        return art, 0.0, None
+    far = matched.nearest(*(matched.fewer(np.argwhere(one), 20000) for one in (theirs, ours)))[1]
+    return art, same[0].sum() / theirs.sum(), np.median(far)
+
+
+def scaled(rgb, mask):
+    """How light it is, from 0 for what's darkest in there to 1 for the lightest, however it was exposed."""
+    light = picture.blur(rgb @ LIGHT, max(1, round(max(mask.shape) / 200)))
+    low, high = np.percentile(light[mask] if mask.any() else light, [2, 98])
+    return (light - low) / max(high - low, 0.02)
+
+
+def levels(rgb, mask):
+    """Light as the heights on a map: every line runs along places that are equally light. Where form and sun agree, so do the lines."""
+    colours, value = looks.named("survey").colours, scaled(rgb, mask)
+    steps = np.clip(np.floor(value * BANDS), 0, BANDS - 1) / (BANDS - 1)
+    thick = max(1.3, max(mask.shape) / 800)
+    art = d.over(d.ramp(steps, TONES), d.tint(colours["ink"]), d.lines(np.clip(value, 0.5 / BANDS, 1 - 0.5 / BANDS), 1 / BANDS, thick) * 0.8)
+    if mask.any() and not mask.all():
+        art = d.over(np.broadcast_to(d.tint(colours["field"]), art.shape).copy(), art, d.softened(mask.astype(np.float32), 0.6))
+        art = stroked(art, contour(mask, 0.5), "ink", thick * 1.5)
+    return art
+
+
+def difference(photo, model, mask):
+    """Mid grey where the model is as light as the picture once both are exposed alike, lighter where it's lighter. Gives the picture and how much half of it differs by, of the whole range."""
+    colours = looks.named("survey").colours
+    off = scaled(model, mask) - scaled(photo, mask)
+    art = np.repeat(np.clip(0.5 + off * 0.7, 0, 1)[..., None], 3, 2).astype(np.float32)
+    art = d.over(np.broadcast_to(d.tint(colours["field"]), art.shape).copy(), art, d.softened(mask.astype(np.float32), 0.6))
+    return art, float(np.median(abs(off[mask]))) if mask.any() else 0.0
+
+
+def together(photo, outlines):
+    """Several outlines over one picture, each in its own colour. The first is the widest, so that it shows on both sides of whatever runs along it."""
+    art, thick = pale(photo), max(2.2, max(photo.shape[:2]) / 400)
+    wides = [thick * (1 + 1.1 * (len(outlines) - 1 - i)) for i in range(len(outlines))]
+    for rim in True, False:  # all the pale rims first, or one of them would cover the line before it
+        for (_, colour), line, wide in zip(VERSIONS, outlines, wides):
+            art = stroked(art, line, "paper" if rim else colour, wide + thick * 1.4 * rim, None)
+    return art
+
+
 def apart(detail, take, path, edges, gap=None):
     """The picture as a pale wash, with what only the model covers in red, what only the picture shows in yellow, and the model's outline over it. gap: the widest one, if it's to be drawn in."""
     colours = looks.named("survey").colours
     photo, mask = np.load(detail.photo), detail.mask
-    light = photo @ np.float32([0.21, 0.72, 0.07])
-    low, high = np.percentile(light[mask] if mask.any() else light, [2, 98])
-    wash = d.ramp(np.clip((light - low) / max(high - low, 0.2), 0, 1) * 0.72 + 0.26, TONES)
+    light, wash = photo @ LIGHT, pale(photo, mask)
     cover = np.load(take["cover"])
     if detail.plain:
         art = d.over(np.broadcast_to(d.tint(colours["field"]), wash.shape).copy(), wash, d.softened(mask.astype(np.float32), 0.6))
@@ -132,18 +235,73 @@ class Sheet:
             self.y += 92 + window.tall + 9 + 50
 
     def dressed(self, detail, labels):
-        """The looks somebody asked for, each beside the picture without its colours."""
-        tiles = [(name if len(labels) > 1 else LOOKS[look].capitalize(), LOOKS[look] if len(labels) > 1 else "", take["looks"][look]) for look in LOOKS for name, take in zip(labels, detail.takes) if look in take["looks"]]
-        if not tiles:
-            return
-        tiles.insert(0, ("The picture in grey", "", detail.grey))
-        each = 2 if len(tiles) in (2, 4) else 3
-        wide = (INNER - (each - 1) * GAP) / each
-        for start in range(0, len(tiles), each):
-            for i, (name, says, art) in enumerate(tiles[start : start + each]):
-                self.caption(EDGE + i * (wide + GAP), wide, name, "", says)
-                window = self.frame(detail, art, EDGE + i * (wide + GAP), self.y + 92, wide)
-            self.y += 92 + window.tall + 9 + 50
+        """The looks somebody asked for, each beside what it's to be held against, and then every version at once."""
+        several = len(labels) > 1
+        for group in ("grey", "clay", "mesh"), ("levels",), ("over",), ("edges",), ("difference",):
+            tiles = [(name if several else LOOKS[look].capitalize(), "", take["edges"] if look == "edges" else LOOKS[look] * several, take["looks"][look]) for look in group for name, take in zip(labels, detail.takes) if look in take["looks"]]
+            if tiles and "grey" in group:
+                tiles.insert(0, ("The picture in grey", "", "", detail.grey))
+            if tiles and "levels" in group:
+                tiles.insert(0, ("The picture", "", LOOKS["levels"], detail.partners["levels"]))
+            self.tiles(detail, tiles)
+        if "together" in detail.partners and any(len(take["outline"]) for take in detail.takes):
+            self.together(detail, labels)
+
+    def tiles(self, detail, tiles):
+        """Pictures of one place in rows, each as (name, how much, what there is to say, picture)."""
+        each = len(tiles) if len(tiles) < 3 else 2 if len(tiles) == 4 else 3
+        for start in range(0, len(tiles), each or 1):
+            wide, row = (INNER - (each - 1) * GAP) / each, tiles[start : start + each]
+            told_ = [lines_of(says, wide) for _, _, says, _ in row]
+            under = 61 + 31 * max(1, max(map(len, told_)))
+            for i, ((name, much, _, art), lines) in enumerate(zip(row, told_)):
+                x = EDGE + i * (wide + GAP)
+                self.caption(x, wide, name, much)
+                self.notes(x, self.y + 64, lines)
+                window = self.frame(detail, art, x, self.y + under, wide)
+            self.y += under + window.tall + 9 + 50
+
+    def notes(self, x, y, lines):
+        for k, line in enumerate(lines):
+            self.page.words(line, x, y + 31 * k, "note", size=23)
+
+    def together(self, detail, labels):
+        """Every outline over one picture, with what each colour is and how far off that is beside it."""
+        scale, unit, top = detail.mm or 1, "mm" if detail.mm else "px", self.y
+        narrow = (INNER - 2 * GAP) / 3
+        wide = 2 * narrow + GAP
+        self.caption(EDGE, wide, "All of them", "", "their outlines over the picture")
+        window = self.frame(detail, detail.partners["together"], EDGE, top + 92, wide)
+        x, y = EDGE + wide + GAP, top + 92
+        for (_, colour), name, take in zip(VERSIONS, labels, detail.takes):
+            self.page.line([(x, y + 16), (x + 52, y + 16)], 7, colour)
+            name, size = fitted(name, "strong", 30, narrow - 72)
+            self.page.words(name, x + 72, y + 26, "label", size=size)
+            says = f"half within {told(take['gap']['median'] * scale)} {unit}, 95 % within {told(take['gap']['most'] * scale)}. " if take["gap"] else ""
+            lines = lines_of(says + (matched.put(take["fit"], scale, unit) if take["fit"] else ""), narrow - 72)
+            self.notes(x + 72, y + 60, lines)
+            y += 60 + 31 * len(lines) + 22
+        self.y = max(top + 92 + window.tall + 9 + 50, y + 20)
+
+    def traced(self, detail, labels):
+        """What somebody traced in the picture, and the same on each version."""
+        given = "as traced, with the places it was given by" if detail.trace.kind != "inside" else "found from one place inside"
+        self.tiles(detail, [("The picture", "", given, detail.partners["traced"]), *((name, take["much"], take["told"], take["looks"]["traced"]) for name, take in zip(labels, detail.takes))])
+
+
+def lines_of(says, wide, size=23):
+    """A few words in as many lines as they take, each sentence on one of its own."""
+    lines = []
+    for sentence in filter(None, says.split(". ")):
+        line = ""
+        for word in re.sub(r"(?<=\d) (?=[^\d ])", "\N{NO-BREAK SPACE}", sentence[0].upper() + sentence[1:] if lines else sentence).split(" "):
+            if line and gauge.letters.width(f"{line} {word}", "text", size) > wide:
+                lines.append(line)
+                line = word
+            else:
+                line = f"{line} {word}".strip()
+        lines.append(line)
+    return [line.replace("\N{NO-BREAK SPACE}", " ") for line in lines]
 
 
 def draw(details, labels, path, folder, args):
@@ -170,8 +328,13 @@ def draw(details, labels, path, folder, args):
             if len(heads) > 1:
                 page.words(heads[1], WIDE - EDGE, sheet.y + 20, "body", "soft", 30, "right")
             sheet.y += 66
-            sheet.detail(one, labels, folder, "lines" in args.looks)
+            if one.trace:
+                sheet.traced(one, labels)
+                sheet.dressed(one, labels)
+            else:
+                sheet.detail(one, labels, folder, "lines" in args.looks)
             sheet.y += 44
+    shapes, details = [one for one in details if one.trace], [one for one in details if not one.trace]
     plain = [one for one in details if one.plain]
     wide = (INNER - 2 * GAP) / 3
 
@@ -180,8 +343,16 @@ def draw(details, labels, path, folder, args):
 
     entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "and where a part stands in front" if "lines" in args.looks else "over the picture, washed pale", line("ink")),
                (None, "The widest gap", "that ends inside the frame", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
-    if "lines" in args.looks or len(plain) < len(details):
+    if shapes:
+        entries += [(None, "A yellow line", "as traced in the picture", line("gone")), (None, "A red line", "the same on the model", line("new"))]
+    elif "edges" in args.looks:
+        entries += [(None, "A yellow line", "only in the picture", line("gone")), (None, "A red line", "only on the model", line("new"))]
+    elif "lines" in args.looks or len(plain) < len(details):
         entries.append((None, "A red line", "a strong change of shade on it" if len(plain) == len(details) else "the model over the picture", line("newline")))
+    if "edges" in args.looks:
+        entries.append((None, "A dark line", "the two lie on each other", line("ink")))
+    if "difference" in args.looks:
+        entries.append(("#808080", "Mid grey", "as light as the picture", None))
     for i, one in enumerate(entries):
         gauge.swatch(page, EDGE + (i % 3) * (wide + GAP), sheet.y + (i // 3) * 104, *one)
     sheet.y += (len(entries) + 2) // 3 * 104 + 52

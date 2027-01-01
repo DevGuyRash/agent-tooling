@@ -1240,6 +1240,30 @@ class Sections(unittest.TestCase):
             self.assertAlmostEqual(hollow, 998, places=4)
             self.assertAlmostEqual(other, 1, places=4)
 
+    def test_a_row_of_cuts_along_a_part_and_along_a_way(self):
+        # A beam of 1000 by 200 by 200 mm that the other version makes wider towards its end: 20 mm on every side there, and nothing at its start.
+        for name, more in ("plain", 0), ("wider", .02):
+            ends = [(x, y * (.1 + more * x), z * (.1 + more * x)) for x, y, z in itertools.product((0, 1), (-1, 1), (-1, 1))]
+            (self.work / f"{name}.obj").write_text("o beam\n" + "".join(f"v {x} {y} {z}\n" for x, y, z in ends) + "".join(self.box("x", 1).splitlines(True)[9:]) + self.box("knob", .05, -1), encoding="utf-8")
+        told = self.cut("plain.obj", "wider.obj", "--along", "beam", "--count", "5", "--bare")
+        rows = [tuple(map(float, one)) for one in re.findall(r"^  \d\. (\S+) mm along, at \((\S+), \S+, \S+\): (\S+) mm apart", told, re.M)]
+        self.assertEqual(len(rows), 5, told)
+        for (gone, x, apart), expected in zip(rows, (100, 300, 500, 700, 900)):
+            self.assertAlmostEqual(gone, expected, delta=.5)
+            self.assertAlmostEqual(x, expected, delta=.5)
+            self.assertAlmostEqual(apart, math.sqrt(2) * .02 * expected, delta=.1)  # from corner to corner
+        found = self.seen("wider.cuts.png")
+        self.assertGreater(found["new"][0], 1000)
+        self.assertLess(found["gone"][0], 50)
+        # Round a corner, straight across each leg of it. Only numbers, so no picture.
+        told = self.cut("wider.obj", "--along=0,0,0 400,0,0 400,0,400", "--count", "4", "--stats", "along")
+        self.assertEqual([tuple(round(float(at)) + 0 for at in one) for one in re.findall(r"at \((\S+), (\S+), (\S+)\)", told)], [(100, 0, 0), (300, 0, 0), (400, 0, 100), (400, 0, 300)], told)
+        self.assertEqual(len(list(self.work.glob("*.png"))), 1)
+        before = (self.work / "wider.cuts.png").read_bytes()
+        for args, why in (("--along", "lid"), "lid"), (("--along", "1,2,3"), "two or more"), (("--along", "beam", "--plane", "x"), "leave out"), (("--along", "0,0,9000 0,0,9900"), "none of these cuts"):
+            self.assertIn(why, self.cut("plain.obj", "wider.obj", *args, fails=True))
+        self.assertEqual((self.work / "wider.cuts.png").read_bytes(), before)
+
     def test_part_and_slant_and_a_miss_that_leaves_the_picture_alone(self):
         (self.work / "assembly.obj").write_text(self.box("body", 1) + self.box("pin", .125, 10), encoding="utf-8")
         said = self.cut("assembly.obj", "--part", "pin")

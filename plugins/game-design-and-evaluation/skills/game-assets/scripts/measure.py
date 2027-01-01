@@ -667,6 +667,13 @@ def match(target, names, kind):
     return hits[0]
 
 
+def lying_on(part, corners):
+    """Those of its triangles that lie on these corners."""
+    within = np.isin(part.corners, corners)
+    whole = within.all(1)
+    return part.corners[whole if whole.any() else within.any(1)]
+
+
 def positions(parts, selection):
     return np.concatenate([parts[i].points[indices] for i, indices in selection])
 
