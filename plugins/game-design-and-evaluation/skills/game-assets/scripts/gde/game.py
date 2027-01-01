@@ -29,6 +29,7 @@ import measure
 import scene
 import wants
 from look import unharmed
+from rigs.taking import bake
 from .unfold import _loops
 from . import coat, door, look, parts, proof, shapes, unfold
 
@@ -1130,7 +1131,7 @@ def _texels(lows, tex, spill=3):
 
 
 def _image(name, size, fill=(0, 0, 0, 1), data=True, deep=False):
-    im = bpy.data.images.new(name, size, size, alpha=False, float_buffer=deep, is_data=data)       # never look for that name first: it may be the original's own picture
+    im = bpy.data.images.new(name, size, size, alpha=fill[3] == 0, float_buffer=deep, is_data=data)       # never look for that name first: it may be the original's own picture
     im.generated_color = fill
     return im
 
@@ -1380,7 +1381,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     ims, slopes = {}, None
     if printed:
         own = _painted(printed)
-        look.device()
+        look.prepare_cycles()
         step = 2.2 * max(max(g["hi"].dimensions) for g in printed) + R * .2
         w = math.ceil(math.sqrt(len(printed)))
         temp, gap, corners = [], 0, 0
@@ -1446,15 +1447,15 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             """Print these channels onto the sheet as it's laid out now. fine: printed that much larger, then evened out: what is finer than a dot must average, not turn to noise."""
             out, bk.margin = {}, max(4, tex // 128)
             for ch in channels:
-                im = _image("%s_%s" % (name, ch), tex * fine, (.5, .5, 1, 1) if ch == "normal" else (0, 0, 0, 1), data=ch != "color", deep=True)
+                im = _image("%s_%s" % (name, ch), tex * fine, (0, 0, 0, 0), data=ch != "color", deep=True)
                 tn.image = im
                 undo = [] if ch == "normal" else [_wire(m, ch, flat) for m in mats]
                 s.cycles.samples = looks
                 parts.only(target)
                 rich.select_set(True)
                 bpy.context.view_layer.objects.active = target
-                look.steady(lambda: bpy.ops.object.bake(type="NORMAL" if ch == "normal" else "EMIT"),
-                            seen=(lambda: _px(im)[:, :, :3].max() > .004) if ch != "glow" else None)
+                look.processor(s, baking=True)
+                bake(im, type="NORMAL" if ch == "normal" else "EMIT")
                 for u in undo:
                     u()
                 out[ch] = _px(im).reshape(tex, fine, tex, fine, 4).mean((1, 3))
@@ -1613,7 +1614,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
         orm = np.ones((tex, tex, 4), np.float32)
         if printed and not flat:
             half = min(tex, max(tex // 2, 256))       # soft by nature: half the size is plenty, and four times as quick
-            ao = _image(name + "_ao", half, (1, 1, 1, 1))
+            ao = _image(name + "_ao", half, (0, 0, 0, 0))
             nt.nodes.clear()
             tn = nt.nodes.new("ShaderNodeTexImage")
             tn.image, nt.nodes.active = ao, tn
@@ -1640,7 +1641,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             whole = parts.join(twins, "in place")
             parts.only(whole)
             s.render.bake.use_clear = True
-            look.steady(lambda: bpy.ops.object.bake(type="AO"), seen=lambda: _px(ao)[:, :, 0].max() > .004)
+            bake(ao, type="AO")
             bpy.data.objects.remove(whole)
             for o in hidden + list(own.values()):
                 o.hide_render = False
@@ -1965,6 +1966,8 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
     if len(arms) > 1:
         raise SystemExit("it has %d skeletons, and a game file holds one. Run this once for each, with --only: %s" % (
             len(arms), "; ".join("%s carries %s" % (a.name, ", ".join(o.name for o in os_[:4])) for a, os_ in arms.items())))
+    look.pictures(bpy.context.scene)
+    door._choose_device()  # a builder may have chosen its own device after loading
     _as_played([o for o in (*bpy.context.scene.objects, *bpy.data.shape_keys) if o.animation_data])
     bpy.context.scene.frame_set(bpy.context.scene.frame_start)      # before that, a movement may not have begun, and whatever it carries is nowhere
     said = {n: None if box == "none" else tuple(int(float(v)) for v in box.split(",")) for n, box in said.items()}

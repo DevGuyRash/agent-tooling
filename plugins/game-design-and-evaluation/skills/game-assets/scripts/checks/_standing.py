@@ -7,6 +7,7 @@ import bpy
 from mathutils import Vector
 import numpy as np
 
+from photo import taking
 import studio
 import worlds
 from worlds import draw, floor, view
@@ -60,7 +61,7 @@ def stood(_, name, size, detail):
     told["moves"] = apart(first, standing()) / min(1, max(size))
     scene.frame_set(round(place.best * place.fps))
     with tempfile.TemporaryDirectory(prefix="standing-") as folder:
-        engines = ["cycles"] + ["eevee"] * (studio.auto_engine(Path(folder)) == "eevee")
+        engines = ["cpu"] if taking.ASKED == "cpu" else ["cycles"] + ["eevee"] * (studio.auto_engine(Path(folder)) == "eevee")
         told["light"] = {engine: brightness(place, box, engine, folder) for engine in engines}
     scene.frame_set(0)
 

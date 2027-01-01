@@ -18,6 +18,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import look
 import record
 import run
 from typed import Reader
@@ -127,6 +128,7 @@ def main():
     p.add_argument("--time", type=float, help="just this moment, in seconds")
     p.add_argument("--turn", action="store_true", help="go once round it")
     p.add_argument("--fps", type=int, help="pictures a second, 12 for pixel art and 20 for the rest unless you say")
+    p.add_argument("--engine", choices=("auto", "cpu"), default="auto", help="use cpu to draw without a card")
     a = p.parse_args()
     kind = os.path.splitext(a.out)[1].lower()
     if kind not in (".gif", ".mp4", ".png"):
@@ -141,13 +143,15 @@ def main():
         made = os.path.join(work, "film" + kind)
         ask = dict(out=made, kind=kind, pixels=a.pixels, colours=a.colours or 64, size=a.size or (960, 540), view=a.view, clip=a.clip, time=a.time, turn=a.turn,
                    fps=a.fps or (12 if a.pixels else 20))
-        for slow in False, True:
-            code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(dict(ask, slow=slow))))
+        for engine in look.engines(a.engine, work):
+            slow = engine == "cpu"
+            if engine == "cycles":
+                print("EEVEE failed, retrying with Cycles")
+            code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(dict(ask, engine=engine))), cpu=slow)
             if not code:
                 break
-            if slow or not os.path.exists(os.path.join(work, "gpu")):     # that's there if it got as far as using the graphics, which can end Blender itself
-                sys.exit(code)
-            print("the graphics here don't work, so it goes on without them")
+        else:
+            sys.exit(code)
         if kind == ".gif":
             with open(os.path.join(work, "told.json"), encoding="utf-8") as f:
                 gif(made, work, json.load(f))

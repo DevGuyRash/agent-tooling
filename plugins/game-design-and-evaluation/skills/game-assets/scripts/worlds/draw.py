@@ -25,6 +25,7 @@ def main(ask):
     place = worlds.build(ask["place"], low, high, [seen], loop=ask["loop"], fps=ask["fps"], hidden=ask["hidden"], detail=ask["detail"], seed=ask["seed"], held=[whole],
                          others=[(name, *beside(file)) for name, file in ask["others"]])
     eye = camera(place, width, height)
+    look.pictures(place.scene)
     ready(place, ask["samples"], ask["engine"])
     scene = place.scene
     scene.render.fps, scene.render.fps_base = ask["fps"], 1
@@ -111,6 +112,7 @@ def picture(path, width, height):
     render.image_settings.file_format, render.image_settings.color_mode = "PNG", "RGB"
     render.film_transparent, render.use_file_extension, render.filepath = False, False, path
     try:
+        look.processor(bpy.context.scene)
         said = rigs.take()  # which sees to it that a picture came of it, also where the graphics card is full
     except RuntimeError as error:
         raise SystemExit(str(error)) from None

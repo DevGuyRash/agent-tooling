@@ -271,7 +271,7 @@ def study(subject, args, work, lines):
             ob.hide_render = True
     pieces = list(part.separate(groups.ids, patch))
     args.clear = True
-    view = studio.Studio(work, size, args)
+    view = studio.Studio(work, size, args, lines)
     view.ground.hide_render = True
     rest = Surroundings(pieces, styles)
     # A lamp beside the lens can reach into a join even when the main light is behind the part.

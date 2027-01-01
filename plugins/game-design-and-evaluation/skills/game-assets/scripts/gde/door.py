@@ -19,6 +19,17 @@ KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_im
 opened = ""         # what it was asked to open last
 
 
+@bpy.app.handlers.persistent
+def _choose_device(file="", *_):
+    """Apply the device default after a reset or file load, leaving a saved scene's engine alone."""
+    look.device(keep_engine=bool(file))
+
+
+@bpy.app.handlers.persistent
+def _baking(*_):
+    look.processor(bpy.context.scene, baking=True)
+
+
 def open_any(path, only=None):
     """The scene in a .blend, a game file or any common 3D format, or the one a .py script builds, in metres. only: names of parts that are wanted, however much one looks like a backdrop."""
     global opened
@@ -27,11 +38,23 @@ def open_any(path, only=None):
     if kind == ".blend":
         with belongings.only_its_own(path):
             bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+        if _choose_device not in bpy.app.handlers.load_post:
+            _choose_device(path)
     elif kind == ".py":
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        sys.path.insert(0, os.path.dirname(path))
-        with open(path, encoding="utf-8") as f:
-            exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
+        handlers = bpy.app.handlers
+        hooks = [(handlers.load_post, _choose_device), (handlers.render_pre, look.processor), (handlers.object_bake_pre, _baking)]
+        added = [(group, hook) for group, hook in hooks if hook not in group]
+        for group, hook in added:
+            group.append(hook)
+        try:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            sys.path.insert(0, os.path.dirname(path))
+            with open(path, encoding="utf-8") as f:
+                exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
+        finally:
+            for group, hook in added:
+                if hook in group:
+                    group.remove(hook)
     elif kind in GLTF or kind in KINDS:
 
         def read(rate=None):
@@ -62,6 +85,7 @@ def open_any(path, only=None):
                 strip.frame_start_ui = start            # the importer files each clip a frame late, which isn't how anybody meant it
         for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere") and not o.users_scene]:
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
+        _choose_device()
     else:
         raise SystemExit("%s: not a 3D file this can open. It takes .blend .py %s" % (path, " ".join((*GLTF, *KINDS))))
     if kind != ".py" and belongings.strangers:

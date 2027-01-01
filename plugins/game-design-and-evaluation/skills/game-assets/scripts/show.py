@@ -243,7 +243,7 @@ def done(args, tell):
     elif args.check:
         import checking
 
-        return checking.check(args.files, args.things, tell)
+        return checking.check(args.files, args.things, tell, args.engine or "auto", args.jobs)
     else:
         making.make(args, tell)
     return 0

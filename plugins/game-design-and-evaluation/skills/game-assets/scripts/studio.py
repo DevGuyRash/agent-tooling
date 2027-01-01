@@ -102,7 +102,9 @@ FAR, NEAR_FAR = "how far", "near and far"  # the two nodes of a depth coat that 
 class Studio:
     """A camera and a light that turn together, so every side is lit alike and two pictures can be compared."""
 
-    def __init__(self, scratch, reach, args):
+    def __init__(self, scratch, reach, args, notes):
+        self.notes = notes
+        self.fallback = args.engine == "cycles" and bpy.context.scene.cycles.device == "CPU"
         self.width = args.width
         self.scale = 1 / measure.unit()
         # clear: pictures come without a backdrop, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
@@ -141,7 +143,9 @@ class Studio:
             graphics(scene, 24)
         else:
             # Cycles needs only a processor, so it also works on servers and in sandboxes.
-            render.engine, scene.cycles.device = "CYCLES", "CPU"
+            render.engine = "CYCLES"
+            if args.engine == "cpu":
+                scene.cycles.device, scene.cycles.denoising_use_gpu = "CPU", False
             scene.cycles.samples = 32 if self.lit else 5
             scene.cycles.use_denoising = style in ("color", "clay", "night")
             scene.cycles.denoising_prefilter = scene.cycles.denoising_quality = "FAST"  # looks the same here, in half the time
@@ -153,12 +157,13 @@ class Studio:
             if self.lit:
                 for material in bpy.data.materials:
                     keep_glow_in(material)
-        render.use_compositing = render.use_sequencer = render.use_border = False
+        from gde import look
+
+        look.pictures(scene)
+        render.use_compositing = render.use_sequencer = False
         render.film_transparent = self.clear
         render.resolution_percentage, render.pixel_aspect_x, render.pixel_aspect_y = 100, 1, 1
         picture = render.image_settings
-        if hasattr(picture, "media_type"):
-            picture.media_type = "IMAGE"
         picture.file_format, picture.color_mode, picture.color_depth = "PNG", "RGBA", "8"
         picture.color_management = "FOLLOW_SCENE"
         view = scene.view_settings
@@ -331,10 +336,19 @@ class Studio:
         render.filepath = str(Path(self.scratch, "tile.png"))
         path = Path(render.filepath)
         path.unlink(missing_ok=True)
-        if "FINISHED" not in bpy.ops.render.render(write_still=True) or not path.is_file():
-            if (self.scratch / "gpu").exists() and render.engine != "CYCLES":
-                raise RuntimeError(f"graphics render cancelled for {label}")  # trigger a CPU retry
-            raise Problem(f"render cancelled for {label}")
+        from rigs.taking import take
+
+        try:
+            warning = "view: no usable graphics card, drawing on the processor"
+            if self.fallback and warning not in self.notes:
+                self.notes.append(warning)
+            note = take(sure=not label)  # stamps stay full size in the small check, forcing a second full render of every labelled tile
+            if note and note not in self.notes:
+                self.notes.append(note)
+        except RuntimeError as error:
+            if (self.scratch / "gpu").exists() and (render.engine != "CYCLES" or self.scene.cycles.device != "CPU"):
+                raise RuntimeError(f"graphics render cancelled for {label}")  # retry with the next renderer
+            raise Problem(f"render cancelled for {label}: {error}") from error
         image = bpy.data.images.load(render.filepath)
         colors = np.empty(width * height * 4, np.float32)
         image.pixels.foreach_get(colors)

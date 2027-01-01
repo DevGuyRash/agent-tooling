@@ -2,6 +2,10 @@
 
     python3 run.py build.py [your own arguments]      the same for a script of your own, which finds them in sys.argv after "--"
 
+A new scene starts in Cycles on a supported graphics card if available, otherwise on the processor. This also applies after
+bpy.ops.wm.read_factory_settings(). Opening a .blend keeps its engine and selects the Cycles device again. To use the processor, set
+bpy.context.scene.cycles.device = "CPU" after starting or opening the scene.
+
 How long that took goes into Fox.making.jsonl beside the Fox.blend that it saves, which begins with the first one.
 """
 from contextlib import suppress
@@ -45,7 +49,7 @@ def heard(said):
             return said.get(timeout=0.5)
 
 
-def play(code, args=(), saves=None):
+def play(code, args=(), saves=None, *, cpu=False):
     """Returns the exit code. saves: a list for every .blend the script saves, each as its path and whether it's new."""
     t = time.time()
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"      # leave no clutter beside the commands
@@ -55,7 +59,7 @@ def play(code, args=(), saves=None):
     except OSError as error:
         sys.exit("error: %s" % error)
     cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr",
-           "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True); sys.path.insert(0, %r); import gde; gde.fresh(); %s" % (HERE, code), "--"] + list(args)
+           "import sys; sys.dont_write_bytecode = True; sys.stdout.reconfigure(line_buffering=True); sys.path.insert(0, %r); import gde; from gde import look; look.CPU_ONLY = %r; gde.fresh(); %s" % (HERE, cpu, code), "--"] + list(args)
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **look.ALONE)
     def stop(*_):           # stopping this stops Blender too
         look.stop(p)

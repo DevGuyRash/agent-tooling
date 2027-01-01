@@ -70,6 +70,16 @@ This applies to any CLI that offers `--use-env` or environment-based configurati
 
 ---
 
+## Graphics card before processor
+
+When a tool can do its work on a graphics card, such as rendering, baking, simulating or running a model, you SHALL have it use the card wherever one is usable. This holds for what the plugins ship and for what you run while working here. The processor does it where there is no usable card, where the card fails, or where somebody asks for the processor. A tool that falls back to the processor says so in its output.
+
+Look for the card at run time and allow for the interfaces of different makers. Code and documentation SHALL NOT assume a particular card, driver or computer, and what works without a card keeps working without one.
+
+Confirm which one did the work, because a setting can say GPU while the processor does it. In Blender, `scene.cycles.device = "GPU"` still renders on the processor until the Cycles preferences name a backend and enable one of its devices, and loading the factory settings clears that choice. A sandbox can hide the card from everything that runs inside it.
+
+---
+
 ## Skill authoring: `<skills-file-root>`
 
 When writing or editing a skill, use either relative paths or `<skills-file-root>` for references to files within the same skill directory (scripts, references, assets). This repository's `<skills-file-root>` notation denotes the directory containing `SKILL.md`; it is not a variable defined by the portable skill format. Verify the intended host or consumer's interpretation before relying on a root placeholder.

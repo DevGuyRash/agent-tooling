@@ -63,7 +63,7 @@ def shown(model, film, frames, folder, quality, engine, done):
         if line is not None and layer["part"]:
             light(out, dots, left, top, round(line) - top, paint.colour(film["warm"]), film["dots"][1] // 110)
         keep(out, folder / f"{i:05d}.png")
-        done(i)
+        done(i, room.notes)
 
 
 def light(page, dots, left, top, at, tint, reach):

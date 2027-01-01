@@ -47,6 +47,8 @@ THROWN=5000 python3 -m unittest test_tools_kinds.Thrown           # from tests/:
 
 A new test is only worth something if it fails without your change. `taken_out.py` shows that.
 
+To check which device draws for a script, run `python3 skills/game-assets/scripts/run.py tests/film/device.py` from this plugin. It prints the scene setting, the Cycles backend and the enabled devices, then resets Blender, reopens a scene saved for the processor and renders it twice. On a supported card the first render should say `GPU` with a matching backend and the second `CPU`. The backend can stay selected for both. Without a card both should say `CPU`. Check activity on the card during the first render. The times include setup, which can take longer than drawing this small picture.
+
 ## After a new version
 
 Whoever wants only the script downloads it as one file, from a release called `show-anywhere` that always has the latest. Nobody but you puts it there. Once your change is on `main`, make the file from there and try it before it goes up:

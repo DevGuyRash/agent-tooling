@@ -149,12 +149,12 @@ class Works:
         self.shelf = Shelf(folder, written("photo", "rigs", "facts", "looks/colour.py", "joined.py", "scene.py", "ties.py", "belongings.py", "measure.py", "studio.py", "gde/look.py", "gde/door.py"), scratch)
         self.blender = look.find_blender()
         self.up = {}  # the models that are shown with another side on top than they come with, as {the file: that side}
-        self.marks, self.lock, self.again, self.hands, self.warned = {}, threading.Lock(), threading.Lock(), [], False
+        self.marks, self.lock, self.again, self.hands = {}, threading.Lock(), threading.Lock(), []
         self.known = {}  # what tells each model that was read from any other, as {its file: that}. See identity()
         self.made = {}  # what each of them is made of, by its name from there, and when it was last seen to be so, as {its file: (names, on time.time())}
         self.restless = set()  # models that somebody saved again while their pictures were taken, and was told so
         self.noted = set()  # what was said already about how pictures were made
-        self.slow = set()  # films that the processor draws, since the way a game draws gave up on them
+        self.slow = set()  # films that Cycles draws, since the way a game draws gave up on them
         self.taken = set()  # the pictures that were taken since this began, which --fresh needn't take again
         self.over = False  # somebody stopped it, so no Blender begins any more
         self.can = None  # whether this computer can draw the way a game does, once a Blender has been asked. One that ended over it can't
@@ -191,7 +191,7 @@ class Works:
         def one(job, tries=1, done=(), before=(), asked=self.engine):
             """before: what went wrong with it where a graphics card had given up. asked: what somebody asked for to draw with, or "cpu" once the cards have had their tries."""
             said, done, hand, last = [], set(done), self.hand(), ""
-            free = self.engine == "auto" and job.get("engine", "auto") == "auto"
+            free = self.engine == "auto" and job.get("engine", "auto") in ("auto", "gpu")
 
             def listen(told):
                 nonlocal last
@@ -201,7 +201,12 @@ class Works:
                 elif "done" in told:
                     done.add(told["done"])
                 with self.lock:
-                    heard(told, job)
+                    if free and asked == "cpu" and last == "took":
+                        self.note(["Blender could not finish with graphics, so the processor took over"])
+                    if last == "note":
+                        self.note([told["text"]])
+                    else:
+                        heard(told, job)
 
             there = hand.do(dict(job, seed=self.seed, up=self.up, asked="gpu" if asked == "auto" and self.can is False else asked), listen, self.tell)
             if self.over:  # that Blender didn't go down, it was sent home
@@ -418,9 +423,6 @@ class Works:
         count = Count(many, self.tell)
 
         def heard(told, job):
-            if told["kind"] == "engine" and told["name"] == "cpu" and self.engine == "auto" and not self.warned:
-                self.warned = True
-                self.tell("  Blender finds no graphics card here, so the processor draws, which takes longer. --quality draft is quicker")
             self.note(told.get("notes", ()))
             if told["kind"] == "took":
                 self.taken.add(self.shelf.accept(told["done"]))
@@ -486,15 +488,15 @@ class Works:
 
         # A film moves, which hides what a slower way of drawing would make better, and it needs hundreds of pictures. So it's drawn the way a game does where that's possible. A background
         # is not: it lives from its light and its shadows, of which a game's way shows few. That takes about twice as long.
-        engine = "cpu" if folder in self.slow else self.engine
+        engine = "gpu" if folder in self.slow else self.engine
         if left and engine == "auto" and self.quality != "best" and not told.get("world") and self.quick():
             engine = "quick"
         faults = drawn(left, engine)
         if faults and engine == "quick" != self.engine:  # nobody asked for that, and its pictures look different, so all of them are taken anew
-            self.tell("the graphics here gave up on it, so the processor draws all of it, which takes much longer")
+            self.tell("the graphics here gave up on it, so Cycles draws all of it")
             self.slow.add(folder)
             count = Count(len(some), self.tell)
-            faults = drawn(list(some), "cpu")
+            faults = drawn(list(some), "gpu")
         if faults:
             raise Trouble("\n".join(dict.fromkeys(f"{os.path.basename(one['file']) or 'Blender'}: {one['why']}" for one in faults)))
         calm = self.steady(told["model"]) and not (told.get("among") and self.restless)  # the others it's held against have been looked at by then: see rigged()
@@ -597,4 +599,3 @@ class Count:
 def clock(seconds):
     seconds = max(1, round(seconds))
     return f"{seconds} s" if seconds < 90 else f"{round(seconds / 60)} min"
-

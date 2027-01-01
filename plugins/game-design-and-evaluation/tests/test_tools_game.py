@@ -271,6 +271,15 @@ class Game(unittest.TestCase):
         said = self.game("Door.blend", "--paint", self.work / "Strokes.png", "--paint", "#bc9559=none", "--paint", "#e7cb7c=none", "--name", "Bare door")
         self.assertIn("one flat colour each", said)  # a picture of which nothing was used
 
+    def test_direct_export_chooses_a_device_even_without_proofs(self):
+        self.assertTrue(self.blender("ship.py"))
+
+    def test_the_processor_draws_the_proofs_and_bakes_when_asked(self):
+        said = self.game(HERE / "processor.py", "--engine", "cpu", "--tex", "128")
+        heard = {line for line in said.splitlines() if line.startswith("DEVICE ")}
+        self.assertEqual(heard, {"DEVICE render CPU NONE False", "DEVICE bake CPU NONE False"}, said)
+        self.assertTrue((self.work / "processor" / "before-after.png").is_file())
+
     def test_patterns_twins_and_lit_pictures_survive(self):
         said = self.game("Stall.blend")
         self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 15, said)

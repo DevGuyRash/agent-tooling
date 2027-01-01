@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent / "skills" / "game-assets" / "scripts"
@@ -127,6 +128,46 @@ class Finished(unittest.TestCase):
         self.assertIn("crop", self.look("Beast.glb", "--near", "Head", "--beside", "row.png", "--crop", "900,0,200,300", "-o", "near.png", code=1, facts=False))
         self.assertIn("no other view or style", self.look("Beast.glb", "--sides", "row.png", "--as", "clay", code=2, facts=False))
         self.assertIn("lies flat", self.look("Rug.glb", "--sides", "row.png", "-o", "rug.png", code=1, facts=False))
+
+    def test_inspection_checks_eevee_and_retries_a_failure_with_cycles(self):
+        start = subprocess.Popen
+
+        def graphics(command, **options):
+            at = command.index("-P")
+            options["env"].update(KIT=str(KIT), FAIL_EEVEE=fail)
+            return start([*command[:at], "-P", HERE / "film" / "graphics.py", *command[at:]], **options)
+
+        with patch.object(sys, "path", [str(KIT), *sys.path]):
+            import look
+
+            for fail, note in (("no", "part of the model was missing"), ("yes", "retried with Cycles"), ("crash", "retried on the CPU"),
+                               ("none", "drawing on the processor"), ("both", "the camera is missing"), ("black", "BLENDER_EEVEE")):
+                with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "Popen", graphics):
+                    args = look.parse([str(self.work / "Light.glb"), "--view", "front", "--width", "800", "--beside", "none"])
+                    if fail == "both":
+                        with self.assertRaisesRegex(RuntimeError, note):
+                            look.run_blender(args, Path(folder), "scene.py")
+                        continue
+                    if fail == "none":
+                        args = look.parse([str(self.work / name) for name in ("Light.glb", "Beast.glb")] + ["--width", "800", "--beside", "none"])
+                    told = look.run_blender(args, Path(folder), "scene.py")
+                    self.assertIn(note, told)
+                    if fail == "none":
+                        self.assertEqual(told.count(note), 1)
+                    if fail == "black":
+                        self.assertNotIn("retried", told)
+                    self.assertTrue(Path(folder, "sheet.png").is_file())
+
+    def test_the_paint_guide_keeps_the_requested_engine(self):
+        with patch.object(sys, "path", [str(KIT), *sys.path]):
+            import look
+
+            with patch.object(look, "inspect", wraps=look.inspect) as jobs, patch("builtins.print"):
+                result = look.main([str(self.work / "Light.glb"), "--engine", "cpu", "--as", "clay", "--width", "800",
+                                    "--beside", "none", "-o", str(self.work / "cpu.png")])
+            self.assertEqual(result, 1)  # a model without paint is unfinished
+            self.assertEqual([(call.args[0].to_paint, call.args[0].engine) for call in jobs.call_args_list], [(False, "cpu"), (True, "cpu")])
+            self.assertTrue((self.work / "Light-plain.png").is_file())
 
     def test_the_photograph_takes_the_place_of_nothing_somebody_made(self):
         place = self.work / "photographed"

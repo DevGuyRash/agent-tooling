@@ -363,12 +363,20 @@ def run(args, work):
         lines.extend(report)
         if not args.facts:
             if not seams and args.engine == "auto":
-                args.engine = studio.auto_engine(work)
+                args.engine = "eevee" if studio.auto_engine(work) == "eevee" else "cycles"
+            if not seams and args.engine == "cycles":
+                from gde import look
+
+                # Each model load can reset both the scene and Cycles preferences.
+                marker = work / "gpu"
+                marker.write_bytes(b"cycles")  # even asking a driver for its devices can end Blender
+                if look.device() == "CPU":
+                    marker.unlink()
             if part_view:
                 import closeup
 
                 return closeup.study(subject, args, work, lines)
-            view = studio.Studio(work, subject.size, args)
+            view = studio.Studio(work, subject.size, args, lines)
             if args.view:
                 tile, notes = studio.single_view(view, subject, args)
                 rows.append([tile])

@@ -53,7 +53,7 @@ def parse(argv):
     p.add_argument("--seed", type=int, default=0, metavar="N", help="another draw of what's left to chance: where the grass grows, or how something turns out. The same seed gives the same picture")
     p.add_argument("--samples", type=int, default=128, metavar="N", help="how long it looks at every dot")
     p.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="places of your own to go with these. Such a file is a program, so only name one whose maker you trust")
-    p.add_argument("--engine", choices=("cycles", "eevee"), help="cycles draws the light as it is, eevee roughly and fast. The first that this machine's graphics can do unless you say")
+    p.add_argument("--engine", choices=("cycles", "eevee", "cpu"), help="cycles draws the light as it is, eevee roughly and fast, cpu uses the processor. The first that this machine's graphics can do unless you say")
     return p, p.parse_args(argv)
 
 
@@ -110,10 +110,10 @@ def done(args):
             print(f"Plainer here than it could be, without {', '.join(lacking)}. show.py --get backgrounds has them")
         return 0
     model, *others = map(os.path.abspath, args.model)
-    with tempfile.TemporaryDirectory(prefix="show-") as scratch, Works(Path(scratch), Path(scratch)) as works:
+    with tempfile.TemporaryDirectory(prefix="show-") as scratch, Works(Path(scratch), Path(scratch), engine="cpu" if args.engine == "cpu" else "auto") as works:
         ask = dict(vars(args), model=model, others=[(Path(file).stem, works.plain(file)) for file in others], out=os.path.abspath(args.out), hidden=True if args.hidden is None else [] if args.hidden == ["none"] else args.hidden)
         os.makedirs(os.path.dirname(ask["out"]), exist_ok=True)
-        return run.play(f"import worlds.draw; worlds.draw.main({json.dumps(json.dumps(ask))})")
+        return run.play(f"import worlds.draw; worlds.draw.main({json.dumps(json.dumps(ask))})", cpu=args.engine == "cpu")
 
 
 if __name__ == "__main__":

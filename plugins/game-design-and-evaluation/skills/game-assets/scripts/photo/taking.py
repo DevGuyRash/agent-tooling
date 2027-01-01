@@ -75,8 +75,7 @@ class Room:
         render.use_compositing = render.use_sequencer = False
         render.resolution_percentage, render.film_transparent = 100, True
         picture = render.image_settings
-        if hasattr(picture, "media_type"):
-            picture.media_type = "IMAGE"
+        look.pictures(scene)
         picture.file_format, picture.color_mode, picture.compression = "PNG", "RGBA", 30
         if self.engine == "quick":
             studio.graphics(scene, 48)
@@ -107,14 +106,14 @@ class Room:
             scene.eevee.taa_render_samples = max(16, samples)
         else:
             cycles.samples = instead if self.engine == "gpu" and cycles.device == "CPU" else samples
-        had = cycles.device, cycles.denoising_use_gpu
-        cycles.denoising_use_gpu = had[1] and wide * tall <= SMOOTHED
+        denoise = cycles.denoising_use_gpu
+        cycles.denoising_use_gpu = denoise and wide * tall <= SMOOTHED
+        if self.engine == "cpu" and ASKED != "cpu":
+            say("note", text="No usable graphics card, so the processor draws")
         note = rigs.take(few=instead)
-        if not note:
-            cycles.denoising_use_gpu = had[1]
-        elif "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
-            cycles.device, cycles.denoising_use_gpu = had
-        elif note not in self.notes:
+        if not note or (cycles.device == "GPU" and wide * tall > SMOOTHED):
+            cycles.denoising_use_gpu = denoise
+        if note and note not in self.notes:
             self.notes.append(note)
 
     def counted(self, dots):

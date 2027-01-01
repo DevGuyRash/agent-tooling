@@ -34,6 +34,10 @@ They estimate how much of a part no view has shown, which says how much the came
 
 [Blender](https://www.blender.org/download/) is free, and the commands of this skill work through it.
 
+**Which device draws.** `run.py` selects a live Cycles card when a script starts, resets Blender or opens a saved file. Opening a file keeps its render engine. To ask for the processor in a script, set `bpy.context.scene.cycles.device = "CPU"` after the last load or reset. A script that calls Blender directly handles any error from that call. The library checks its own pictures and bakes and retries failed Cycles work on the processor.
+
+`look.py`, `film.py`, `game.py`, `worlds` and `show.py` take `--engine cpu`. Without it, `look.py` and `film.py` try hardware EEVEE before Cycles. A card that can run Cycles can still work where EEVEE cannot open a graphics context. `show.py --check` reports the renderer and devices selected for the check. That alone cannot tell whether a render will succeed.
+
 **A live connection.** Blender Lab has [a server of its own](https://projects.blender.org/lab/blender_mcp) that lets an agent see and work in an open Blender: pictures of the view or of the whole window, jumping to an object, lists of what's in the scene, Python, and a search through the manual and the Python reference. Blender has to be open and allowed online access, with the add-on on and its server started. If the connection is refused, one of these is missing. Whoever starts another agent has to pass the server on, because many are started without it.
 
 **One Blender for each agent.** Two agents in the same window move each other's view and selection, so give each its own on a port of its own. Start it with `blender file.blend --python own.py`, where `own.py` holds this:

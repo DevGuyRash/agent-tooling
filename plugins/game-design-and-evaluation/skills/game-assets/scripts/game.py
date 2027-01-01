@@ -36,6 +36,7 @@ def main():
     p.add_argument("--tex", type=int, help="texture size in pixels, chosen to suit the model unless you say")
     p.add_argument("--by", metavar="NAME", help="who made it, to be written into every file. What a .glb already says of that goes along by itself")
     p.add_argument("--licence", "--license", metavar="TEXT", help="what it may be used for, such as 'CC BY 4.0', to be written there too")
+    p.add_argument("--engine", choices=("auto", "cpu"), default="auto", help="use cpu for baking and proof pictures without a card")
     a = p.parse_args()
     if not os.path.exists(a.model):
         sys.exit(a.model + ": no such file")
@@ -49,7 +50,7 @@ def main():
         sys.exit("error: %s" % error)
     with record.timed(a.model, "export", "game.py", file=made[0], begin=False) as noted:
         code = run.play("from gde import door, game; door.open_any(%r, %r); game.hand_over(%r, %r, only=%r, tris=%r, tex=%r, paint=%r, writes=%r, by=%r, licence=%r)" % (
-            os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint, made, a.by, a.licence))
+            os.path.abspath(a.model), a.only, os.path.abspath(out), name, a.only, a.tris, a.tex, paint, made, a.by, a.licence), cpu=a.engine == "cpu")
         noted["failed"] = bool(code)
     sys.exit(code)
 

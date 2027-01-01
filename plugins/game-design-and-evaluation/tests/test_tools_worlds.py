@@ -146,7 +146,7 @@ class Drawn(unittest.TestCase):
             head = Path(folder, "box.png").read_bytes()[:24]
             self.assertEqual(struct.unpack(">II", head[16:]), (128, 72))
             self.assertIn("hidden: lighthouse", told)
-            told = ask("sand-sea", model, "-o", Path(folder, "box.blend"), "--loop", "2", "--fps", "10", "--hidden", "none", "--detail", "0.2")
+            told = ask("sand-sea", model, "-o", Path(folder, "box.blend"), "--loop", "2", "--fps", "10", "--hidden", "none", "--detail", "0.2", "--engine", "cpu")
             self.assertGreater(os.path.getsize(Path(folder, "box.blend")), 1000)
             self.assertNotIn("hidden:", told)
             self.assertIn("2 s loop", told)

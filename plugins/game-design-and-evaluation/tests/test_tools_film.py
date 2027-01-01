@@ -106,6 +106,92 @@ class Film(unittest.TestCase):
         self.assertEqual(video[4:8], b"ftyp")
         self.assertIn(b"avc1", video)
 
+    def test_a_builder_without_a_cycles_card_gets_eevee_and_a_missing_object_is_retried(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "-o", "whole.png")
+        self.assertIn("part of the model was missing", told)
+        self.assertGreaterEqual(told.count("DREW BLENDER_EEVEE"), 3)
+
+    def test_eevee_failure_tries_cycles_on_the_card_despite_device_keyframes(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "-o", "retry.png", FAIL_EEVEE="yes")
+        self.assertIn("DREW BLENDER_EEVEE", told)
+        self.assertIn("DREW CYCLES GPU", told)
+        self.assertNotIn("DREW CYCLES CPU", told)
+
+    def test_saved_video_and_crop_do_not_change_a_still(self):
+        for command, args in (("film.py", ("--time", "0")), ("worlds", ("sand-sea", "--detail", "0.2", "--samples", "1"))):
+            with self.subTest(command=command):
+                out = self.work / (command + ".png")
+                self.run_kit(command, *args, "Video.blend", "--engine", "cpu", "--size", "64x48", "-o", out)
+                self.assertEqual(struct.unpack(">II", out.read_bytes()[16:24]), (64, 48))
+
+    def test_a_black_layer_retry_reaches_the_film_worker_reply(self):
+        told = self.run_kit("run.py", HERE / "notes.py", "Ball.glb")
+        self.assertIn("DRAW GPU", told)
+        self.assertIn("DRAW CPU", told)
+        self.assertIn("black all over), so the processor drew it", told)
+
+    def test_black_proofs_in_another_scene(self):
+        told = self.run_kit("run.py", HERE / "library.py")
+        self.assertIn("BLACK PROOFS", told)
+        self.assertNotIn("gave up", told)
+
+    def test_blenders_still_names(self):
+        told = self.run_kit("run.py", HERE / "stills.py")
+        self.assertIn("STILLS", told)
+
+    def test_a_piece_without_area_needs_no_texels_and_the_processor_only_bakes(self):
+        told = self.run_kit("run.py", HERE / "printing.py")
+        before, after = told.split("BEGIN PRINT")
+        self.assertNotIn("processor", before)
+        self.assertEqual(after.count("processor bakes"), 1)
+        self.assertIn("PRINTED", after)
+
+    def test_a_black_frame_keeps_the_card_for_the_next_one(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "--fps", "1", "--turn", "-o", "fade.gif", FAIL_EEVEE="fade")
+        self.assertNotIn("gave up", told)
+        self.assertEqual([line.split()[-1] for line in told.splitlines() if line.startswith("DREW")], ["GPU", "CPU", "GPU", "GPU", "GPU"])
+        self.assertEqual(len(frames(self.work / "fade.gif")[2]), 4)
+
+    def test_no_card_is_reported_only_once_and_only_when_drawing(self):
+        told = self.run_kit("run.py", HERE / "notice.py")
+        before, after = told.split("ABOUT TO DRAW")
+        self.assertNotIn("processor", before)
+        self.assertEqual(after.count("processor draws"), 1)
+
+    def test_a_short_video_is_not_published(self):
+        out = self.work / "short.mp4"
+        with self.assertRaisesRegex(AssertionError, "1 of 4 video frames"):
+            self.run_kit("film.py", HERE / "short.py", "--engine", "cpu", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
+        self.assertFalse(out.exists())
+
+    def test_cycles_at_script_start_and_after_a_factory_reset(self):
+        told = self.run_kit("run.py", HERE / "device.py")
+        self.assertIn("DEVICE CHECKED", told)
+        if "script ('CYCLES', 'CPU'" in told:
+            self.assertEqual(told.count("processor draws"), 1)
+
+    def test_imports_scripts_and_saved_scenes_choose_a_card_and_respect_overrides(self):
+        done = subprocess.run([os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "--python-exit-code", "1", "-P", HERE / "opened.py", "--", KIT, self.work / "Ball.glb"],
+                              text=True, capture_output=True, cwd=self.work, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_film_can_be_asked_to_draw_on_the_processor(self):
+        out = self.work / "processor.png"
+        told = self.run_kit("film.py", "Ball.glb", "--size", "48x48", "--engine", "cpu", "-o", out)
+        self.assertIn("processor draws", told)
+        self.assertEqual(out.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_a_cancelled_frame_cannot_reuse_its_predecessor(self):
+        out = self.work / "cancelled.gif"
+        out.write_bytes(b"previous film")
+        with self.assertRaisesRegex(AssertionError, "second frame cancelled") as caught:
+            self.run_kit("film.py", HERE / "cancel.py", "--engine", "cpu", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
+        self.assertIn("CANCELLED", str(caught.exception))
+        self.assertEqual(out.read_bytes(), b"previous film")
+
+    def test_proofs_and_bakes_check_their_own_output_and_keep_the_lights(self):
+        self.assertIn("RECOVERED", self.run_kit("run.py", HERE / "recovery.py"))
+
     def test_this_blender_knows_the_renderer_it_is_asked_for(self):
         told = self.run_kit("run.py", HERE / "engine.py")
         self.assertRegex(told, "chosen: .*EEVEE")
