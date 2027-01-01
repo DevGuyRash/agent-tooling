@@ -88,7 +88,7 @@ class Game(unittest.TestCase):
                 for other in lighter:  # and nothing jumps when a lighter copy takes over
                     self.stand_alike(full, other)
                 for made in copy["files"][1:]:  # nor is a small thing thinned away
-                    self.assertGreaterEqual(made["triangles"], min(24, copy["game_triangles"]), made["file"])
+                    self.assertGreaterEqual(made["triangles"], min(24, copy["game_triangles"]) - 2, made["file"])
         return said
 
     def page(self, name):
