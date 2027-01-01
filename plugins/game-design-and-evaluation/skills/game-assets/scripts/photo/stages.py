@@ -23,6 +23,7 @@ from rigs.reading import SPOT, Spot
 from . import coats, drawing, solids
 from .reading import outermost, rounded
 
+SPREAD = 1200  # places all over a surface
 FEW = 24  # moments of a movement that a path goes through
 
 
@@ -31,6 +32,11 @@ def known(opened):
     if not hasattr(opened, "known"):
         opened.known = Model(opened.path, subject=opened.subject)
     return opened.known
+
+
+def body(opened):
+    """Places all over its surface, each standing for as much of it as any other, for whoever has to know where in its outline there's anything."""
+    return (known(opened).spots(SPREAD).points - opened.foot).round(5).tolist()
 
 
 def space(opened, cells):

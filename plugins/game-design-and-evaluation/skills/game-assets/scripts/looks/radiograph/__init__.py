@@ -11,7 +11,7 @@ LOOK = dict(
     },
     colours={},
     parts=("cover", "outside", "match", "scene", "around", "slices", "moves", "numbers"),
-    covers={"size": "outside", "layers": "slices", "moved": "pairs"},  # that says how large the films are that it took, and what lies under the surface is what all of them show
+    covers={"size": "outside", "ring": "around", "closest": "slices", "layers": "slices", "moved": "pairs"},  # that says how large the films are that it took, and what lies under the surface is what all of them show
 )
 
 from . import films  # noqa: E402, F401, its parts of the page

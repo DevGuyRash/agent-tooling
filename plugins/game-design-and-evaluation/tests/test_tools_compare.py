@@ -434,7 +434,7 @@ class WhichPage(unittest.TestCase):
 
     def test_the_page_goes_by_the_question_and_not_only_by_how_many_there_are(self):
         """Eight answers to one request get what one about a few has, and a collection of eight things doesn't."""
-        few = ["cover", "around", "layers", "size", "moves", "numbers"]
+        few = ["cover", "closest", "around", "layers", "size", "moves", "numbers"]
         plain = lambda **more: [invented.model(i, **more) for i in range(8)]
         for model in (collection := plain()):
             model.by = ""

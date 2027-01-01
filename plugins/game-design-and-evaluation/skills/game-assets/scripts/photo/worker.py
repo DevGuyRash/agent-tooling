@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import bpy  # noqa: E402
 
+from gde import door  # noqa: E402
 from photo import chance, say, taking, upright  # noqa: E402
 import own  # noqa: E402
 import scene  # noqa: E402
@@ -207,7 +208,7 @@ if __name__ == "__main__":
         asked = json.loads(line)
         if not asked:  # that was all
             break
-        scene.TURNED = {file: upright.turn(side) for file, side in asked["up"].items()}
+        scene.TURNED, door.KEEPS = {file: upright.turn(side) for file, side in asked["up"].items()}, asked["ground"]
         try:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             chance.start(asked["seed"])

@@ -29,6 +29,7 @@ def plainly(error):
 
 def render_visibility():
     """Match the active view layer to render switches on this temporary scene."""
+    from gde import door  # which opens files with this one
 
     def unhide(layer):
         if layer.hide_viewport:
@@ -38,7 +39,7 @@ def render_visibility():
 
     unhide(bpy.context.view_layer.layer_collection)
     for obj in bpy.data.objects:
-        if obj.get("stage") is True:  # the studio it was photographed in, which game.py and the backgrounds leave in the scenes that they save. A plant can be at its second stage
+        if obj.get("stage") is True and not door.KEEPS:  # the studio it was photographed in, which game.py and the backgrounds leave in the scenes that they save. A plant can be at its second stage
             obj.hide_render = True
     for block in (*bpy.data.collections, *bpy.data.objects):
         if block.hide_viewport != block.hide_render:
@@ -66,6 +67,8 @@ class Keep:
     def gather_import_node_after_hook(self, node, _, made, gltf):
         # What a skin moves becomes a part of its own, beside an empty one that has its name already.
         measure.keep_name(made, node.name if node.mesh_node_idx is None else gltf.data.nodes[node.mesh_node_idx].name or node.name)
+        if node.mesh_node_idx is not None:
+            made[measure.NODE] = node.mesh_node_idx
 
     def gather_import_material_after_hook(self, material, _, made, gltf):
         measure.keep_name(made, material.name, gltf.data.materials.index(material))  # one that's worn with painted corners and without them becomes two
@@ -276,6 +279,7 @@ class Clips:
 class Subject:
     def __init__(self, path, rest=False, timeline=False, part_view=False, reopen=False):
         self.path = path
+        self.aside = []  # the objects that were left out as what it was photographed on: see door.set_aside()
         load(path, reopen=reopen)
         if path.suffix.lower() in belongings.SCENES:
             render_visibility()

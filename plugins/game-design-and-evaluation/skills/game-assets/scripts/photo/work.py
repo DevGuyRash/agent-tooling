@@ -149,6 +149,7 @@ class Works:
         self.shelf = Shelf(folder, written("photo", "rigs", "facts", "looks/colour.py", "joined.py", "scene.py", "ties.py", "belongings.py", "measure.py", "studio.py", "gde/look.py", "gde/door.py"), scratch)
         self.blender = look.find_blender()
         self.up = {}  # the models that are shown with another side on top than they come with, as {the file: that side}
+        self.ground, self.without = False, {}  # whether what a model was photographed on is shown as well, and what was left out as that, as {the file: names}
         self.marks, self.lock, self.again, self.hands = {}, threading.Lock(), threading.Lock(), []
         self.known = {}  # what tells each model that was read from any other, as {its file: that}. See identity()
         self.made = {}  # what each of them is made of, by its name from there, and when it was last seen to be so, as {its file: (names, on time.time())}
@@ -208,7 +209,7 @@ class Works:
                     else:
                         heard(told, job)
 
-            there = hand.do(dict(job, seed=self.seed, up=self.up, asked="gpu" if asked == "auto" and self.can is False else asked), listen, self.tell)
+            there = hand.do(dict(job, seed=self.seed, up=self.up, ground=self.ground, asked="gpu" if asked == "auto" and self.can is False else asked), listen, self.tell)
             if self.over:  # that Blender didn't go down, it was sent home
                 return
             if not there and last == "asks":
@@ -285,10 +286,18 @@ class Works:
     # --- reading -------------------------------------------------------------------------------------------------------------------------
 
     def fingerprint(self, file):
-        """What tells the content of a file from any other, and which side of it is on top where that's another one than it comes with."""
+        """What tells the content of a file from any other, and how it's opened where that's not as usual."""
         if file not in self.marks:
-            self.marks[file] = look.fingerprint(file) + self.up.get(file, "")
+            self.marks[file] = look.fingerprint(file) + self.changed(file)
         return self.marks[file]
+
+    def changed(self, file):
+        """How a model is opened where somebody asked for that: with which side on top, and with the ground it stands on."""
+        return self.up.get(file, "") + " ground" * self.ground
+
+    def whole(self, file):
+        """Whether a model is shown with all that its file holds and as it lies there, so that the file itself can go wherever the model is wanted."""
+        return file not in self.up and not self.without.get(file)
 
     def identity(self, file):
         """What tells one version of a model from any other, with all that it's made of. Everything that's kept of a model goes by this. What a page is about has been read by then: see read(). What isn't
@@ -302,8 +311,8 @@ class Works:
     def _marked(self, file, made_of):
         # A program can depend on anything, even the time. Only share its pictures within this run and path.
         if Path(file).suffix.lower() == ".py":
-            return digest(self.scratch, file, made_of, self.up.get(file, ""))
-        return digest({name: mark for name, mark in made_of.items() if mark}, self.up.get(file, ""))  # by what's there, so that copies of a model under other names share their pictures
+            return digest(self.scratch, file, made_of, self.changed(file))
+        return digest({name: mark for name, mark in made_of.items() if mark}, self.changed(file))  # by what's there, so that copies of a model under other names share their pictures
 
     def steady(self, file):
         """Whether nobody has touched a model since its content was looked at, nor anything it's made of. What was made of it meanwhile may show it either way, so that's good for this once and isn't kept."""
@@ -557,7 +566,7 @@ class Works:
 
     def plain(self, file):
         """A model as a game file that another scene can take in beside its own: itself where it's one and not too heavy, or else a copy of it."""
-        held = carrying.read(file) if Path(file).suffix.lower() in (".glb", ".gltf") and file not in self.up else None
+        held = carrying.read(file) if Path(file).suffix.lower() in (".glb", ".gltf") and self.whole(file) else None
         if held and carrying.triangles(held[0]) <= carrying.MOST:
             return str(file)
         made, _, why = self.turnable(file)

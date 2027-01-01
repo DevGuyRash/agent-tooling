@@ -23,6 +23,7 @@ KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_im
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
 opened = ""         # what it was asked to open last
+KEEPS = False       # whether what a model was photographed on counts as part of it: see set_aside()
 
 
 @bpy.app.handlers.persistent
@@ -349,34 +350,49 @@ def _in_metres():
     print("the scene counts %g m as 1, so everything now hangs on one empty, 'in metres', that makes it true to size" % unit)
 
 
-def stage(obs=None):
+def stage(obs=None, floor=False):
     """The studio floor or backdrop around a model: a few big plain surfaces, several times the size of everything else together. A door is also far larger than its knob,
-    so it takes a bare sheet, or something that's called a studio or a backdrop."""
+    so it takes a bare sheet, a slab nearly as thin as one, if the rest stands on it, or something that's called a studio or a backdrop. floor: whether a sheet has to lie under the rest as well."""
     obs = look.shown(obs)
     dg = bpy.context.evaluated_depsgraph_get()
     box = {o: np.array([o.matrix_world @ Vector(c) for c in o.evaluated_get(dg).bound_box]) for o in obs}
     size = {o: float(np.linalg.norm(np.ptp(b, 0))) for o, b in box.items()}
     big = sorted(obs, key=size.get, reverse=True)
 
-    def bare(o):
+    def bare(o, rest):
         if re.search("studio|backdrop|seamless|cyclorama|infinity", o.name, re.I):
             return True
+        low, high, foot, top = box[o].min(0), box[o].max(0), rest.min(0), rest.max(0)
+        under = high[2] - low[2] <= max(high[:2] - low[:2]) / 50 and (low[2] + high[2]) / 2 <= foot[2] + (top[2] - foot[2]) / 20 and (low[:2] <= foot[:2]).all() and (high[:2] >= top[:2]).all()
+        if floor and not under:
+            return False
         me = o.evaluated_get(dg).data if o.type == "MESH" else None
         if me is None or not 0 < len(me.polygons) < 300:
             return False
-        edge = np.empty(len(me.loops), np.int32)
+        thin, across, _ = sorted(o.dimensions)
+        if under and thin < across / 100:         # a slab that's no thicker than that is a floor too
+            return True
+        at, edge, ends = np.empty(len(me.vertices) * 3), np.empty(len(me.loops), np.int32), np.empty(len(me.edges) * 2, np.int32)
+        me.vertices.foreach_get("co", at)
         me.loops.foreach_get("edge_index", edge)
-        return bool((np.bincount(edge) == 1).any())         # a sheet has a rim, a solid has none
+        me.edges.foreach_get("vertices", ends)
+        at = at.reshape(-1, 3)
+        # By where its corners are, since a game file has a corner of its own for each face that meets there, and a box would be six sheets.
+        _, spot = np.unique(np.round((at - at.min(0)) / max(np.ptp(at, 0).max(), 1e-12) * 1e5), axis=0, return_inverse=True)
+        _, many = np.unique(np.sort(spot.reshape(-1)[ends.reshape(-1, 2)[edge]], 1), axis=0, return_counts=True)
+        return bool((many == 1).any())         # a sheet has a rim, a solid has none
     for k in range(min(6, len(big) - 1), 0, -1):        # the largest few that all dwarf the rest
         rest = np.concatenate([box[o] for o in big[k:]])
-        if size[big[k - 1]] > 3 * np.linalg.norm(np.ptp(rest, 0)) and all(bare(o) for o in big[:k]):
+        if size[big[k - 1]] > 3 * np.linalg.norm(np.ptp(rest, 0)) and all(bare(o, rest) for o in big[:k]):
             return big[:k]
     return []
 
 
 def set_aside(path):
-    """Hides what the scene that's open was photographed on, as long as nobody counts it as part of the model, and gives those objects."""
-    some = stage() if os.path.splitext(str(path))[1].lower() in belongings.SCENES else []
+    """Hides what the scene that's open was photographed on, as long as nobody counts it as part of the model, and gives those objects. A game file can hold that as well: whoever writes one
+    with all that's in a scene has the ground in it, and a thing on a sheet two hundred metres wide is a dot in every picture. Nobody exports their studio, though, so there a wall with a switch on it
+    is the model, and so are wings: only what lies under the foot of all the rest and reaches out past it on every side counts. path: the file that the scene came from."""
+    some = [] if KEEPS else stage(floor=Path(path).suffix.lower() not in belongings.SCENES)
     for ob in some:
         ob.hide_render = True
     return some

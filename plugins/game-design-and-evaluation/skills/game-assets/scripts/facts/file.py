@@ -97,7 +97,7 @@ def missing_files(m):
 def structure_faults(m):
     from .check import faults
 
-    found = faults(m.raw)
+    found = faults(m.stored)
     return Known(len(found), note="; ".join(found[:3]) + (f"; and {len(found) - 3} more" if len(found) > 3 else ""))
 
 

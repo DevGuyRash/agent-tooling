@@ -134,7 +134,7 @@ class Carried(NamedTuple):
 def carried(path, works, largest=LARGEST):
     """A model as it goes into a page."""
     path, left, middle, side = Path(path), 0, False, works.up.get(str(path))
-    held = read(path) if path.suffix.lower() in (".glb", ".gltf") else None
+    held = read(path) if path.suffix.lower() in (".glb", ".gltf") and not works.without.get(str(path)) else None
     if held is None or triangles(held[0]) > MOST:
         path, left, why = works.turnable(str(path))
         if why:

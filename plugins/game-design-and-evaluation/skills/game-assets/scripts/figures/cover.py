@@ -1,12 +1,11 @@
 """The first thing anybody sees: the thing itself, large, in front of its own name."""
 import math
 
-from facts.say import length
 from photo import bounds, landed, outer
 
 from . import figure
 from .kit import HERO, Drawing, Gap, Row, Stack, Turned, Words, feel, letters, stand
-from .numbers import cut, named_across
+from .numbers import cut, longwise, named_across
 
 SEEN = 0.84  # how much of the name has to stay in sight, and
 LEAST = 0.45  # how much of each of its letters
@@ -161,10 +160,7 @@ def said(ask, model):
 
 def headline(model, many=3, across=False):
     """The first few numbers, large, each with what it counts: one under the other, or side by side."""
-    known = {number["name"]: number for number in model.numbers if number["state"] == "known" and number["said"] != "none" and len(number["said"]) < 12}
-    longest = max(range(3), key=lambda axis: model.size[axis])
-    if "size" in known and model.size[longest] > 1.25 * model.size[2]:  # a rat is as long as it's long, whatever its height
-        known["size"] = dict(known["size"], said=length(model.size[longest], model.imperial), title=("Real width", "Real length")[longest])
+    known = {number["name"]: number for number in longwise(model) if number["state"] == "known" and number["said"] != "none" and len(number["said"]) < 12}
     shown = [known[name] for name in dict.fromkeys([*filter(known.get, FIRST), *known])][:many]
     over = Drawing(13, lambda page, x, y, wide, tall: page.line([(x, y), (x + wide, y)], 1.5))
     each = [Stack(over, Words(number["said"], "figure"), Words(number["title"] + (f", {number['word']}" if number["word"] else ""), "note"), not across and Gap(16)) for number in shown]

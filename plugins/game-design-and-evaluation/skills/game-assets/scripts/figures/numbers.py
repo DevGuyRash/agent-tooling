@@ -1,6 +1,6 @@
 """The numbers, for one model or for any number of them. How they're shown goes by what somebody wants to know:
 
-    one            how heavy it is: a card for each number, on a scale from light to heavy
+    one            how heavy it is: a line for each number, set large, on a scale from light to heavy
     two            what became of each number: both of them, and how much more or less the second is
     up to six      which one to take: a column for each, with bars that are as long as the numbers are large
     up to forty    which ones to do something about: a line for each, the heaviest first
@@ -16,6 +16,7 @@ import re
 
 import compare
 from compare.held import hold
+from facts.say import length
 import joined
 from looks import contrast
 from paper import Band, Box
@@ -45,7 +46,7 @@ def pointing(ask, models):
 def numbers(ask, models):
     order, body, reasons = "", None, lacking(models)
     if len(models) == 1:
-        body = one([number for number in models[0].numbers if number["state"] == "known"])
+        body = one([number for number in longwise(models[0]) if number["state"] == "known"])
     else:
         rows, alike = told_apart(models)
         if rows and len(models) <= SIDE_BY_SIDE:
@@ -89,17 +90,17 @@ def turned(before, after):
     return "grade0" if after["amount"] < before["amount"] else grade(after["load"]) if after["load"] > 1 / 3 and after["amount"] > before["amount"] else "ink"
 
 
-def gauge(load, thick=9):
-    """A scale from light to heavy with a mark where this number lies."""
+def gauge(number, tall=44, apart=11.0):
+    """A scale from light to heavy, in strokes like those of a ruler. They're filled up to where this number lies, in the colour of its grade, and the last of them stands out."""
 
     def draw(page, x, y, wide, tall):
-        middle = y + tall / 2
-        page.panel(x, middle - thick / 2, wide, thick, corner=thick / 2, blend=[(i / 4, f"scale{i}") for i in range(5)])
-        at = x + 8 + (wide - 16) * load
-        page.disc(at, middle, 27, "ground")
-        page.disc(at, middle, 17, "ink")
+        many = max(12, int(wide / apart))
+        last = min(many - 1, int(number["load"] * many))
+        for i in range(many):
+            at, high = x + (i + 0.5) * wide / many, tall if i == last else tall * 0.62
+            page.line([(at, y + tall), (at, y + tall - high)], 5 if i == last else 3, bar(page, number) if i <= last else "line", fade=1.0 if i <= last else 0.9)
 
-    return Drawing(34, draw)
+    return Drawing(tall, draw)
 
 
 def across(page, text, style):
@@ -228,9 +229,19 @@ def named(page, number, x, y, wide):
 # --- one model ---------------------------------------------------------------------------------------------------------------------------
 
 
+def longwise(model):
+    """A model's numbers for a page of its own, where its size is how wide or long it is if that says more than how tall: a rat is as long as it's long, and a rug would be 0 m."""
+    axis = max(range(3), key=lambda axis: model.size[axis])
+    if model.size[axis] <= 1.25 * model.size[2]:
+        return model.numbers
+    said = [length(value, model.imperial) for value in model.size]
+    others = ", ".join(f"{said[i]} {way}" for i, way in enumerate(("wide", "long", "tall")) if i != axis)
+    return [dict(number, title=("Real width", "Real length")[axis], said=said[axis], note=others + number["note"].partition(" deep")[2]) if number["name"] == "size" else number for number in model.numbers]
+
+
 def one(numbers):
-    """A model's numbers: a few as cards, or the most telling as cards and all the others in lists, by what they're about."""
-    cards = lambda some: Grid([card(number) for number in some], least=360, gap=64, below=44)
+    """A model's numbers: a few large, one under the other, or the most telling large and all the others in lists, by what they're about."""
+    cards = lambda some: Stack(*[Entry(number) for number in some])
     if len(numbers) <= FEW:
         return cards(numbers)
     large = sorted((number for number in numbers if number["load"] is not None or number["name"] in FIRST), key=lambda number: (number["name"] not in FIRST, number["load"] is None))[:6]
@@ -246,17 +257,45 @@ def title(stage):
     return stage and Stack(Words(joined.named(stage), "label", "type"), Gap(6))
 
 
-def card(number):
-    judged = number["load"] is not None
+class Entry(Box):
+    """One number on a line of its own: what it counts, how much that is, set large, and how heavy that is. On a phone's page one comes under the other."""
 
-    def top(page, x, y, wide, tall):
+    def __init__(self, number):
+        self.number = number
+        self.what = Stack(Words(number["title"], "label", most=2), Gap(2), Words(number["note"] or number["means"], "note", most=3))
+
+    def parts(self, page, wide):
+        """How wide what it counts is and where the number begins, and the number in as many lines as it takes."""
+        broad = wide > 1000
+        first = wide * 0.27 if broad else wide
+        size = 104 if len(self.number["said"]) < 11 and broad else 64 if len(self.number["said"]) < 24 else 40
+        return broad, first, Words(self.number["said"], "number", most=2, size=size)
+
+    def tall(self, page, wide):
+        broad, first, said = self.parts(page, wide)
+        if broad:
+            return 56 + max(self.what.tall(page, first - 40), said.tall(page, wide * 0.42))
+        return 52 + self.what.tall(page, first) + said.tall(page, wide) + (82 if self.number["load"] is not None else 8)
+
+    def put(self, page, x, y, wide):
+        broad, first, said = self.parts(page, wide)
+        number, whole = self.number, self.tall(page, wide)
         page.line([(x, y), (x + wide, y)], 1.5)
-        page.words(number["title"], x, y + 42, "label")
-        if number["word"]:
-            page.words(number["word"], x + wide, y + 42, "label", grade(number["load"]), align="right")
-
-    return Stack(Drawing(56, top), Words(number["said"], "number" if len(number["said"]) < 11 else "figure", most=2), Gap(6), judged and gauge(number["load"]),
-                 Gap(8), Words(number["note"] or number["means"], "note", most=3))
+        judged = number["load"] is not None
+        if not broad:
+            self.what.put(page, x, y + 22, wide)
+            under = y + 26 + self.what.tall(page, first)
+            said.put(page, x, under, wide)
+            if judged:
+                gauge(number).put(page, x, y + whole - 80, wide * 0.72)
+                page.words(number["word"], x + wide, y + whole - 38, "label", worded(number), align="right")
+            return
+        self.what.put(page, x, y + 28, first - 40)
+        said.put(page, x + first, y + (whole - said.tall(page, wide * 0.42)) / 2 + 2, wide * 0.42)
+        if judged:
+            begins = x + wide * 0.71
+            gauge(number).put(page, begins, y + whole / 2 - 26, x + wide - begins - 110)
+            page.words(number["word"], x + wide, y + whole / 2 + 18, "label", worded(number), align="right")
 
 
 # --- several models, whatever their number -----------------------------------------------------------------------------------------------

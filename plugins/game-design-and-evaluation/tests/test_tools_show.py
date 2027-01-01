@@ -27,7 +27,7 @@ from figures.kit import Drawing
 from photo import Art
 
 LOOK = dict(ground="#f4f4f2", type="#22262e", letters="bold", says="a green stamp", parts=("cover",),
-            covers=dict.fromkeys(("around", "layers", "size", "moves", "numbers"), "cover"))
+            covers=dict.fromkeys(("around", "ring", "closest", "layers", "size", "moves", "numbers"), "cover"))
 
 
 @figure("cover", "", "a stamp", look="stamp", reads=("looks.stamp._ink:corners",), edge=True)
@@ -294,6 +294,63 @@ class Show(unittest.TestCase):
         self.assertIn("1.00 m", self.words("staged.html"))
         done = subprocess.run([sys.executable, KIT / "look.py", "Staged.blend", "--facts"], text=True, capture_output=True, cwd=self.work, timeout=600)
         self.assertRegex(done.stdout, r"12 triangles")
+
+    def test_the_ground_in_a_game_file_is_left_out_and_said_and_can_be_kept(self):
+        asked = "--parts", "cover", "size", "--numbers", "triangles", "draws"
+        told = self.show("Grounded.glb", "-o", "without.html", *asked, *QUICK)
+        self.assertRegex(told, r"Grounded: left out Ground, .*--ground keeps it")
+        self.assertRegex(told, r"triangles 120\b(.|\n)*draw calls 10\b")  # a block and nine knobs, of twelve triangles each
+        shown = " ".join(self.words("without.html"))
+        self.assertIn("1.00 m", shown)
+        self.assertNotIn("40.00 m", shown)
+        self.assertIn("without Ground", shown)
+        told = self.show("Grounded.glb", "-o", "with.html", "--ground", "--keep", *asked, *QUICK)
+        self.assertNotIn("left out", told)
+        self.assertRegex(told, r"triangles 132\b(.|\n)*draw calls 11\b")
+        self.assertIn("40.00 m wide, 1.10 m tall", self.words("with.html"))
+        self.assertNotIn("left out", self.show("with.show", "-o", "with.html", "--title", "Again"))
+        self.assertIn("40.00 m wide, 1.10 m tall", self.words("with.html"))
+        self.assertIn("left out Ground", self.show("with.show", "-o", "with.html", "--no-ground"))
+
+    def test_what_is_left_out_is_said_again_when_nothing_is_read_again(self):
+        for reads in True, False:
+            told = self.show("Grounded.glb", "--inspect", "--quality", "draft")
+            self.assertEqual("reading" in told, reads)
+            self.assertEqual(told.count("left out Ground"), 1, told)
+
+    def test_large_flat_parts_that_nothing_stands_on_stay(self):
+        for name, size in ("Switch", "4.00 m wide, 2.00 m tall"), ("Moth", "4.20 m wide, 20.0 cm tall"):
+            told = self.show(f"{name}.glb", "-o", "flat.html", "--parts", "size", *QUICK)
+            self.assertNotIn("left out", told)
+            self.assertIn(size, self.words("flat.html"))
+
+    def test_a_part_that_was_left_out_is_said_to_be_when_somebody_names_it(self):
+        self.assertRegex(self.show("Grounded.glb", "--near", "Ground", *QUICK, ok=False), r"Ground was left out .*--ground keeps it")
+
+    def test_something_flat_is_as_large_as_it_is_wide(self):
+        self.show("Rug.glb", "-o", "rug.html", "--parts", "cover", "numbers", "--numbers", "size", *QUICK)
+        said = self.words("rug.html")
+        self.assertIn("1.00 m", said)
+        self.assertNotIn("0 m", said)
+
+    def test_sides_that_somebody_names_are_the_ones_on_the_page(self):
+        self.show("Dice.glb", "-o", "sides.html", "--sides", "back", "left", *QUICK)
+        said = self.words("sides.html")
+        self.assertEqual([word for word in said if word in ("Front", "Back", "Left", "Right")], ["Back", "Left"])
+
+    def test_something_plain_gets_a_close_look_only_when_somebody_asks(self):
+        self.assertIn("closest, because", self.show("Veil.glb", "-o", "veil.html", *QUICK))
+        self.show("Veil.glb", "Crate.glb", "-o", "close.html", "close.png", "--parts", "closest", *QUICK)
+        page = (self.work / "close.html").read_text(encoding="utf-8")
+        for name in "Veil", "Crate":
+            self.assertRegex(page, rf"{name}, [a-z]+( \d)? close up")
+        self.assertGreater(self.size("close.png")[1], 100)
+
+    def test_a_close_look_finds_the_fine_work_wherever_it_is(self):
+        self.show("Grounded.glb", "-o", "closest.png", "--parts", "closest", "--set", "closest.many=1", "--look", "white", *QUICK)
+        seen = self.seen("closest.png")
+        self.assertGreater(seen["red"][0], 0.05)  # which is under a hundredth of the whole side they're on
+        self.assertNotIn("green", seen)
 
     def blender(self, first, **env):
         """What has the command work with a Blender in which something else happens first."""

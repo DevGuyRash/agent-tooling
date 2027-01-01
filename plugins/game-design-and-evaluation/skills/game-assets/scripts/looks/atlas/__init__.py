@@ -13,7 +13,7 @@ LOOK = dict(
     },
     colours=dict(paper="#f6f1e1", land="#4b3a2c", route="#b8452c", town="#fffdf6", deep="#2f7f98", scale="#a9cfc4"),
     parts=("cover", "match", "scene", "around", "numbers"),
-    covers={"size": "cover", "layers": "around", "moved": "pairs"},  # the grid is in true metres and every island says how tall it is, and one of the small maps shows how deep it is
+    covers={"size": "cover", "ring": "around", "closest": "cover", "layers": "around", "moved": "pairs"},  # the grid is in true metres and every island says how tall it is, and one of the small maps shows how deep it is
 )
 
 from . import sheet  # noqa: E402, F401, its parts of the page

@@ -605,9 +605,9 @@ def run(work, args):
         lights[name] = light
     for i, model in enumerate(args.models):
         subject = scene.Subject(Path(model["file"]))
-        if stage := door.set_aside(model["file"]):
+        if not args.all and (stage := door.set_aside(model["file"])):
             subject.read()
-            report.append(f"{model['name'] or Path(model['file']).stem}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on")
+            report.append(f"{model['name'] or Path(model['file']).stem}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on. --all keeps it")
         if not i:
             found = [(*one, None) for one in places(seen, args.places_list, report, subject)] if args.places_list or not args.traces else []
             found += traced(seen, list(matched.read(args.traces)), report, subject) if args.traces else []

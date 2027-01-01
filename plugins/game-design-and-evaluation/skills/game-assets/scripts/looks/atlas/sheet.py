@@ -297,7 +297,7 @@ class Sheet(Box):
 
         def written(text, at, down):
             box = at - 6, down - 21, at + letters.width(text, page.style("body").face, 19, page.style("body").spread) + 6, down + 7
-            if box[2] < x + wide and not any(box[0] < a < box[2] and box[1] < b < box[3] for a, b in shore) and not any(box[0] < o[2] and box[2] > o[0] and box[1] < o[3] and box[3] > o[1] for o in title):
+            if box[2] < x + wide and not any(box[0] < a < box[2] and box[1] < b < box[3] for a, b in shore) and not any(box[0] < o[2] and box[2] > o[0] and box[1] < o[3] and box[3] > o[1] for o in (*title, *taken)):
                 page.words(text, at, down, "body", "type", size=19, z=0.6)
                 taken.append(box)
 

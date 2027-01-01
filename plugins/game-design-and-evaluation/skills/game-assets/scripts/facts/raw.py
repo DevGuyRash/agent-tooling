@@ -16,13 +16,15 @@ KIND = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f
 class File:
     """What a .glb or .gltf file says about itself, and the bytes it brings."""
 
-    def __init__(self, path):
+    def __init__(self, path, aside=()):
+        """aside: the nodes whose meshes aren't part of the model, by their numbers. Nothing here counts what only they show, but for the size of the file."""
         self.path, self.told, self._data = path, None, None
         with open(path, "rb") as file:
             self.bytes = os.fstat(file.fileno()).st_size
             if file.read(4) != b"glTF":
                 file.seek(0)
                 self.told = json.loads(file.read())
+                self._leave(aside)
                 return
             at = 12
             while at + 8 <= self.bytes:
@@ -33,6 +35,16 @@ class File:
                 elif kind == 0x004E4942 and self._data is None:
                     self._data = at + 8, size
                 at += 8 + size
+        self._leave(aside)
+
+    def _leave(self, aside):
+        shown = [(i, node["mesh"]) for i, node in enumerate(self.all("nodes")) if "mesh" in node]
+        kept = {mesh for i, mesh in shown if i not in aside}
+        for i, mesh in shown:
+            if i in aside:
+                del self.told["nodes"][i]["mesh"]
+                if mesh not in kept:
+                    self.told["meshes"][mesh]["primitives"] = []
 
     @cached_property
     def binary(self):

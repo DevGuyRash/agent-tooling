@@ -1,4 +1,5 @@
 """What hangs in the dark room: films on boxes full of light, with what a doctor wrote on them. Plain Python."""
+from itertools import chain, count
 import math
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from photo import Art, Shot, standing
 
 FRAME, ROOM = 20, 14  # how much light shows round the films on a box, and between two of them
 FILM, BURNT, LIGHT, WAX = "#04070b", "#cfe4ee", "#eef9fe", "#ff5a3c"
-SIZES = (0.03, 0.04), (0.06, 0.09), (0.09, 0.13), (0.13, 0.18), (0.18, 0.24), (0.24, 0.30), (0.35, 0.43), *((0.35 * 2**k, 0.43 * 2**k) for k in range(1, 12))  # films, in metres: real ones, and beyond
+SIZES = (0.03, 0.04), (0.06, 0.09), (0.09, 0.13), (0.13, 0.18), (0.18, 0.24), (0.24, 0.30), (0.35, 0.43)  # real films, in metres. Beyond those each is twice as long as the one before
 DARK = dict(sweep=[(0.0, FILM), (1.0, FILM)], lights=[])
 SHEET = dict(sweep=[(0.0, "#fdfdf8"), (1.0, "#f6f6ee")], lights=[])
 SIDE, OVER = 84, 54  # how much of the wall is left free beside a box, and over the next one
@@ -205,7 +206,7 @@ class Large(Box):
         self.far = standing(model.reach, FAR)
         self.bounds = left, foot, right, top = fills(model.outline, self.around, self.up, self.far)
         wide, tall = 1.14 * (right - left), 1.17 * (top - foot)
-        for across, over in SIZES:  # the smallest that will do
+        for across, over in chain(SIZES, ((SIZES[-1][0] * 2**k, SIZES[-1][1] * 2**k) for k in count(1))):  # the smallest that will do
             if wide > tall and math.ceil(wide / across) == 1 or math.ceil(wide / across) == 1 < math.ceil(tall / over):
                 across, over = over, across  # a single one can lie on its side
             self.columns, self.rows = math.ceil(wide / across), math.ceil(tall / over)

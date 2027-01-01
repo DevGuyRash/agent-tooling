@@ -95,7 +95,13 @@ class Model:
     def raw(self):
         if not self.gltf:
             raise Nothing("only a .glb or .gltf file says that")
-        return raw.File(self.path)
+        aside = self.subject.aside if "subject" in self.kept else ()
+        return raw.File(self.path, {ob.get(measure.NODE) for ob in aside})
+
+    @once
+    def stored(self):
+        """The game file with all that's in it, also what isn't part of the model."""
+        return raw.File(self.path) if self.kept.get("subject") and self.subject.aside else self.raw
 
     @once
     def subject(self):

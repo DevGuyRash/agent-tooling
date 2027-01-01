@@ -163,7 +163,7 @@ def telling(number):
 
 # Ready-made pages. Each names its parts, and whichever of them has nothing to show for these models is left out.
 PAGES = {
-    "page": ("cover", "match", "scene", "around", "layers", "size", "moves", "numbers"),
+    "page": ("cover", "match", "closest", "scene", "ring", "layers", "size", "moves", "numbers"),
     "cover": ("cover",),
     "short": ("cover", "numbers"),
     "sides": ("around", "layers"),
@@ -199,6 +199,11 @@ class Page:
         self.covers = {}  # the covers of the looks that draw whole pages their own way, as {a look: a picture}, where somebody tries every look
         self.paper = None  # the page it's laid out on, which boxes are measured with
         self.stage, self.lacking = "", []  # the stage that's being drawn, and those that have nothing to show, as (stage, why)
+
+    @property
+    def chosen(self):
+        """The parts that somebody named, by themselves or by an option that only they have."""
+        return {*self.parts, *(part for part, _ in self.settings), *["around"] * bool(self.sides), *["layers"] * bool(self.skins), *["moves"] * bool(self.clips)}
 
     def of(self, part):
         """The settings of a part, or of the whole "page", each as somebody wants it or else as it is by itself."""
@@ -306,7 +311,7 @@ def shared(names):
 
 EACH = "names", "words", "match", "by", "effort", "took", "note", "role", "up"  # what's said of a model, one for all or one for each
 USUAL = dict(parts=[], stages=[], skins=[], earlier=[], facts=[], settings=[], look=looks.AUTO, letters="", title="", sides=[], clips=[], near=[], columns=None, numbers=[], target="pc", units="metric",
-             quality="good", engine="auto", seed=0, eyes="", wide=None, tall=None, worlds=[], light="", hidden=True, seconds=None, fps=24, shape=None, view=None, match_view=None,
+             quality="good", engine="auto", seed=0, eyes="", wide=None, tall=None, worlds=[], light="", hidden=True, ground=False, seconds=None, fps=24, shape=None, view=None, match_view=None,
              **{name: [] for name in EACH})
 WIDE = 1600  # units across a page
 WINDOWS = (WIDE, 0.5), (760, 1.7)  # in a browser it's laid out for a computer and for a phone held upright: units across, and how tall the window is, as a share of its width

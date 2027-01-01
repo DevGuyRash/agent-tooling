@@ -17,7 +17,7 @@ LOOK = dict(
     },
     colours={},
     parts=("cover", "match", "scene", "table", "paints", "numbers"),
-    covers={"around": "table", "layers": "table", "paints": "table", "moved": "pairs"},  # the instructions turn it by a quarter at every step and show what it's built of, and the jars stand beside them
+    covers={"around": "table", "ring": "table", "closest": "table", "layers": "table", "paints": "table", "moved": "pairs"},  # the instructions turn it by a quarter at every step and show what it's built of, and the jars stand beside them
 )
 
 from . import boxed  # noqa: E402, F401, its parts of the page

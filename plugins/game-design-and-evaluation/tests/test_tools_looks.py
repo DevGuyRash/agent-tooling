@@ -238,7 +238,7 @@ class Pages(unittest.TestCase):
                             self.assertIn(said, words)
 
     def test_a_page_about_one_model_tells_each_thing_once_and_what_somebody_names_in_any_case(self):
-        for look, gone in ("atlas", {"size", "layers"}), ("comic", {"size"}), ("kit", {"around", "layers", "paints"}), ("radiograph", {"size", "layers"}):
+        for look, gone in ("atlas", {"size", "layers"}), ("comic", {"size"}), ("kit", {"ring", "around", "layers", "paints"}), ("radiograph", {"size", "layers"}):
             for parts, there in ([], set()), (sorted(gone), gone):
                 ask = asking.Page([made.model("Horse", made.SHAPES["Horse"])], look=look, parts=parts)
                 ask.settle()
@@ -251,7 +251,7 @@ class Pages(unittest.TestCase):
                 self.assertEqual(("moved" in names) + bool(names & {"pairs", "crowd"} - ({"crowd"} if look != "comic" else set())), told, (look, names))
         ask = asking.Page([made.model("Mug", made.SHAPES["Mug"], pieces=1)], look="kit")  # nothing to put together, so nothing on the table shows its sides
         ask.settle()
-        self.assertLess({"around", "layers", "paints"}, {part.name for part, _ in laying.parts(ask)})
+        self.assertLess({"ring", "layers", "paints"}, {part.name for part, _ in laying.parts(ask)})
 
     def test_somebody_who_names_sides_gets_those(self):
         for look in "atlas", "comic", "radiograph":

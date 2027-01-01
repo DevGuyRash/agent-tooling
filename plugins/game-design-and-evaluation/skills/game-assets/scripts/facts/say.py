@@ -32,6 +32,8 @@ def length(metres, imperial=False):
         return f"{inches / 12:,.0f} ft"
     if metres < 1e-6:
         return "<0.001 mm" if metres else "0 m"
+    if metres >= 1e5:
+        return f"{metres / 1e3:,.0f} km"
     if metres >= 100:
         return f"{metres:,.0f} m"
     if metres >= 1:

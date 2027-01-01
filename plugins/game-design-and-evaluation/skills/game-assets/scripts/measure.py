@@ -34,6 +34,7 @@ def unit():
 
 
 SOLID = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+NODE = "look node"  # which node of a game file an object with a surface was made of
 OWN = "look name"  # what a file itself calls something, what Blender called it when it was opened, and which one of the file it is: see scene.Keep
 
 

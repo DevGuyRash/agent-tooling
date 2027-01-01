@@ -11,7 +11,7 @@ LOOK = dict(
     },
     colours=dict(black="#17121c", caption="#ffe27a", balloon="#fffdf4"),
     parts=("cover", "match", "scene", "around", "moves", "layers", "size", "numbers"),
-    covers={"moved": "crowd"},  # under each pair on its seesaw stands what became of it
+    covers={"ring": "around", "closest": "around", "moved": "crowd"},  # under each pair on its seesaw stands what became of it
 )
 
 from . import panels  # noqa: E402, F401, its parts of the page
