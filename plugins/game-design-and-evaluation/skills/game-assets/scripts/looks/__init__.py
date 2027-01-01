@@ -139,6 +139,12 @@ def lights(under, lit=None):
 
 def brightest(layers):
     """The brightest colour on a ground that's three times as tall as it's wide."""
+    return _brightest(tuple(map(tuple, layers["sweep"])), tuple(map(tuple, layers["lights"])))
+
+
+@lru_cache(maxsize=128)  # a wall uses the same grounds over and over
+def _brightest(sweep, lights):
+    layers = dict(sweep=sweep, lights=lights)
     return max((at(layers, i / 12, j / 12, 1, 3) for i in range(13) for j in range(37)), key=colour.light)
 
 
