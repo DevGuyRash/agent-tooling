@@ -584,8 +584,10 @@ def _spread(piece, count, rng):
     paint[""] = paint.get(piece["first"], np.ones((count, 4)))
     slot = piece["slot"][pick]
     made = dict(colours=np.zeros((count, 3)), **{key: np.zeros(count) for key in ("metal", "rough", "clear", "glow", "single", "drawn", "solid")})
-    for i in np.unique(slot):
-        here = slot == i
+    # Group the samples once, in their original order within each material.
+    order = np.argsort(slot, kind="stable")
+    for here in np.split(order, np.flatnonzero(np.diff(slot[order])) + 1):
+        i = slot[here[0]]
         for key, value in piece["coats"][i](uv[here], {name: values[here] for name, values in paint.items()}).items():
             made[key][here] = value
     made["single"] = made["single"] > 0.5

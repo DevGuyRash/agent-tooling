@@ -88,6 +88,9 @@ class Programme(unittest.TestCase):
 
 
 class Pictures(unittest.TestCase):
+    def test_each_sample_keeps_the_colour_of_its_face(self):
+        self.assertLess(ask("painted_sides"), 1e-9)
+
     def test_everything_is_in_the_picture_and_fills_it(self):
         for shape, (left, right, foot, top, nearest) in ask("held").items():
             with self.subTest(shape=shape):
