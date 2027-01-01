@@ -18,6 +18,7 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
     python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
+    python3 scripts/beside.py measured.json old.glb new.glb --near hub          one place in every picture from sight.py, each version underneath
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
     python3 scripts/cuts.py old.glb new.glb                                  the largest sampled gap in section and maps of each step
     python3 scripts/cuts.py a.glb b.glb c.glb --above .1                     where each step differs by over 0.1 mm and how much surface that covers
@@ -42,6 +43,17 @@ For each successive pair, the command samples vertices, triangle centres and poi
 Front, right and top views trace all the cuts over the last model. The arrows show which way is right and up on the section. A dot means that direction points almost straight toward or away from you. The gold ring marks the measured gap or the centre of the ruler. Below the section, each pair of neighbours has its own maps on that same model. They share a colour scale in mm. Each dot shows the largest sampled gap nearby along the line of sight, even behind or inside the model. A larger gap can hide a smaller one.
 
 `--above .1` counts gaps over 0.1 mm on the maps and in the areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place. This can join close edits or split distant surfaces. The sheet numbers up to five places by peak gap when there are several. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
+
+## One place in several pictures
+
+    python3 scripts/beside.py measured.json Before=old.glb After=new.glb --near hub,.15
+    python3 scripts/beside.py measured.json car.blend --places details.txt --edges -o rims.png
+
+The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` shows 15 cm either side of the point in every view that frames it. A name can also be a part, material or weighted group in the first model. The versions share coordinates in metres. The camera stays put even when the object moves. A point behind another surface shows what covers it.
+
+A places file holds one request per line, for example `hub,.15`, `0,-2,.7,.2` for X,Y,Z and radius, or `side,420,80,160,120,4` for a box in one view at four times the size. Box pixels count from that view’s top left, even on a larger sheet. The same box works with `--box`. `--contrast` stretches tones separately. `--light side=-1,2,1` puts the sun to the left, above and towards the viewer in that picture.
+
+Cyan in `--edges` traces the model outline over the picture. Pink shows strong changes in model shading, including paint and shadows, which stay out of the measurements. Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges. Millimetres assume the selected depth and the scale from `sight.py`. A pixel box gives pixels alone. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
 
 ## Blender
 

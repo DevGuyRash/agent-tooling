@@ -394,6 +394,65 @@ def put_beside(work):
     (work / "Kept.json").write_text(json.dumps(dict(made_from=dict(model="Sculpt.blend"), master=dict(triangles=1200), game_triangles=12, difference_percent=2.0, worst_percent=30, faults=[])), encoding="utf-8")
 
 
+class Beside(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        # 100 and 50 pixels per metre. The pictures occupy different places on the same sheet.
+        card = (180, 35, 30)
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), (90, 50, 80, 70, card), (305, 60, 40, 35, card)))
+        view = dict(art="card.png", crop=[20, 0, 200, 160], rotation=[[1, 0, 0], [0, 0, -1], [0, 1, 0]], shift=[0, 0, 2], focal_px=200)
+        far = dict(view, crop=[220, 0, 200, 160], shift=[0, -.1, 4])
+        measured = dict(views=dict(front=view, far=far), points=dict(side=[.5, 0, .1]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        (self.work / "second.obj").write_text("v -.3 -.4 0\nv .5 -.4 0\nv .5 .3 0\nv -.3 .3 0\nf 1 2 3 4\n", encoding="utf-8")
+
+    def see(self, *args, ok=True):
+        done = subprocess.run([sys.executable, KIT / "beside.py", "card.json", *args], cwd=self.work, text=True, capture_output=True, timeout=300)
+        self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def test_one_place_two_distances_and_a_known_offset(self):
+        made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--edges")
+        self.assertIn("(134, 54)", told)
+        self.assertIn("(117, 62)", told)
+        for expected, actual in zip((5, 2.5, 0, 0), re.findall(r"Median ([0-9.]+)", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=.15)
+        self.assertEqual(told.count("Median"), 4)
+        for expected, actual in zip((50, 50, 0, 0), re.findall(r"~([0-9.]+) /", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=2)
+        self.assertEqual(told.count(" mm\n"), 4)
+        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", self.work / "beside.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        bands = [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith("EDGES ")]
+        self.assertEqual(len(bands), 2, bands)
+        # 50 mm out of 320 mm occupies 80 of the 512 pixels in both columns.
+        for x in (272, 800):
+            self.assertTrue(any(abs(at-x-80) <= 2 for at in bands[0]), bands)
+            self.assertTrue(any(abs(at-x) <= 2 for at in bands[1]), bands)
+
+    def test_repeat_boxes_and_keep_originals(self):
+        (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
+        told = self.see("second.obj", "--places", "places.txt", "--contrast", "--light", "front=-1,2,1", "--cpu")
+        self.assertIn("CPU", told)
+        self.assertIn("p95 0.", told)
+        self.assertNotIn("mm/px", told)
+        out = self.work / "beside.png"
+        before = out.read_bytes()
+        self.assertIn("inside front", self.see("second.obj", "--box", "front,180,0,50,60", ok=False))
+        self.assertEqual(out.read_bytes(), before)
+        self.assertIn("stays", self.see("second.obj", "-o", "card.png", ok=False))
+        # A picture with no single background colour on its rim cannot support the same measurement.
+        (self.work / "card.png").write_bytes(png(440, 180, (180, 35, 30), (120, 0, 100, 180, (40, 90, 190))))
+        told = self.see("second.obj", "--box", "front,102,2,80,72,4")
+        self.assertIn("No plain background", told)
+        self.assertNotIn("Median", told)
+        self.assertNotEqual(out.read_bytes(), before)
+
+
 class Facts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

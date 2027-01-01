@@ -1,0 +1,280 @@
+"""Fixed, off-centre photographs and their outline distances. Inside Blender for beside.py."""
+
+import json
+import math
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+import bpy
+from mathutils import Vector, kdtree
+import numpy as np
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gde import look
+import looks
+from measure import Problem, unit
+from paper import Page, Words, paint
+from photo.taking import Room
+import picture
+import scene
+from studio import region
+import views
+
+
+def places(seen, specs, report, subject):
+    """Resolve once, with the first version open. All rectangles are local to a sight view."""
+    if not specs:
+        for name, v in seen.items():
+            yield name, "Whole", (0, 0, v.width, v.height), None, None
+    for spec in specs:
+        fields = spec.split(",")
+        name = fields[0]
+        if len(fields) > 6 or not spec:
+            raise ValueError(f"expected a place or VIEW,X,Y,W,H[,ZOOM], got {spec!r}")
+        if len(fields) in (5, 6):
+            if name not in seen:
+                raise ValueError(f"unknown view {name}, choose from {', '.join(seen)}")
+            yield name, "Detail", tuple(map(int, fields[1:5])), float(fields[5]) if len(fields) == 6 else None, None
+            continue
+        size = subject.size * 0.06
+        if len(fields) in (3, 4):
+            center = np.array(fields[:3], float)
+        elif name in seen.points:
+            center = seen.points[name]
+        else:
+            try:
+                center, size = region(subject.parts, name, subject.size)
+            except Problem as error:
+                raise ValueError(f"{error}. Also accepts X,Y,Z or a sight point: {', '.join(seen.points)}") from None
+        if len(fields) in (2, 4):
+            size = float(fields[-1])
+        if not np.isfinite(center).all() or not 0 < size < math.inf:
+            raise ValueError("give finite coordinates and a positive radius in metres")
+        found = False
+        for key, v in seen.items():
+            step = v.size(1, center)
+            x, y = v.project(center)[0]
+            if step <= 0 or not (0 <= x < v.width and 0 <= y < v.height):
+                report.append(f"{key}: {spec} outside the picture")
+                continue
+            side = max(1, round(size * 2 / step))
+            w, h = min(side, v.width), min(side, v.height)
+            left = min(max(0, round(x - w / 2)), v.width - w)
+            top = min(max(0, round(y - h / 2)), v.height - h)
+            yield key, spec, (left, top, w, h), None, step * 1000
+            found = True
+        if not found:
+            raise ValueError(f"{spec} is outside every picture")
+
+
+def rim(mask):
+    """Inside pixels along an actual transition. The cut itself is never an edge."""
+    return mask & picture.spread(~mask, 1)
+
+
+def gaps(a, b, step):
+    def toward(one, other):
+        tree = kdtree.KDTree(len(other))
+        for i, point in enumerate(other):
+            tree.insert(point, i)
+        tree.balance()
+        return [tree.find(p)[2] for p in one]
+
+    if not a.any() or not b.any():
+        return None
+    x, y = ([(i, j, 0) for i, j in np.argwhere(mask) * step] for mask in (a, b))
+    return np.percentile(toward(x, y) + toward(y, x), [50, 95])
+
+
+class Detail:
+    def __init__(self, work, index, view, name, label, box, zoom, mm, args):
+        self.view, self.name, self.mm = view, name, mm
+        self.title = f"{name}   /   {label}"
+        self.box = x, y, w, h = box
+        if min(x, y) < 0 or min(w, h) <= 0 or x + w > view.width or y + h > view.height:
+            raise ValueError(f"{box} must be inside {name} ({view.width} x {view.height})")
+        scale = zoom if zoom is not None else 512 / max(w, h)
+        self.width, self.height = round(w * scale), round(h * scale)
+        if min(self.width, self.height) < 4 or max(self.width, self.height) > 4096:
+            raise ValueError("choose a box and zoom giving 4 to 4096 pixels on either side")
+        self.info = f"({x}, {y})  ·  {w} × {h} px  ·  {scale:.3g}×"
+        if mm:
+            self.info += f"  ·  ~{mm:.3g} mm/px"
+        self.rows, self.work, self.index = [], work, index
+        left, top, width, height = view.crop
+        art = picture.load(view.art)[top : top + height, left : left + width]
+        if min(left, top) < 0 or art.shape[:2] != (height, width):
+            raise ValueError(f"{name}: sight's crop doesn't fit {view.art}")
+        alpha = art[..., 3]
+        if alpha.min() < 0.5:
+            mask, method = alpha >= 0.5, "alpha"
+        else:
+            background = picture.paper(art[..., :3], gaps=True)
+            mask, method = ~background, "plain rim estimate" if background.any() else "no plain background"
+        crop = np.s_[y : y + h, x : x + w]
+        tile = art[crop].copy()
+        tile[..., :3] = tile[..., :3] * tile[..., 3:] + 1 - tile[..., 3:]
+        tile[..., 3] = mask[crop]
+        rows = paint.squeezed(tile, self.height, 0, h)
+        tile = paint.squeezed(rows.swapaxes(0, 1), self.width, 0, w).swapaxes(0, 1).clip(0, 1)
+        self.reference = work / f"ref{index}.npy"
+        np.save(self.reference, rim(tile[..., 3] >= 0.5))
+        self.add(tile[..., :3], self.title, self.info, args.contrast, tile[..., 3] >= 0.5)
+        self.method = method
+
+    def add(self, rgb, title, note, contrast, subject):
+        if contrast:
+            low, high = np.percentile(rgb[subject] if subject.any() else rgb, [1, 99])
+            # Limit the gain on nearly flat surfaces, where the last few levels are grain.
+            rgb = np.clip((rgb - (low + high) / 2) / max(high - low, 0.25) + 0.5, 0, 1)
+        path = self.work / f"{self.index}-{len(self.rows)}.png"
+        look.save(path, rgb)
+        self.rows.append((path, title, note))
+
+    def shoot(self, room, sun, light, label, args, report):
+        v, (x, y, w, h) = self.view, self.box
+        eye = v.camera()
+        lens = eye.data
+        eye.location /= unit()
+        lens.clip_end /= unit()
+        # A window into the original film. Turning the camera to centre a detail would change perspective.
+        focal = v.focal / w
+        lens.sensor_width = min(36, 5000 / focal)
+        lens.lens = focal * lens.sensor_width
+        if not math.isclose(lens.lens / lens.sensor_width, focal, rel_tol=1e-5):
+            raise ValueError(f"{self.name}: lens outside Blender's range, try a wider box")
+        shift = (x + w / 2 - v.center[0]) / w, (v.center[1] - y - h / 2) / w
+        lens.shift_x, lens.shift_y = shift
+        lens.clip_start = max(0.000001, min(0.01, np.linalg.norm(v.shift) * 0.0001) / unit())
+        if not np.allclose([lens.shift_x, lens.shift_y], shift):
+            raise ValueError(f"{self.name}: shift outside Blender's range, try a wider box")
+        ratio = self.width * h / (self.height * w)
+        room.scene.render.pixel_aspect_x = max(1, 1 / ratio)
+        room.scene.render.pixel_aspect_y = max(1, ratio)
+        sun.rotation_euler = (eye.matrix_world.to_3x3() @ Vector(light)).to_track_quat("Z", "Y").to_euler()
+        path = self.work / "take.png"
+        if path.exists():
+            path.unlink()
+        room.draw(path, self.width, self.height, 16)
+        model = picture.load(path)
+        alpha = model[..., 3:]
+        if room.engine == "gpu" and alpha.any() and not model[..., :3].any():
+            report.append(f"{self.title} / {label}: black render checked again on the CPU")
+        edge = rim(alpha[..., 0] >= 0.5)
+        gap = gaps(np.load(self.reference), edge, (h / self.height, w / self.width))
+        note = "No plain background in the reference" if self.method == "no plain background" else "No pair of outlines in this crop"
+        if gap is not None:
+            median, far = gap
+            note = f"Median {median:.2f} · p95 {far:.2f} px"
+            if self.mm:
+                note += f"  ·  ~{median*self.mm:.3g} / {far*self.mm:.3g} mm"
+        report.append(f"{self.title} {self.box} / {label}: {note}")
+        if args.edges:
+            rgb = picture.artwork(self.rows[0][0])
+            # Strong changes of shade show details even inside a solid crop. Only the silhouette enters the measurement.
+            lightness = model[..., :3] @ np.float32([0.21, 0.72, 0.07])
+            dy, dx = np.gradient(picture.blur(lightness, 1))
+            strength = np.hypot(dx, dy)
+            inside = np.zeros_like(edge)
+            for axis, along in enumerate((abs(dy) >= abs(dx), abs(dx) > abs(dy))):
+                inside |= along & (strength > np.roll(strength, 1, axis)) & (strength >= np.roll(strength, -1, axis))
+            inside &= (strength > 0.035) & (alpha[..., 0] >= 0.5)
+            rgb[inside] = (0.96, 0.24, 0.58)
+            rgb[picture.spread(edge, 2)] = (0.02, 0.1, 0.15)
+            rgb[picture.spread(edge, 1)] = (0, 0.95, 1)
+        else:
+            rgb = model[..., :3] * alpha + 1 - alpha
+        self.add(rgb, label, note, args.contrast and not args.edges, alpha[..., 0] >= 0.5)
+        bpy.data.objects.remove(eye, do_unlink=True)
+
+
+def sheet(details, path):
+    gap, across = 16, min(3, len(details))
+    wide = max(460, max(d.width for d in details))
+    page = Page((wide + gap) * across + gap, looks.plain("#15212e", "bold"))
+    y = gap
+    for start in range(0, len(details), across):
+        group = details[start : start + across]
+        for row in range(len(group[0].rows)):
+            for i, d in enumerate(group):
+                image, title, note = d.rows[row]
+                x = gap + i * (wide + gap)
+                Words(title, colour="#66e0e5" if not row else "#ffffff", size=24, most=1).put(page, x, y, wide)
+                Words(note, colour="#c2d0dc", size=18, most=1).put(page, x, y + 33, wide)
+                page.picture(image, x + (wide - d.width) // 2, y + 64, d.width, d.height)
+            y += max(d.height for d in group) + 64 + gap
+        y += gap
+    page.panel(0, 0, page.wide, y, "#15212e", z=-1)
+    paint.paint(page.marks, page.wide, y, 1, path)
+
+
+def run(work, args):
+    seen = views.load(args.measured)
+    report = ["Outline gaps within each crop in source pixels. Approximate mm at the selected depth."]
+    for v in seen.values():
+        art = Path(v.art)
+        if not art.is_absolute():
+            art = Path(args.measured).parent / art
+        if not art.exists():
+            art = Path(args.measured).parent / art.name
+        v.art = str(art)
+        if Path(args.out).exists() and art.samefile(args.out):
+            raise ValueError(f"{art} is a reference and stays as it is")
+    lights = {}
+    for item in args.light:
+        name, _, direction = item.partition("=")
+        light = tuple(map(float, direction.split(",")))
+        if name not in seen or len(light) != 3 or not 0 < math.hypot(*light) < math.inf:
+            raise ValueError(f"give VIEW=RIGHT,UP,OUT with a nonzero direction for {', '.join(seen)}")
+        lights[name] = light
+    for i, model in enumerate(args.models):
+        subject = scene.Subject(Path(model["file"]))
+        if not i:
+            details = [Detail(work, j, seen[key], key, *rest, args) for j, (key, *rest) in enumerate(places(seen, args.places_list, report, subject))]
+            if not details:
+                raise ValueError("no views in this file")
+            report.extend(f"{d.title}: {d.info} ({d.method})" for d in details)
+            if any(d.width < d.box[2] or d.height < d.box[3] for d in details):
+                report.append("Gaps measured on reduced tiles. One tile pixel spans 1 / zoom source pixels.")
+            if any(d.method == "plain rim estimate" for d in details):
+                report.append("A plain rim estimates the background. Shadows and similar colours can change the outline.")
+        del subject
+        if args.engine == "auto":
+            (work / "gpu").touch()
+        room = Room(None, engine=args.engine)
+        look._world((0.38, 0.38, 0.38))
+        sun = bpy.data.objects.new("Key", bpy.data.lights.new("Key", "SUN"))
+        room.scene.collection.objects.link(sun)
+        sun.data.energy, sun.data.angle = 3, 0.2
+        label = model["name"] or Path(model["file"]).stem
+        for detail in details:
+            detail.shoot(room, sun, lights.get(detail.name, (-1, 1, 1)), label, args, report)
+        (work / "gpu").unlink(missing_ok=True)
+        report.extend(room.notes)
+        device = "GPU (EEVEE)" if room.engine == "quick" else "CPU"
+        if room.engine == "gpu" and room.scene.cycles.device == "GPU":
+            prefs = bpy.context.preferences.addons["cycles"].preferences
+            cards = [d.name for d in prefs.devices if d.use and d.type == prefs.compute_device_type]
+            if not cards:
+                raise RuntimeError("no active Cycles card")
+            device = f"GPU {prefs.compute_device_type} {', '.join(cards)}"
+        report.append(f"{label}: {device}")
+    sheet(details, work / "sheet.png")
+    return "\n".join(report) + "\n"
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[-1])
+    try:
+        result = run(folder, SimpleNamespace(**json.loads((folder / "request.json").read_text(encoding="utf-8"))))
+    except RuntimeError as error:
+        if (folder / "gpu").exists():
+            raise  # look.run_blender retries a failed graphics context in a fresh process
+        result = f"error: {error}"
+    except (OSError, Problem) as error:
+        result = f"error: {error}"
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as error:
+        result = f"error: check the sight.py measurements and places: {error}"
+    (folder / "report.txt").write_text(result, encoding="utf-8")

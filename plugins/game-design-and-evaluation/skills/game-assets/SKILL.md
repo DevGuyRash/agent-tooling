@@ -16,6 +16,7 @@ They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`
     python3 scripts/look.py thing.blend                                the whole from every side, and faults that a picture hides
     python3 scripts/look.py thing.blend --part jaw -o jaw              one part alone, in its place and at its seams
     python3 scripts/look.py thing.blend --view camera --beside a.png   the model laid over a picture
+    python3 scripts/beside.py measured.json old.glb new.glb --near hub   one place in every picture from sight.py, each version underneath
     python3 scripts/show.py Before=old.glb After=new.glb --near hand   two versions from the same places, whole and close up
     python3 scripts/cuts.py old.glb new.glb                           where the cut runs, gaps across each version and the area they cover
     python3 scripts/show.py thing.glb -o thing.png                     the page to show people

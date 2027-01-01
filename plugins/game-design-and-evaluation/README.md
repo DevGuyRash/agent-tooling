@@ -26,6 +26,7 @@ Anywhere a command takes a model, you can name a trusted Python script that buil
 | [show.py](skills/game-assets/scripts/show.py) | Makes the page you'd show people, as a picture or for a browser, and the finished picture by itself, for one model or any number side by side |
 | [facts](skills/game-assets/scripts/facts) | Says what can be known about a model at every stage of making it, or about any number of them side by side |
 | [sight.py](skills/game-assets/scripts/sight.py) | Finds where a picture was taken from and reads real positions off it |
+| [beside.py](skills/game-assets/scripts/beside.py) | Shows the same detail in every picture measured by `sight.py`, each version underneath, with outline distances |
 | [move.py](skills/game-assets/scripts/move.py) | Turns pivots, poses and contacts into finished movement |
 | [game.py](skills/game-assets/scripts/game.py) | Makes a light file for a game from the heavy original, and takes paint from a picture. `--by` and `--licence` write into it who made it and what it may be used for |
 | [film.py](skills/game-assets/scripts/film.py) | Films a scene or a movement, in pixel art too |
