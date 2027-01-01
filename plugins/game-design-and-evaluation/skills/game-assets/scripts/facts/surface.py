@@ -50,7 +50,7 @@ def twins(m):
 @fact("material", "Materials nobody wears", "materials in the file that no face of it uses", "count", "counted", better="less")
 def materials_nobody_wears(m):
     if m.gltf:
-        worn = {piece.get("material") for piece in m.raw.pieces()}
+        worn = {piece.get("material") for piece in m.stored.pieces()}
         names = [material.get("name") or f"material {i}" for i, material in enumerate(m.raw.all("materials")) if i not in worn]
     else:
         import bpy

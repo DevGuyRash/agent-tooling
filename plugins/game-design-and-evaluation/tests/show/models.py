@@ -105,6 +105,44 @@ for hue, size, low in ("blue", (4, 4, 0.1), 0.2), ("blue", (1.2, 0.04, 0.1), 0.1
     bpy.context.object.data.materials.append(paint(hue))
 save("Tray")
 
+# A plain block on a ground forty metres wide and ten centimetres thick, in a file that holds both, with nine knobs close together high up on its back.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -0.05))
+bpy.context.object.name, bpy.context.object.scale = "Ground", (40, 40, 0.1)
+bpy.context.object.data.materials.append(paint("green"))
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+bpy.context.object.data.materials.append(paint("blue"))
+for i in range(9):
+    bpy.ops.mesh.primitive_cube_add(size=0.05, location=(0.2 + 0.08 * (i % 3), 0.5, 0.7 + 0.08 * (i // 3)))
+    bpy.context.object.data.materials.append(paint("red"))
+save("Grounded")
+
+# A switch on a wall: the wall is far larger and as thin as a floor, but it stands.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1))
+bpy.context.object.name, bpy.context.object.scale = "Wall", (4, 0.02, 2)
+bpy.context.object.data.materials.append(paint("blue"))
+bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0.3, -0.1, 1))
+bpy.context.object.name = "Switch"
+bpy.context.object.data.materials.append(paint("red"))
+save("Switch")
+
+# Two flat wings on a small body, which lie as high as its middle and not under it.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0, 0, 0.1))
+bpy.context.object.data.materials.append(paint("red"))
+for side in -1, 1:
+    bpy.ops.mesh.primitive_plane_add(size=2, location=(1.1 * side, 0, 0.1))
+    bpy.context.object.data.materials.append(paint("blue"))
+save("Moth")
+
+# A cube that hides only a quarter of what's behind it.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))
+bpy.context.object.data.materials.append(paint("blue"))
+bpy.context.object.active_material.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.25
+save("Veil")
+
 # One in a kind of file that says nothing of what it's made of.
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))

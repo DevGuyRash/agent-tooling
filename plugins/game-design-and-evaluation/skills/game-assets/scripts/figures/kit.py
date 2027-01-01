@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 from paper import Box, Drawing, Gap, Grid, Pad, Picture, Row, Stack, Words  # noqa: F401, the parts take them from here
 from paper import type as letters
-from photo import Shot, bounds, standing
+from photo import Shot, bounds, landed, outer, standing
 from photo import shade as shade_of
 from rigs import SIDES  # noqa: F401, where the camera stands for each side, as degrees round from the front and up from the floor
 
@@ -185,3 +185,22 @@ def spread_over(along, many, closes):
         part = (goal - along[k]) / max(along[k + 1] - along[k], 1e-9)
         out.append(min(1.0, (k + min(max(part, 0), 1)) / steps))
     return out
+
+
+THIN, EMPTY, CELLS = 0.01, 0.02, 40  # how thick a thing is at least as a share of how long it is, and how much of so many cells along each side of its picture it fills at least
+
+
+def lost(ask, models, part):
+    """Why a part of a page would show next to nothing of these models, if that's so and nobody asked for that part. Whoever draws it reads photo.stages:body."""
+    if part in ask.chosen:
+        return ""
+    why = ""
+    for model in models:
+        left, foot, right, top = bounds(model.outline, *HERO)
+        long, shape = max(right - left, top - foot), outer(landed(model.outline, *HERO))
+        area = abs(sum(a * d - b * c for (a, b), (c, d) in zip(shape, shape[1:] + shape[:1]))) / 2
+        filled = {(int((x - left) / long * CELLS), int((y - foot) / long * CELLS)) for x, y in landed(model.told["body"], *HERO)}
+        if area >= THIN * long**2 and len(filled) >= EMPTY * CELLS**2:
+            return ""
+        why = "it's too thin to be made out there" if area < THIN * long**2 else "its parts lie so far apart that they can't be made out there"
+    return why

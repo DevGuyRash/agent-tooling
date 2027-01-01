@@ -421,7 +421,7 @@ class Again(unittest.TestCase):
             leave = staticmethod(lambda: None)
 
         works = work.Works.__new__(work.Works)
-        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), noted=set(), can=None, over=False, **more)
+        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, ground=False, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), noted=set(), can=None, over=False, **more)
         works.hand = lambda: works.hands.append(Blender()) or works.hands[-1]
         return works
 
@@ -631,6 +631,10 @@ class Pages(unittest.TestCase):
                     ask = asking.Page([invented.model(i) for i in some], wide=wide, named=False, words=self.REQUEST)
                     ask.window = window
                     ask.settle()
+                    works = invented.Works(ask.models)
+                    for part, models in laying.parts(ask):  # what's asked of Blender before a page is laid out
+                        if part.first:
+                            part.first(ask, models, works, dict.fromkeys(works.models, ""))
                     self.assertEqual(laid.faults(laying.lay(ask)), ([], []))
 
 
@@ -684,15 +688,15 @@ class Told(unittest.TestCase):
         """What a look of its own tells already stays away, unless that has nothing to show, or somebody asks for the other by name."""
         there = lambda ask, models: ""
         drawn = lambda name, needs=there: every("")["around"]._replace(name=name, needs=needs, look="mine")
-        with mock.patch.dict(looks.LOOKS, mine=dict(ground="#101010", type="#ffffff", parts=("cover", "turned"), covers={"around": "turned", "layers": "peeled"})):
+        with mock.patch.dict(looks.LOOKS, mine=dict(ground="#101010", type="#ffffff", parts=("cover", "turned"), covers={"ring": "turned", "around": "turned", "layers": "peeled"})):
             looks.known.cache_clear()
             self.addCleanup(looks.known.cache_clear)
-            for needs, parts, shown in ((there, [], {"turned", "layers"}), (lambda ask, models: "it has no sides", [], {"around", "layers"}), (there, ["page", "around"], {"turned", "around", "layers"})):
+            for needs, parts, shown in ((there, [], {"turned", "layers"}), (lambda ask, models: "it has no sides", [], {"ring", "layers"}), (there, ["page", "around"], {"turned", "around", "layers"})):
                 with mock.patch.object(laying, "every", lambda look, needs=needs: {**every(look), "turned": drawn("turned", needs)}):
-                    names = {part.name for part, _ in laying.parts(asking.Page([asking.Model("/nowhere/a.obj")], look="mine", parts=parts))}
-                self.assertEqual(names & {"turned", "around", "layers"}, shown)
+                    names = {part.name for part, _ in laying.parts(asking.Page([invented.model(0)], look="mine", parts=parts))}
+                self.assertEqual(names & {"turned", "ring", "around", "layers"}, shown)
             with mock.patch.object(laying, "every", lambda look: {**every(look), "turned": drawn("turned")}):
-                ask = asking.Page([asking.Model("/nowhere/a.obj")], look="mine", sides=["left"])  # an option of a part names it as well
+                ask = asking.Page([invented.model(0)], look="mine", sides=["left"])  # an option of a part names it as well
                 self.assertLessEqual({"turned", "around"}, {part.name for part, _ in laying.parts(ask)})
 
 

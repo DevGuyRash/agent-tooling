@@ -176,7 +176,10 @@ def look(ground, type, letters="serif", lit=None, colours=None):
     kind = make(0.46, max(accent[1], 0.09), accent[2]) if dark else make(0.82, min(max(accent[1], 0.09), 0.14), accent[2])
     flat = dict(sweep=[(0.0, under), (1.0, under)], lights=[])
     sheet = Wears(flat, inks(under, kind), styles)
-    return Wears(lights(ground, lit), {**inks(ground, type), **(colours or {})}, styles, {"numbers": sheet})
+    # And one that's darker than either, for pictures that are to stand out of the dark.
+    low = make(min(0.17, l * 0.55), min(0.05, c * 0.6), h)
+    dim = Wears(lights(low, [(0.5, 0.45, 0.62, 0.62, make(0.36, min(0.11, c + 0.03), h), 0.9)]), inks(low, make(0.84, min(max(accent[1], 0.09), 0.14), accent[2])), styles)
+    return Wears(lights(ground, lit), {**inks(ground, type), **(colours or {})}, styles, {"numbers": sheet, "deep": dim})
 
 
 def named(name, letters=None):

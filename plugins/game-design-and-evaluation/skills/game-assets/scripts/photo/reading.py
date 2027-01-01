@@ -28,12 +28,16 @@ POSES = 24  # how many moments of a movement are looked at
 
 
 class Opened:
-    """A model as it stands in its file, without the backdrop a Blender scene was photographed on."""
+    """A model as it stands in its file, without the ground or the backdrop it was photographed on."""
 
     def __init__(self, path):
         self.path = Path(path)
         self.subject = scene.Subject(self.path, reopen=True)  # check and measure what the other workers will open
-        if door.set_aside(self.path):
+        known = [ob for ob in bpy.data.objects if ob.type in measure.SOLID and ob.get("stage") is True and not door.KEEPS]  # a studio that says so itself
+        self.subject.aside = door.set_aside(self.path)
+        self.guessed = [ob.name for ob in self.subject.aside]
+        self.aside = [ob.name for ob in known] + self.guessed
+        if self.guessed:
             self.subject.read()
         self.clips = self.subject.clips
         low, high = self.subject.low, self.subject.high
@@ -187,6 +191,8 @@ def read(path, names=(), imperial=False, picture=""):
         triangles=int(sum(len(part.corners) for part in subject.parts)),
         bones=int(sum(len(rig.data.bones) for rig in model.clips.rigs)),
         lies=upright.better(subject.surface.points, subject.surface.corners) if model.path.suffix.lower() in upright.SILENT and str(path) not in scene.TURNED else "",
+        aside=model.aside,  # what it was photographed on, which isn't shown or counted,
+        guessed=model.guessed,  # and which of that only looks like it
         missing=missing(),
         strangers=list(belongings.strangers),  # what it names and didn't get
         borrowed=belongings.borrowed(path),  # what it wears from elsewhere, as a .blend may

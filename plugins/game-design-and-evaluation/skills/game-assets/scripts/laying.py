@@ -27,6 +27,9 @@ class Cannot(ValueError):
     """A part that was asked for by name and has nothing to show."""
 
 
+INSTEAD = {"ring": "around"}  # a part of the usual page: one that tells the same, which whoever sets that one's options gets in its place
+
+
 def brings(ask, asked):
     """The names of the parts that a ready-made page has, or just the one that was asked for by its own. How many models there are, and whether they're versions of one thing, settles
     what a page has to tell, and compare/ knows that for several. A look settles how it's told: in which order for one model, and with what parts of its own among the others."""
@@ -34,7 +37,7 @@ def brings(ask, asked):
         return PAGES.get(asked, (asked,))
     ways = joined.library("compare") if len(ask.models) > 1 else None
     close = ("near",) * bool(ask.near)  # what somebody named comes right after the first of the page
-    told, own = ways.page(ask) if ways else PAGES["page"], looks.known().get(ask.look, {}).get("parts", ())
+    told, own = ways.page(ask) if ways else tuple(INSTEAD[name] if INSTEAD.get(name) in ask.chosen else name for name in PAGES["page"]), looks.known().get(ask.look, {}).get("parts", ())
     if len(ask.models) > MANY:
         return told[:1] + close + told[1:]
     some = [*told, *(name for name in own if name not in PAGES["page"])] if ways else [*own, *told]
@@ -63,7 +66,7 @@ def parts(ask):
             if not why and name not in [one.name for one, _ in out]:
                 out.append((figures[name], models))
     names = {one.name for one, _ in out}
-    named = {*ask.parts, *(part for part, _ in ask.settings), *["around"] * bool(ask.sides), *["layers"] * bool(ask.skins), *["moves"] * bool(ask.clips)}  # an option of a part names it as well
+    named = ask.chosen
     out = [(one, models) for one, models in out if one.name in named or covered(ask).get(one.name) not in names]
     if not out and not ask.stages:
         raise Cannot("nothing on that page has anything to show for these files")
@@ -193,7 +196,7 @@ def lay(ask):
 
 
 def elsewhere(ask):
-    """What the models on a page have from outside their own folders, and what they name there and didn't get. Whoever passes the page on should know, since either may be somebody's own. Only the names of
+    """What the models on a page have from outside their own folders, what they name there and didn't get, and what they're shown without. Whoever passes the page on should know, since either may be somebody's own. Only the names of
     those files are told, because the folders they're in are nobody's business either."""
     says = []
     for model in [model for model in ask.models if not model.flat]:
@@ -202,6 +205,8 @@ def elsewhere(ask):
             if names := list(dict.fromkeys(Path(name).name for name in model.told.get(which, ()))):
                 whose = f"{model.name}: " if len(ask.models) > 1 else ""
                 says.append(f"{whose}{listing(names, 4)} {one if len(names) == 1 else many}.")
+        if names := model.told.get("guessed"):
+            says.append(f"{model.name} is shown without {listing(names, 4)}, which {'looks' if len(names) == 1 else 'look'} like what it was photographed on.")
     return " ".join(says)
 
 
@@ -222,15 +227,16 @@ def sheets(page, most):
 
     things = lambda mark: mark.kind != "ground" and mark.z not in (0, -10)
     between, within = free(lambda mark: things(mark) or mark.kind == "ground" and mark.y > 0), free(things)  # with a sheet that has a ground of its own as one thing, and without
+    sheet = {edge for mark in page.marks if mark.kind == "ground" for edge in mark.box()[1::2]}
     said, cuts = free(lambda mark: mark.kind == "words" and mark.z not in (0, -1, -10)), [0.0]
     while page.tall - cuts[-1] > most:
         last = cuts[-1] + most
         tries = (between, 0.35), (within, 0.35), (between, 0.02), (within, 0.02), (said, 0.02)  # rather inside a sheet of its own than a short piece, rather that than through a picture, and never through words
         fits = next(filter(None, ([(top, min(low, last), headed) for top, low, headed in some if cuts[-1] < top < last and min(low, last) > cuts[-1] + most * least] for some, least in tries)), [])
         fits = [one for one in fits if not one[2]] or fits  # a heading stays with what it's over, and a picture with its words, if there's any other place
-        # A wide gap is a better place than a narrow one, and the last of the wide ones leaves the fewest pieces.
+        # The edge of a sheet of its own is the best place, then a wide gap rather than a narrow one. The last of those leaves the fewest pieces.
         widest = max((low - top for top, low, _ in fits), default=0)
-        wide = [(top + low) / 2 for top, low, _ in fits if low - top >= 0.6 * widest]
+        wide = [edge for top, low, _ in fits for edge in (top, low) if edge in sheet] or [(top + low) / 2 for top, low, _ in fits if low - top >= 0.6 * widest]
         cuts.append(max(wide) if wide else last)
     return list(zip(cuts, [*cuts[1:], page.tall]))
 

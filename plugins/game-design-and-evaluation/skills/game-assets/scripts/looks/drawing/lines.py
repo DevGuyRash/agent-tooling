@@ -47,7 +47,8 @@ def moved(rings, x=0.0, y=0.0, turn=0.0, grow=1.0):
 
 def nice(value):
     """The round number nearest to a value: 1, 2 or 5 with noughts."""
-    return min((m * 10.0**e for e in range(-6, 7) for m in (1, 2, 5)), key=lambda one: abs(math.log(one / value)))
+    power = math.floor(math.log10(value))
+    return min((m * 10.0**e for e in (power, power + 1) for m in (1, 2, 5)), key=lambda one: abs(math.log(one / value)))
 
 
 def area(ring):

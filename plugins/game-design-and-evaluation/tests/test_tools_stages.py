@@ -13,16 +13,17 @@ import unittest
 
 HERE = Path(__file__).resolve().parent / "stages"
 KIT = HERE.parents[1] / "skills" / "game-assets" / "scripts"
-sys.path[:0] = str(KIT), str(Path(__file__).resolve().parent / "show")
+sys.path[:0] = str(KIT), str(HERE.with_name("show")), str(HERE.with_name("looks"))
 
 import asking  # noqa: E402
 import facts  # noqa: E402
 from figures import every  # noqa: E402
-from figures import growing, way  # noqa: E402
+from figures import growing, swept, way  # noqa: E402
 import joined  # noqa: E402
 from checks import laid  # noqa: E402
 import laying  # noqa: E402
 import looks  # noqa: E402
+import made  # noqa: E402
 from paper import Page, web  # noqa: E402
 from photo import Scene, Shot, bounds, coats, drawing  # noqa: E402
 
@@ -44,7 +45,7 @@ def model(name, size, **more):
     pictures = {coat: [f"{coat}.png", 1024, 1024] for coat in ("flat", "relief", "rough", "metal", "occlusion", "height", "glow", "solid")}
     joints = [dict(name=f"joint {i}", at=[0, 0, tall * i / 9], to=[[wide / 3, 0, tall * i / 9]], parent=i - 1, moves=0.1) for i in range(9)]
     told = dict(
-        file=f"{name}.glb", size=size, foot=(0.0, 0.0, 0.0), reach=math.dist((0, 0, 0), size), outline=box, triangles=12345, bones=9, missing=[], beside=[], clips=[clip], colours=[("#8a3a1e", 0.6), ("#4a3a30", 0.4)],
+        file=f"{name}.glb", size=size, foot=(0.0, 0.0, 0.0), reach=math.dist((0, 0, 0), size), outline=box, body=made.sides(size), triangles=12345, bones=9, missing=[], beside=[], clips=[clip], colours=[("#8a3a1e", 0.6), ("#4a3a30", 0.4)],
         pictured=[], facts=[], pieces=dict(many=12, much=0.7, outline=[tuple(1.6 * v for v in point) for point in box]),
         closeup=[dict(name="face", at=[0, -deep / 2, tall * 0.9], reach=tall * 0.1, toward=[0, -1, 0], front=0.0), dict(name="detail 1", at=[0, deep / 2, tall / 2], reach=tall * 0.1, toward=[0, 1, 0], front=0.0)],
         maps=dict(materials=[dict(name="Wood", share=0.7, pictures=pictures), dict(name="Iron", share=0.3, pictures={})], seams=40,
@@ -119,8 +120,8 @@ class Laid(unittest.TestCase):
 
     def test_whatever_a_coat_goes_by_is_read_first(self):
         """Its pieces are only looked for where something shows them, and any part that shows coats can be told to pull them apart."""
-        for skin, wanted in ("apart clay", ["photo.stages:pieces"]), ("clay", []):
-            self.assertEqual(laying.reads(asking.Page([model("Crate", SIZES["Crate"])], parts=["layers"], skins=["own", skin])), wanted)
+        for skin, wanted in ("apart clay", True), ("clay", False):
+            self.assertEqual("photo.stages:pieces" in laying.reads(asking.Page([model("Crate", SIZES["Crate"])], parts=["layers"], skins=["own", skin])), wanted)
 
     def test_many_numbers_beside_a_small_model_stay_clear_of_its_name(self):
         numbers = [dict(name=name, title="A number", means="", stage="export", wrong=False, value=i, amount=i, said=f"{i} m", note="", load=None, word="", state="known", each=None)
@@ -335,8 +336,7 @@ class Swept(unittest.TestCase):
             unit, edge = cut[0].wide / (right - left), 0.03 * max(right - left, top - foot) / 1.03  # every picture has an edge round its model, which nothing is cut from
             whole = (right - left - edge) * (top - foot - edge) * unit**2
             self.assertAlmostEqual(sum(area(mark.cut) for mark in cut) / whole, 1, delta=0.001, msg=name)
-            strips = way.Swept(asking.Page([model(name, size)]), model(name, size))
-            places = strips.cuts(11)
+            places = swept.Swept(asking.Page([model(name, size)]), model(name, size), lambda few: [], 13).cuts(11)
             self.assertEqual(places, sorted(places), name)
 
 

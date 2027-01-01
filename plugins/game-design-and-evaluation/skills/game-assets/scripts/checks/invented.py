@@ -12,9 +12,16 @@ NAMES = ("Lantern", "Treasure chest", "Marrow", "V8", "Water gun", "Jug", "A col
          "Donaudampfschifffahrtsgesellschaft", "游戏灯笼", "Spoon", "mixamorig:LeftHand_FINAL_v2 (3)", "صندوق الكنز")
 AWKWARD = {  # what a model can be like, in metres: across, deep and tall
     "a coin": (0.024, 0.024, 0.002), "a sword": (0.12, 0.03, 1.1), "a needle": (0.004, 0.004, 0.6), "a rug": (2.0, 1.4, 0.0), "a line": (0.4, 0.0, 0.0), "a crate": (1.0, 1.0, 1.0), "a tower": (8.0, 8.0, 30.0),
-    "a train": (40.0, 14.0, 14.0), "a spider": (10.0, 9.0, 7.6),
+    "a train": (40.0, 14.0, 14.0), "a spider": (10.0, 9.0, 7.6), "a speck": (2e-4, 2e-4, 2e-4), "a planet": (5e7, 5e7, 5e7),
 }
-ROUND = [(math.cos(k * 2.399963) * math.sqrt(1 - up * up), math.sin(k * 2.399963) * math.sqrt(1 - up * up), up) for k in range(120) for up in [1 - 2 * (k + 0.5) / 120]]
+
+
+def ball(many):
+    """That many places all over a ball of radius 1."""
+    return [(math.cos(k * 2.399963) * math.sqrt(1 - up * up), math.sin(k * 2.399963) * math.sqrt(1 - up * up), up) for k in range(many) for up in [1 - 2 * (k + 0.5) / many]]
+
+
+ROUND, CLOSELY = ball(120), ball(1200)
 
 
 class Model(asking.Model):
@@ -29,12 +36,13 @@ def model(i, **more):
     boxy = dice.uniform(0.25, 1.0)
     wide, deep, tall = size = more.get("size", (wide, deep, tall))
     bent = lambda v: math.copysign(abs(v) ** boxy, v)
-    outline = more.get("outline", [(bent(x) * wide / 2, bent(y) * deep / 2, (bent(z) + 1) / 2 * tall) for x, y, z in ROUND])
+    filled = lambda ball: [(bent(x) * wide / 2, bent(y) * deep / 2, (bent(z) + 1) / 2 * tall) for x, y, z in ball]
+    outline = more.get("outline", filled(ROUND))
     along = [k / 24 for k in range(25)]
     clips = [dict(name=name, seconds=1.5, outline=outline, along=along, moves=0.2, closes=True, most=0.5) for name in dice.sample(["Walk", "Idle", "Falls asleep standing up"], dice.choice((0, 0, 1, 3)))]
     name, maps = more.pop("name", "") or NAMES[i % len(NAMES)] + (f" {i // len(NAMES) + 1}" if i >= len(NAMES) else ""), ("flat", "relief", "rough", "metal", "occlusion", "height", "glow", "solid")
     told = dict(
-        foot=(0.0, 0.0, 0.0), size=size, outline=outline, clips=clips, bones=0, missing=[], beside=[], plays=[], pictured=[], triangles=int(math.exp(dice.uniform(3, 15))), memory=math.exp(dice.uniform(-3, 7)),
+        foot=(0.0, 0.0, 0.0), size=size, outline=outline, body=filled(CLOSELY), clips=clips, bones=0, missing=[], beside=[], plays=[], pictured=[], triangles=int(math.exp(dice.uniform(3, 15))), memory=math.exp(dice.uniform(-3, 7)),
         draws=dice.choice((1, 1, 2, 9, 140)), pieces=dict(many=12, much=0.7, outline=[tuple(1.6 * v for v in point) for point in outline]), blocks=[1, 3, 4, 6, 8, 10, 12, 14, 16], lamps=[],
         closeup=[dict(name="face", at=[0, -deep / 2, tall * 0.9], reach=tall * 0.1, toward=[0, -1, 0], front=0.0), dict(name="detail 1", at=[0, deep / 2, tall / 2], reach=tall * 0.1, toward=[0, 1, 0], front=0.0)],
         named=[dict(name=name, kind=kind, low=[x * wide - wide / 9, -deep / 2, z * tall], high=[x * wide + wide / 9, deep / 9, (z + 0.2) * tall])
@@ -108,6 +116,15 @@ class Works:
             view, point = k % len(views), one.outline[(k * 37 + 5) % len(one.outline)]
             spots.append(dict(view=view, at=list(landed([tuple(point)], *views[view][:2])[0]), reach=one.reach * 0.08, edges=edges, bare=0.1, own=0.3 - 0.09 * k, much=0.2, point=list(point), seen=[True] * len(views)))
         return dict(share=[0.12] * (len(models) - 1), spots=spots)
+
+    def finest(self, models, views, half, taken, many, engine):
+        """That there's fine work at the first points of its outline, each seen from another side."""
+        out = []
+        for k in range(many):
+            (around, up, _), point = views[k % len(views)], models[0].outline[(k * 37 + 5) % len(models[0].outline)]
+            (across, high), = landed([tuple(point)], around, up)
+            out.append(dict(view=(around, up), across=across, high=high, at=list(point), reach=half, worth=0.05 - 0.01 * k))
+        return out
 
     def survey(self, models, views):
         return [[self.land(one, *view) for view in views] for one in models]

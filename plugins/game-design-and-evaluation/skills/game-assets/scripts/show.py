@@ -153,6 +153,7 @@ def parser():
     page.add_argument("--world", dest="worlds", nargs="+", metavar="PLACE", help="show it in these backgrounds too, and in the first of them for the finished picture. --list worlds names them")
     page.add_argument("--light", metavar="SET-UP", help="a set-up of camera, light and ground for the finished picture and for a film, by name or auto. --list lights names them")
     page.add_argument("--plain-world", dest="hidden", action="store_const", const=False, help="backgrounds without the things that are hidden in them")
+    page.add_argument("--ground", action=argparse.BooleanOptionalAction, default=None, help="show the floor or backdrop that a model was photographed on as part of it. A bare sheet far larger than all the rest is left out unless you say")
     page.add_argument("--clips", nargs="+", metavar="CLIP", help="which movements")
     page.add_argument("--near", action="extend", nargs="+", metavar="PLACE", help="these places from close by, in every model. PLACE is a name out of your own model: of a part, a bone or a material, whatever those are called there, such as "
                       "head, wheel_3 or Iron. --explain tells them. 'gold*' is for all parts that begin so, and 'Before=Head,After=face_head' where each model calls it something else. After @ stands from where "

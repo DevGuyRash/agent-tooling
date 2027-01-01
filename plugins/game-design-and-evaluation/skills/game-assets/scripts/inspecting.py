@@ -16,7 +16,7 @@ except ImportError:  # Windows, where two who ask at the same moment both do the
 import asking
 from belongings import unchanged, way
 import laying
-from making import Making, shorter, weight
+from making import Making, left_out, shorter, weight
 from photo.work import Trouble, Works, written
 import signing
 
@@ -37,7 +37,7 @@ def inspect(args, models, options, tell):
     if home.is_file() or home.suffix.lower() in (".png", ".html", ".mp4"):
         raise Trouble(f"--inspect puts several files in a folder, so give -o a folder and not {home.name}")
     # Another version of these commands may go another way, and the sheets show the models in the order they were named, with those names.
-    asked = dict(json.loads(asking.written_down(models, options, home, "")), code=written("rigs", "photo", "inspecting.py", "figures/inspection.py"))
+    asked = dict(json.loads(asking.written_down(models, options, home, "")), code=written("rigs", "photo", "gde/door.py", "inspecting.py", "figures/inspection.py"))
     with one_at_a_time(home, tell):
         was = {} if args.fresh else kept(home, ask, asked)
         if args.frames or not was or args.film and not was["film"]:
@@ -50,6 +50,9 @@ def inspect(args, models, options, tell):
                     return
             told = dict(made=marked(home / TOLD), **was, asked=asked, files={way(model.file, home): model.told["made_of"] for model in ask.models})
             signing.note(json.dumps(told, indent=1, ensure_ascii=False), home / TOLD)
+        else:  # nothing was read this time, so nobody has said it yet
+            for name, names in was["without"]:
+                tell(left_out(name, names))
         said(home, was, tell)
 
 
@@ -77,7 +80,7 @@ def look_over(home, made, args, was):
         signing.put(works.scratch / name, home / name)
         filmed.append(name)
     return dict(sheets=[one.name for one in sheets], film=filmed, frames=told[0]["frames"], seconds=told[0]["seconds"], moments=[{key: value for key, value in one.items() if key != "pictures"} for one in ask.inspected],
-                left=[list(one) for one in left])
+                left=[list(one) for one in left], without=[[model.name, model.told["aside"]] for model in ask.models if model.told["aside"]])
 
 
 def beside(models, marked):

@@ -418,6 +418,13 @@ class Beside(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
         return [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith(what.upper() + " ")]
 
+    def test_what_a_model_was_photographed_on_is_left_out_unless_somebody_wants_it(self):
+        made = subprocess.run([sys.executable, KIT / "run.py", HERE.parent / "compare" / "staged.py", self.work / "thing.blend"], text=True, capture_output=True, timeout=120)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        asked = "thing.blend", "--near", "0,0,0,.16", "--stats"
+        self.assertRegex(self.see(*asked), r"left out Floor .*--all keeps it")
+        self.assertNotIn("left out", self.see(*asked, "--all"))
+
     def test_one_place_two_distances_and_a_known_offset(self):
         made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
@@ -1252,7 +1259,7 @@ for name, size, at in ("Body", 1, (0, 0, 0.5)), ("Head", 0.5, (0, -0.6, 1)):
 
     def test_numbers_are_said_the_way_people_read_them(self):
         said = [("megabytes", 1336.4, "1.34 GB"), ("megabytes", 999.4, "999 MB"), ("megabytes", 0.0437, "0.0437 MB"), ("square metres", 123456.7, "123,457 m²"), ("times", 1500, "1,500x"), ("seconds", 5820, "1 h 37 min"),
-                ("seconds", 0.25, "0.25 s"), ("seconds", 90000, "1 day 1 h"), ("metres", 0.0004, "0.4 mm"), ("metres", 1234, "1,234 m"), ("share", 0.9996, "99.96%"), ("share", 0.004, "0.4%"), ("share", 1 - 1e-12, "100%"), ("share", 1 - 1e-7, "nearly all"), ("degrees", 2500, "2,500°")]
+                ("seconds", 0.25, "0.25 s"), ("seconds", 90000, "1 day 1 h"), ("metres", 0.0004, "0.4 mm"), ("metres", 1234, "1,234 m"), ("metres", 5e7, "50,000 km"), ("share", 0.9996, "99.96%"), ("share", 0.004, "0.4%"), ("share", 1 - 1e-12, "100%"), ("share", 1 - 1e-7, "nearly all"), ("degrees", 2500, "2,500°")]
         code = "import json, sys; from facts.say import UNITS; print(json.dumps([UNITS[unit](value, False) for unit, value, _ in json.loads(sys.argv[1])]))"
         done = subprocess.run([sys.executable, "-c", code, json.dumps(said)], text=True, capture_output=True, cwd=KIT, check=True)
         self.assertEqual(json.loads(done.stdout), [words for *_, words in said])

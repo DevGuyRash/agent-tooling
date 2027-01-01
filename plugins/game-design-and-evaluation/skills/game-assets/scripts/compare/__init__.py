@@ -37,7 +37,7 @@ def page(ask):
     if len(solid) == many <= FEW and versions(solid):
         return ("halves" if many == 2 else "cover"), "match", "changed", "scene", "layers", "moves", "numbers"
     if many <= FEW or tries(ask):
-        return "cover", "match", "scene", "around", "layers", "size", "moves", "numbers"
+        return "cover", "match", "closest", "scene", "around", "layers", "size", "moves", "numbers"
     if many <= MANY:
         return "crowd", "match", "index", "size", "budget", "numbers"
     return "crowd", "match", "index", "spread", "size", "budget", "numbers"

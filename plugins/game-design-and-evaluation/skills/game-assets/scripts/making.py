@@ -137,6 +137,15 @@ def allowed(outs, photo, models, options, folder=None):
             raise Trouble(signing.stays(out))
 
 
+def some(names):
+    return f"{', '.join(names[:4])}{' and more' if len(names) > 4 else ''}"
+
+
+def left_out(name, names):
+    """What's said when a model isn't shown with all that its file holds."""
+    return f"{name}: left out {some(names)}, which {'looks' if len(names) == 1 else 'look'} like what it was photographed on. The pictures and numbers are of the rest, except for the size of the file. --ground keeps it"
+
+
 class Making:
     """marked: gives the mark for whatever goes somewhere, and for one of several sheets of it: see signing.mark()."""
 
@@ -146,7 +155,7 @@ class Making:
         self.wide, self.tall = options["wide"] or self.wide, self.tall if options["tall"] is None else options["tall"]
         self.reads = set()
         self.shrinks = ""  # a page that an agent's viewer would shrink until its words can't be read
-        works.up = {model.file: model.up for model in ask.models if model.up}
+        works.up, works.ground = {model.file: model.up for model in ask.models if model.up}, options["ground"]
 
     def all(self, outs, photo, folder=None, dots=(), parts=None):
         """outs: where the page goes, in each of its kinds. photo: where the finished picture goes. folder: where every picture of the page goes as a file of its own, each as large as dots says: see singles.asked().
@@ -221,7 +230,9 @@ class Making:
                     model.earlier = {stage: other for stage, other in model.earlier.items() if other is not one}
                 continue
             one.meet(told)
-            some = lambda names: f"{', '.join(names[:4])}{' and more' if len(names) > 4 else ''}"
+            if (names := told["aside"]) and not more:
+                self.tell(left_out(one.name, names))
+            self.works.without[one.file] = names
             if (gone := told["missing"]) and not more:
                 self.tell(f"{one.name}: {len(gone)} of its pictures can't be found, so what wears them shows pink or black: {some(gone)}")
             if (names := told["strangers"]) and not more:

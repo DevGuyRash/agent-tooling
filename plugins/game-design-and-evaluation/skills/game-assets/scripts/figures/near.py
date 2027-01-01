@@ -184,7 +184,10 @@ def wanted(text, models):
     found = [meant(what, model, text) for what, model in zip(told(text, models), models)]
     if not all(found) if "=" in text else not any(found):
         lacks = [model for model, hits in zip(models, found) if not hits][:2]
-        says = hint(told(text, models)[models.index(lacks[0])], [one["name"] for one in lacks[0].told["named"]])
+        what = told(text, models)[models.index(lacks[0])].partition("@")[0]
+        says = hint(what, [one["name"] for one in lacks[0].told["named"]])
+        if gone := [name for name in lacks[0].told.get("guessed", ()) if what.casefold() in name.casefold()]:
+            says = f" {listing(gone, 3)} {'was' if len(gone) == 1 else 'were'} left out as what it was photographed on, and --ground keeps it."
         says += " After an @ stands a side such as left, degrees round and up such as 40,5, or how much closer, such as x2." if "@" in text else ""
         raise Trouble(f"--near {text}: nothing has that name" + (f" in {lacks[0].name}" if any(found) else "") + f".{says} There are " + "; ".join((f"in {model.name} " if len(models) > 1 else "") + names(model) for model in lacks))
     return found
