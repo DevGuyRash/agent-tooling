@@ -14,9 +14,9 @@ except ImportError:  # Windows, where two who ask at the same moment both do the
     fcntl = None
 
 import asking
-from belongings import unchanged, way
+from belongings import left_out, unchanged, way
 import laying
-from making import Making, left_out, shorter, weight
+from making import Making, shorter, weight
 from photo.work import Trouble, Works, written
 import signing
 

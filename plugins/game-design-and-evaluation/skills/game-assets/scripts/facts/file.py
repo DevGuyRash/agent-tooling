@@ -14,13 +14,13 @@ def file(m):
         if not scene.BUILDS:
             raise Unsure("the scene has not been saved")
         return Known(door.snapshot(m.path, scene.BUILDS).stat().st_size / 1e6, note="size of the temporary Blender scene")
-    beside = [place for _, place in m.raw.outside() if place and place.is_file()] if m.gltf else []
+    beside = [place for _, place in m.stored.outside() if place and place.is_file()] if m.gltf else []
     return Known(sum(place.stat().st_size for place in [m.path, *beside]) / 1e6, note=f"with the {quantity(len(beside), 'file')} it needs beside it" if beside else "")
 
 
 @fact("export", "What fills it", "share of the file that each kind of content takes", "", "read")
 def what_fills_it(m):
-    f, use = m.raw, {}
+    f, use = m.stored, {}
 
     def claim(accessor, what):
         if (view := f.told["accessors"][accessor].get("bufferView")) is not None:
@@ -80,7 +80,7 @@ def shape_memory(m):
       beware="One outside its own folder counts too, because it isn't opened, and whoever gets the model won't have it. Only a .blend finds those")
 def missing_files(m):
     if m.gltf:
-        needs = m.raw.outside()
+        needs = m.stored.outside()
     else:
         import bpy
 
@@ -104,6 +104,6 @@ def structure_faults(m):
 @fact("export", "Extensions it needs", "additions to glTF without which an engine can't read it at all", "count", "read",
       beware="Those it only uses are ignored by an engine that doesn't know them, and then it looks a little different")
 def extensions_needed(m):
-    needed, used = m.raw.all("extensionsRequired"), m.raw.all("extensionsUsed")
+    needed, used = m.stored.all("extensionsRequired"), m.stored.all("extensionsUsed")
     more = [name for name in used if name not in needed]
     return Known(len(needed), listing(needed, 6) or "none", f"uses {listing(more, 6)}" if more else "")

@@ -57,7 +57,7 @@ def parse(argv):
     p.add_argument("--along", metavar="WAY", help="small cuts straight across a way through the model, all at one scale: a part of the last file, from end to end, or two or more places in mm as \"X,Y,Z X,Y,Z\", "
                    "after = if the first is negative. --radius says how much each shows")
     p.add_argument("--count", type=int, default=9, metavar="N", help="how many of them (default 9, 2 to 48)")
-    p.add_argument("--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
+    p.add_argument("--ground", "--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
     p.add_argument("--all-places", action="store_true", help="print every group of changed samples (default first 24 per pair)")
     p.add_argument("--above", type=float, metavar="MM", help="map and measure area above this gap (default one millionth of model size)")
     p.add_argument("--radius", type=float, help="show this many mm each way from the cross")

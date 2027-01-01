@@ -29,6 +29,12 @@ DATA = ".bin", ".glbin", ".glbuf"  # how a file ends that holds the numbers of a
 PICTURES = b"\x89PNG", b"\xff\xd8\xff", b"\xabKTX", b"BM", b"II*\0", b"MM\0*", b"v/1\x01", b"#?RADIANCE", b"GIF8", b"DDS ", b"\0\0\0\x0cjP"  # how pictures begin
 
 
+def left_out(name, names):
+    """What every command says when a model is taken without all that its file holds. names: what it was photographed on, as gde/door.py found it."""
+    some = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+    return f"{name}: left out {some}, which {'looks' if len(names) == 1 else 'look'} like what it was photographed on. Only the size of the file still counts it. --ground keeps it"
+
+
 class Stranger(Exception):
     """A model that can't do without a file that isn't its own. The text says which."""
 

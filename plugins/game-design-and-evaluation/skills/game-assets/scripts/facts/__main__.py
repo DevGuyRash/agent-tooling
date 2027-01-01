@@ -26,6 +26,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path[0] = str(Path(__file__).resolve().parents[1])  # beside this file lie modules that share their name with others of these commands
 
+from belongings import left_out  # noqa: E402
 import facts  # noqa: E402
 from facts import ask, limits  # noqa: E402
 import look  # noqa: E402
@@ -47,6 +48,7 @@ def parse(argv):
     p.add_argument("--log", nargs="+", metavar="WORD", help="write a line into the record of its making instead: a stage or a phase, on which work begins now, or what was done with minutes= or seconds= for how long "
                    "it took. Also what=, by=, effort=, tokens=, cost= in dollars, file= that came out, failed=yes and note=. The model needn't be there yet")
     p.add_argument("--with", dest="own", action="extend", nargs="+", default=[], metavar="FILE.py", help="numbers of your own to go with these. Such a file is a program, so only name one whose maker you trust")
+    p.add_argument("--ground", action="store_true", help="count the floor or backdrop that a model was photographed on as part of it")
     p.add_argument("--differ", type=int, metavar="N", help="only the N facts that tell these models apart the most")
     p.add_argument("--within", type=float, default=300, metavar="SECONDS", help="how long each file may take before no other fact is begun, 300 unless you say. Ten minutes later it's given up")
     p.add_argument("--units", choices=("metric", "imperial"), default="metric")
@@ -177,7 +179,7 @@ def told_of(args):
     if not args.files:
         print("\n".join(listed(facts.choose(args.pick)) if args.pick else named()))
         return 0
-    found = facts.measure(args.files, args.pick, args.roles, args.target, args.units == "imperial", args.against, args.design, args.measured, args.timed, args.within)
+    found = facts.measure(args.files, args.pick, args.roles, args.target, args.units == "imperial", args.against, args.design, args.measured, args.timed, args.within, args.ground)
     if args.json:
         print(ask.as_json(found))
     else:
@@ -189,6 +191,8 @@ def told_of(args):
         long = sorted(((took, name) for model in found for name, took in model.slow.items()), reverse=True)
         if (total := sum(model.seconds for model in found)) > 10 and long:
             print(f"took {total:.0f} s, the longest " + ", ".join(f"{name} {took:.0f} s" for took, name in long[:4]))
+    for file, names in {file: names for model in found for file, names in model.aside.items()}.items() if not args.json else ():
+        print(left_out(ask.shorter(file), names))
     for model in found:
         if model.error:
             print(f"error: {ask.shorter(model.file)}: {model.error}", file=sys.stderr)

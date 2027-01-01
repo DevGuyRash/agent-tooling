@@ -9,6 +9,7 @@ from look import PICTURES
 import facts
 import own
 import scene
+from gde import door
 from .likeness import Cast
 from .model import Model
 from .picture import Picture
@@ -19,9 +20,11 @@ def main(scratch):
     scene.BUILDS = scratch
     own.join()
     ask = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
+    door.KEEPS = ask.ground
     patience = min(ask.within + 600, 1e6)
     faulthandler.dump_traceback_later(patience, exit=True)  # what never comes to an end takes Blender with it, and ask.py goes on with the next file
     given = {name: getattr(ask, name) for name in ("design", "measured", "timed")}
+    against = {}
     if ask.against and any(facts.FACTS[name].takes == "against" for name in ask.names):
         original = Model(ask.against)
         if original.path.suffix.lower() == ".py":
@@ -32,6 +35,7 @@ def main(scratch):
                 (scratch / "report.txt").write_text(f"error: {error}\n", encoding="utf-8")
                 return
         given["against"] = Cast(original)
+        against = {ask.against: original.aside} if original.aside else {}
     with (scratch / "found.jsonl").open("w", encoding="utf-8") as out:
         for file, role in zip(ask.files, ask.roles):
             faulthandler.dump_traceback_later(patience, exit=True)
@@ -43,7 +47,8 @@ def main(scratch):
                 if why and one["note"] == str(why)[:300]:
                     one["note"] = "Blender can't open it"
             slow = {name: round(took, 1) for name, took in model.took.items() if took > 1}
-            out.write(json.dumps(dict(kind=model.kind, role=model.role if opened else "", known=known, seconds=round(time.time() - start, 2), slow=slow, error=str(why or ""))) + "\n")
+            out.write(json.dumps(dict(kind=model.kind, role=model.role if opened else "", known=known, seconds=round(time.time() - start, 2), slow=slow, error=str(why or ""),
+                                      aside={**({file: model.aside} if getattr(model, "aside", ()) else {}), **against})) + "\n")
             out.flush()
     faulthandler.cancel_dump_traceback_later()
     (scratch / "report.txt").write_text("done\n", encoding="utf-8")
