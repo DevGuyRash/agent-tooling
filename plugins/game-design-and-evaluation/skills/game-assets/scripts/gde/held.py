@@ -11,7 +11,7 @@ from looks.survey.model import TONES
 from paper import Page, paint
 import picture
 
-MOST = 832  # dots that the longer side of a tile is drawn with
+LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles"}
 
 
 def listed(names):
@@ -45,6 +45,7 @@ def apart(detail, take, path, edges):
         art = wash
     if edges or not detail.plain:
         art = d.over(art, d.tint(colours["newline"]), d.softened(take["inside"].astype(np.float32), 0.5) * 0.9)
+        art = d.over(art, d.tint(colours["ink"]), d.softened(picture.spread(take["front"], 1).astype(np.float32), 0.6) * 0.9)
     art = d.over(art, d.tint(colours["ink"] if detail.plain else colours["newline"]), np.clip(d.slope(d.softened(cover, 0.9)) * 2.6, 0, 1))
     d.save(path, art)
     return path
@@ -96,6 +97,7 @@ class Sheet:
         if alone:
             self.part(detail, "Where they part", detail.takes[0], arts[0], EDGE + 2 * (wide + GAP), wide)
         self.y += 92 + window.tall + 9 + 50
+        self.dressed(detail, labels)
         if alone:
             return
         each = 2 if len(labels) in (2, 4) else 3
@@ -103,6 +105,21 @@ class Sheet:
         for start in range(0, len(labels), each):
             for i, at in enumerate(range(start, min(start + each, len(labels)))):
                 window = self.part(detail, labels[at], detail.takes[at], arts[at], EDGE + i * (small + GAP), small)
+            self.y += 92 + window.tall + 9 + 50
+
+
+    def dressed(self, detail, labels):
+        """The looks somebody asked for, each beside the picture without its colours."""
+        tiles = [(name if len(labels) > 1 else LOOKS[look].capitalize(), LOOKS[look] if len(labels) > 1 else "", take["looks"][look]) for look in LOOKS for name, take in zip(labels, detail.takes) if look in take["looks"]]
+        if not tiles:
+            return
+        tiles.insert(0, ("The picture in grey", "", detail.grey))
+        each = 2 if len(tiles) in (2, 4) else 3
+        wide = (INNER - (each - 1) * GAP) / each
+        for start in range(0, len(tiles), each):
+            for i, (name, says, art) in enumerate(tiles[start : start + each]):
+                self.caption(EDGE + i * (wide + GAP), wide, name, "", says)
+                window = self.frame(detail, art, EDGE + i * (wide + GAP), self.y + 92, wide)
             self.y += 92 + window.tall + 9 + 50
 
 
@@ -126,7 +143,7 @@ def draw(details, labels, path, folder, args):
             if len(heads) > 1:
                 page.words(heads[1], WIDE - EDGE, sheet.y + 20, "body", "soft", 30, "right")
             sheet.y += 66
-            sheet.detail(one, labels, folder, args.edges)
+            sheet.detail(one, labels, folder, "lines" in args.looks)
             sheet.y += 44
     plain = [one for one in details if one.plain]
     wide = (INNER - 2 * GAP) / 3
@@ -134,9 +151,9 @@ def draw(details, labels, path, folder, args):
     def line(tone):
         return lambda x, y: page.line([(x, y + 50), (x + 20, y + 22), (x + 44, y + 30), (x + 66, y + 10)], 3, tone)
 
-    entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "over the picture, washed pale", line("ink")),
+    entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "and where a part stands in front" if "lines" in args.looks else "over the picture, washed pale", line("ink")),
                (None, "The widest gap", "between the two outlines", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
-    if args.edges or len(plain) < len(details):
+    if "lines" in args.looks or len(plain) < len(details):
         entries.append((None, "A red line", "a strong change of shade on it" if len(plain) == len(details) else "the model over the picture", line("newline")))
     for i, one in enumerate(entries):
         gauge.swatch(page, EDGE + (i % 3) * (wide + GAP), sheet.y + (i // 3) * 104, *one)

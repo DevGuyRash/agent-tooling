@@ -55,7 +55,7 @@ def parse(argv):
     p.add_argument("--above", type=float, metavar="MM", help="map and measure area above this gap (default one millionth of model size)")
     p.add_argument("--radius", type=float, help="show this many mm each way from the cross")
     p.add_argument("--places", type=int, default=3, metavar="N", help="draw that many of the places that changed up close (default 3, 0 to 9)")
-    p.add_argument("--bare", action="store_true", help="only the cuts with their rulers, small and close together, for whoever checks it while working")
+    p.add_argument("--bare", action="store_true", help="only the cuts with their rulers, close together, for whoever checks it while working")
     p.add_argument("--stats", nargs="*", choices=STATS, metavar="WHAT", help=f"print numbers and draw nothing: all of them, or those named of {', '.join(STATS)}")
     p.add_argument("--engine", choices=("auto", "cpu"), default="auto", help="cpu draws without a graphics card")
     p.add_argument("-o", "--output", type=Path, help="PNG to replace (default LAST.cuts.png)")

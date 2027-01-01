@@ -2,7 +2,8 @@
 """Put the same detail of every version under each picture that sight.py measured.
 
   beside.py measured.json Before=old.glb After=new.blend --near hub
-  beside.py measured.json car.glb --near hub,.15 --near=0,-2,.7,.2 --edges
+  beside.py measured.json car.glb --near hub,.15 --near=0,-2,.7,.2 --as lines
+  beside.py measured.json car.glb --near hub --as color,clay,lines --bare --pictures hub/
   beside.py measured.json car.glb --box side,420,80,160,120,4 --light side=-1,1,2
   beside.py measured.json car.glb --places details.txt -o details.png
 
@@ -29,6 +30,10 @@ import record
 from typed import Reader
 
 
+LOOKS = "color", "grey", "clay", "mesh", "lines"
+BARE = 1024  # large enough to judge a detail by
+
+
 def main():
     parser = Reader(description=__doc__, allow_abbrev=False)
     parser.add_argument("measured", metavar="MEASURED.json")
@@ -36,8 +41,11 @@ def main():
     parser.add_argument("--near", action="append", default=[], metavar="PLACE", help="sight point or first model's part, or X,Y,Z. Append ,RADIUS in metres")
     parser.add_argument("--box", action="append", default=[], metavar="VIEW,X,Y,W,H[,ZOOM]", help="pixels from the view's top left. Zoom is a multiplier")
     parser.add_argument("--places", metavar="FILE", help="one PLACE or box per line, as above, without flags")
-    parser.add_argument("--edges", action="store_true", help="draw strong changes of shade on the model over the picture too, and its outline where that isn't there already")
-    parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version, or with --edges the lines of it over the picture")
+    parser.add_argument("--as", dest="looks", default="color", metavar="LOOK[,LOOK]", help="what to compare, any of color, grey (light and dark alone), clay (its form beside the picture in grey), mesh (that with the lines of its triangles) and lines "
+                        "(over the picture, its outline, where one part of it stands in front of another and strong changes of shade)")
+    parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version in every look")
+    parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {BARE} with --bare, else 832)")
+    parser.add_argument("--pictures", metavar="FOLDER", help="save every tile as a picture of its own too, which stays sharp where a large sheet gets shrunk to be looked at")
     parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
     parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
@@ -47,6 +55,12 @@ def main():
     measured, out = Path(args.measured).absolute(), Path(args.out).absolute()
     if not measured.is_file() or measured.suffix.lower() != ".json" or out.suffix.lower() != ".png":
         parser.error("give the .json from sight.py and a .png for the sheet")
+    args.looks = list(dict.fromkeys(one.strip().replace("colour", "color") for one in args.looks.split(",")))
+    if strange := [one for one in args.looks if one not in LOOKS]:
+        parser.error(f"--as {strange[0]}: choose from {', '.join(LOOKS)}")
+    args.size = args.size or (BARE if args.bare else 832)
+    if not 64 <= args.size <= 4096:
+        parser.error("--size takes 64 to 4096")
     args.measured = str(measured)
     args.models = []
     for entry in args.files:
@@ -69,7 +83,7 @@ def main():
     if signing.theirs(out):
         raise RuntimeError(signing.stays(out))
     args.engine = "cpu" if args.cpu else "auto"
-    args.out = str(out)
+    args.out, args.pictures = str(out), args.pictures and str(Path(args.pictures).absolute())
     with record.timed(files, "testing", "beside.py", begin=False), tempfile.TemporaryDirectory(prefix="beside-") as folder:
         work = Path(folder)
         report = look.run_blender(args, work, "details.py")
@@ -79,7 +93,11 @@ def main():
         made = work / "sheet.png"
         signing.sign(made)
         signing.put(made, out)
-        print(report + f"sheet: {out}")
+        tiles = sorted((work / "tiles").glob("*.png"))
+        for tile in tiles:
+            signing.sign(tile)
+            signing.put(tile, Path(args.pictures, tile.name))
+        print(report + f"sheet: {out}" + (f"\npictures: {args.pictures}\n" + "\n".join(f"  {tile.name}" for tile in tiles) if tiles else ""))
 
 
 if __name__ == "__main__":

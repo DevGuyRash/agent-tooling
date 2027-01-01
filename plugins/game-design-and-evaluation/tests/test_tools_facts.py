@@ -421,7 +421,7 @@ class Beside(unittest.TestCase):
     def test_one_place_two_distances_and_a_known_offset(self):
         made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
-        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--edges", "--bare")
+        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--as", "lines,clay", "--bare", "--pictures", "tiles")
         self.assertIn("(134, 54)", told)
         self.assertIn("(117, 62)", told)
         for expected, actual in zip((5, 2.5, 0, 0), re.findall(r"Median ([0-9.]+)", told)):
@@ -435,10 +435,14 @@ class Beside(unittest.TestCase):
             self.assertAlmostEqual(float(actual), expected, delta=.4)
         bands = self.read("edges")
         self.assertEqual(len(bands), 2, bands)
-        # 50 mm out of 320 mm occupies 80 of the 512 pixels in both columns.
-        for x in (272, 800):
-            self.assertTrue(any(abs(at-x-80) <= 2 for at in bands[0]), bands)
+        # 50 mm out of 320 mm occupies 160 of the 1024 pixels in both columns.
+        for x in (528, 1568):
+            self.assertTrue(any(abs(at-x-160) <= 2 for at in bands[0]), bands)
             self.assertTrue(any(abs(at-x) <= 2 for at in bands[1]), bands)
+        # Each tile by itself too, at its full size: the picture, its grey twin, and two versions in two looks, from two distances.
+        tiles = sorted((self.work / "tiles").iterdir())
+        self.assertEqual(len(tiles), 2 * (2 + 2 * 2), tiles)
+        self.assertEqual({struct.unpack(">II", tile.read_bytes()[16:24]) for tile in tiles}, {(1024, 1024)})
         # Only numbers, and the same ones.
         sheet = (self.work / "beside.png").read_bytes()
         numbers = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--stats")

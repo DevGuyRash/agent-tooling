@@ -3,6 +3,7 @@
 import json
 import math
 from pathlib import Path
+import shutil
 import sys
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import asking
 from gde import door, held, look
 import looks
 from measure import Problem, unit
@@ -19,6 +21,7 @@ from paper import Page, Words, paint
 from photo.taking import Room
 import picture
 import scene
+import studio
 from studio import region
 import views
 
@@ -69,6 +72,10 @@ def places(seen, specs, report, subject):
             raise ValueError(f"{spec} is outside every picture")
 
 
+GREY = {"grey", "clay", "mesh"}  # the looks that are held against the picture without its colours
+RIM, FRONT, SHADE = (0, 0.95, 1), (0.45, 1, 0.1), (0.96, 0.24, 0.58)  # its outline, the rim of what stands in front of the rest of it, and a strong change of shade
+
+
 def rim(mask):
     """Inside pixels along an actual transition. The cut itself is never an edge."""
     return mask & picture.spread(~mask, 1)
@@ -99,6 +106,34 @@ def gaps(a, b, step, between):
     return dict(median=median, most=most, far=far[i] if good[i] else 0.0, start=start[i][::-1], end=end[i][::-1])
 
 
+def grey(rgb):
+    """Only how light it is."""
+    return np.repeat((rgb @ np.float32([0.21, 0.72, 0.07]))[..., None], 3, 2)
+
+
+def crests(strength, along, least):
+    """Where something changes most, one dot wide. along: for each axis, where it changes that way."""
+    found = np.zeros(strength.shape, bool)
+    for axis, here in enumerate(along):
+        found |= here & (strength > np.roll(strength, 1, axis)) & (strength >= np.roll(strength, -1, axis))
+    return found & (strength > least)
+
+
+def steps(deep, solid, least):
+    """The rim of whatever stands in front of something else of the model. deep: how far each dot is. A slope isn't a step, however steep, so what it drops by there doesn't count."""
+    found = np.zeros(deep.shape, bool)
+    for axis in (0, 1):
+        ahead = np.roll(deep, -2, axis) - deep
+        jump = abs(ahead) - 1.5 * np.maximum(abs(np.roll(ahead, 3, axis)), abs(np.roll(ahead, -3, axis)))
+        whole = solid.copy()
+        for by in range(-5, 6):
+            whole &= np.roll(solid, by, axis)
+        here = whole & (jump > least)
+        found |= (here & (ahead > 0)) | np.roll(here & (ahead < 0), 2, axis)  # on the nearer side
+    found[:5], found[-5:], found[:, :5], found[:, -5:] = False, False, False, False
+    return found
+
+
 class Detail:
     def __init__(self, work, index, view, name, label, box, zoom, mm, args):
         self.view, self.name, self.mm = view, name, mm
@@ -106,14 +141,14 @@ class Detail:
         self.box = x, y, w, h = box
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > view.width or y + h > view.height:
             raise ValueError(f"{box} must be inside {name} ({view.width} x {view.height})")
-        scale = zoom if zoom is not None else (512 if args.bare else held.MOST) / max(w, h)
+        scale = zoom if zoom is not None else args.size / max(w, h)
         self.width, self.height = round(w * scale), round(h * scale)
         if min(self.width, self.height) < 4 or max(self.width, self.height) > 4096:
             raise ValueError("choose a box and zoom giving 4 to 4096 pixels on either side")
         self.info = f"({x}, {y})  ·  {w} × {h} px  ·  {scale:.3g}×"
         if mm:
             self.info += f"  ·  ~{mm:.3g} mm/px"
-        self.rows, self.takes, self.work, self.index = [], [], work, index
+        self.rows, self.takes, self.work, self.index, self.args = [], [], work, index, args
         left, top, width, height = view.crop
         art = picture.load(view.art)[top : top + height, left : left + width]
         if min(left, top) < 0 or art.shape[:2] != (height, width):
@@ -138,19 +173,25 @@ class Detail:
         self.round = np.median(tile[..., :3][~self.mask], 0) if self.plain and not self.mask.all() else np.ones(3)
         self.reference = work / f"ref{index}.npy"
         np.save(self.reference, rim(tile[..., 3] >= 0.5))
-        self.add(tile[..., :3], self.title, self.info, args.contrast, tile[..., 3] >= 0.5)
         self.method = method
+        if {"color", "lines"} & set(args.looks):
+            self.back = self.add(0, "picture", tile[..., :3], self.title, self.info, self.mask)
+        if GREY & set(args.looks):
+            self.grey = self.add(3, "picture, grey", grey(tile[..., :3]), f"{self.title}   /   grey", self.info, self.mask)
 
-    def add(self, rgb, title, note, contrast, subject):
-        if contrast:
+    def add(self, order, what, rgb, title, note, subject):
+        """One more tile. order: where it goes among the rows. subject: where the tones are that --contrast stretches, or nothing."""
+        if self.args.contrast and subject is not None:
             low, high = np.percentile(rgb[subject] if subject.any() else rgb, [1, 99])
             # Limit the gain on nearly flat surfaces, where the last few levels are grain.
             rgb = np.clip((rgb - (low + high) / 2) / max(high - low, 0.25) + 0.5, 0, 1)
         path = self.work / f"{self.index}-{len(self.rows)}.png"
         look.save(path, rgb)
-        self.rows.append((path, title, note))
+        self.rows.append((order, path, title, note, f"{self.index + 1} {self.place} {self.name} {what}"))
+        return path
 
-    def shoot(self, room, sun, light, label, args, report):
+    def draw(self, room, sun, light, samples=16, **how):
+        """The model as it stands now, from where the picture was taken."""
         v, (x, y, w, h) = self.view, self.box
         eye = v.camera()
         lens = eye.data
@@ -174,8 +215,16 @@ class Detail:
         path = self.work / "take.png"
         if path.exists():
             path.unlink()
-        room.draw(path, self.width, self.height, 16)
-        model = picture.load(path)
+        room.draw(path, self.width, self.height, samples, **how)
+        bpy.data.objects.remove(eye, do_unlink=True)
+        return picture.load(path)
+
+    def on_ground(self, model):
+        return model[..., :3] * model[..., 3:] + self.round * (1 - model[..., 3:])
+
+    def measure(self, room, sun, light, label, report):
+        (x, y, w, h), looks_ = self.box, self.args.looks
+        model = self.draw(room, sun, light)
         alpha = model[..., 3:]
         if room.engine == "gpu" and alpha.any() and not model[..., :3].any():
             report.append(f"{self.title} / {label}: black render checked again on the CPU")
@@ -192,29 +241,45 @@ class Detail:
                 across, down = gap["start"] + self.box[:2]
                 widest = f"  ·  widest {gap['far']:.2f} px" + (f", ~{gap['far']*self.mm:.3g} mm," if self.mm else "") + f" at ({across:.0f}, {down:.0f})"
         report.append(f"{self.title} {self.box} / {label}: {note}{widest}")
-        take = dict(gap=gap, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
-        look.save(take["art"], model[..., :3] * alpha + self.round * (1 - alpha))
+        take = dict(gap=gap, note=note, looks={}, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
+        look.save(take["art"], self.on_ground(model))
         np.save(take["cover"], alpha[..., 0].astype(np.float32))
         self.takes.append(take)
         inside = np.zeros_like(edge)
-        if args.edges or not self.plain:
+        if "lines" in looks_ or not self.plain:
             # Strong changes of shade show details even inside a solid crop. Only the silhouette enters the measurement.
             lightness = model[..., :3] @ np.float32([0.21, 0.72, 0.07])
-            dy, dx = np.gradient(picture.blur(lightness, 1))
+            fine = max(1, round(max(self.width, self.height) / 512))  # a larger tile shows more grain, which isn't a detail of its form
+            dy, dx = np.gradient(picture.blur(lightness, fine) * fine)
             strength = np.hypot(dx, dy)
-            for axis, along in enumerate((abs(dy) >= abs(dx), abs(dx) > abs(dy))):
-                inside |= along & (strength > np.roll(strength, 1, axis)) & (strength >= np.roll(strength, -1, axis))
-            inside &= (strength > 0.035) & (alpha[..., 0] >= 0.5)
-        take["inside"] = inside
-        if args.edges:
-            rgb = picture.artwork(self.rows[0][0])
-            rgb[inside] = (0.96, 0.24, 0.58)
-            rgb[picture.spread(edge, 2)] = (0.02, 0.1, 0.15)
-            rgb[picture.spread(edge, 1)] = (0, 0.95, 1)
-        else:
-            rgb = model[..., :3] * alpha + 1 - alpha
-        self.add(rgb, label, note, args.contrast and not args.edges, alpha[..., 0] >= 0.5)
-        bpy.data.objects.remove(eye, do_unlink=True)
+            inside = crests(strength, (abs(dy) >= abs(dx), abs(dx) > abs(dy)), 0.035) & (alpha[..., 0] >= 0.5)
+        take["inside"], take["front"] = inside, np.zeros_like(edge)
+        over = self.on_ground(model)
+        if "color" in looks_:
+            self.add(1, label, over, label, note, alpha[..., 0] >= 0.5)
+        if "grey" in looks_:
+            take["looks"]["grey"] = self.add(4, f"{label}, grey", grey(over), f"{label}   /   grey", note, alpha[..., 0] >= 0.5)
+
+    def dressed(self, room, sun, light, label, style):
+        """The same in clay, with or without the lines of its mesh."""
+        model = self.draw(room, sun, light)
+        self.takes[-1]["looks"][style] = self.add(5 + (style == "mesh"), f"{label}, {style}", grey(self.on_ground(model)), f"{label}   /   {style}", "", model[..., 3] >= 0.5)
+
+    def lines(self, room, sun, light, label, size):
+        """The model's lines over the picture. By now it wears the coat that tells how far away it is, from 0 to 1 over size metres."""
+        model = self.draw(room, sun, light, look_="Raw", depth="16")
+        take, solid = self.takes[-1], model[..., 3] >= 0.5
+        deep = np.where(solid, model[..., 0], 0) * size
+        if solid.any():
+            near, far = np.percentile(deep[solid], [2, 98])
+            take["front"] = steps(deep, solid, max(0.02 * (far - near), 0.002 * size))
+        rgb, thick = picture.artwork(self.back), max(1, round(max(self.width, self.height) / 900))
+        for mask, colour in ((take["inside"] & ~picture.spread(take["front"], 2), SHADE), (take["front"], FRONT), (rim(solid), RIM)):
+            line = picture.spread(mask, thick)
+            if colour is not SHADE:
+                rgb[picture.spread(line, 1)] = (0.02, 0.1, 0.15)
+            rgb[line if colour is not SHADE else mask] = colour
+        self.add(2, f"{label}, lines", rgb, f"{label}   /   lines", take["note"], None)
 
 
 def sheet(details, path):
@@ -222,19 +287,42 @@ def sheet(details, path):
     wide = max(460, max(d.width for d in details))
     page = Page((wide + gap) * across + gap, looks.plain("#15212e", "bold"))
     y = gap
+    for d in details:
+        d.rows.sort(key=lambda row: row[0])
     for start in range(0, len(details), across):
         group = details[start : start + across]
         for row in range(len(group[0].rows)):
             for i, d in enumerate(group):
-                image, title, note = d.rows[row]
+                _, image, title, note, _ = d.rows[row]
                 x = gap + i * (wide + gap)
-                Words(title, colour="#66e0e5" if not row else "#ffffff", size=24, most=1).put(page, x, y, wide)
+                Words(title, colour="#66e0e5" if title.startswith(d.title) else "#ffffff", size=24, most=1).put(page, x, y, wide)
                 Words(note, colour="#c2d0dc", size=18, most=1).put(page, x, y + 33, wide)
                 page.picture(image, x + (wide - d.width) // 2, y + 64, d.width, d.height)
             y += max(d.height for d in group) + 64 + gap
         y += gap
     page.panel(0, 0, page.wide, y, "#15212e", z=-1)
     paint.paint(page.marks, page.wide, y, 1, path)
+
+
+def dress(details, room, sun, lights, label, asked):
+    """Every look that gives the model something else to wear, which changes what's open for good."""
+    styles = [style for style in ("clay", "mesh", "lines") if style in asked]
+    if styles:
+        studio.cover(bpy.data.materials.new("unpainted"))
+    for style in styles:
+        for material in bpy.data.materials:
+            if material.users:
+                studio.recoat(material, "depth" if style == "lines" else style)
+        corners = np.array([ob.matrix_world @ Vector(corner) for ob in room.objects for corner in ob.bound_box])
+        for detail in details:
+            light = lights.get(detail.name, (-1, 1, 1))
+            if style != "lines":
+                detail.dressed(room, sun, light, label, style)
+                continue
+            away = corners @ detail.view.rotation[2] + detail.view.shift[2] / unit()
+            near, far = max(0, away.min()), away.max()
+            studio.stretch(near, far)
+            detail.lines(room, sun, light, label, (far - near) * unit())
 
 
 def run(work, args):
@@ -280,7 +368,8 @@ def run(work, args):
         sun.data.energy, sun.data.angle = 3, 0.2
         label = model["name"] or Path(model["file"]).stem
         for detail in details:
-            detail.shoot(room, sun, lights.get(detail.name, (-1, 1, 1)), label, args, report)
+            detail.measure(room, sun, lights.get(detail.name, (-1, 1, 1)), label, report)
+        dress(details, room, sun, lights, label, args.looks)
         (work / "gpu").unlink(missing_ok=True)
         report.extend(room.notes)
         device = "GPU (EEVEE)" if room.engine == "quick" else "CPU"
@@ -291,6 +380,14 @@ def run(work, args):
                 raise RuntimeError("no active Cycles card")
             device = f"GPU {prefs.compute_device_type} {', '.join(cards)}"
         report.append(f"{label}: {device}")
+    if args.pictures:
+        (work / "tiles").mkdir()
+        for detail in details:
+            for _, path, _, _, what in detail.rows:
+                name = asking.slug(what)
+                while (work / "tiles" / f"{name}.png").exists():
+                    name += "-again"
+                shutil.copyfile(path, work / "tiles" / f"{name}.png")
     if args.bare:
         sheet(details, work / "sheet.png")
     elif not args.stats:
