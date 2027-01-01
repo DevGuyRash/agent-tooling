@@ -1688,7 +1688,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             _px(im, a)
             _store(im, os.path.join(folder, "textures", "%s_%s" % (name, k)), 95 if k == "normal" else 90)      # relief shows every blemish, the others don't
             out[k] = im
-            if k == "color":
+            if k == "color" and (printed or laid):      # a few plain cells show nothing
                 sheet = im.filepath_raw
         body["both"] = both                 # thin sheets seen from behind too: cloth, leaves, hair
         _material(body, out, flat, masters)

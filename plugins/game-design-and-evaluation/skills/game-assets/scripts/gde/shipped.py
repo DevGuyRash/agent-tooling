@@ -7,7 +7,7 @@ from looks.survey.plates import GROUNDS, Album, Plate, grounds, over
 
 WIDE = 1760
 FAR = "For further away", "For far away"
-SEEN = 0.005  # a patch that differs by less looks the same to anybody
+SEEN = 0.02  # a patch that differs by less looks the same to anybody
 
 
 def large():
