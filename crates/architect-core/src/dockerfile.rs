@@ -181,7 +181,7 @@ RUN apt-get update && \
     #[test]
     fn parse_detects_multiple_stages_and_final_stage() {
         let content = r#"
-FROM rust:1.84 AS builder
+FROM rust:1.101@sha256:5acc77a1b13f4770295cabb9bec92ad15fea1f773af2e468a26af954b2fb31be AS builder
 RUN cargo build --release
 FROM gcr.io/distroless/static:nonroot
 COPY --from=builder /app /app
