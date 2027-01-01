@@ -104,6 +104,19 @@ for i in 1, 2:
 put("Rail", box((0, 0, 1), (2.1, 0.1, 1.1)))
 save("Fence")
 fresh()
+paint, spare = bpy.data.materials.new("Paint"), bpy.data.materials.new("Spare")
+for i in range(6):
+    first = put(f"Post {i}", STONE, (i * 2, 0, 0))
+    first.data.materials.append(spare)
+    first.data.materials.append(paint)
+    for face in first.data.polygons:
+        face.material_index = 1
+    again = first.copy()
+    again.name = f"Twin {i}"
+    again.location.y = 2
+    bpy.context.scene.collection.objects.link(again)
+save("Pairs", (".blend",))
+fresh()
 put("Cube.004", (STONE[0] + [(3, 3, 3)] * 5, STONE[1]))
 save("Loose", (".blend",))
 fresh()
