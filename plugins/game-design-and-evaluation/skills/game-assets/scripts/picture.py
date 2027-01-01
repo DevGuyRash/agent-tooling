@@ -32,12 +32,13 @@ def artwork(path):
     return pixels[..., :3] * solid + 1 - solid
 
 
-def save(rgb, path):
-    h, w = rgb.shape[:2]
-    img = bpy.data.images.new("Paint", width=w, height=h, alpha=False)
+def save(colours, path):
+    """Rows of colours, with how solid each of them is if they say so."""
+    h, w, holds = colours.shape
+    img = bpy.data.images.new("Paint", width=w, height=h, alpha=holds == 4)
     img.colorspace_settings.name = "Non-Color"
     rgba = np.ones((h, w, 4), np.float32)
-    rgba[:, :, :3] = rgb[::-1]
+    rgba[:, :, :holds] = colours[::-1]
     img.pixels.foreach_set(rgba.ravel())
     img.file_format = "PNG"
     img.filepath_raw = str(path)

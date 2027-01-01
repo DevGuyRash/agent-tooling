@@ -12,6 +12,7 @@ import bpy
 from mathutils import Euler, Vector
 import numpy as np
 
+import glow
 from looks.colour import in_light, on_screen, written
 from looks.survey import plates
 from looks.survey.plates import Plate
@@ -98,6 +99,7 @@ def graphics(scene, samples):
     """Draw with the graphics card. Its renderer went by another name before Blender 5."""
     scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0) else "BLENDER_EEVEE_NEXT"
     scene.eevee.taa_render_samples = samples
+    glow.blend()
 
 
 RECOATED = ("flat", "clay", "depth", "pieces")  # looks that swap what each surface is made of and keep its cut-outs. The rest put one material on everything

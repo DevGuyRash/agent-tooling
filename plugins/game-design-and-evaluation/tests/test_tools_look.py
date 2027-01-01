@@ -104,6 +104,12 @@ class Finished(unittest.TestCase):
                 sides = [line for name, built in zip(("Front", "Left side", "Back"), turned) for line in (f"{name}, as drawn: {ground}", f"{name}, As built, {built}: red")]
                 self.assertEqual(self.colours(place / "look.png", 12), painted + sides)
 
+    def test_light_that_covers_nothing_is_seen(self):
+        for engine in "auto", "cpu":
+            with self.subTest(engine=engine):
+                self.look("Flame.blend", "--beside", "none", "--engine", engine, "-o", "flame-look.png", code=1, facts=False)
+                self.assertEqual(self.colours(self.work / "flame-look.png", 1), ["All of it: blue yellow"])
+
     def test_a_face_in_pieces_is_shown_whole_and_alone(self):
         self.look("Pieces.glb", "--beside", "none", "-o", "pieces-look.png", "--width", "1200", code=1, facts=False)
         # From its left the other one would stand in the way.

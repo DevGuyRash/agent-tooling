@@ -91,6 +91,16 @@ for name, size, at, colour in (("Box", (1, 1, 1), (0, 0, 0.5), (0.262, 0.332, 0.
     part(name, size, at, colour)
 bpy.ops.export_scene.gltf(filepath=str(out / "Hidden.glb"), export_format="GLB")
 
+# A blue post with a flame on it that's nothing but yellow light.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+part("Post", (0.4, 0.4, 1), (0, 0, 0.5), (0, 0, 0.8))
+flame = part("Flame", (0.8, 0.8, 0.8), (0, 0, 1.5), (1, 1, 0)).active_material.node_tree
+light, clear, both = (flame.nodes.new("ShaderNode" + kind) for kind in ("Emission", "BsdfTransparent", "AddShader"))
+light.inputs["Color"].default_value = (1, 1, 0, 1)
+for made, into in (light, both.inputs[0]), (clear, both.inputs[1]), (both, next(n for n in flame.nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"]):
+    flame.links.new(made.outputs[0], into)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Flame.blend"))
+
 # At 200 dots to the metre. From the front its lower half is drawn 20 cm wider on one side, and the side is drawn from its right.
 front = [(0, 0, 80, 200), (10, 200, 60, 60), (80, 0, 40, 100)]
 side = [(0, 0, 240, 200), (180, 200, 60, 60), (240, 220, 40, 20)]
