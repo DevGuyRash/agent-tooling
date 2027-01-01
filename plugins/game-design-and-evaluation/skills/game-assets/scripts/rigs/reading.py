@@ -423,7 +423,7 @@ def outermost(points, ways=240):
     return np.asarray(points if len(points) <= ways else points[np.unique(farthest(points, ways))], float)
 
 
-def farthest(points, ways, strip=8192):
+def farthest(points, ways, strip=1024):
     """Which point sticks out farthest in each of so many directions, by its number. A strip of them at a time, since a master can have millions, and of a size that stays close to the processor, which is
     several times as fast."""
     toward, each, large = around(ways), np.arange(ways), float(np.abs(points).max(initial=0)) * 2

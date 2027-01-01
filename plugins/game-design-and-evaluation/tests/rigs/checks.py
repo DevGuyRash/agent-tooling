@@ -1135,7 +1135,8 @@ def outermost():
     points = np.round(dice.normal(size=(20000, 3)) * (1, 0.6, 2), 3)
     points = np.concatenate([points, points[dice.integers(0, len(points), 9000)]])
     plain = (points @ reading.around(260).T).argmax(0)
-    return [bool(np.array_equal(plain, reading.farthest(points, 260, strip))) for strip in (8192, 1000, 10**6)]
+    found = [reading.farthest(points, 260), *(reading.farthest(points, 260, strip) for strip in (8192, 1000, 10**6))]
+    return [bool(np.array_equal(plain, one)) for one in found]
 
 
 def outlined():
