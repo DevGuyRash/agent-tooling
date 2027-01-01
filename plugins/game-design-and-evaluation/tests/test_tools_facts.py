@@ -413,10 +413,15 @@ class Beside(unittest.TestCase):
         self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
+    def read(self, what):
+        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", what, self.work / "beside.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        return [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith(what.upper() + " ")]
+
     def test_one_place_two_distances_and_a_known_offset(self):
         made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
-        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--edges")
+        told = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--edges", "--bare")
         self.assertIn("(134, 54)", told)
         self.assertIn("(117, 62)", told)
         for expected, actual in zip((5, 2.5, 0, 0), re.findall(r"Median ([0-9.]+)", told)):
@@ -424,15 +429,29 @@ class Beside(unittest.TestCase):
         self.assertEqual(told.count("Median"), 4)
         for expected, actual in zip((50, 50, 0, 0), re.findall(r"~([0-9.]+) /", told)):
             self.assertAlmostEqual(float(actual), expected, delta=2)
-        self.assertEqual(told.count(" mm\n"), 4)
-        check = subprocess.run([sys.executable, KIT / "run.py", HERE / "beside.py", self.work / "beside.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
-        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
-        bands = [list(map(int, row.split()[1:])) for row in check.stdout.splitlines() if row.startswith("EDGES ")]
+        self.assertEqual(len(re.findall(r"~[0-9.]+ / [0-9.]+ mm", told)), 4)
+        # The first version sticks out by 5 and 2.5 pixels, from wherever along the picture's edge. The second one doesn't part from it.
+        for expected, actual in zip((5, 2.5), re.findall(r"widest ([0-9.]+) px, ~", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=.4)
+        bands = self.read("edges")
         self.assertEqual(len(bands), 2, bands)
         # 50 mm out of 320 mm occupies 80 of the 512 pixels in both columns.
         for x in (272, 800):
             self.assertTrue(any(abs(at-x-80) <= 2 for at in bands[0]), bands)
             self.assertTrue(any(abs(at-x) <= 2 for at in bands[1]), bands)
+        # Only numbers, and the same ones.
+        sheet = (self.work / "beside.png").read_bytes()
+        numbers = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--stats")
+        self.assertEqual(numbers.count("Median"), 4)
+        self.assertNotIn("sheet:", numbers)
+        self.assertEqual((self.work / "beside.png").read_bytes(), sheet)
+        # On the full sheet those 50 mm out of 320 are red in the first version's frame, which is on the left and 826 dots wide.
+        self.see("Before=first.blend", "After=second.obj", "--near", "side,.16")
+        bands = self.read("red")
+        self.assertEqual(len(bands), 2, bands)
+        for both, left in bands:
+            self.assertAlmostEqual(left, 826 * 50 / 320, delta=8)
+            self.assertLess(both - left, 8)
 
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")

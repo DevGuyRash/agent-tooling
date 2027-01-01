@@ -24,8 +24,10 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+import asking
 import look
 import run
+
 MOST = 6  # versions on one sheet
 STATS = "gap", "area", "places", "cut", "spans", "crossings"
 
@@ -74,9 +76,9 @@ def parse(argv):
         path = Path(file).absolute()
         if path.suffix.lower() not in look.FORMATS.split() or not path.is_file():
             p.error(f"{file}: give an existing model ({look.FORMATS})")
-        args.models.append((name or path.stem, path))
-    names = [name for name, _ in args.models]  # the same file out of two folders goes by the folder too
-    args.models = [(f"{path.parent.name} {name}" if names.count(name) > 1 and path.parent.name else name, path) for name, path in args.models]
+        args.models.append(dict(file=str(path), name=name))
+    asking.told_apart(args.models)
+    args.models = [(one["name"] or asking.said(one["file"]), Path(one["file"])) for one in args.models]
     args.output = args.output or path.with_suffix(".cuts.png")
     if args.output.suffix.lower() != ".png":
         p.error("give a .png output")

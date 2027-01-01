@@ -12,7 +12,7 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gde import look
+from gde import door, held, look
 import looks
 from measure import Problem, unit
 from paper import Page, Words, paint
@@ -74,35 +74,46 @@ def rim(mask):
     return mask & picture.spread(~mask, 1)
 
 
-def gaps(a, b, step):
+def gaps(a, b, step, between):
+    """How far apart two outlines are, and the widest gap from one to the other as places from the left and the top. between: where only one of the two has something, which such a gap has to cross.
+    Otherwise a bright spot inside that was taken for a hole would be the widest."""
     def toward(one, other):
         tree = kdtree.KDTree(len(other))
         for i, point in enumerate(other):
             tree.insert(point, i)
         tree.balance()
-        return [tree.find(p)[2] for p in one]
+        found = [tree.find(p) for p in one]
+        return np.array([p[:2] for p in one]), np.array([p[0][:2] for p in found]), np.array([p[2] for p in found])
 
     if not a.any() or not b.any():
         return None
     x, y = ([(i, j, 0) for i, j in np.argwhere(mask) * step] for mask in (a, b))
-    return np.percentile(toward(x, y) + toward(y, x), [50, 95])
+    start, end, far = (np.concatenate(both) for both in zip(toward(x, y), toward(y, x)))
+    median, most = np.percentile(far, [50, 95])
+    # What's nearer to the rim than that may have its counterpart outside.
+    good = far <= np.minimum(start, np.array(a.shape) * step - start).min(1)
+    for share in np.linspace(0.15, 0.85, 8):
+        row, column = ((start + (end - start) * share) / step).round().astype(int).T
+        good &= between[row, column]
+    i = int(np.argmax(np.where(good, far, -1)))
+    return dict(median=median, most=most, far=far[i] if good[i] else 0.0, start=start[i][::-1], end=end[i][::-1])
 
 
 class Detail:
     def __init__(self, work, index, view, name, label, box, zoom, mm, args):
         self.view, self.name, self.mm = view, name, mm
-        self.title = f"{name}   /   {label}"
+        self.place, self.title = label, f"{name}   /   {label}"
         self.box = x, y, w, h = box
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > view.width or y + h > view.height:
             raise ValueError(f"{box} must be inside {name} ({view.width} x {view.height})")
-        scale = zoom if zoom is not None else 512 / max(w, h)
+        scale = zoom if zoom is not None else (512 if args.bare else held.MOST) / max(w, h)
         self.width, self.height = round(w * scale), round(h * scale)
         if min(self.width, self.height) < 4 or max(self.width, self.height) > 4096:
             raise ValueError("choose a box and zoom giving 4 to 4096 pixels on either side")
         self.info = f"({x}, {y})  ·  {w} × {h} px  ·  {scale:.3g}×"
         if mm:
             self.info += f"  ·  ~{mm:.3g} mm/px"
-        self.rows, self.work, self.index = [], work, index
+        self.rows, self.takes, self.work, self.index = [], [], work, index
         left, top, width, height = view.crop
         art = picture.load(view.art)[top : top + height, left : left + width]
         if min(left, top) < 0 or art.shape[:2] != (height, width):
@@ -119,6 +130,12 @@ class Detail:
         tile[..., 3] = mask[crop]
         rows = paint.squeezed(tile, self.height, 0, h)
         tile = paint.squeezed(rows.swapaxes(0, 1), self.width, 0, w).swapaxes(0, 1).clip(0, 1)
+        self.photo, self.mask, self.plain = work / f"photo{index}.npy", tile[..., 3] >= 0.5, method != "no plain background"
+        np.save(self.photo, tile[..., :3].astype(np.float32))
+        self.ground = work / f"ground{index}.png"
+        look.save(self.ground, tile[..., :3])
+        # The model stands on what the picture has round it, so that the two differ in nothing else.
+        self.round = np.median(tile[..., :3][~self.mask], 0) if self.plain and not self.mask.all() else np.ones(3)
         self.reference = work / f"ref{index}.npy"
         np.save(self.reference, rim(tile[..., 3] >= 0.5))
         self.add(tile[..., :3], self.title, self.info, args.contrast, tile[..., 3] >= 0.5)
@@ -163,24 +180,34 @@ class Detail:
         if room.engine == "gpu" and alpha.any() and not model[..., :3].any():
             report.append(f"{self.title} / {label}: black render checked again on the CPU")
         edge = rim(alpha[..., 0] >= 0.5)
-        gap = gaps(np.load(self.reference), edge, (h / self.height, w / self.width))
+        gap = gaps(np.load(self.reference), edge, (h / self.height, w / self.width), held.solid(self.mask != (alpha[..., 0] >= 0.5)) > 0.3)
         note = "No plain background in the reference" if self.method == "no plain background" else "No pair of outlines in this crop"
+        widest = ""  # for the printed numbers alone, since a small tile has no room for it
         if gap is not None:
-            median, far = gap
-            note = f"Median {median:.2f} · p95 {far:.2f} px"
+            median, most = gap["median"], gap["most"]
+            note = f"Median {median:.2f} · p95 {most:.2f} px"
             if self.mm:
-                note += f"  ·  ~{median*self.mm:.3g} / {far*self.mm:.3g} mm"
-        report.append(f"{self.title} {self.box} / {label}: {note}")
-        if args.edges:
-            rgb = picture.artwork(self.rows[0][0])
+                note += f"  ·  ~{median*self.mm:.3g} / {most*self.mm:.3g} mm"
+            if gap["far"]:
+                across, down = gap["start"] + self.box[:2]
+                widest = f"  ·  widest {gap['far']:.2f} px" + (f", ~{gap['far']*self.mm:.3g} mm," if self.mm else "") + f" at ({across:.0f}, {down:.0f})"
+        report.append(f"{self.title} {self.box} / {label}: {note}{widest}")
+        take = dict(gap=gap, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
+        look.save(take["art"], model[..., :3] * alpha + self.round * (1 - alpha))
+        np.save(take["cover"], alpha[..., 0].astype(np.float32))
+        self.takes.append(take)
+        inside = np.zeros_like(edge)
+        if args.edges or not self.plain:
             # Strong changes of shade show details even inside a solid crop. Only the silhouette enters the measurement.
             lightness = model[..., :3] @ np.float32([0.21, 0.72, 0.07])
             dy, dx = np.gradient(picture.blur(lightness, 1))
             strength = np.hypot(dx, dy)
-            inside = np.zeros_like(edge)
             for axis, along in enumerate((abs(dy) >= abs(dx), abs(dx) > abs(dy))):
                 inside |= along & (strength > np.roll(strength, 1, axis)) & (strength >= np.roll(strength, -1, axis))
             inside &= (strength > 0.035) & (alpha[..., 0] >= 0.5)
+        take["inside"] = inside
+        if args.edges:
+            rgb = picture.artwork(self.rows[0][0])
             rgb[inside] = (0.96, 0.24, 0.58)
             rgb[picture.spread(edge, 2)] = (0.02, 0.1, 0.15)
             rgb[picture.spread(edge, 1)] = (0, 0.95, 1)
@@ -231,6 +258,9 @@ def run(work, args):
         lights[name] = light
     for i, model in enumerate(args.models):
         subject = scene.Subject(Path(model["file"]))
+        if stage := door.set_aside(model["file"]):
+            subject.read()
+            report.append(f"{model['name'] or Path(model['file']).stem}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on")
         if not i:
             details = [Detail(work, j, seen[key], key, *rest, args) for j, (key, *rest) in enumerate(places(seen, args.places_list, report, subject))]
             if not details:
@@ -261,7 +291,11 @@ def run(work, args):
                 raise RuntimeError("no active Cycles card")
             device = f"GPU {prefs.compute_device_type} {', '.join(cards)}"
         report.append(f"{label}: {device}")
-    sheet(details, work / "sheet.png")
+    if args.bare:
+        sheet(details, work / "sheet.png")
+    elif not args.stats:
+        labels = [model["name"] or held.said(model["file"]) for model in args.models]
+        held.draw(details, labels, str(work / "sheet.png"), work, args)
     return "\n".join(report) + "\n"
 
 

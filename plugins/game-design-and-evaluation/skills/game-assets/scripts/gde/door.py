@@ -372,3 +372,11 @@ def stage(obs=None):
         if size[big[k - 1]] > 3 * np.linalg.norm(np.ptp(rest, 0)) and all(bare(o) for o in big[:k]):
             return big[:k]
     return []
+
+
+def set_aside(path):
+    """Hides what the scene that's open was photographed on, as long as nobody counts it as part of the model, and gives those objects."""
+    some = stage() if os.path.splitext(str(path))[1].lower() in belongings.SCENES else []
+    for ob in some:
+        ob.hide_render = True
+    return some

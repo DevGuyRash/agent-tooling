@@ -3,6 +3,11 @@ import math
 
 import numpy as np
 
+from paper import type as letters
+
+WIDE, EDGE, GAP, FINER = 1600, 110, 58, 1.25  # how wide a page is, its margin, what's between two frames, and how many dots it gets for each unit
+INNER = WIDE - 2 * EDGE
+
 
 def step(span, most=50):
     """How long each bar of a ruler is, so that no more than that many fit along it: 1, 2 or 5 of some power of ten."""
@@ -125,3 +130,9 @@ def swatch(page, x, y, colour, name, says, draw=None):
     page.words(name, x + 92, y + (29 if says else 44), "label", size=30)
     if says:
         page.words(says, x + 92, y + 63, "note", size=25)
+
+
+def fitted(text, face, size, room):
+    """A line of words that fits, smaller if that does it and shortened if it has to be."""
+    size = max(size * 0.5, min(size, size * room / max(letters.width(text, face, size), 1e-9)))
+    return letters.lines(text, face, size, room, most=1)[0], size

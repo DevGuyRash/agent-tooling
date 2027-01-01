@@ -30,9 +30,7 @@ def middle(points):
 
 def read(name, path, part, all_of_it=False):
     scene.load(path)
-    if path.suffix.lower() == ".blend" and not all_of_it and (stage := door.stage()):
-        for ob in stage:
-            ob.hide_render = True
+    if not all_of_it and (stage := door.set_aside(path)):
         print(f"{name}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on. --all keeps it")
     parts = measure.collect()
     offsets = np.cumsum([0] + [len(p.points) for p in parts])

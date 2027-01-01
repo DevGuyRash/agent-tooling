@@ -18,12 +18,13 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/look.py design.png                                        words for an image tool, to have the design's other sides drawn
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
     python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
-    python3 scripts/beside.py measured.json old.glb new.glb --near hub          one place in every picture from sight.py, each version underneath
+    python3 scripts/beside.py measured.json old.glb new.glb --near hub        one place in every picture from sight.py, and where each version parts from it
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
-    python3 scripts/cuts.py old.glb new.glb                                  the largest sampled gap in section and maps of each step
-    python3 scripts/cuts.py a.glb b.glb c.glb --above .1                     where each step differs by over 0.1 mm and how much surface that covers
-    python3 scripts/cuts.py case.blend --part hinge                          a broad section of the hinge with its surroundings
-    python3 scripts/cuts.py case.blend --plane z=12                          a level cut 12 mm above world zero
+    python3 scripts/cuts.py old.glb new.glb                                   what changed, cut through, from three sides and place by place
+    python3 scripts/cuts.py old.glb new.glb --bare                            only the cuts, small. --stats prints the numbers and draws nothing
+    python3 scripts/cuts.py a.glb b.glb c.glb --above .1                      where each step differs by over 0.1 mm and how much surface that covers
+    python3 scripts/cuts.py case.blend --part hinge                           a broad section of the hinge with its surroundings
+    python3 scripts/cuts.py case.blend --plane z=12                           a level cut 12 mm above world zero
     python3 scripts/cuts.py case.blend --plane 1,0,1 --mark 0 8 4 --radius 5  a slanted cut through that point, 10 mm across
     python3 scripts/show.py thing.blend --inspect                             a film round it and up close, its best moments on numbered sheets
     python3 scripts/facts thing.blend                                         what can be measured of it, stage by stage
@@ -36,24 +37,30 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
 
 They estimate how much of a part no view has shown, which says how much the cameras missed and not whether the work is good.
 
-**Cuts.** One to six files, in order, each optionally named as in `Before=old.glb`. The picture goes beside the last file as `new.cuts.png` or wherever `-o` says. They keep their world positions and sizes. The ruler reads from the cross in millimetres. The numbers give the crossings along its two lines and the spaces between them, which can be material or air. Faces flat in the plane are skipped.
+**Cuts.** One to six files, in order, each optionally named as in `Before=old.glb`. The picture goes beside the last file as `new.cuts.png` or wherever `-o` says. They keep their world positions and sizes. What stayed is grey, what's new red and what's gone yellow. Each frame is its own ruler, and the sheet says how long its bars are. Behind the cut stands what's left of the newest version in white, seen from the cut side. The crossings along the two lines through the cross and the spaces between them are printed, which can be material or air. Faces flat in the plane are skipped. The floor or backdrop that a `.blend` was photographed on stays out, and the command names what it left out. `--all` keeps it.
 
 For each successive pair, the command samples vertices, triangle centres and points spread by area in both directions and finds the nearest surface of the other file, even inside. This can miss changes between samples or find a different part nearby. It measures separation. A point may have travelled farther. By default the cut goes through the ends of the largest gap found and zooms in if the marks would hide it. A normal starting with a minus sign goes after the equals sign in `--plane=-1,0,1`. With `--part` it looks for long outlines on that part of the last model. `--plane` takes x, y, z or a normal, optionally followed by `=` and the signed distance from world zero in mm. `--mark` sets the position instead.
 
-Front, right and top views trace all the cuts over the last model. The arrows show which way is right and up on the section. A dot means that direction points almost straight toward or away from you. The gold ring marks the measured gap or the centre of the ruler. Below the section, each pair of neighbours has its own maps on that same model. They share a colour scale in mm. Each dot shows the largest sampled gap nearby along the line of sight, even behind or inside the model. A larger gap can hide a smaller one.
+The whole model stands below from three sides, redder where its surface lies further from the version before, with the number of each place on it. A hollow number lies behind or inside. Then come the places that changed most, each cut through and enlarged, with a line across its gap. `--places` draws up to nine of them instead of three, or none with 0.
 
-`--above .1` counts gaps over 0.1 mm on the maps and in the areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place. This can join close edits or split distant surfaces. The sheet numbers up to five places by peak gap when there are several. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
+`--above .1` counts gaps over 0.1 mm in the colours and areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place, unless it holds several peaks that lie well apart. This can still join close edits or split one. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
 
 ## One place in several pictures
 
     python3 scripts/beside.py measured.json Before=old.glb After=new.glb --near hub,.15
     python3 scripts/beside.py measured.json car.blend --places details.txt --edges -o rims.png
 
-The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` shows 15 cm either side of the point in every view that frames it. A name can also be a part, material or weighted group in the first model. The versions share coordinates in metres. The camera stays put even when the object moves. A point behind another surface shows what covers it.
+The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` shows 15 cm either side of the point in every view that frames it. A name can also be a part, material or weighted group in the first model. The versions share coordinates in metres. The camera stays put even when the object moves. A point behind another surface shows what covers it. What a `.blend` was photographed on stays out.
 
 A places file holds one request per line, for example `hub,.15`, `0,-2,.7,.2` for X,Y,Z and radius, or `side,420,80,160,120,4` for a box in one view at four times the size. Box pixels count from that view’s top left, even on a larger sheet. The same box works with `--box`. `--contrast` stretches tones separately. `--light side=-1,2,1` puts the sun to the left, above and towards the viewer in that picture.
 
-Cyan in `--edges` traces the model outline over the picture. Pink shows strong changes in model shading, including paint and shadows, which stay out of the measurements. Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges. Millimetres assume the selected depth and the scale from `sight.py`. A pixel box gives pixels alone. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
+For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place, or in pixels for a box. `--edges` adds strong changes in model shading as red lines, including paint and shadows, which stay out of the measurements.
+
+Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges and bright spots for holes. Without a plain background there are no colours and no gaps, only the lines of the model over the picture. Millimetres assume the selected depth and the scale from `sight.py`. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
+
+## Just what you need while you work
+
+`cuts.py` and `beside.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, small and close together, which is quicker to look at over and over. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `cut`, `spans` and `crossings`.
 
 ## Blender
 

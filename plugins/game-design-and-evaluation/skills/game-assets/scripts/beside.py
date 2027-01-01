@@ -36,7 +36,9 @@ def main():
     parser.add_argument("--near", action="append", default=[], metavar="PLACE", help="sight point or first model's part, or X,Y,Z. Append ,RADIUS in metres")
     parser.add_argument("--box", action="append", default=[], metavar="VIEW,X,Y,W,H[,ZOOM]", help="pixels from the view's top left. Zoom is a multiplier")
     parser.add_argument("--places", metavar="FILE", help="one PLACE or box per line, as above, without flags")
-    parser.add_argument("--edges", action="store_true", help="overlay the outline in cyan and strong changes of shade in pink")
+    parser.add_argument("--edges", action="store_true", help="draw strong changes of shade on the model over the picture too, and its outline where that isn't there already")
+    parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version, or with --edges the lines of it over the picture")
+    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
     parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
     parser.add_argument("--cpu", action="store_true", help="ask for the processor even with a graphics card")
@@ -71,6 +73,9 @@ def main():
     with record.timed(files, "testing", "beside.py", begin=False), tempfile.TemporaryDirectory(prefix="beside-") as folder:
         work = Path(folder)
         report = look.run_blender(args, work, "details.py")
+        if args.stats:
+            print(report, end="")
+            return
         made = work / "sheet.png"
         signing.sign(made)
         signing.put(made, out)

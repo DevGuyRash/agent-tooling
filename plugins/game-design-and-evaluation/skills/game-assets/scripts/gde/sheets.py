@@ -8,12 +8,10 @@ from gde.changes import finer
 import looks
 from looks.drawing import dots as d
 from looks.survey import WASHES, gauge
-from looks.survey.gauge import Window, told
+from looks.survey.gauge import EDGE, FINER, GAP, INNER, WIDE, Window, fitted, told
 from looks.survey.model import Plaster, dots_of, toned
 from paper import Page, paint, type as letters
 
-WIDE, EDGE, GAP, FINER = 1600, 110, 58, 1.25
-INNER = WIDE - 2 * EDGE
 VIEWS = (("From the front", [[1, 0, 0], [0, 0, 1], [0, -1, 0]]), ("From the right", [[0, 1, 0], [0, 0, 1], [1, 0, 0]]), ("From above", [[1, 0, 0], [0, 1, 0], [0, 0, 1]]))
 AWAY = 0.03  # of the model's size: what lies further than that from the new version is gone, and not just moved
 
@@ -139,12 +137,6 @@ class Drawer:
         return place.start if place.side else place.end
 
 
-def fitted(text, face, size, room):
-    """A line of words that fits, smaller if that does it and shortened if it has to be."""
-    size = max(size * 0.5, min(size, size * room / max(letters.width(text, face, size), 1e-9)))
-    return letters.lines(text, face, size, room, most=1)[0], size
-
-
 class Sheet:
     def __init__(self, drawer, page, y, edge=EDGE, gap=GAP):
         self.by, self.page, self.y, self.edge, self.gap, self.inner = drawer, page, y, edge, gap, WIDE - 2 * edge
@@ -262,7 +254,7 @@ def draw(path, args, pair, step, steps, models, axes, at, low, high):
     peak = max((one.sides[1].spread.max() for one in steps), default=0) or 1  # what's only gone shows in yellow, and would leave everything else pale
     height = at @ axes[2]
     drawer = Drawer(folder, pair, step, peak, args.engine)
-    names = [said(name + ".") if name == path.stem else name for name, path in args.models]
+    names = [name for name, _ in args.models]
     newest = names[step.first + 1 if step else -1]
     places = list(enumerate(step.places[:args.places])) if step else []
     if args.bare:

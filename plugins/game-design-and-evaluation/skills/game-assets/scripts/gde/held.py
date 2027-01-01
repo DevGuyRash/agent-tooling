@@ -1,0 +1,145 @@
+"""The page of beside.py: a picture and the model from the same camera, in frames that are rulers, and for each version where the two part. Lengths are in mm at the depth of the place, or in
+pixels of the picture where nobody knows how deep that is."""
+import numpy as np
+
+from asking import said
+import looks
+from looks.drawing import dots as d
+from looks.survey import gauge
+from looks.survey.gauge import EDGE, FINER, GAP, INNER, WIDE, Window, fitted, told
+from looks.survey.model import TONES
+from paper import Page, paint
+import picture
+
+MOST = 832  # dots that the longer side of a tile is drawn with
+
+
+def listed(names):
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def called(place):
+    """A place as somebody asked for it, in words."""
+    fields = place.split(",")
+    return said(fields[0] + ".") if len(fields) < 3 else f"At {', '.join(fields[:3])} m"
+
+
+def solid(mask):
+    """Without what's only a dot wide, which two pictures of the same thing differ by."""
+    return d.softened(picture.spread(~picture.spread(~mask, 1), 1).astype(np.float32), 0.6)
+
+
+def apart(detail, take, path, edges):
+    """The picture as a pale wash, with what only the model covers in red, what only the picture shows in yellow, and the model's outline over it."""
+    colours = looks.named("survey").colours
+    photo, mask = np.load(detail.photo), detail.mask
+    light = photo @ np.float32([0.21, 0.72, 0.07])
+    low, high = np.percentile(light[mask] if mask.any() else light, [2, 98])
+    wash = d.ramp(np.clip((light - low) / max(high - low, 0.2), 0, 1) * 0.72 + 0.26, TONES)
+    cover = np.load(take["cover"])
+    if detail.plain:
+        art = d.over(np.broadcast_to(d.tint(colours["field"]), wash.shape).copy(), wash, d.softened(mask.astype(np.float32), 0.6))
+        art = d.over(art, d.tint(colours["new"]), solid((cover >= 0.5) & ~mask))
+        art = d.over(art, d.tint(colours["gone"]) * (0.72 + 0.28 * light[..., None]), solid(mask & (cover < 0.5)))
+    else:
+        art = wash
+    if edges or not detail.plain:
+        art = d.over(art, d.tint(colours["newline"]), d.softened(take["inside"].astype(np.float32), 0.5) * 0.9)
+    art = d.over(art, d.tint(colours["ink"] if detail.plain else colours["newline"]), np.clip(d.slope(d.softened(cover, 0.9)) * 2.6, 0, 1))
+    d.save(path, art)
+    return path
+
+
+class Sheet:
+    def __init__(self, page):
+        self.page, self.y = page, 0
+
+    def frame(self, detail, art, x, top, wide):
+        """One tile in its ruler. Gives its window."""
+        size = np.array(detail.box[2:]) * (detail.mm or 1)
+        window = Window((0, 0), size, x, top, wide, exact=True, most=40)
+        gauge.frame(self.page, window, 9, 0)
+        self.page.picture(art, window.x, window.y, window.wide, window.tall, z=2)
+        return window
+
+    def caption(self, x, wide, name, much="", says=""):
+        name, size = fitted(name, "strong", 31, wide - (gauge.letters.width(much, "strong", 31) + 20 if much else 0))
+        self.page.words(name, x, self.y + 31, "label", size=size)
+        if much:
+            self.page.words(much, x + wide, self.y + 31, "label", size=31, align="right")
+        if says:
+            says, size = fitted(says, "text", 23, wide)
+            self.page.words(says, x, self.y + 64, "note", size=size)
+
+    def part(self, detail, name, take, art, x, wide):
+        """Where one version parts from the picture, with the widest gap drawn in. Gives its window."""
+        scale, unit, gap = detail.mm or 1, "mm" if detail.mm else "px", take["gap"]
+        if gap is None:
+            self.caption(x, wide, name, "", "the picture has no plain background to measure against" if not detail.plain else "no outline of both in this frame")
+        else:
+            self.caption(x, wide, name, f"{told(gap['far'] * scale)} {unit}" if gap["far"] else "", f"half within {told(gap['median'] * scale)} {unit}, 95 % within {told(gap['most'] * scale)}")
+        window = self.frame(detail, art, x, self.y + 92, wide)
+        if gap and gap["far"] * scale * window.unit > 6:
+            gauge.gap(self.page, *((np.array(one) * scale * window.unit + [window.x, window.y]) for one in (gap["start"], gap["end"])))
+        return window
+
+    def detail(self, detail, labels, folder, edges):
+        """The picture and the newest version large, and under them where each version parts from it. A single version has all three in one row."""
+        alone = len(labels) == 1
+        arts = [apart(detail, take, str(folder / f"apart-{detail.index}-{i}.png"), edges) for i, take in enumerate(detail.takes)]
+        wide = (INNER - (1 + alone) * GAP) / (2 + alone)
+        bars = f"bars of {told(gauge.step(detail.box[2] * (detail.mm or 1), 40))} {'mm' if detail.mm else 'px'}"
+        for i, (name, says, art) in enumerate((("The picture", bars, detail.ground), (labels[-1], "from the same camera", detail.takes[-1]["art"]))):
+            x = EDGE + i * (wide + GAP)
+            self.caption(x, wide, name, "", says)
+            window = self.frame(detail, art, x, self.y + 92, wide)
+        if alone:
+            self.part(detail, "Where they part", detail.takes[0], arts[0], EDGE + 2 * (wide + GAP), wide)
+        self.y += 92 + window.tall + 9 + 50
+        if alone:
+            return
+        each = 2 if len(labels) in (2, 4) else 3
+        small = (INNER - (each - 1) * GAP) / each
+        for start in range(0, len(labels), each):
+            for i, at in enumerate(range(start, min(start + each, len(labels)))):
+                window = self.part(detail, labels[at], detail.takes[at], arts[at], EDGE + i * (small + GAP), small)
+            self.y += 92 + window.tall + 9 + 50
+
+
+def draw(details, labels, path, folder, args):
+    wears = looks.named("survey")
+    page, sheet = Page(WIDE, wears), None
+    groups = {}
+    for one in details:
+        groups.setdefault(one.place, []).append(one)
+    title, size = fitted(called(next(iter(groups))) if len(groups) == 1 else "Beside the picture", "serif", 150, INNER)
+    page.words(title, EDGE - size * 0.04, 196, "name", size=size)
+    seen = len({one.name for one in details})
+    says, small = fitted(f"{listed(labels)}, held against {'the picture' if seen == 1 else f'{seen} pictures'} from the same camera.", "text", 30, INNER)
+    page.words(says, EDGE + 2, 270, "body", "soft", small)
+    sheet = Sheet(page)
+    sheet.y = 360
+    for place, some in groups.items():
+        for one in some:
+            heads = [called(place)] * (len(groups) > 1) + [said(one.name + ".")]
+            page.words(heads[0], EDGE, sheet.y + 20, "title", size=54)
+            if len(heads) > 1:
+                page.words(heads[1], WIDE - EDGE, sheet.y + 20, "body", "soft", 30, "right")
+            sheet.y += 66
+            sheet.detail(one, labels, folder, args.edges)
+            sheet.y += 44
+    plain = [one for one in details if one.plain]
+    wide = (INNER - 2 * GAP) / 3
+
+    def line(tone):
+        return lambda x, y: page.line([(x, y + 50), (x + 20, y + 22), (x + 44, y + 30), (x + 66, y + 10)], 3, tone)
+
+    entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "over the picture, washed pale", line("ink")),
+               (None, "The widest gap", "between the two outlines", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
+    if args.edges or len(plain) < len(details):
+        entries.append((None, "A red line", "a strong change of shade on it" if len(plain) == len(details) else "the model over the picture", line("newline")))
+    for i, one in enumerate(entries):
+        gauge.swatch(page, EDGE + (i % 3) * (wide + GAP), sheet.y + (i // 3) * 104, *one)
+    sheet.y += (len(entries) + 2) // 3 * 104 + 52
+    page.panel(0, 0, WIDE, sheet.y, wears.colours["ground"], z=-9)
+    paint.paint(page.marks, WIDE, sheet.y, FINER, path)
