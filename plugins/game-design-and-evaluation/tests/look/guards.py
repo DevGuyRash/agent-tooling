@@ -63,10 +63,10 @@ def on_render(*_):
     pass
 
 
-# run.py has installed its own reporting handler before this script starts.
-if look.processor in bpy.app.handlers.render_pre:
-    bpy.app.handlers.render_pre.remove(look.processor)
+# The library's own is there whenever a program builds a model, and must not count.
 callbacks = bpy.app.handlers.render_pre
+if look.processor not in callbacks:
+    callbacks.append(look.processor)
 callbacks.append(on_render)
 unchanged("handler")
 callbacks.remove(on_render)

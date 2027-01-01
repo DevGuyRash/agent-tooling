@@ -1,10 +1,13 @@
 """Keep a fixed surface for every picture in a disposable Blender scene."""
 import bpy
 
+from gde import look
+
 
 def _hooks():
+    """What runs along with a picture, but for the library's own, which is there as soon as a program has built the model."""
     return {(name, id(fn)) for name in dir(bpy.app.handlers) if name.startswith(("render_", "frame_change_", "depsgraph_update_"))
-            for fn in getattr(bpy.app.handlers, name)}
+            for fn in getattr(bpy.app.handlers, name) if fn is not look.processor}
 
 
 STARTUP = _hooks()  # before opening the model
