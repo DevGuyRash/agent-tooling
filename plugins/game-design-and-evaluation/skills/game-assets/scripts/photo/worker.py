@@ -201,6 +201,7 @@ def memory():
 JOBS = {"read": read, "outside": outside, "take": take, "call": call, "film": film, "rig": rig, "cut": cut, "paint": paint, "press": press, "hand": hand, "about": about, "quick": quick}
 
 if __name__ == "__main__":
+    scene.BUILDS = Path(sys.argv[-1])
     own.join()
     for line in sys.stdin:
         asked = json.loads(line)

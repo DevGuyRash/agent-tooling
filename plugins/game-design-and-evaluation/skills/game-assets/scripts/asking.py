@@ -9,7 +9,7 @@ import re
 import struct
 from types import SimpleNamespace
 
-from belongings import near, own
+from belongings import FILES, MODELS, near, own
 import facts
 from facts import limits
 from facts.say import length
@@ -23,7 +23,6 @@ import signing
 from typed import hint
 
 KEPT = "page.json"  # what a page was asked to be, in the folder where its pictures are kept
-MODELS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz".split()
 PICTURES = ".png .jpg .jpeg .webp".split()
 
 
@@ -321,7 +320,7 @@ def found(entry):
     if path.is_dir():
         inside = within(path)
         if not inside:
-            raise Trouble(f"{entry}: no 3D files in this folder. It can hold {' '.join(MODELS)}")
+            raise Trouble(f"{entry}: no 3D files in this folder. It can hold {' '.join(FILES)}. Name .py scripts directly")
         return inside, None
     if not path.is_file():
         raise Trouble(f"{entry}: no such file")
@@ -334,7 +333,7 @@ def found(entry):
 
 def within(folder):
     """The models in a folder, or in the folders inside it where it holds none itself."""
-    solid = lambda some: sorted(one for one in some if one.suffix.lower() in MODELS and one.is_file())
+    solid = lambda some: sorted(one for one in some if one.suffix.lower() in FILES and one.is_file())
     return [dict(file=str(one), name="") for one in solid(folder.iterdir()) or solid(folder.rglob("*"))]
 
 
@@ -387,6 +386,11 @@ def swallowed(args):
     return out
 
 
+def scripts(models):
+    """All the programs a page would run to build its models, including earlier stages."""
+    return [file for one in models for file in (one["file"], *one.get("earlier", {}).values()) if Path(file).suffix.lower() == ".py"]
+
+
 def gathered(args, tell):
     """The options as they were given, over those of a page that was kept, over the usual ones. Paths come out whole. Before anything else it's told which files such a page takes from outside the folder
     it lies in, since it may have come from somebody else, who can have written any name in there."""
@@ -398,6 +402,8 @@ def gathered(args, tell):
             recipe.pop("made", None)
             here = lambda path: str((kept.parent / path).resolve()) if path else ""
             some = [dict(one, file=here(one["file"]), match=here(one.get("match")), earlier={stage: here(file) for stage, file in one.get("earlier", {}).items()}) for one in recipe.pop("models")]
+            if scripts(some) or any(Path(pair).suffix.lower() == ".py" for pair in recipe.get("earlier") or ()):
+                raise Trouble(f"{kept.name} names a program. Give trusted scripts directly on the command line")
             page = kept.parent if kept.parent.suffix == ".show" else kept
             if afar := [near(file) for file in dict.fromkeys(file for one in some for file in (one["file"], one["match"], *one["earlier"].values()) if file) if not own(page, file)]:
                 tell(f"{page.name} takes files from outside the folder it lies in, and they can be seen in what's made of it: {', '.join(afar)}. If somebody gave it to you, see that you want them in there")

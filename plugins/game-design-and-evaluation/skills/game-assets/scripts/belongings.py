@@ -19,6 +19,9 @@ from urllib.parse import quote, unquote
 from record import fingerprint
 
 GLTF = ".glb", ".gltf"
+SCENES = ".blend", ".py"
+FILES = (".blend", *GLTF, ".fbx", ".obj", ".ply", ".stl", ".usd", ".usda", ".usdc", ".usdz")
+MODELS = (*FILES, ".py")
 READS, TEXTS = "GeometryNodeImport", ("GeometryNodeImportText", "GeometryNodeImportCSV")  # what the kinds of nodes are called that read a file, and those that read a text
 TILES = {"<UDIM>": "[0-9]" * 4, "<UVTILE>": "u[0-9]*_v[0-9]*"}  # what stands in the name of a picture that's cut into several files, and how those are called
 NOWHERE = "not opened"  # a folder that isn't there, where whatever isn't opened is said to lie instead
@@ -104,7 +107,7 @@ def marks(model, files, began=None):
 
 def unchanged(model, was):
     """Whether a model is still made of the same, by what marks() gave. Every file is asked for again, since one that wasn't there, or wasn't opened, may have been put right."""
-    if was.get("") != mark(model):
+    if Path(model).suffix.lower() == ".py" or was.get("") != mark(model):
         return False
     home = os.path.dirname(os.path.abspath(model))
     places = {name: os.path.normpath(os.path.join(home, name)) for name in was if name}
@@ -216,7 +219,7 @@ def borrowed(model):
     and other .blend files, whatever they're used for. Left out is what never shows: pictures that nothing uses, or only the sky and what somebody hung up to work by, and sounds and scripts."""
     import bpy
 
-    if Path(model).suffix.lower() != ".blend":
+    if Path(model).suffix.lower() not in SCENES:
         return []
     users, worn = bpy.data.user_map(), lambda block: os.path.normpath(bpy.path.abspath(block.filepath, library=block.library))
 

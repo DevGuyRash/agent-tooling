@@ -6,6 +6,14 @@ from .say import listing, quantity, share
 
 @fact("export", "File size", "to download and load", "megabytes", "read", better="less", first=True)
 def file(m):
+    if m.path.suffix.lower() == ".py":
+        import scene
+        from gde import door
+
+        m.subject
+        if not scene.BUILDS:
+            raise Unsure("the scene has not been saved")
+        return Known(door.snapshot(m.path, scene.BUILDS).stat().st_size / 1e6, note="size of the temporary Blender scene")
     beside = [place for _, place in m.raw.outside() if place and place.is_file()] if m.gltf else []
     return Known(sum(place.stat().st_size for place in [m.path, *beside]) / 1e6, note=f"with the {quantity(len(beside), 'file')} it needs beside it" if beside else "")
 

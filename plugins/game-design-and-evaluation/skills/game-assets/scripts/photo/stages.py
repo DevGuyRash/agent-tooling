@@ -104,7 +104,7 @@ def joints(opened, clip="", at=0.0):
 
 def _reaches(opened):
     """Where what each bone moves ends, as a place in the bone's own space. Only for files that don't say where their bones end."""
-    if opened.path.suffix.lower() == ".blend":
+    if opened.path.suffix.lower() in belongings.SCENES:
         return {}
     model, held = known(opened), {}  # {a bone: the points it moves, and how much of each}
     try:

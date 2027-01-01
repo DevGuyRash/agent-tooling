@@ -38,8 +38,8 @@ def corner_points(m):
 @fact("retopology", "Faces with four sides", "share of its faces that have four, which is what people like to edit and what bends well", "share", "counted",
       beware="Every game file holds triangles only, so ask it of the .blend")
 def four_sided(m):
-    if m.path.suffix.lower() != ".blend":
-        raise Nothing("only a .blend keeps faces with more than three sides")
+    if not m.native:
+        raise Nothing("only a Blender scene keeps faces with more than three sides")
     counts = np.zeros(3)
     for mesh in {part.owner.data for part in m.parts if part.owner.type == "MESH"}:
         sides = np.empty(len(mesh.polygons), np.int32)
@@ -544,8 +544,8 @@ def uneven_scales(m):
 
 @fact("modelling", "Steps left open", "changes Blender still works out each time, such as a bevel or a mirror, which can be altered or taken back", "count", "counted", beware="A skeleton isn't counted")
 def steps_left_open(m):
-    if m.path.suffix.lower() != ".blend":
-        raise Nothing("only a .blend keeps them. Any other file holds what came out")
+    if not m.native:
+        raise Nothing("only a Blender scene keeps them. Any other file holds what came out")
     kinds = {}
     for ob in {part.owner for part in m.parts}:
         for mod in ob.modifiers:
@@ -587,8 +587,8 @@ def finest_mark(m):
 @fact("sculpting", "Levels it was sculpted in", "how often its surface was divided to be sculpted, each time into four times as many faces. The lower levels stay, to pose or change it", "count", "read",
       beware="Counts Blender's Multiresolution steps. A sculpt that was made on one dense mesh has none")
 def sculpted_in_levels(m):
-    if m.path.suffix.lower() != ".blend":
-        raise Nothing("only a .blend keeps them")
+    if not m.native:
+        raise Nothing("only a Blender scene keeps them")
     each = {part.name: mod.total_levels for part in m.parts for mod in part.owner.modifiers if mod.type == "MULTIRES"}
     return Known(max(each.values(), default=0), "" if each else "none", note=listing([f"{name} {n}" for name, n in each.items()], 4), each=each)
 

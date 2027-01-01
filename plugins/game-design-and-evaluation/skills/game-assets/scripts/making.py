@@ -88,7 +88,8 @@ def make(args, tell):
         if keep:
             works.shelf.tidy()
             signing.note(written(), keep / asking.KEPT)
-            tell(f"kept: {shorter(keep)}, {weight(keep)}. {own.COMMAND} {shorter(keep)} with other options takes seconds")
+            again = "Name the scripts again to rebuild the page" if asking.scripts(models) else f"{own.COMMAND} {shorter(keep)} with other options takes seconds"
+            tell(f"kept: {shorter(keep)}, {weight(keep)}. {again}")
     left = [f"{part}, because {why.removeprefix('because ')}" for part, why in laying.left_out(ask) if why != laying.FLAT] if any(out.suffix != ".mp4" for out in pages) and not args.parts and not args.try_ else []
     if left:
         tell("not on it: " + "; ".join(left))
@@ -212,6 +213,8 @@ class Making:
         for (one, model), told in zip(solid, read):
             if not isinstance(told, dict):
                 lost.append(f"{Path(one.file).name}: {told}")
+                if Path(one.file).suffix.lower() == ".py":
+                    raise Trouble("\n".join(lost))
                 if one is model:
                     ask.models.remove(model)
                 else:

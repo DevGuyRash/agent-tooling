@@ -6,8 +6,8 @@ from .say import listing, share
 
 def _scene(m):
     """The scene of a .blend, which alone says how a picture is made."""
-    if m.path.suffix.lower() != ".blend":
-        raise Nothing("only a .blend says that")
+    if not m.native:
+        raise Nothing("only a Blender scene says that")
     return m.scene
 
 

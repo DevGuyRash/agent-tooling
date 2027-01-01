@@ -73,6 +73,7 @@ import tempfile
 import time
 import zlib
 
+import belongings
 import record
 from record import fingerprint  # noqa: F401, for whoever asks here
 from signing import sign, signed, untouched
@@ -80,7 +81,7 @@ from typed import Reader
 import wants
 from wants import MEANT
 
-FORMATS = ".blend .glb .gltf .fbx .obj .ply .stl .usd .usda .usdc .usdz"
+FORMATS = " ".join(belongings.MODELS)
 
 
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
@@ -106,7 +107,7 @@ def named(name, after):
 
 def others(model):
     """What the other models that lie with one are called, but for those called after it or that it's called after, which are the same thing at another time."""
-    return [path.stem for path in model.absolute().parent.iterdir() if path.suffix.lower() in FORMATS.split() and not named(path.stem, model.stem) and not named(model.stem, path.stem)]
+    return [path.stem for path in model.absolute().parent.iterdir() if path.suffix.lower() in belongings.FILES and not named(path.stem, model.stem) and not named(model.stem, path.stem)]
 
 
 def drawings(model):
@@ -220,7 +221,7 @@ def numbers(parser, option, value, lengths):
 
 def parse(argv):
     p = Reader(usage="%(prog)s FILE [FILE ...] [options]", description=__doc__, allow_abbrev=False)
-    p.add_argument("files", nargs="+", metavar="FILE", help=FORMATS)
+    p.add_argument("files", nargs="+", metavar="FILE", help=FORMATS + ". A .py builds the model in Blender. Only run scripts you trust")
     p.add_argument("-o", "--out", metavar="PATH", help="a new folder for --part, otherwise replace this PNG on success (default: new temporary folder)")
     p.add_argument(
         "--view",
@@ -501,7 +502,7 @@ def run_blender(args, scratch, script):
     env = dict(
         os.environ,
         PYTHONDONTWRITEBYTECODE="1",
-        GDE_FROM=os.getcwd(),
+        PWD=os.getcwd(), GDE_FROM=os.getcwd(),
         TMPDIR=str(scratch),
         TMP=str(scratch),
         TEMP=str(scratch),

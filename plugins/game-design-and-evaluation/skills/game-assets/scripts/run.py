@@ -2,7 +2,7 @@
 
     python3 run.py build.py [your own arguments]      the same for a script of your own, which finds them in sys.argv after "--"
 
-A new scene starts in Cycles on a supported graphics card if available, otherwise on the processor. This also applies after
+Only run scripts whose authors you trust. A new scene starts in Cycles on a supported graphics card if available, otherwise on the processor. This also applies after
 bpy.ops.wm.read_factory_settings(). Opening a .blend keeps its engine and selects the Cycles device again. To use the processor, set
 bpy.context.scene.cycles.device = "CPU" after starting or opening the scene.
 
@@ -34,7 +34,7 @@ def main():
     script = os.path.abspath(sys.argv[1])
     saves = []
     with record.timed(script, "modelling", "run.py " + os.path.basename(script), begin=False) as noted:
-        code = play("from gde import door; door.tell_saves(%r); door.open_any(%r)" % (SAVED, script), sys.argv[2:], saves)
+        code = play("from gde import door; door.tell_saves(%r); door.open_any(%r, command=True)" % (SAVED, script), sys.argv[2:], saves)
         noted["failed"] = bool(code)
         saved = [(file, new) for file, new in saves if os.path.isfile(file)]
         if len({record.stem(file) for file, _ in saved}) == 1:     # of several models nobody can tell how long each took

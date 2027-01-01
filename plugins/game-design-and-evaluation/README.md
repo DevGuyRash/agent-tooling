@@ -18,6 +18,8 @@ How something is made is left to your agent. Earlier versions also had a guide t
 
 Your agent runs them for you, and you can run any of them yourself. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file, and they're in `skills/game-assets/scripts/` of this plugin.
 
+Anywhere a command takes a model, you can name a trusted Python script that builds it in an empty Blender scene. For example, `python3 show.py Before=Cup.blend After=Cup.py` compares the saved scene with the one the script builds. The script can import modules beside it. Relative paths start in the folder you called the command from. Use `Path(__file__).parent` for files beside the script. Leave the scene open. A script that saves or overwrites a file will still do so, even during a check or comparison.
+
 | Command | What it does |
 | --- | --- |
 | [look.py](skills/game-assets/scripts/look.py) | Shows a file from every side and through its movements, lays it over a picture, and lists faults a picture hides. Or it shows one part alone, in its place and at its seams, with as many of its neighbours as you want, each in a colour of its own. Many objects, such as all of the hair, can count as one part |
@@ -96,7 +98,8 @@ Whatever you don't ask for is settled by itself, and one thing can be changed wh
 ### Your files, and the same page twice
 
 - **Safe beside your own files.** A page, a picture, a film or a kept folder only takes the place of one that carries the mark of these commands. Anything else of that name stays, and they say so. A page that you've changed by hand still carries the mark, so give that another name.
-- **Models from somebody else.** A model can name any file on your computer. No picture or shape from outside its own folder gets into what's made of it, nor what a text file says, wherever it lies, and you're told what it asked for. A `.blend` may wear pictures from anywhere, as it does in Blender, and then you're told which. So you are where a kept folder shows files from elsewhere.
+- **Models from somebody else.** A `.py` model is a program with your permissions, even with `--check`. Only run code you trust, including its imports. Name it directly each time. Folder searches skip scripts and saved pages cannot run them. Rerun the original command with `--keep` to reuse pictures of ordinary files. Script pictures are taken anew because anything a program reads can change.
+- **Other model files.** A model can name any file on your computer. No picture or shape from outside its own folder gets into what's made of it, nor what a text file says, wherever it lies, and you're told what it asked for. A `.blend` may wear pictures from anywhere, as it does in Blender, and then you're told which. So you are where a kept folder shows files from elsewhere.
 - **The same every time.** The same files, options and version give the same page. Its layout, colours, words and numbers come from what your model is made of and not from a picture of it. On one computer they came out the same to the byte in Blender 4.5 and 5.3, drawn by the processor and by the graphics card. Another computer may round a last digit another way, and a slow one leaves out numbers that would take more than 90 seconds with a heavy model. What takes a picture to measure, such as how different two versions look, can come out a percent apart. The pictures are drawn from the same places, in the same light and from the same seed, so you won't see a difference. On another graphics card, or on the processor, their finest noise can fall another way, and what draws the way a game does looks a little different from what follows the light. `--seed` draws all that's left to chance anew.
 
 ### Without Python

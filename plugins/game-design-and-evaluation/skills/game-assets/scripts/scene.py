@@ -101,13 +101,32 @@ def import_gltf(path, **options):
     return result
 
 
+BUILDS = None  # private scratch shared by the workers of one command, when a model can be opened more than once
 TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}
 
 
-def load(path, empty=True):
-    """Open a file, and nothing that it names and that isn't its own. empty: without what was open before."""
-    extension = path.suffix.lower()
+def load(path, empty=True, *, reopen=False):
+    """Build a trusted script or open a model with its own files. empty: without what was open before."""
+    if path.suffix.lower() == ".py":
+        from gde import door
+
+        door.built(path, BUILDS, reopen)
+    else:
+        _import(path, empty)
     name = str(path)
+    if name in TURNED:
+        around, angle = TURNED[name]
+        whole = bpy.data.objects.new("turned", None)
+        bpy.context.scene.collection.objects.link(whole)
+        for obj in bpy.context.scene.objects:
+            if obj.parent is None and obj is not whole:
+                obj.parent = whole
+        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
+        bpy.context.view_layer.update()
+
+
+def _import(path, empty):
+    extension, name = path.suffix.lower(), str(path)
     try:
         if extension != ".blend" and empty:
             bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -134,15 +153,6 @@ def load(path, empty=True):
         raise Problem(f"Blender can't open {path.name}: {plainly(exc)}") from exc
     if "FINISHED" not in result:
         raise Problem(f"Blender cancelled import of {path.name}. Check file and format support")
-    if name in TURNED:
-        around, angle = TURNED[name]
-        whole = bpy.data.objects.new("turned", None)
-        bpy.context.scene.collection.objects.link(whole)
-        for obj in bpy.context.scene.objects:
-            if obj.parent is None and obj is not whole:
-                obj.parent = whole
-        whole.rotation_mode, whole.rotation_quaternion = "QUATERNION", Quaternion(around, math.radians(angle))
-        bpy.context.view_layer.update()
 
 
 def beside(path):
@@ -264,10 +274,10 @@ class Clips:
 
 
 class Subject:
-    def __init__(self, path, rest=False, timeline=False, part_view=False):
+    def __init__(self, path, rest=False, timeline=False, part_view=False, reopen=False):
         self.path = path
-        load(path)
-        if path.suffix.lower() == ".blend":
+        load(path, reopen=reopen)
+        if path.suffix.lower() in belongings.SCENES:
             render_visibility()
         self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"), timeline)
         self.clips.reset()
@@ -326,7 +336,7 @@ class Subject:
 
 def shot(model):
     """Which side its design shows: the direction the camera in the model's .blend looks from, in degrees around and up, and what to call that. A little to one side if there's none."""
-    blend = model.with_suffix(".blend")
+    blend = model if model.suffix.lower() in belongings.SCENES else model.with_suffix(".blend")
     if blend.is_file():
         load(blend)
         if eye := bpy.context.scene.camera:
@@ -409,7 +419,7 @@ def run(args, work):
 
 
 if __name__ == "__main__":
-    scratch = Path(sys.argv[-1])
+    scratch = BUILDS = Path(sys.argv[-1])
     request = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
     try:
         text = run(request, scratch)

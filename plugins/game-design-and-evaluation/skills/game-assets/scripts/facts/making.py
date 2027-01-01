@@ -6,6 +6,7 @@ tell whether that was work or a night's sleep, so it's named as such and not cou
 from datetime import datetime, timezone
 import re
 
+import belongings
 import look
 from record import END, beside, lines_in, near, stem, way
 
@@ -39,7 +40,7 @@ def _measurings(path):
     """What sight.py noted beside a model, which it did before that had a name. It's about this one where no other model lies there."""
     if not path.parent.is_dir() or look.others(path):
         return []
-    models = {stem(file) for file in path.parent.iterdir() if file.suffix.lower() in look.FORMATS.split()}
+    models = {stem(file) for file in path.parent.iterdir() if file.suffix.lower() in belongings.FILES}
     return [place for place in sorted(path.parent.glob("*" + END)) if place.name[:-len(END)] not in models and {line.get("stage") for line in lines_in(place)} == {"measuring"}]
 
 

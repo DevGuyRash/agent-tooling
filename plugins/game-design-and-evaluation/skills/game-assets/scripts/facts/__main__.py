@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Say what can be known about a model, or about any number of models side by side.
+A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
   facts                                      the name of every fact there is, by stage
   facts uv                                   what those of one stage mean. all takes every stage

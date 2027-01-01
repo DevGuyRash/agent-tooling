@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from look import PICTURES
 import facts
 import own
+import scene
 from .likeness import Cast
 from .model import Model
 from .picture import Picture
@@ -15,13 +16,22 @@ from .picture import Picture
 
 def main(scratch):
     leave_half_the_memory()
+    scene.BUILDS = scratch
     own.join()
     ask = SimpleNamespace(**json.loads((scratch / "request.json").read_text(encoding="utf-8")))
     patience = min(ask.within + 600, 1e6)
     faulthandler.dump_traceback_later(patience, exit=True)  # what never comes to an end takes Blender with it, and ask.py goes on with the next file
     given = {name: getattr(ask, name) for name in ("design", "measured", "timed")}
     if ask.against and any(facts.FACTS[name].takes == "against" for name in ask.names):
-        given["against"] = Cast(Model(ask.against))
+        original = Model(ask.against)
+        if original.path.suffix.lower() == ".py":
+            # Cast keeps errors as missing facts. A broken program must fail the command.
+            try:
+                original.subject
+            except Exception as error:
+                (scratch / "report.txt").write_text(f"error: {error}\n", encoding="utf-8")
+                return
+        given["against"] = Cast(original)
     with (scratch / "found.jsonl").open("w", encoding="utf-8") as out:
         for file, role in zip(ask.files, ask.roles):
             faulthandler.dump_traceback_later(patience, exit=True)
