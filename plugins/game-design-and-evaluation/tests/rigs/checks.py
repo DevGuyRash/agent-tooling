@@ -1009,6 +1009,7 @@ def kept():
             heard.clear()
             cycles.engine.render = listen
             try:
+                scene.cycles.denoising_use_gpu = False  # which a new scene can have on, and then the card would be full for this one as well
                 rigs.take()
                 scene.cycles.device, scene.cycles.denoising_use_gpu = "GPU", True
                 said = rigs.take()
