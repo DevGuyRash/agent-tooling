@@ -33,11 +33,11 @@ Commands use the inbox unless `-m MAILBOX` is given (`-f MAILBOX` for the source
 
 ## Search
 
-Queries are `field:value` terms: `from:`, `to:`, `with:`, `subject:`, `body:`, `is:unread`, `is:flagged`, `has:attachment`, `date:7d`, `date:2026-11-01..2026-11-15`, `mid:MESSAGE-ID`, combined with `or`, `not` and parentheses. Quote phrases: `subject:"weekly report"`. Ordering is `--sort`.
+Queries are `field:value` terms: `from:`, `to:`, `with:`, `subject:`, `body:`, `is:unread`, `is:flagged`, `has:attachment`, `date:7d`, `date:2026-11-01..2026-11-15`, `mid:MESSAGE-ID`, combined with `or`, `not` and parentheses. Quote a phrase twice, so the shell passes its quotes on: `'subject:"weekly report"'`. Ordering is `--sort`.
 
 Version 2 queries are words in version 3. `from alice order by date desc` searches for those words and can return an empty list with exit 0. Some servers match whole words only, so `from:alice` can miss `alice@example.com`. Before reporting that no mail exists, check the syntax, the account and the mailbox, and try the full address or `envelope list`. A filtered message may be in junk or an archive.
 
-A provider that cannot search a field refuses with `search-unsupported`. Over IMAP, use the `--has-attachment` flag in place of `has:attachment`.
+A provider that cannot search a field refuses with `search-unsupported`. IMAP refuses `has:attachment`. There, add the `--has-attachment` flag and filter the rows by `hasAttachment` yourself. It marks rows instead of filtering them, so check further pages before reporting none.
 
 ## Deleting
 
@@ -54,17 +54,23 @@ With `--json`, keys are camelCase and lists sit under a name, such as `.envelope
 | 2 | The command line was wrong |
 | 3 | Partly done or refused by the server; read `errors` |
 
-After `--send`, read `sent` before retrying. `"sent": true` with exit 3 means the message went out and a later step, such as saving the copy, failed. Sending again would duplicate it.
+After `--send`, read `queued` and `sent` before retrying. `"queued": true` means the message waits to go out later. `"sent": true` with exit 3 means the message went out and a later step, such as saving the copy, failed. Sending again in either case would duplicate it.
 
 Many providers file no copy of mail sent over SMTP. Add `--save sent` when the account has no `message.send.save-copy` setting. Gmail files its own copy, so leave it out there.
 
 ## When an account fails
 
-`himalaya -a ACCOUNT account check --json` signs in to each backend without touching mail. Every backend under `.accounts[0].backends` needs `"ok": true`.
+This signs in to each backend without touching mail. It prints only the result and a known cause, because the full error can include output from the password command:
+
+```sh
+himalaya -a ACCOUNT account check --json --log-level off | jq -c '.accounts[0].backends[] | {backend, ok, cause: ((.error // "") | [scan("NoApplicationProtocol|SASLprep|[Cc]ertificate|refused|timed out")][0])}'
+```
+
+Every backend needs `"ok": true`.
 
 - `NoApplicationProtocol` on SMTP: set `smtp.alpn = []` for that account. Hostinger Email needs this.
-- `SASLprep failed: prohibited character`: the stored password contains a hidden character. The user re-enters it.
-- Unknown field: version 3 rejects settings it does not know, naming the line.
+- `SASLprep`: the stored password contains a hidden character. The user re-enters it.
+- `jq` fails: the configuration did not load. Version 3 rejects settings it does not know; `himalaya account list` names the line.
 - Unexpected accounts: version 3 merges every configuration file it finds and ignores `HIMALAYA_CONFIG`.
 
 A connection, credential-store or sandbox error says nothing about the password. Do not retry a rejected password; providers lock accounts.
