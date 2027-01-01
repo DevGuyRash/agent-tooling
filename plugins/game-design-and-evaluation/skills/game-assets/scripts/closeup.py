@@ -9,6 +9,8 @@ import numpy as np
 
 import measure
 import neighbours
+from looks.colour import rgb
+from looks.survey import plates
 from measure import Problem, listing, spot
 from photo import solids
 from photo.parts import Selection, sources
@@ -19,7 +21,7 @@ from rigs import framing
 import studio
 from ties import highest
 
-SIDES = (*studio.SIDES[:-1], *studio.CORNERS, ("BOTTOM", 0, -90))
+SIDES = (*studio.SIDES[:-1], *studio.CORNERS, ("Bottom", 0, -90))
 WAYS = (*SIDES, *(("below", angle, -35) for angle in (45, 135, 225, 315)))
 
 
@@ -137,20 +139,20 @@ def plan(selection, extent, graph, styles, coloured, patch, notes):
         projected = (part - centre) @ framing.axes(around, up)[:, :2]
         take(name, around, up, centre, np.abs(projected).max() * 2.5)
     if patch:
-        stretches = [("PATCH", local)]
+        stretches = [("Patch", local)]
         if (extended & ~shown).any():
-            stretches.append(("ACROSS", Context(body, points, ids, selected, extended, coloured)))
-        for side, az, el in (("FRONT", 25, 32), ("BACK", 205, -32)):
+            stretches.append(("Across", Context(body, points, ids, selected, extended, coloured)))
+        for side, az, el in (("front", 25, 32), ("back", 205, -32)):
             for name, context in stretches:
                 aim, span = studio.projected_bounds(context.points, az, el)
-                take(f"{name} {side}", az, el, aim, span * 1.1, context=context)
+                take(f"{name}, {side}", az, el, aim, span * 1.1, context=context)
     else:
         low, high = local.points.min(0), local.points.max(0)
         span = float(np.linalg.norm(high - low))
         if size < span / 2 or (coloured and local.rest):
-            name = "WHOLE" if shown.all() else "GROUP"
+            name = "Whole" if shown.all() else "Group"
             take(name, 35, 20, (low + high) / 2, span * 1.1)
-            take(name + " BACK", 215, -20, (low + high) / 2, span * 1.1)
+            take(name + ", back", 215, -20, (low + high) / 2, span * 1.1)
     ordinary = len(views)
     boundary = shown & ~selected if wanted is None else wanted
     others = body.corners[boundary]
@@ -191,13 +193,13 @@ def plan(selection, extent, graph, styles, coloured, patch, notes):
             middle = (small.min(0) + small.max(0)) / 2
             wide = max(min(size, span) * 1.5, np.linalg.norm(aim - middle) * 2.6, width)
             az, el = together_from(own, beside, middle, wide, far)
-            take(f"FIT {number}", az, el, middle, wide, neighbour, beside)
+            take(f"Fit {number}", az, el, middle, wide, neighbour, beside)
             if requested:
                 another = together_from(own, beside, aim, width, far, framing.toward(az, el))
                 if another != (az, el):
-                    take(f"FIT {number}B", *another, middle, wide, neighbour, beside)
+                    take(f"Fit {number}B", *another, middle, wide, neighbour, beside)
         visited.add(neighbour)
-        take("NEAREST" if gap is not None else f"JOIN {number}", around, up, aim, width, neighbour, beside)
+        take("Nearest" if gap is not None else f"Join {number}", around, up, aim, width, neighbour, beside)
         away = np.linalg.norm(joins - aim, axis=1)
         distance = away if number == 1 else np.minimum(distance, away)
         keep = (away > size * 0.18) | (neighbours != neighbour)
@@ -223,30 +225,29 @@ def examples(points):
 
 
 def pair(view, row, rest, side, fill, graph, styles):
-    """Trace even the part hidden behind something, without claiming that the camera saw it there."""
-    def shoot(label):
-        tile = view.shoot(label, row["centre_m"], row["width_m"] / 2.08, row["around"], row["up"], side)
-        tile[:, :, :3] += (1 - tile[:, :, 3:]) * studio.BACKDROP
+    """Trace even the part hidden behind something, without claiming that the camera saw it there. Gives back the part alone and in its place, and where it is in both."""
+    def shoot():
+        tile = view.shoot(row["centre_m"], row["width_m"] / studio.SPARE, row["around"], row["up"], side)
+        tile[:, :, :3] += (1 - tile[:, :, 3:]) * (rgb(plates.GROUNDS[1]) - tile[:, :, :3])
         return tile
 
     if fill:
         fill.hide_render = row["neighbour"] is None
     rest.show(alone=True)
-    alone = shoot("")
+    alone = shoot()
     mask = alone[:, :, 3] > 0.5
     rest.show(join=row["neighbour_id"], across=row["across"])
     # Keep the original zero-based index for part.json. Use the graph ID everywhere else.
     row["neighbour_index"] = row["neighbour_id"] - 1 if row["neighbour_id"] else None
-    label = row["view"]
-    if row["neighbour"]:
-        label += "  " + row["neighbour"][:24]
-    elif row["visible_percent"] == 0:
-        label += " (behind)"
-    there = shoot(label)
+    there = shoot()
     there[picture.spread(mask, max(2, side // 200)) & ~mask, :3] = (1, 0.68, 0.04)
     row["labels"] = caption(there, row.pop("spots"), graph, styles, mask)
-    alone[:, :, 3] = there[:, :, 3] = 1
-    return [alone, there]
+    says = f"{row['view']}, in its place"
+    if row["neighbour"]:
+        says = f"{row['view']} with {row['neighbour']}"
+    elif row["visible_percent"] == 0:
+        says += ", hidden"
+    return [plates.Plate(alone, "Alone"), plates.Plate(there, says)]
 
 
 def study(subject, args, work, lines):
@@ -283,12 +284,13 @@ def study(subject, args, work, lines):
     folder = work / "part"
     folder.mkdir(exist_ok=True)
     pages = []
+    measured = f"{part.kind}, {int(part.selected.sum()):,} triangles"
     requested = part.requested
     triangles = int(part.selected.sum())
     lines.append(f"{part.kind}: {part.title}, {triangles} triangles in {args.style}. Left alone, right in place. Gold outline even where hidden.")
     lines.extend(notes)
     if patch:
-        lines.append(f"PATCH keeps {args.reach:g} m beyond the part on each side. ACROSS shows twice that. The cuts are for viewing only.")
+        lines.append(f"Patch keeps {args.reach:g} m beyond the part on each side. Across shows twice that. The cuts are for viewing only.")
     for name, members in groups.sets.items():
         lines.append(f"{name} ({len(members)}): {listing([groups.names[i] for i in members], 12)}")
     if args.coloured:
@@ -300,8 +302,10 @@ def study(subject, args, work, lines):
     for start in range(0, len(views), 2):
         rows = views[start:start + 2]
         name = f"{len(pages) + 1:02}.png"
-        studio.sheet([pair(view, row, rest, args.width // 2, fill, graph, styles) for row in rows], folder / name, args.width)
-        pages.append(dict(file=name, rows=rows))
+        album = plates.Album(args.width, part.title, f"{measured}, in {revisions.name(subject.path)}")
+        for row in rows:
+            album.row(pair(view, row, rest, album.side(2), fill, graph, styles))
+        pages.append(dict(file=name, size=album.save(folder / name), rows=rows))
         lines.append(name + ": " + ", ".join(row["view"] + (" with " + row["neighbour"] + " at " + spot(row["centre_m"]) if row["neighbour"] else "") for row in rows))
     if gap is not None:
         lines.append(f"No contact found with {requested}. Showing the nearest sampled place, {gap:.3g} m apart.")
@@ -315,7 +319,7 @@ def study(subject, args, work, lines):
         lines.append("At a join only the named neighbour stays. Those views don't count towards what's seen in the whole.")
     where = "in place" if all(style["shown"] for style in styles.values()) else "with the selected neighbours"
     if patch:
-        where = "in the patch (excluding ACROSS)"
+        where = "in the patch (excluding Across)"
     lines.append(f"Estimated surface unseen: {unseen['alone']:g}% alone, {unseen['in_place']:g}% {where}. Sampled geometry, counting either side, ignoring transparency.")
     for column, points in missed.items():
         if points:

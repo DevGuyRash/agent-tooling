@@ -7,6 +7,7 @@ import re
 import numpy as np
 
 from facts import limits
+from looks.survey.plates import Plate
 import measure
 from measure import Problem
 import picture
@@ -111,18 +112,30 @@ class Places:
 def head(parts, size):
     """Where its head is, by what somebody called its bones, parts and materials, or None."""
     names = [g.name for p in parts if p.owner.type == "MESH" for g in p.owner.vertex_groups] + [p.name for p in parts] + [m.name for p in parts for m in p.materials if m]
-    plain = {name: re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower() for name in names}
-    for named, grown in (HEAD, 1), (FEATURES, 1.7):
-        if named is FEATURES and not any(EYES.search(name) for name in plain.values()):  # a mouth alone doesn't say how big a head is
-            break
+
+    def places(called):
         found = []
-        for name in sorted(filter(lambda name: named.search(plain[name]), plain), key=len):
+        for name in called:
             try:
                 found.append(measure.positions(parts, measure.select(parts, name)))
             except Problem:  # it moves nothing by itself
                 continue
-            if named is HEAD:
-                break
+        return found
+
+    plain = {name: re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).lower() for name in names}
+    for named, grown in (HEAD, 1), (FEATURES, 1.7):
+        if named is FEATURES and not any(EYES.search(name) for name in plain.values()):  # a mouth alone doesn't say how big a head is
+            break
+        called = sorted(filter(lambda name: named.search(plain[name]), plain), key=len)
+        ways = [called]  # all its features together
+        if named is HEAD and called:
+            # The shortest is the head itself or, as in "Face | Brow" and "Face | Ear", one of its pieces, which all begin with its name. Otherwise it's the next that has a place.
+            short = plain[called[0]]
+            begins = re.compile(re.escape(short[: named.search(short).end()]) + "(?![a-z])")
+            ways = [[name for name in called if begins.match(plain[name])]] * (begins.fullmatch(short) is None) + [[name] for name in called]
+        found = next(filter(None, map(places, ways)), None)
+        if found and named is HEAD:
+            found = together(found)
         if found:
             points = np.concatenate(found)
             low, high = points.min(0), points.max(0)
@@ -131,16 +144,27 @@ def head(parts, size):
     return None
 
 
-def look(view, subject, args, drawn):
-    """Rows of pairs, what it should look like and then the model from the same side, mostly bare, and what they say. view can't draw it painted any more afterwards."""
-    size = view.width // 4
+def together(pieces):
+    """The first and all that lie close around it, because a file can hold more than one figure."""
+    boxes = [(points.min(0), points.max(0)) for points in pieces]
+    (low, high), taken = boxes[0], {0}
+    while more := [i for i, box in enumerate(boxes) if i not in taken and np.maximum(box[0] - high, low - box[1]).max() <= 0.2 * max(*(high - low), *(box[1] - box[0]))]:
+        taken.update(more)
+        low, high = np.min([low, *(boxes[i][0] for i in more)], 0), np.max([high, *(boxes[i][1] for i in more)], 0)
+    return [pieces[i] for i in sorted(taken)]
+
+
+def look(view, album, subject, args, drawn):
+    """What puts pairs on the page, what it should look like and then the model from the same side, mostly bare. Then what they say, and the studio that draws it bare unless its sides are among the pairs.
+    view can't draw it painted any more afterwards."""
+    size = album.side(4)
     places = Places(subject, size)
     middle, radius = places.middle, float(max(subject.high - subject.low)) / 2 * 1.06
     sheet, first, notes = None, 0, []
     tall = float(subject.high[2] - subject.low[2])
     if drawn.sides and tall > 0.02 * subject.size:
         sheet = Sheet(drawn.sides, tall)
-        first, same = turned(sheet, {turn: ~picture.paper(view.shoot("", middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
+        first, same = turned(sheet, {turn: ~picture.paper(view.shoot(middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
         radius = max(radius, sheet.reach())
         if not args.sides and min(same[:2]) < 0.5:
             notes.append(wants.OTHER.format(sheet=Path(drawn.path).name, front=same[0], side=same[1], file=wants.typed(drawn.path)))
@@ -153,65 +177,73 @@ def look(view, subject, args, drawn):
     def whole(turn, up=0):
         return middle, radius, turn + first, up
 
-    def pair(how, side=size):
-        return [view.shoot("", *how, side), how]
+    def pair(how, says, side=size):
+        return [Plate(view.shoot(*how, side), says), (how, side)]
 
-    # A pair is a picture and either another one or how to look at the bare model.
+    # A pair is a picture and either another one or how to take one of the bare model.
     if args.near:
-        focus, named = studio.frame(subject, args.near), "it"
+        focus, named = studio.frame(subject, args.near), args.near if isinstance(args.near, str) else "that place"
     else:
         focus, named = head(subject.parts, subject.size), "its head"
+    close = [] if args.near else drawn.close
+    two = focus or len(close) > 1
     near = []
-    for i, (turn, side) in enumerate(((0, size * 2), (90, size))):
+    for i, (turn, says, side) in enumerate(zip((0, 90), (named[:1].upper() + named[1:] if focus else "All of it", "From its left"), album.pair() if two else [album.side(2)])):
         how = (*focus, turn + first, 0) if focus else whole(turn)
         # One alone is the front if its two halves match. More than one start there.
-        at = i - (len(drawn.close) == 1 and evenness(drawn.close[0][1]) < 0.85)
-        near.append([alone(drawn.close[at][0], side), how] if not args.near and at in range(len(drawn.close)) else pair(how, side))
+        at = i - (len(close) == 1 and evenness(close[0][1]) < 0.85)
+        if at in range(len(close)):
+            near.append([Plate(alone(close[at][0], side), says), (how, side)])
+        elif two or sheet:
+            near.append(pair(how, says, side))
+        else:  # over the whole page, in the shape of the model
+            center, wide, high = studio.shown_from(studio.every_point(subject), 40, 12)
+            shape = min(1, high / wide)
+            near.append(pair((center, max(wide, high) / studio.SPARE, 40, 12), says, [side, int(side * shape)]))
     design = Path(args.beside) if args.beside and (args.beside != drawn.path or args.crop) else None
-    pairs, told = [], []
+    pairs, told = [], [f"{named} from its left"] if two else []
     if design:
-        left, art, same, right = studio.study(view, subject, args)
+        left, art, same, right = studio.study(view, subject, args, size)
         pairs.append([art, same])
         told.append(f"the design, {design.name}{' (the oldest picture here, --beside names another or none)' * bool(args.found)}, and the model {args.seen}")
         if not sheet:
             pairs.append([left, right])
             told.append("the model turned 20 degrees either way")
-    if focus or len(drawn.close) > 1:
-        pairs.append(near[1])
-        told.append(f"{named} from its left")
     if args.near:
-        pairs.append(pair((*focus, 40 + first, 5)))
-        told.append("between the two")
-    else:  # the rows end with sides that nothing has shown yet
-        more = [("its left side", whole(90)), ("between front and left", whole(40, 5)), ("its back", whole(180)), ("its right side", whole(270))]
-        count = len(pairs) + (3 if sheet else 0)
-        for name, how in more[1:2] * (count % 2) if sheet else more[: 4 - count]:
-            pairs.append(pair(how))
-            told.append(name)
+        pairs += [pair((*focus, 40 + first, 5), "Between front and left"), pair((*focus, 270 + first, 0), "From its right")]
+        told.append("between the two; from its right")
+    elif sheet and len(pairs) % 2 == 0:  # with the three that were drawn that fills the row
+        pairs.append(pair(whole(40, 5), "Between front and left"))
+        told.append("between front and left")
     bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}), view.notes)
     if sheet and not args.near:
         same, gaps = [], []
         for i, (name, turn) in enumerate(VIEWS):
             across, up = places(middle, radius, turn)
-            tile = bare.shoot("", *whole(turn), size)
+            tile = bare.shoot(*whole(turn), size)
             solid = ~picture.paper(tile[..., :3])
             share = sheet.line_up(i, solid, across, up)
             ink = sheet.ink(i, across, up)
             if turn in ENDS:
                 same.append(f"{name} {share:.0%}")
                 gaps += differences(ink, solid, up[:, 0], float(across[0, 1] - across[0, 0]), name, ENDS[turn])
-            pairs.append([sheet.tile(i, across, up), outlined(tile, ink)])
+            pairs.append([Plate(sheet.tile(i, across, up), f"{name.capitalize()}, as drawn"), Plate(outlined(tile, ink), "As built, with that outline")])
         told.append("its front, left side and back as drawn")
         if sheet.mirrored[1] and len(drawn.close) > 1:  # its head was drawn from that other side too
-            near[1][0] = near[1][0][:, ::-1]
+            near[1][0] = near[1][0]._replace(dots=near[1][0].dots[:, ::-1])
         notes.append(wants.OUTLINE.format(sheet=Path(drawn.path).name, same=", ".join(same)) + "".join(f"\n- {text}" for _, text in sorted(gaps, reverse=True)[:4]))
-    row = [tile if isinstance(tile, np.ndarray) else bare.shoot("", *tile, len(one[0])) for one in (near[0], *pairs) for tile in one]
-    notes.insert(0, f"top rows: {named if focus else 'all of it'}, large; {'; '.join(told)}" + (f". {wants.TURNED}" if design and not sheet else ""))
+
+    def taken(one):
+        for plate in one:
+            yield plate if isinstance(plate, Plate) else Plate(bare.shoot(*plate[0], plate[1]), "Without its paint")
+
+    closer, rest = ([plate for one in some for plate in taken(one)] for some in (near, pairs))
+    notes.insert(0, f"top rows: {named if focus else 'all of it'}, large" + "".join(f"; {one}" for one in told) + (f". {wants.TURNED}" if design and not sheet else ""))
     if not focus:
         notes.append(wants.CLOSER)
     if design and args.found and not sheet and limits.guess(subject.high - subject.low, 0) != "place":
         notes.append(wants.SIDES.format(art=design.name, folder=wants.typed(design.parent)))
-    return [row[:2]] + [row[i : i + 4] for i in range(2, len(row), 4)], notes
+    return [lambda: (album.close if two else album.row)(closer), lambda: studio.in_rows(album, rest)], notes, None if sheet or args.near else bare
 
 
 def colour(figure):

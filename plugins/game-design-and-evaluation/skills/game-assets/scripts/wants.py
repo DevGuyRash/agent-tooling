@@ -73,7 +73,7 @@ BESIDE = (
     f"{TURNED}. Put the biggest thing right before you go on"
 )
 EYES = (
-    "NOW YOUR EYES, because no number sees this. The picture's top rows are pairs, what it should look like and then the model, in bare grey to show its shape. "
+    "NOW YOUR EYES, because no number sees this. At the top of the picture, what it should look like stands beside the model in bare grey, which shows its shape. "
     "Is every form there too, down to a face's lids, lips, nostrils and ears? Paint only fakes them, and falls apart from the side and in any other light. Build what's missing before anything else"
 )
 OUTLINE = "the outline in red is from {sheet}: {same} the same. Furthest off, and worth a look at why:"

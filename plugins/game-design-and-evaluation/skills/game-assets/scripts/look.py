@@ -30,7 +30,8 @@ like. --near PART shows any other part that way. The design comes next, beside t
 as the camera in its .blend sees it, or as --around=-25,10 turns it. That's the oldest
 picture in the model's folder, unless you name another with --beside. If one there shows
 its front, left side and back at one scale, their outlines go over the model, and the
-report says where they differ.
+report says where they differ. After that every side stands on one floor at one scale,
+with a ruler for how tall it is.
 With --view, --beside shows the drawing, the model and one laid over the other.
 Use --as flat for base colours without light and --as night for its own lamps and
 glow in the dark, as strong as a game shows them.
@@ -47,7 +48,7 @@ seams describe the view after grouping. The selected part comes out of
 any group it belongs to. Distances start there. With groups, object_seams
 keeps the contacts between individual objects, even within a group.
 --reach cuts the surroundings at the part's bounds plus this many metres on
-each side. PATCH shows that much and ACROSS twice as much. Each row fits
+each side. Patch shows that much and Across twice as much. Each row fits
 its own stretch from the same direction. The cut is for viewing only.
 Hair curves stand in as tubes. Check notes for approximations and omissions.
 Close-ups of joins keep just the two pieces and show both solid. The gold outline
@@ -597,7 +598,7 @@ def publish_part(args, scratch, text):
     index = json.loads((made / "part.json").read_text(encoding="utf-8"))
     for page in index["pictures"]:
         path = made / page["file"]
-        if picture_size(path) != (args.width, len(page["rows"]) * args.width // 2):
+        if picture_size(path) != tuple(page["size"]):
             raise RuntimeError(f"Blender did not finish {path.name}")
         sign(path)
     if args.out:

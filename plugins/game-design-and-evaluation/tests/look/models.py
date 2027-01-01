@@ -1,4 +1,4 @@
-"""A plain ball, light enough for a game and as heavy as an original, one with a real normal map, one with a picture in its place and one whose picture is gone. A box with a colour for each side, and a design sheet. A beast with a head and a nose, the same one facing another way, and its three sides drawn with one mistake, in a row and in a column beside its head. A leaf cut out of a picture."""
+"""A plain ball, light enough for a game and as heavy as an original, one with a real normal map, one with a picture in its place and one whose picture is gone. A box with a colour for each side, and a design sheet. A beast with a head and a nose, the same one facing another way, and its three sides drawn with one mistake, in a row and in a column beside its head. Two figures with their faces in pieces. A leaf cut out of a picture."""
 
 import math
 from pathlib import Path
@@ -78,6 +78,12 @@ for name, turn in ("Beast", 0), ("Turned", math.pi / 2):
         ob.parent = holder
     holder.rotation_euler.z = turn
     bpy.ops.export_scene.gltf(filepath=str(out / f"{name}.glb"), export_format="GLB")
+
+# Two figures with their faces in pieces.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for name, size, at, colour in (("Face | Ear", 0.1, (0.3, 0, 1.2), (0.8, 0.8, 0)), ("Face | Cheek", 0.4, (0, 0, 1.2), (0, 0, 0.8)), ("Face | Cheek of the other", 0.4, (2, 0, 1.2), (0.8, 0, 0))):
+    part(name, (size,) * 3, at, colour)
+bpy.ops.export_scene.gltf(filepath=str(out / "Pieces.glb"), export_format="GLB")
 
 # At 200 dots to the metre. From the front its lower half is drawn 20 cm wider on one side, and the side is drawn from its right.
 front = [(0, 0, 80, 200), (10, 200, 60, 60), (80, 0, 40, 100)]

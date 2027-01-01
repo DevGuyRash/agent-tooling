@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from looks.survey import LOOK
 from paper import paint
 from rigs import framing
 import studio
@@ -104,10 +105,10 @@ def caption(tile, spots, graph, styles, mask):
                 continue
             busy[top-2:top+height+2, left-2:left+width+2] = True
             box = tile[top:top+height, left:left+width, :3]
-            box *= 0.15
+            box[:] = 0.12 * box + 0.88 * paint.colour(LOOK["ground"])
             tint = paint.colour(styles[i]["colour"])
             box[:, slice(-5, None) if before else slice(5)] = tint
-            sheet.words(SimpleNamespace(text=text, x=left+10, y=top+size+2, face="bold", size=size, within=None, spread=0, colour="#ffffff", fade=1))
+            sheet.words(SimpleNamespace(text=text, x=left+10, y=top+size+2, face="bold", size=size, within=None, spread=0, colour=LOOK["type"], fade=1))
             written.append(name)
             break
     return written
