@@ -195,6 +195,10 @@ class Show(unittest.TestCase):
         self.assertRegex(told, r"settled by itself: --view=\S+ --look '#\w{6}' --role prop\. --explain")
         self.assertRegex(told, r"(?s)Crate:.*blocking: real size 1.50 m.*retopology: triangles 12 \(good\)")  # and for whoever can't read them off a picture
 
+    def test_png_rows_keep_their_colours_across_strips(self):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "rows.py", self.work / "rows.png"], text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_the_same_call_gives_the_same_page(self):
         """Made twice in different folders, at another time and with everything that Python shuffles shuffled another way."""
         asked = "Hopper.glb", "-o", "same.html", "same.png", "--parts", "cover", "moves", "numbers", "--words", "make it hop", *QUICK
