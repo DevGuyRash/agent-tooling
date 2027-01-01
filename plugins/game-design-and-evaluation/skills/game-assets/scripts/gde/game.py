@@ -1381,7 +1381,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     ims, slopes = {}, None
     if printed:
         own = _painted(printed)
-        s.render.engine = "CYCLES"
+        look.prepare_cycles()
         step = 2.2 * max(max(g["hi"].dimensions) for g in printed) + R * .2
         w = math.ceil(math.sqrt(len(printed)))
         temp, gap, corners = [], 0, 0
@@ -1454,6 +1454,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 parts.only(target)
                 rich.select_set(True)
                 bpy.context.view_layer.objects.active = target
+                look.processor(s, baking=True)
                 bake(im, type="NORMAL" if ch == "normal" else "EMIT")
                 for u in undo:
                     u()

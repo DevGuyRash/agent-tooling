@@ -192,9 +192,6 @@ class Works:
             """before: what went wrong with it where a graphics card had given up. asked: what somebody asked for to draw with, or "cpu" once the cards have had their tries."""
             said, done, hand, last = [], set(done), self.hand(), ""
             free = self.engine == "auto" and job.get("engine", "auto") in ("auto", "gpu")
-            if free and asked == "cpu":
-                with self.lock:
-                    self.note(["Blender could not finish with graphics, so the processor takes over"])
 
             def listen(told):
                 nonlocal last
@@ -204,6 +201,8 @@ class Works:
                 elif "done" in told:
                     done.add(told["done"])
                 with self.lock:
+                    if free and asked == "cpu" and last == "took":
+                        self.note(["Blender could not finish with graphics, so the processor took over"])
                     if last == "note":
                         self.note([told["text"]])
                     else:

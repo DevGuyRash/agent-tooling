@@ -368,10 +368,10 @@ def run(args, work):
                 from gde import look
 
                 # Each model load can reset both the scene and Cycles preferences.
-                if look.device() != "CPU":
-                    (work / "gpu").write_bytes(b"cycles")
-                else:
-                    lines.append("view: no usable graphics card, drawing on the processor")
+                marker = work / "gpu"
+                marker.write_bytes(b"cycles")  # even asking a driver for its devices can end Blender
+                if look.device() == "CPU":
+                    marker.unlink()
             if part_view:
                 import closeup
 

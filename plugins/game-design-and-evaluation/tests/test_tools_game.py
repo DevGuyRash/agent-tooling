@@ -271,6 +271,9 @@ class Game(unittest.TestCase):
         said = self.game("Door.blend", "--paint", self.work / "Strokes.png", "--paint", "#bc9559=none", "--paint", "#e7cb7c=none", "--name", "Bare door")
         self.assertIn("one flat colour each", said)  # a picture of which nothing was used
 
+    def test_direct_export_chooses_a_device_even_without_proofs(self):
+        self.assertTrue(self.blender("ship.py"))
+
     def test_the_processor_draws_the_proofs_and_bakes_when_asked(self):
         said = self.game(HERE / "processor.py", "--engine", "cpu", "--tex", "128")
         heard = {line for line in said.splitlines() if line.startswith("DEVICE ")}

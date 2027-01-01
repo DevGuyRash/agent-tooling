@@ -104,6 +104,7 @@ class Studio:
 
     def __init__(self, scratch, reach, args, notes):
         self.notes = notes
+        self.fallback = args.engine == "cycles" and bpy.context.scene.cycles.device == "CPU"
         self.width = args.width
         self.scale = 1 / measure.unit()
         # clear: pictures come without a backdrop, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
@@ -338,11 +339,14 @@ class Studio:
         from rigs.taking import take
 
         try:
+            warning = "view: no usable graphics card, drawing on the processor"
+            if self.fallback and warning not in self.notes:
+                self.notes.append(warning)
             note = take(sure=not label)  # stamps stay full size in the small check, forcing a second full render of every labelled tile
             if note and note not in self.notes:
                 self.notes.append(note)
         except RuntimeError as error:
-            if (self.scratch / "gpu").exists():
+            if (self.scratch / "gpu").exists() and (render.engine != "CYCLES" or self.scene.cycles.device != "CPU"):
                 raise RuntimeError(f"graphics render cancelled for {label}")  # retry with the next renderer
             raise Problem(f"render cancelled for {label}: {error}") from error
         image = bpy.data.images.load(render.filepath)

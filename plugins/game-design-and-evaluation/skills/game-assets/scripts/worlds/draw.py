@@ -112,6 +112,7 @@ def picture(path, width, height):
     render.image_settings.file_format, render.image_settings.color_mode = "PNG", "RGB"
     render.film_transparent, render.use_file_extension, render.filepath = False, False, path
     try:
+        look.processor(bpy.context.scene)
         said = rigs.take()  # which sees to it that a picture came of it, also where the graphics card is full
     except RuntimeError as error:
         raise SystemExit(str(error)) from None

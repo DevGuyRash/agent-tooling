@@ -130,6 +130,34 @@ class Film(unittest.TestCase):
         self.assertIn("DRAW CPU", told)
         self.assertIn("black all over), so the processor drew it", told)
 
+    def test_black_proofs_in_another_scene(self):
+        told = self.run_kit("run.py", HERE / "library.py")
+        self.assertIn("BLACK PROOFS", told)
+        self.assertNotIn("gave up", told)
+
+    def test_blenders_still_names(self):
+        told = self.run_kit("run.py", HERE / "stills.py")
+        self.assertIn("STILLS", told)
+
+    def test_a_piece_without_area_needs_no_texels_and_the_processor_only_bakes(self):
+        told = self.run_kit("run.py", HERE / "printing.py")
+        before, after = told.split("BEGIN PRINT")
+        self.assertNotIn("processor", before)
+        self.assertEqual(after.count("processor bakes"), 1)
+        self.assertIn("PRINTED", after)
+
+    def test_a_black_frame_keeps_the_card_for_the_next_one(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "--fps", "1", "--turn", "-o", "fade.gif", FAIL_EEVEE="fade")
+        self.assertNotIn("gave up", told)
+        self.assertEqual([line.split()[-1] for line in told.splitlines() if line.startswith("DREW")], ["GPU", "CPU", "GPU", "GPU", "GPU"])
+        self.assertEqual(len(frames(self.work / "fade.gif")[2]), 4)
+
+    def test_no_card_is_reported_only_once_and_only_when_drawing(self):
+        told = self.run_kit("run.py", HERE / "notice.py")
+        before, after = told.split("ABOUT TO DRAW")
+        self.assertNotIn("processor", before)
+        self.assertEqual(after.count("processor draws"), 1)
+
     def test_a_short_video_is_not_published(self):
         out = self.work / "short.mp4"
         with self.assertRaisesRegex(AssertionError, "1 of 4 video frames"):
@@ -140,7 +168,7 @@ class Film(unittest.TestCase):
         told = self.run_kit("run.py", HERE / "device.py")
         self.assertIn("DEVICE CHECKED", told)
         if "script ('CYCLES', 'CPU'" in told:
-            self.assertEqual(told.count("Cycles will use the processor"), 1)
+            self.assertEqual(told.count("processor draws"), 1)
 
     def test_imports_scripts_and_saved_scenes_choose_a_card_and_respect_overrides(self):
         done = subprocess.run([os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "--python-exit-code", "1", "-P", HERE / "opened.py", "--", KIT, self.work / "Ball.glb"],

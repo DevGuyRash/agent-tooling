@@ -145,8 +145,8 @@ def main():
                    fps=a.fps or (12 if a.pixels else 20))
         for engine in look.engines(a.engine, work):
             slow = engine == "cpu"
-            if engine != a.engine:
-                print("graphics failed, retrying on the processor" if slow else "EEVEE failed, retrying with Cycles")
+            if engine == "cycles":
+                print("EEVEE failed, retrying with Cycles")
             code = run.play("from gde import door, movie; door.open_any(%r); movie.film(%r, %r)" % (os.path.abspath(a.scene), work, json.dumps(dict(ask, engine=engine))), cpu=slow)
             if not code:
                 break

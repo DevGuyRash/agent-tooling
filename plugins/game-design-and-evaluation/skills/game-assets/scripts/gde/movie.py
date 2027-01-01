@@ -159,12 +159,12 @@ def film(work, ask):
             look.device(())
         else:  # the loaded scene may already have evaluated a device keyframe before we muted it
             look.device()
-        if s.cycles.device == "CPU":
-            print("  the processor draws this film. --pixels or a smaller --size is quicker")
-        else:
+        if s.cycles.device == "GPU":
             (Path(work) / "gpu").write_bytes(b"cycles")  # Cycles can use a card even where EEVEE cannot. Retry on the processor if it fails.
         s.render.engine, s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces, s.cycles.use_animated_seed = "CYCLES", samples, not ask["pixels"], 4, False
     part = Path(work, "one.png")
+
+    notes = set()
 
     def shoot(i):
         f = float(frames[i])
@@ -174,8 +174,11 @@ def film(work, ask):
             look.camera((az + 360 * i / len(frames), el), mid, r, aspect=w / h, fill=.95)
         s.render.filepath = str(part)
         part.unlink(missing_ok=True)
+        if i == 0 and s.render.engine == "CYCLES" and s.cycles.device == "CPU":
+            print("  the processor draws this film. --pixels or a smaller --size is quicker")
         note = take(sure=len(frames) == 1)
-        if note:
+        if note and note not in notes:
+            notes.add(note)
             print(note)
         return look.load(part)
 

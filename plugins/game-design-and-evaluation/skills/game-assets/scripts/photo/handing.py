@@ -16,8 +16,7 @@ import measure
 from rigs.taking import bake
 from scene import Clips
 
-from . import carrying, say
-from .taking import renderer
+from . import carrying, say, taking
 
 SMALL = 500  # triangles up to which a piece keeps them all
 STREWN = 4_000_000  # triangles that may lie strewn about before they're too many to make real
@@ -289,7 +288,7 @@ def shining(material, what):
 def printed(obs, kind):
     """Prints what nodes mix onto pictures, for all that's lit, or for all that's drawn whatever the light. Those who wore it then wear the pictures."""
     mixed = {material for ob in obs for material in ob.data.materials if material and look.shows(material)[0] == kind and mixes(material)}
-    worn = [ob for ob in obs if mixed & set(ob.data.materials)]
+    worn = [ob for ob in obs if mixed & set(ob.data.materials) and any(face.area > 0 for face in ob.data.polygons)]
     if not worn:
         return
     inputs = [look.shows(material)[1].inputs for material in mixed] if kind == "lit" else []
@@ -299,9 +298,11 @@ def printed(obs, kind):
     whats += ["normal"] * any(one["Normal"].links for one in inputs)
     unwrapped(worn)
     scene = bpy.context.scene
-    scene.cycles.device = "GPU" if renderer("gpu") == "gpu" else "CPU"
+    scene.cycles.device = "GPU" if taking.renderer("gpu") == "gpu" else "CPU"
     scene.render.engine, scene.cycles.samples, scene.cycles.use_denoising = "CYCLES", 4, False
     print_of = [as_one(worn, mixed)] if len(worn) > SINGLY else worn
+    if scene.cycles.device == "CPU" and taking.ASKED != "cpu":
+        say("note", text="No usable Cycles card, so the processor bakes the textures")
     sheets = {what: sheet(print_of, kind, what) for what in whats}
     if print_of is not worn:
         bpy.data.objects.remove(print_of[0])

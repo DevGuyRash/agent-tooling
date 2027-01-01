@@ -113,10 +113,14 @@ def grid(tiles, cols, gap=4, back=.12):
 
 
 CPU_ONLY = False  # set by the launcher for the lifetime of a processor-only job
+_without_card = None
+_reported = False
 
 
 def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI", "OPTIX"), *, keep_engine=False):
     """Set up Cycles using live devices. OptiX can stall on first use, so try it last by default."""
+    global _without_card
+    _without_card = None
     scene = bpy.context.scene
     if not keep_engine:
         scene.render.engine = "CYCLES"
@@ -135,6 +139,8 @@ def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI", "OPTIX"), *, keep_engine=Fal
                     return kind
         except (TypeError, RuntimeError):
             continue
+    if kinds and not CPU_ONLY:
+        _without_card = scene
     prefs.compute_device_type = "NONE"
     scene.cycles.device, scene.cycles.denoising_use_gpu = "CPU", False
     return "CPU"
@@ -156,16 +162,22 @@ def pictures(scene):
         render.image_settings.media_type = "IMAGE"
 
 
-def _something(f):
-    """Is there anything at all in this picture?"""
-    def look_():
-        im = bpy.data.images.load(f, check_existing=False)
-        a = np.empty(im.size[0] * im.size[1] * 4, np.float32)
-        im.pixels.foreach_get(a)
-        bpy.data.images.remove(im)
-        a = a.reshape(-1, 4)
-        return a[:, :3].max() > .004 and a[:, 3].max() > 0
-    return look_
+def prepare_cycles():
+    """A script may have switched to a new scene. Keep an explicit choice or a previous retry."""
+    scene = bpy.context.scene
+    if not scene.cycles.is_property_set("device"):
+        device()
+    else:
+        scene.render.engine = "CYCLES"
+
+
+@bpy.app.handlers.persistent
+def processor(scene, *_, baking=False):
+    """Say it once, when a Cycles job actually needs the processor."""
+    global _reported
+    if not _reported and scene == _without_card and scene.render.engine == "CYCLES" and scene.cycles.device == "CPU":
+        print("Cycles found no usable graphics card, so the processor", "bakes" if baking else "draws")
+        _reported = True
 
 
 def shown(obs=None):
@@ -283,7 +295,6 @@ def _lamp(name, cam, offset, power, size, color, target, r):
 
 def _snap(path, w, h, samples):
     s = bpy.context.scene
-    s.render.engine = "CYCLES"
     card = s.cycles.device == "GPU"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.use_adaptive_sampling = samples if card else max(16, samples // 3), True, True     # the same to the eye, in a third of the time
     s.cycles.max_bounces = 10
@@ -293,7 +304,8 @@ def _snap(path, w, h, samples):
     s.render.filepath = path
     s.render.use_file_extension = False
     from rigs.taking import take
-    note = take(seen=_something(path))
+    processor(s)
+    note = take()
     if note:
         print(note)
 
@@ -452,6 +464,7 @@ def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspec
     s, out = bpy.context.scene, []
     flat = is_flat(obs)
     fit = cloud(obs) if focus is None else None
+    prepare_cycles()
     s.cycles.denoising_use_gpu = s.cycles.device == "GPU"
     s.render.use_persistent_data = True
     try:

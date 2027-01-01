@@ -530,7 +530,15 @@ class Again(unittest.TestCase):
         """Without a word that anybody knows, since a Blender that a card takes down may say anything or nothing."""
         for engine, faults, tries in ("auto", 0, ["auto", "auto", "cpu"]), ("gpu", 1, ["gpu"] * 3):  # what somebody asked for by name stays
             asked = []
-            works = self.works(engine, lambda job, heard: asked.append(job["asked"]) or job["asked"] == "cpu")
+            def draw(job, heard):
+                asked.append(job["asked"])
+                if job["asked"] != "cpu":
+                    return False
+                self.assertFalse(notes)
+                heard(dict(kind="took", done=0))
+                return True
+
+            works = self.works(engine, draw)
             notes = []
             works.tell = notes.append
             self.assertEqual(len(works.together([dict(kind="film", engine=engine, frames=[0])], lambda told, job: None)), faults)

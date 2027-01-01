@@ -17,16 +17,17 @@ KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_im
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
 opened = ""         # what it was asked to open last
-_reported_cpu = False
 
 
 @bpy.app.handlers.persistent
 def _choose_device(file="", *_):
     """Apply the device default after a reset or file load, leaving a saved scene's engine alone."""
-    global _reported_cpu
-    if look.device(keep_engine=bool(file)) == "CPU" and not look.CPU_ONLY and not _reported_cpu:
-        print("Cycles found no usable graphics card, so Cycles will use the processor")
-        _reported_cpu = True
+    look.device(keep_engine=bool(file))
+
+
+@bpy.app.handlers.persistent
+def _baking(*_):
+    look.processor(bpy.context.scene, baking=True)
 
 
 def open_any(path, only=None):
@@ -40,18 +41,20 @@ def open_any(path, only=None):
         if _choose_device not in bpy.app.handlers.load_post:
             _choose_device(path)
     elif kind == ".py":
-        handlers = bpy.app.handlers.load_post
-        outermost = _choose_device not in handlers
-        if outermost:
-            handlers.append(_choose_device)
+        handlers = bpy.app.handlers
+        hooks = [(handlers.load_post, _choose_device), (handlers.render_pre, look.processor), (handlers.object_bake_pre, _baking)]
+        added = [(group, hook) for group, hook in hooks if hook not in group]
+        for group, hook in added:
+            group.append(hook)
         try:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             sys.path.insert(0, os.path.dirname(path))
             with open(path, encoding="utf-8") as f:
                 exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
         finally:
-            if outermost and _choose_device in handlers:
-                handlers.remove(_choose_device)
+            for group, hook in added:
+                if hook in group:
+                    group.remove(hook)
     elif kind in GLTF or kind in KINDS:
 
         def read(rate=None):

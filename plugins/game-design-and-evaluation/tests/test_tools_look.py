@@ -140,11 +140,22 @@ class Finished(unittest.TestCase):
         with patch.object(sys, "path", [str(KIT), *sys.path]):
             import look
 
-            for fail, note in (("no", "part of the model was missing"), ("yes", "retried with Cycles")):
+            for fail, note in (("no", "part of the model was missing"), ("yes", "retried with Cycles"), ("crash", "retried on the CPU"),
+                               ("none", "drawing on the processor"), ("both", "the camera is missing"), ("black", "BLENDER_EEVEE")):
                 with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "Popen", graphics):
                     args = look.parse([str(self.work / "Light.glb"), "--view", "front", "--width", "800", "--beside", "none"])
+                    if fail == "both":
+                        with self.assertRaisesRegex(RuntimeError, note):
+                            look.run_blender(args, Path(folder), "scene.py")
+                        continue
+                    if fail == "none":
+                        args = look.parse([str(self.work / name) for name in ("Light.glb", "Beast.glb")] + ["--width", "800", "--beside", "none"])
                     told = look.run_blender(args, Path(folder), "scene.py")
                     self.assertIn(note, told)
+                    if fail == "none":
+                        self.assertEqual(told.count(note), 1)
+                    if fail == "black":
+                        self.assertNotIn("retried", told)
                     self.assertTrue(Path(folder, "sheet.png").is_file())
 
     def test_the_paint_guide_keeps_the_requested_engine(self):

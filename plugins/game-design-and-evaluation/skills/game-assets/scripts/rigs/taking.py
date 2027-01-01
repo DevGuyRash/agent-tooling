@@ -23,6 +23,7 @@ import time
 import bpy
 import numpy as np
 
+BLACK = "it is black all over"
 BLOCKS = 48  # across a picture, to compare two of them by
 ROOM = "Make room on the graphics card, or ask for a smaller picture"
 FULL = re.compile(  # how the renderers and the denoiser say in a line that a graphics card is full
@@ -101,12 +102,19 @@ def take(work=None, sure=True, few=None, *, seen=None):
             if not (trouble := _tried_anew(work, seen)):
                 return gave_up + "took the grain out of it"
         if trouble and cycles.device != "CPU":
+            black = trouble == BLACK
+            previous = cycles.device, cycles.denoising_use_gpu, cycles.samples
             cycles.device, cycles.denoising_use_gpu, cycles.samples = "CPU", False, min(few or cycles.samples, cycles.samples)
             try:
                 trouble = _tried_anew(work, seen)
             except RuntimeError as error:
                 begins = "" if UNSAVED in str(error) else "the picture did not come out: "  # after which somebody may try again
                 raise RuntimeError(f"{begins}{_words(error)}. Before that the graphics card gave up on it: {trouble}") from error
+            if black:
+                # Black can be the intended colour. Check this picture on the processor, then give the card the next one.
+                cycles.device, cycles.denoising_use_gpu, cycles.samples = previous
+                if not trouble and (path := _written()) and broken(path) == BLACK:
+                    return "the processor confirmed the black picture"
             if not trouble:
                 return gave_up + "drew it, which takes longer"
     if trouble:
@@ -207,11 +215,28 @@ def _tried_anew(work, seen=None):
         return _tried(work, seen)
 
 
-def _still():
+def _still_path():
+    """Blender expands path templates and replaces known image extensions. A still keeps literal frame hashes."""
     render = bpy.context.scene.render
-    path = Path(bpy.path.abspath(render.filepath))
-    if render.use_file_extension and not str(path).lower().endswith(render.file_extension.lower()):
-        path = Path(str(path) + render.file_extension)
+    name = bpy.path.abspath(render.filepath)
+    if "{" in name:
+        # frame_path expands the same templates, but appends a frame number for animation.
+        name = render.frame_path(frame=0)
+        if render.use_file_extension:
+            name = name[:-len(render.file_extension)]
+        name = name[:-4]
+    path = Path(name)
+    if not render.use_file_extension:
+        return path
+    extension, suffix = render.file_extension.lower(), path.suffix.lower()
+    if suffix == extension or (suffix, extension) in ((".jpeg", ".jpg"), (".tiff", ".tif")):
+        return path
+    return path.with_suffix(extension) if suffix in bpy.path.extensions_image else Path(name + extension)
+
+
+def _still():
+    path = _still_path()
+
     def stamp():
         if path.is_file():
             info = path.stat()
@@ -272,15 +297,14 @@ def broken(path):
     if not len(dots):
         return "it can't be read"
     seen = dots.shape[1] < 4 or dots[:, 3].max() > 0  # what's cut out of nothing at all may be black
-    return "it is black all over" if seen and not dots[:, :3].any() else ""
+    return BLACK if seen and not dots[:, :3].any() else ""
 
 
 def _written():
     """The file that a single picture has just been written to, if it's one that can be looked at."""
     render = bpy.context.scene.render
-    told = bpy.path.abspath(render.filepath)  # it's called just that, with its ending if it hasn't got one
-    path = next((path for path in (Path(told), Path(told + render.file_extension)) if path.is_file()), None)
-    return path if render.image_settings.file_format in ("PNG", "JPEG", "OPEN_EXR", "WEBP", "TIFF") else None
+    path = _still_path()
+    return path if render.image_settings.file_format in ("PNG", "JPEG", "OPEN_EXR", "WEBP", "TIFF") and path.is_file() else None
 
 
 def _by_card():
@@ -304,7 +328,9 @@ def _put_away():
 def _spoilt():
     """What is wrong with the picture that was just written, where the graphics card drew one."""
     path = _written()
-    return broken(path) if path and _by_card() else ""
+    fault = broken(path) if path and _by_card() else ""
+    # EEVEE has its own comparison render. A black picture alone is no reason to abandon the renderer.
+    return "" if fault == BLACK and bpy.context.scene.render.engine != "CYCLES" else fault
 
 
 
