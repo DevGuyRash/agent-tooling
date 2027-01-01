@@ -25,6 +25,12 @@ copy("normals").data.normals_split_custom_set_from_vertices([(0, 0, 1)] * 8)
 linked = copy("object material")
 linked.data.materials.append(bpy.data.materials.new("slot"))
 linked.material_slots[0].link = "OBJECT"
+copy("held").constraints.new("LIMIT_LOCATION")
+middle = bpy.data.objects.new("middle", None)
+bpy.context.collection.objects.link(middle)
+copy("mirrored").modifiers.new("Pair", "MIRROR").mirror_object = middle
+copy("unlike when rendered").modifiers.new("Thick", "SOLIDIFY").show_render = False
+copy("never rounded").modifiers["Round"].render_levels = 0
 target = copy("target")
 dependent = copy("dependent")
 dependent.parent = target
@@ -70,6 +76,13 @@ if look.processor not in callbacks:
 callbacks.append(on_render)
 unchanged("handler")
 callbacks.remove(on_render)
+scene = bpy.context.scene
+scene.render.use_simplify = True
+unchanged("simplified scene")
+scene.render.use_simplify = False
+scene.background_set = bpy.data.scenes.new("Behind")
+unchanged("scene behind this one")
+scene.background_set = None
 target.instance_type = "VERTS"
 unchanged("instancer")
 target.instance_type = "NONE"

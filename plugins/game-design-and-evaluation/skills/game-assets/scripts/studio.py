@@ -96,6 +96,7 @@ def _is_there(library):
 
 def graphics(scene, samples):
     """Draw with the graphics card. Its renderer went by another name before Blender 5."""
+    bpy.context.preferences.system.use_gpu_subdivision = False  # the card shades a rounded surface a little differently, and Blender takes it for some pictures of a model and not for others
     scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0) else "BLENDER_EEVEE_NEXT"
     scene.eevee.taa_render_samples = samples
 
