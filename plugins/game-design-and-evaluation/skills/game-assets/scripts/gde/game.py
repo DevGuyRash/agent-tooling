@@ -1965,6 +1965,8 @@ def hand_over(folder, name, only=None, tris=None, tex=None, paint=None, writes=(
     if len(arms) > 1:
         raise SystemExit("it has %d skeletons, and a game file holds one. Run this once for each, with --only: %s" % (
             len(arms), "; ".join("%s carries %s" % (a.name, ", ".join(o.name for o in os_[:4])) for a, os_ in arms.items())))
+    look.pictures(bpy.context.scene)
+    door._choose_device()  # a builder may have chosen its own device after loading
     _as_played([o for o in (*bpy.context.scene.objects, *bpy.data.shape_keys) if o.animation_data])
     bpy.context.scene.frame_set(bpy.context.scene.frame_start)      # before that, a movement may not have begun, and whatever it carries is nowhere
     said = {n: None if box == "none" else tuple(int(float(v)) for v in box.split(",")) for n, box in said.items()}

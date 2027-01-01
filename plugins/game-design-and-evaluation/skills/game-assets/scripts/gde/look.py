@@ -115,8 +115,8 @@ def grid(tiles, cols, gap=4, back=.12):
 CPU_ONLY = False  # set by the launcher for the lifetime of a processor-only job
 
 
-def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI"), *, keep_engine=False):
-    """Set up Cycles using live devices. OptiX can stall on first use, so only callers that benefit from it ask for it."""
+def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI", "OPTIX"), *, keep_engine=False):
+    """Set up Cycles using live devices. OptiX can stall on first use, so try it last by default."""
     scene = bpy.context.scene
     if not keep_engine:
         scene.render.engine = "CYCLES"
@@ -138,6 +138,22 @@ def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI"), *, keep_engine=False):
     prefs.compute_device_type = "NONE"
     scene.cycles.device, scene.cycles.denoising_use_gpu = "CPU", False
     return "CPU"
+
+
+def pictures(scene):
+    """Keep the command's device and full still frame through changes of frame, even in a scene saved for video."""
+    if moves := scene.animation_data:
+        from rigs.playing import curves
+
+        active = [moves, *(strip for track in moves.nla_tracks for strip in track.strips if strip.type == "CLIP")]
+        keyed = (curve for source in active if source.action for curve in curves(source.action, source.action_slot))
+        for curve in (*keyed, *moves.drivers):
+            if curve.data_path in ("cycles.device", "cycles.denoising_use_gpu", "render.use_border", "render.use_crop_to_border"):
+                curve.mute = True
+    render = scene.render
+    render.use_border = render.use_crop_to_border = False
+    if hasattr(render.image_settings, "media_type"):
+        render.image_settings.media_type = "IMAGE"
 
 
 def _something(f):

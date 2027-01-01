@@ -72,7 +72,7 @@ This applies to any CLI that offers `--use-env` or environment-based configurati
 
 ## Graphics card before processor
 
-When a tool can do its work on a graphics card, such as rendering, baking, simulating or running a model, you SHALL have it use the card wherever one is usable. This holds for what the plugins ship and for what you run while working here. The processor does it where there is no usable card, where the card fails, where somebody asks for the processor, or where the result has to be the same on every computer. A tool that falls back to the processor says so in its output.
+When a tool can do its work on a graphics card, such as rendering, baking, simulating or running a model, you SHALL have it use the card wherever one is usable. This holds for what the plugins ship and for what you run while working here. The processor does it where there is no usable card, where the card fails, or where somebody asks for the processor. A tool that falls back to the processor says so in its output.
 
 Look for the card at run time and allow for the interfaces of different makers. Code and documentation SHALL NOT assume a particular card, driver or computer, and what works without a card keeps working without one.
 

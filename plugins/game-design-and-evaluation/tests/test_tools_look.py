@@ -129,6 +129,24 @@ class Finished(unittest.TestCase):
         self.assertIn("no other view or style", self.look("Beast.glb", "--sides", "row.png", "--as", "clay", code=2, facts=False))
         self.assertIn("lies flat", self.look("Rug.glb", "--sides", "row.png", "-o", "rug.png", code=1, facts=False))
 
+    def test_inspection_checks_eevee_and_retries_a_failure_with_cycles(self):
+        start = subprocess.Popen
+
+        def graphics(command, **options):
+            at = command.index("-P")
+            options["env"].update(KIT=str(KIT), FAIL_EEVEE=fail)
+            return start([*command[:at], "-P", HERE / "film" / "graphics.py", *command[at:]], **options)
+
+        with patch.object(sys, "path", [str(KIT), *sys.path]):
+            import look
+
+            for fail, note in (("no", "part of the model was missing"), ("yes", "retried with Cycles")):
+                with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "Popen", graphics):
+                    args = look.parse([str(self.work / "Light.glb"), "--view", "front", "--width", "800", "--beside", "none"])
+                    told = look.run_blender(args, Path(folder), "scene.py")
+                    self.assertIn(note, told)
+                    self.assertTrue(Path(folder, "sheet.png").is_file())
+
     def test_the_paint_guide_keeps_the_requested_engine(self):
         with patch.object(sys, "path", [str(KIT), *sys.path]):
             import look

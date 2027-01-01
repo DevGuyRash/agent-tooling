@@ -369,7 +369,7 @@ def run(args, work):
 
                 # Each model load can reset both the scene and Cycles preferences.
                 if look.device() != "CPU":
-                    (work / "gpu").touch()
+                    (work / "gpu").write_bytes(b"cycles")
                 else:
                     lines.append("view: no usable graphics card, drawing on the processor")
             if part_view:

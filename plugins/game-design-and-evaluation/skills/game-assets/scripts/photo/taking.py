@@ -77,8 +77,7 @@ class Room:
         render.use_compositing = render.use_sequencer = False
         render.resolution_percentage, render.film_transparent = 100, True
         picture = render.image_settings
-        if hasattr(picture, "media_type"):
-            picture.media_type = "IMAGE"
+        look.pictures(scene)
         picture.file_format, picture.color_mode, picture.compression = "PNG", "RGBA", 30
         if self.engine == "quick":
             studio.graphics(scene, 48)
@@ -117,7 +116,7 @@ class Room:
             cycles.denoising_use_gpu = had[1]
         elif "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
             cycles.device, cycles.denoising_use_gpu = had
-        elif note not in self.notes:
+        if note and note not in self.notes:
             self.notes.append(note)
 
     def counted(self, dots):

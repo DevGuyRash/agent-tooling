@@ -421,7 +421,7 @@ class Again(unittest.TestCase):
             leave = staticmethod(lambda: None)
 
         works = work.Works.__new__(work.Works)
-        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), can=None, over=False, **more)
+        works.__dict__.update(engine=engine, at_once=1, lock=threading.Lock(), again=threading.Lock(), hands=[], seed=0, up={}, tell=lambda line: None, fresh=False, quality="draft", taken=set(), restless=set(), slow=set(), noted=set(), can=None, over=False, **more)
         works.hand = lambda: works.hands.append(Blender()) or works.hands[-1]
         return works
 
@@ -531,8 +531,11 @@ class Again(unittest.TestCase):
         for engine, faults, tries in ("auto", 0, ["auto", "auto", "cpu"]), ("gpu", 1, ["gpu"] * 3):  # what somebody asked for by name stays
             asked = []
             works = self.works(engine, lambda job, heard: asked.append(job["asked"]) or job["asked"] == "cpu")
+            notes = []
+            works.tell = notes.append
             self.assertEqual(len(works.together([dict(kind="film", engine=engine, frames=[0])], lambda told, job: None)), faults)
             self.assertEqual(asked, tries)
+            self.assertEqual("processor" in " ".join(notes), engine == "auto")
 
     def test_what_neither_can_draw_is_said_as_the_processor_said_it_last_and_as_it_began(self):
         first = f"{work.LOST}: no camera. Before that the graphics card gave up on it: Bye"
@@ -546,7 +549,7 @@ class Again(unittest.TestCase):
             self.assertEqual([(told["file"], told["why"]) for told in faults], [("a", says)])
 
     def test_a_film_that_the_graphics_give_up_on_is_drawn_anew_from_its_beginning(self):
-        """Where nobody asked for the way a game draws. What it has drawn so far looks different from what the processor draws, so none of it may stay, and nor may it be mixed later on."""
+        """Where nobody asked for the way a game draws. What it has drawn so far looks different from what Cycles draws, so none of it may stay, and nor may it be mixed later on."""
         drew = []
 
         def together(jobs, heard):
@@ -562,12 +565,12 @@ class Again(unittest.TestCase):
             told = dict(model="a", frames=4, seconds=1)
             made = works.frames(told, [3])
             self.assertEqual(works.frames(told), made)
-            self.assertEqual(drew, [("quick", [3]), ("cpu", [3]), ("cpu", [0, 1, 2])])
+            self.assertEqual(drew, [("quick", [3]), ("gpu", [3]), ("gpu", [0, 1, 2])])
             works.slow.clear()
             (made / "00002.png").unlink()
             works.frames(told)
-            self.assertEqual(drew[3:], [("quick", [2]), ("cpu", [0, 1, 2, 3])])
-            self.assertEqual({path.read_bytes() for path in made.iterdir()}, {b"cpu"})
+            self.assertEqual(drew[3:], [("quick", [2]), ("gpu", [0, 1, 2, 3])])
+            self.assertEqual({path.read_bytes() for path in made.iterdir()}, {b"gpu"})
             works.engine = "quick"  # and this is what somebody asked for
             (made / "00002.png").unlink()
             works.fresh, works.taken = True, set()

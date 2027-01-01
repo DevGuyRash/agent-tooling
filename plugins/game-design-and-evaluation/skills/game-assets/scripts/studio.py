@@ -156,12 +156,13 @@ class Studio:
             if self.lit:
                 for material in bpy.data.materials:
                     keep_glow_in(material)
-        render.use_compositing = render.use_sequencer = render.use_border = False
+        from gde import look
+
+        look.pictures(scene)
+        render.use_compositing = render.use_sequencer = False
         render.film_transparent = self.clear
         render.resolution_percentage, render.pixel_aspect_x, render.pixel_aspect_y = 100, 1, 1
         picture = render.image_settings
-        if hasattr(picture, "media_type"):
-            picture.media_type = "IMAGE"
         picture.file_format, picture.color_mode, picture.color_depth = "PNG", "RGBA", "8"
         picture.color_management = "FOLLOW_SCENE"
         view = scene.view_settings
@@ -337,12 +338,12 @@ class Studio:
         from rigs.taking import take
 
         try:
-            note = take(sure=False)
+            note = take(sure=not label)  # stamps stay full size in the small check, forcing a second full render of every labelled tile
             if note and note not in self.notes:
                 self.notes.append(note)
         except RuntimeError as error:
             if (self.scratch / "gpu").exists():
-                raise RuntimeError(f"graphics render cancelled for {label}")  # trigger a CPU retry
+                raise RuntimeError(f"graphics render cancelled for {label}")  # retry with the next renderer
             raise Problem(f"render cancelled for {label}: {error}") from error
         image = bpy.data.images.load(render.filepath)
         colors = np.empty(width * height * 4, np.float32)

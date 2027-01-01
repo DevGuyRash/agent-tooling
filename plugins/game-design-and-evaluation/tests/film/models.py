@@ -28,3 +28,14 @@ for action in leap, roll:
     track.name = action.name
     track.strips.new(action.name, 0, action)
 bpy.ops.export_scene.gltf(filepath=str(out / "Two.glb"), export_format="GLB", export_animation_mode="NLA_TRACKS")
+
+# A scene kept for a cropped video on a graphics card.
+scene = bpy.context.scene
+scene.render.use_border = scene.render.use_crop_to_border = True
+scene.render.border_max_x = scene.render.border_max_y = .5
+if hasattr(scene.render.image_settings, "media_type"):
+    scene.render.image_settings.media_type = "VIDEO"
+scene.render.image_settings.file_format = "FFMPEG"
+scene.cycles.device = "GPU"
+scene.cycles.keyframe_insert("device", frame=1)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Video.blend"))

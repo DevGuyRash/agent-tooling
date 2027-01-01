@@ -274,7 +274,7 @@ class Game(unittest.TestCase):
     def test_the_processor_draws_the_proofs_and_bakes_when_asked(self):
         said = self.game(HERE / "processor.py", "--engine", "cpu", "--tex", "128")
         heard = {line for line in said.splitlines() if line.startswith("DEVICE ")}
-        self.assertEqual(heard, {"DEVICE render CPU NONE", "DEVICE bake CPU NONE"}, said)
+        self.assertEqual(heard, {"DEVICE render CPU NONE False", "DEVICE bake CPU NONE False"}, said)
         self.assertTrue((self.work / "processor" / "before-after.png").is_file())
 
     def test_patterns_twins_and_lit_pictures_survive(self):

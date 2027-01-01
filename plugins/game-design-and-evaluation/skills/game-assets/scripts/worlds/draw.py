@@ -25,6 +25,7 @@ def main(ask):
     place = worlds.build(ask["place"], low, high, [seen], loop=ask["loop"], fps=ask["fps"], hidden=ask["hidden"], detail=ask["detail"], seed=ask["seed"], held=[whole],
                          others=[(name, *beside(file)) for name, file in ask["others"]])
     eye = camera(place, width, height)
+    look.pictures(place.scene)
     ready(place, ask["samples"], ask["engine"])
     scene = place.scene
     scene.render.fps, scene.render.fps_base = ask["fps"], 1

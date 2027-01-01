@@ -2,12 +2,11 @@
 from types import SimpleNamespace
 
 import bpy
-import studio
 
 bpy.ops.mesh.primitive_cube_add()
 scene = bpy.context.scene
-scene.cycles.device = "CPU"
-studio.auto_engine = lambda work: "cpu"
+scene.cycles.device = "GPU"
+scene.cycles.keyframe_insert("device", frame=1)
 render = bpy.ops.render.render
 calls = []
 

@@ -90,6 +90,10 @@ for names in ("Apple M3 Max", "Apple Paravirtual device"), ("Apple Paravirtual d
         chosen = choose() not in ("CPU", False)
         assert some.compute_device_type == ("METAL" if chosen else "NONE")
         print("TAKES", chosen, [card.name for card in cards if card.use and card.type != "CPU"])
+for kinds, expected in [(("OPTIX",), "OPTIX"), (("OPTIX", "CUDA"), "CUDA")]:
+    live[:] = [Some(id=kind, name=kind, type=kind, use=False) for kind in kinds]
+    some.devices = live
+    assert look.device() == expected
 """
 # What takes the grain out of a small picture, a large one and a small one again, and after that once the card has given up on doing it.
 GRAIN = """
@@ -337,6 +341,7 @@ class Show(unittest.TestCase):
         """As a Mac inside another computer has one, which Cycles waits for without end."""
         (self.work / "cards.py").write_text(CARDS, encoding="utf-8")
         done = subprocess.run([sys.executable, KIT / "run.py", self.work / "cards.py"], text=True, capture_output=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual([line for line in done.stdout.splitlines() if line.startswith("TAKES")], ["TAKES True ['Apple M3 Max']"] * 2 + ["TAKES False []"] * 2, done.stdout + done.stderr)
 
     def test_the_processor_takes_the_grain_out_of_what_is_too_large_for_a_card(self):

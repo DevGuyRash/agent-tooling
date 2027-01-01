@@ -43,10 +43,17 @@ def video(scene, out):
     out = Path(out)
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         scene.render.use_file_extension, scene.render.filepath = False, str(Path(folder, out.name))
+        expected = len(range(scene.frame_start, scene.frame_end + 1, scene.frame_step))
         finished(bpy.ops.render.render(animation=True, scene=scene.name))
         made = list(Path(folder).glob("*.mp4"))
         if len(made) != 1 or not made[0].stat().st_size:
             raise RuntimeError("Blender wrote no complete video")
+        clip = bpy.data.movieclips.load(str(made[0]), check_existing=False)
+        try:
+            if clip.frame_duration != expected:
+                raise RuntimeError(f"Blender wrote {clip.frame_duration} of {expected} video frames")
+        finally:
+            bpy.data.movieclips.remove(clip)
         made[0].replace(out)
 
 

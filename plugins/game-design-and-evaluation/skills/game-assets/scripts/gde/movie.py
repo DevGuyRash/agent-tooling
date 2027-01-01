@@ -130,6 +130,7 @@ def film(work, ask):
         frames = frames[:1]
     k = 4 if ask["pixels"] else 1
     w, h = ask["pixels"] or ask["size"]
+    look.pictures(s)
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w * k, h * k, 100
     s.render.pixel_aspect_x = s.render.pixel_aspect_y = 1
     s.render.image_settings.file_format, s.render.image_settings.color_mode = "PNG", "RGB"
@@ -151,16 +152,17 @@ def film(work, ask):
     cam = s.camera if own else look.camera(ask["view"] if ask["view"] not in (None, "camera") else "front-left", mid, r, aspect=w / h, fill=.95)
     _lit(obs, cam, mid, r)
     samples = 16 if ask["pixels"] else 32
-    cpu = ask["slow"] or (door.opened.lower().endswith(".py") and s.cycles.device == "CPU")
-    if not cpu and studio.auto_engine(Path(work)) == "eevee":
+    if ask["engine"] == "auto" and studio.auto_engine(Path(work)) == "eevee":
         studio.graphics(s, samples)
     else:                                   # whatever can't show graphics can still work them out
-        if cpu:
+        if ask["engine"] == "cpu":
             look.device(())
+        else:  # the loaded scene may already have evaluated a device keyframe before we muted it
+            look.device()
         if s.cycles.device == "CPU":
             print("  the processor draws this film. --pixels or a smaller --size is quicker")
         else:
-            (Path(work) / "gpu").touch()  # Cycles can use a card even where EEVEE cannot. Retry on the processor if it fails.
+            (Path(work) / "gpu").write_bytes(b"cycles")  # Cycles can use a card even where EEVEE cannot. Retry on the processor if it fails.
         s.render.engine, s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces, s.cycles.use_animated_seed = "CYCLES", samples, not ask["pixels"], 4, False
     part = Path(work, "one.png")
 
@@ -172,7 +174,7 @@ def film(work, ask):
             look.camera((az + 360 * i / len(frames), el), mid, r, aspect=w / h, fill=.95)
         s.render.filepath = str(part)
         part.unlink(missing_ok=True)
-        note = take(sure=False)
+        note = take(sure=len(frames) == 1)
         if note:
             print(note)
         return look.load(part)

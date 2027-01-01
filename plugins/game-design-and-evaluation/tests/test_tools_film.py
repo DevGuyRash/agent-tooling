@@ -106,6 +106,36 @@ class Film(unittest.TestCase):
         self.assertEqual(video[4:8], b"ftyp")
         self.assertIn(b"avc1", video)
 
+    def test_a_builder_without_a_cycles_card_gets_eevee_and_a_missing_object_is_retried(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "-o", "whole.png")
+        self.assertIn("part of the model was missing", told)
+        self.assertGreaterEqual(told.count("DREW BLENDER_EEVEE"), 3)
+
+    def test_eevee_failure_tries_cycles_on_the_card_despite_device_keyframes(self):
+        told = self.run_kit("film.py", HERE / "graphics.py", "--size", "48x48", "-o", "retry.png", FAIL_EEVEE="yes")
+        self.assertIn("DREW BLENDER_EEVEE", told)
+        self.assertIn("DREW CYCLES GPU", told)
+        self.assertNotIn("DREW CYCLES CPU", told)
+
+    def test_saved_video_and_crop_do_not_change_a_still(self):
+        for command, args in (("film.py", ("--time", "0")), ("worlds", ("sand-sea", "--detail", "0.2", "--samples", "1"))):
+            with self.subTest(command=command):
+                out = self.work / (command + ".png")
+                self.run_kit(command, *args, "Video.blend", "--engine", "cpu", "--size", "64x48", "-o", out)
+                self.assertEqual(struct.unpack(">II", out.read_bytes()[16:24]), (64, 48))
+
+    def test_a_black_layer_retry_reaches_the_film_worker_reply(self):
+        told = self.run_kit("run.py", HERE / "notes.py", "Ball.glb")
+        self.assertIn("DRAW GPU", told)
+        self.assertIn("DRAW CPU", told)
+        self.assertIn("black all over), so the processor drew it", told)
+
+    def test_a_short_video_is_not_published(self):
+        out = self.work / "short.mp4"
+        with self.assertRaisesRegex(AssertionError, "1 of 4 video frames"):
+            self.run_kit("film.py", HERE / "short.py", "--engine", "cpu", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
+        self.assertFalse(out.exists())
+
     def test_cycles_at_script_start_and_after_a_factory_reset(self):
         told = self.run_kit("run.py", HERE / "device.py")
         self.assertIn("DEVICE CHECKED", told)
@@ -127,7 +157,7 @@ class Film(unittest.TestCase):
         out = self.work / "cancelled.gif"
         out.write_bytes(b"previous film")
         with self.assertRaisesRegex(AssertionError, "second frame cancelled") as caught:
-            self.run_kit("film.py", HERE / "cancel.py", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
+            self.run_kit("film.py", HERE / "cancel.py", "--engine", "cpu", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
         self.assertIn("CANCELLED", str(caught.exception))
         self.assertEqual(out.read_bytes(), b"previous film")
 

@@ -468,6 +468,19 @@ def find_blender():
     raise FileNotFoundError("put Blender on PATH or set BLENDER to the Blender executable")
 
 
+def engines(engine, scratch):
+    """After a graphics failure (even a Blender exit), skip the renderer that failed."""
+    marker = Path(scratch, "gpu")
+    yield engine
+    if engine == "auto" and marker.exists():
+        if marker.read_bytes() != b"cycles":
+            marker.unlink()
+            yield "cycles"
+        if marker.exists():
+            marker.unlink()
+            yield "cpu"
+
+
 def run_blender(args, scratch, script):
     """Run one bundled worker. Only the view worker can try graphics."""
     worker = Path(__file__).resolve().with_name(script)
@@ -497,18 +510,16 @@ def run_blender(args, scratch, script):
     )
     report = scratch / "report.txt"
     with (scratch / "blender.log").open("w+b") as log:
-        for attempt in range(2):
-            (scratch / "request.json").write_text(json.dumps(vars(args)), encoding="utf-8")
+        for engine in engines(getattr(args, "engine", None), scratch):
+            (scratch / "request.json").write_text(json.dumps(dict(vars(args), engine=engine)), encoding="utf-8")
             done = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, cwd=scratch, **ALONE)
             try:
                 waited(done)
             except BaseException:
                 stop(done)
                 raise
-            if not done.returncode or getattr(args, "engine", None) != "auto" or not (scratch / "gpu").exists():
+            if not done.returncode:
                 break
-            # Even creating a graphics context can terminate Blender on some hosts.
-            args.engine = "cpu"
         if done.returncode or not report.is_file():
             log.seek(max(log.tell() - 4096, 0))
             tail = [line for line in log.read().decode("utf-8", "replace").splitlines() if line.strip()][-8:]
@@ -516,8 +527,8 @@ def run_blender(args, scratch, script):
     text = report.read_text(encoding="utf-8")
     if text.startswith("error: "):
         raise RuntimeError(text[7:].strip())
-    if attempt:
-        text += "view: graphics failed, retried on the CPU\n"
+    if engine != getattr(args, "engine", None):
+        text += "view: graphics failed, retried on the CPU\n" if engine == "cpu" else "view: EEVEE failed, retried with Cycles\n"
     return text
 
 
