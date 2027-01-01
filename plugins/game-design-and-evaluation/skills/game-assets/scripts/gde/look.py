@@ -135,7 +135,7 @@ def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI", "OPTIX"), *, keep_engine=Fal
                 for d in prefs.devices:
                     d.use = d.type == kind and d.id in live
                 if prefs.get_num_gpu_devices():
-                    scene.cycles.device = "GPU"
+                    scene.cycles.device, scene.cycles.denoising_use_gpu = "GPU", True  # Blender leaves the denoiser on the processor, which can take longer than the picture
                     return kind
         except (TypeError, RuntimeError):
             continue

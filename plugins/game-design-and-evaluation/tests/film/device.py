@@ -30,6 +30,7 @@ print("script", initial)
 assert initial[0] == "CYCLES"
 look.device()
 assert state() == initial, state()
+assert bpy.context.scene.cycles.denoising_use_gpu == (initial[1] == "GPU")  # the card takes the grain out too
 if initial[1] == "GPU":
     assert initial[2] != "NONE" and initial[3] and all(kind == initial[2] for kind, _ in initial[3])
 
@@ -41,6 +42,7 @@ with tempfile.TemporaryDirectory() as folder:
     bpy.ops.wm.save_as_mainfile(filepath=model)
     bpy.ops.wm.open_mainfile(filepath=model, load_ui=False, use_scripts=False)
     assert state() == initial, state()
+    assert bpy.context.scene.cycles.denoising_use_gpu == (initial[1] == "GPU")
     picture()
 scene = bpy.context.scene
 scene.cycles.device = "CPU"
