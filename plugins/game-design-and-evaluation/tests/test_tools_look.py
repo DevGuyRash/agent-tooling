@@ -105,9 +105,9 @@ class Finished(unittest.TestCase):
                 self.assertEqual(self.colours(place / "look.png", 12), painted + sides)
 
     def test_light_that_covers_nothing_is_seen(self):
-        for engine in "auto", "cpu":
-            with self.subTest(engine=engine):
-                self.look("Flame.blend", "--beside", "none", "--engine", engine, "-o", "flame-look.png", code=1, facts=False)
+        for model, engine in ("Flame", "auto"), ("Flame", "cpu"), ("Borrowed", "eevee"):
+            with self.subTest(model=model, engine=engine):
+                self.look(f"{model}.blend", "--beside", "none", "--engine", engine, "-o", "flame-look.png", code=1, facts=False)
                 self.assertEqual(self.colours(self.work / "flame-look.png", 1), ["All of it: blue yellow"])
 
     def test_a_face_in_pieces_is_shown_whole_and_alone(self):

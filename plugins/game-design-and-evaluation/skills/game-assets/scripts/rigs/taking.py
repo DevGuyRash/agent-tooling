@@ -246,11 +246,13 @@ def _still():
                 return info.st_ino, info.st_size, info.st_mtime_ns
         return None
 
-    before = stamp()
+    before, adding = stamp(), glow.adding()
+    glow.blend(adding)
     finished(bpy.ops.render.render(write_still=True))
     if stamp() in (None, before):
         raise RuntimeError("Blender wrote no new picture")
-    glow.keep(path)
+    if adding:
+        glow.keep(path)
 
 
 def _tried(work, seen=None):

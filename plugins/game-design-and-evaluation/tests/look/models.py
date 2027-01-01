@@ -101,6 +101,14 @@ for made, into in (light, both.inputs[0]), (clear, both.inputs[1]), (both, next(
     flame.links.new(made.outputs[0], into)
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Flame.blend"))
 
+# The same, borrowed from that file.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+with bpy.data.libraries.load(str(out / "Flame.blend"), link=True) as (_, borrowed):
+    borrowed.objects = ["Post", "Flame"]
+for ob in borrowed.objects:
+    bpy.context.scene.collection.objects.link(ob)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Borrowed.blend"))
+
 # At 200 dots to the metre. From the front its lower half is drawn 20 cm wider on one side, and the side is drawn from its right.
 front = [(0, 0, 80, 200), (10, 200, 60, 60), (80, 0, 40, 100)]
 side = [(0, 0, 240, 200), (180, 200, 60, 60), (240, 220, 40, 20)]

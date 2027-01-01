@@ -32,10 +32,10 @@ def artwork(path):
     return pixels[..., :3] * solid + 1 - solid
 
 
-def save(colours, path):
-    """Rows of colours, with how solid each of them is if they say so."""
+def save(colours, path, deep=False):
+    """Rows of colours, with how solid each of them is if they say so. deep: in 16 bits."""
     h, w, holds = colours.shape
-    img = bpy.data.images.new("Paint", width=w, height=h, alpha=holds == 4)
+    img = bpy.data.images.new("Paint", width=w, height=h, alpha=holds == 4, float_buffer=deep)
     img.colorspace_settings.name = "Non-Color"
     rgba = np.ones((h, w, 4), np.float32)
     rgba[:, :, :holds] = colours[::-1]
@@ -43,6 +43,7 @@ def save(colours, path):
     img.file_format = "PNG"
     img.filepath_raw = str(path)
     img.save()
+    bpy.data.images.remove(img)
 
 
 def to_linear(rgb):
