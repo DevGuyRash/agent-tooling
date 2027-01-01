@@ -112,46 +112,32 @@ def grid(tiles, cols, gap=4, back=.12):
     return out
 
 
-def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI")):
-    """Use the graphics card if there is one. (Not OptiX: compiling it can stall for minutes on first use. And not the one that a Mac inside another computer imitates: Cycles waits for it forever.)"""
-    s = bpy.context.scene
-    s.render.engine = "CYCLES"
-    p = bpy.context.preferences.addons["cycles"].preferences
-    for t in kinds:
+CPU_ONLY = False  # set by the launcher for the lifetime of a processor-only job
+
+
+def device(kinds=("CUDA", "HIP", "METAL", "ONEAPI"), *, keep_engine=False):
+    """Set up Cycles using live devices. OptiX can stall on first use, so only callers that benefit from it ask for it."""
+    scene = bpy.context.scene
+    if not keep_engine:
+        scene.render.engine = "CYCLES"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in (() if CPU_ONLY else kinds):
         try:
-            p.compute_device_type = t
-            p.get_devices()
-            fits = lambda x: x.type == t and "Paravirtual" not in x.name
-            if any(map(fits, p.devices)):
-                for x in p.devices:
-                    x.use = fits(x)
-                s.cycles.device = "GPU"
-                return t
+            prefs.compute_device_type = kind
+            # Preferences also keep unplugged cards. Only this query returns devices present now.
+            live = {d.id for d in prefs.get_devices_for_type(kind) if d.type == kind and "Paravirtual" not in d.name
+                    and getattr(d, "meets_driver_requirement", True)}
+            if live:
+                for d in prefs.devices:
+                    d.use = d.type == kind and d.id in live
+                if prefs.get_num_gpu_devices():
+                    scene.cycles.device = "GPU"
+                    return kind
         except (TypeError, RuntimeError):
-            pass
-    s.cycles.device = "CPU"
+            continue
+    prefs.compute_device_type = "NONE"
+    scene.cycles.device, scene.cycles.denoising_use_gpu = "CPU", False
     return "CPU"
-
-
-def steady(work, again=3, seen=None):
-    """Run a render or a bake. A busy graphics card can run out of memory, sometimes with an error and sometimes by handing back
-    a black picture: wait and try again, then let the processor do it. seen() looks at the result and says whether anything is there."""
-    import time
-    s = bpy.context.scene
-    for i in range(again + 1):
-        try:
-            done = work()
-            if seen is None or i == again or s.cycles.device != "GPU" or seen():
-                return done
-        except RuntimeError as e:
-            busy = s.cycles.device == "GPU" and any(w in str(e).lower() for w in ("memory", "cuda", "hip", "metal", "oneapi", "device"))
-            if not busy or i == again:
-                raise
-        if i == again - 1:
-            print("  the graphics card is full; carrying on with the processor, which is slower")
-            s.cycles.device = "CPU"
-        else:
-            time.sleep(4 + 8 * i)
 
 
 def _something(f):
@@ -281,17 +267,19 @@ def _lamp(name, cam, offset, power, size, color, target, r):
 
 def _snap(path, w, h, samples):
     s = bpy.context.scene
-    device()
+    s.render.engine = "CYCLES"
     card = s.cycles.device == "GPU"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.use_adaptive_sampling = samples if card else max(16, samples // 3), True, True     # the same to the eye, in a third of the time
-    s.cycles.denoising_use_gpu = card
     s.cycles.max_bounces = 10
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
     s.render.image_settings.file_format = "PNG"
     s.render.image_settings.color_mode = "RGB"
     s.render.filepath = path
     s.render.use_file_extension = False
-    steady(lambda: bpy.ops.render.render(write_still=True), seen=_something(path))
+    from rigs.taking import take
+    note = take(seen=_something(path))
+    if note:
+        print(note)
 
 
 class Nodes:
@@ -373,7 +361,7 @@ class _Quiet:
     def __init__(self, obs, own_light):
         self.s = bpy.context.scene
         keep = {o.name for o in obs}
-        self.hid = []
+        self.hid, self.lamps = [], []
         for o in self.s.objects:
             away = (o.type in ("MESH", "CURVE", "SURFACE", "FONT", "META", "VOLUME") and o.name not in keep) or (o.type == "LIGHT" and not own_light)
             if away and not o.hide_render:
@@ -382,11 +370,17 @@ class _Quiet:
         self.world, self.cam = self.s.world, self.s.camera
         self.vt, self.film, self.ex = self.s.view_settings.view_transform, self.s.render.film_transparent, self.s.view_settings.exposure
 
+    def clear_lamps(self):
+        while self.lamps:
+            lamp = self.lamps.pop()
+            data = lamp.data
+            bpy.data.objects.remove(lamp)
+            bpy.data.lights.remove(data)
+
     def back(self):
+        self.clear_lamps()
         for o in self.hid:
             o.hide_render = False
-        for o in [o for o in self.s.objects if o.name.startswith("look ") and o.type == "LIGHT"]:
-            bpy.data.objects.remove(o)
         self.s.world = self.world
         if self.cam:
             self.s.camera = self.cam
@@ -442,6 +436,7 @@ def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspec
     s, out = bpy.context.scene, []
     flat = is_flat(obs)
     fit = cloud(obs) if focus is None else None
+    s.cycles.denoising_use_gpu = s.cycles.device == "GPU"
     s.render.use_persistent_data = True
     try:
         for md in mode if isinstance(mode, (list, tuple)) else [mode]:
@@ -454,21 +449,17 @@ def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspec
                 cam = camera(v, target, rad, lens, aspect, fit=fit)
                 bpy.context.view_layer.update()
                 if not own_light:
-                    for o in [o for o in s.objects if o.name.startswith("look ") and o.type == "LIGHT"]:
-                        bpy.data.objects.remove(o)
+                    q.clear_lamps()
                     if md != "shape" and not (flat and md == "color"):
-                        _lamp("look key", cam, (-1.6, 1.9, 1.7), 1.5, 1.1, (1, .96, .9), target, rad)
-                        _lamp("look rim", cam, (1.9, 1.2, -1.8), 1.3, 1.2, (.85, .93, 1), target, rad)
-                f = os.path.join(tempfile.gettempdir(), "gde_%d.png" % os.getpid())
-                w, h = size, int(size / aspect)
-                _snap(f, w, h, samples)
-                t = load(f)
-                os.remove(f)
+                        q.lamps.append(_lamp("look key", cam, (-1.6, 1.9, 1.7), 1.5, 1.1, (1, .96, .9), target, rad))
+                        q.lamps.append(_lamp("look rim", cam, (1.9, 1.2, -1.8), 1.3, 1.2, (.85, .93, 1), target, rad))
+                with tempfile.TemporaryDirectory(prefix="proof-") as folder:
+                    f = os.path.join(folder, "tile.png")
+                    _snap(f, size, int(size / aspect), samples)
+                    t = load(f)
                 write(t, 0, 0, label or (("%s " % md if md != "color" else "") + (v if isinstance(v, str) else "%g %g" % tuple(v))))
                 out.append(t)
     finally:
         s.render.use_persistent_data = False
         q.back()
     return out
-
-

@@ -82,10 +82,14 @@ from gde import look
 import worlds.draw
 for names in ("Apple M3 Max", "Apple Paravirtual device"), ("Apple Paravirtual device",):
     for choose in look.device, worlds.draw._card:
-        cards = [Some(name=name, type="METAL", use=False) for name in names] + [Some(name="Apple M3 Max", type="CPU", use=True)]
-        some = Some(devices=cards, get_devices=lambda: None, compute_device_type="")
+        live = [Some(id=name, name=name, type="METAL", use=False) for name in names]
+        live.append(Some(id="old", name="Old driver", type="METAL", use=False, meets_driver_requirement=False))
+        cards = live + [Some(id="gone", name="Unplugged", type="CUDA", use=False), Some(id="cpu", name="CPU", type="CPU", use=True)]
+        some = Some(devices=cards, get_devices=lambda: None, get_devices_for_type=lambda kind: live, get_num_gpu_devices=lambda: sum(card.use for card in live), compute_device_type="")
         look.bpy = worlds.draw.bpy = Some(context=Some(scene=bpy.context.scene, preferences=Some(addons={"cycles": Some(preferences=some)})))
-        print("TAKES", choose() not in ("CPU", False), [card.name for card in cards if card.use and card.type != "CPU"])
+        chosen = choose() not in ("CPU", False)
+        assert some.compute_device_type == ("METAL" if chosen else "NONE")
+        print("TAKES", chosen, [card.name for card in cards if card.use and card.type != "CPU"])
 """
 # What takes the grain out of a small picture, a large one and a small one again, and after that once the card has given up on doing it.
 GRAIN = """
@@ -310,6 +314,24 @@ class Show(unittest.TestCase):
                 if asked[0] == "--check":
                     self.assertIn("ready", told.splitlines())
                     self.assertRegex(told, r"(?m)^Blender: \d+\.\d+\.\d+ at .*couldn't say what it draws with")
+
+    def test_check_reports_selection_and_obeys_the_engine(self):
+        told = self.show("--check", "--engine", "cpu", "--jobs", "1")
+        self.assertIn("Cycles selected the processor", told)
+        self.assertNotIn("It draws with", self.show("--check", "--jobs", "1"))
+        self.show("--new", "place", "check_place.py")
+        mark = self.work / "queried"
+        first = GIVES_UP + """
+    import studio
+    from pathlib import Path
+    def queried(*args):
+        Path(os.environ["QUERIED"]).touch()
+        return "cpu"
+    studio.auto_engine = worlds.draw._card = queried
+"""
+        told = self.show("--check", "check_place.py", "--engine", "cpu", "--jobs", "1", env=self.blender(first, AFTER="0", QUERIED=str(mark)))
+        self.assertIn("ready", told.splitlines())
+        self.assertFalse(mark.exists())
 
     def test_a_card_that_is_only_imitated_is_left_alone(self):
         """As a Mac inside another computer has one, which Cycles waits for without end."""

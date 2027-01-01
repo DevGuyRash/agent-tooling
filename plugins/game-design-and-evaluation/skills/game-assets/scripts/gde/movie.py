@@ -8,6 +8,7 @@ import bpy
 import numpy as np
 
 import studio
+from rigs.taking import take, video
 from . import door, look
 from .coat import _lab, _linear
 
@@ -150,12 +151,18 @@ def film(work, ask):
     cam = s.camera if own else look.camera(ask["view"] if ask["view"] not in (None, "camera") else "front-left", mid, r, aspect=w / h, fill=.95)
     _lit(obs, cam, mid, r)
     samples = 16 if ask["pixels"] else 32
-    if not ask["slow"] and studio.auto_engine(Path(work)) == "eevee":
+    cpu = ask["slow"] or (door.opened.lower().endswith(".py") and s.cycles.device == "CPU")
+    if not cpu and studio.auto_engine(Path(work)) == "eevee":
         studio.graphics(s, samples)
     else:                                   # whatever can't show graphics can still work them out
-        print("  no graphics to draw with here, so it's worked out the slow way. --pixels or a smaller --size is quicker")
+        if cpu:
+            look.device(())
+        if s.cycles.device == "CPU":
+            print("  the processor draws this film. --pixels or a smaller --size is quicker")
+        else:
+            (Path(work) / "gpu").touch()  # Cycles can use a card even where EEVEE cannot. Retry on the processor if it fails.
         s.render.engine, s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces, s.cycles.use_animated_seed = "CYCLES", samples, not ask["pixels"], 4, False
-    part, raw = os.path.join(work, "one.png"), open(os.path.join(work, "frames"), "wb")
+    part = Path(work, "one.png")
 
     def shoot(i):
         f = float(frames[i])
@@ -163,29 +170,39 @@ def film(work, ask):
         if ask["turn"]:
             az, el = look.VIEWS["front-left"]
             look.camera((az + 360 * i / len(frames), el), mid, r, aspect=w / h, fill=.95)
-        s.render.filepath = part
-        bpy.ops.render.render(write_still=True)
+        s.render.filepath = str(part)
+        part.unlink(missing_ok=True)
+        note = take(sure=False)
+        if note:
+            print(note)
         return look.load(part)
-    some = [shoot(i) for i in sorted({int(i) for i in np.linspace(0, len(frames) - 1, min(len(frames), 8))})]
-    palette = _palette([a[::2, ::2] for a in some], ask["colours"] if ask["pixels"] else 255)
-    near = _Nearest(palette)
+
+    palette = np.empty((0, 3), np.uint8)
+    samples_on_disk = {}
+    if ask["pixels"] or ask["kind"] == ".gif":
+        some = []
+        for i in sorted({int(i) for i in np.linspace(0, len(frames) - 1, min(len(frames), 8))}):
+            some.append(shoot(i)[::2, ::2].copy())
+            samples_on_disk[i] = part.replace(Path(work, f"sample-{i}.png"))
+        palette = _palette(some, ask["colours"] if ask["pixels"] else 255)
+        near = _Nearest(palette)
     grow = max(1, round(ask["size"][0] / w)) if ask["pixels"] else 1
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - .47
     if ask["kind"] == ".mp4":
         os.makedirs(os.path.join(work, "all"), exist_ok=True)      # a try before this one may have left it
-    for i in range(len(frames)):
-        a = shoot(i)
-        if ask["pixels"]:
-            index = _vote(near(a), w, h, k, len(palette))
-        elif ask["kind"] == ".gif":
-            index = near(np.clip(a + np.tile(bayer, (h // 4 + 1, w // 4 + 1))[:h, :w, None] * .035, 0, 1))
-        if ask["kind"] == ".gif":
-            raw.write(index.tobytes())
-            continue
-        if ask["pixels"]:
-            a = np.kron(palette[index] / 255., np.ones((grow, grow, 1)))
-        look.save(ask["out"] if ask["kind"] == ".png" else os.path.join(work, "all", "%05d.png" % i), a)
-    raw.close()
+    with open(os.path.join(work, "frames"), "wb") as raw:
+        for i in range(len(frames)):
+            a = look.load(samples_on_disk[i]) if i in samples_on_disk else shoot(i)
+            if ask["pixels"]:
+                index = _vote(near(a), w, h, k, len(palette))
+            elif ask["kind"] == ".gif":
+                index = near(np.clip(a + np.tile(bayer, (h // 4 + 1, w // 4 + 1))[:h, :w, None] * .035, 0, 1))
+            if ask["kind"] == ".gif":
+                raw.write(index.tobytes())
+                continue
+            if ask["pixels"]:
+                a = np.kron(palette[index] / 255., np.ones((grow, grow, 1)))
+            look.save(ask["out"] if ask["kind"] == ".png" else os.path.join(work, "all", "%05d.png" % i), a)
     if ask["kind"] == ".mp4":
         _video(os.path.join(work, "all"), len(frames), ask, grow * w, grow * h)
     with open(os.path.join(work, "told.json"), "w", encoding="utf-8") as f:
@@ -207,5 +224,4 @@ def _video(folder, n, ask, w, h):
         s.render.image_settings.media_type = "VIDEO"
     s.render.image_settings.file_format = "FFMPEG"
     s.render.ffmpeg.format, s.render.ffmpeg.codec, s.render.ffmpeg.constant_rate_factor = "MPEG4", "H264", "HIGH"
-    s.render.use_file_extension, s.render.filepath = False, ask["out"]
-    bpy.ops.render.render(animation=True, scene=s.name)
+    video(s, ask["out"])

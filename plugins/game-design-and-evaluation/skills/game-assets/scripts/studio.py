@@ -102,7 +102,8 @@ FAR, NEAR_FAR = "how far", "near and far"  # the two nodes of a depth coat that 
 class Studio:
     """A camera and a light that turn together, so every side is lit alike and two pictures can be compared."""
 
-    def __init__(self, scratch, reach, args):
+    def __init__(self, scratch, reach, args, notes):
+        self.notes = notes
         self.width = args.width
         self.scale = 1 / measure.unit()
         # clear: pictures come without a backdrop, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
@@ -141,7 +142,9 @@ class Studio:
             graphics(scene, 24)
         else:
             # Cycles needs only a processor, so it also works on servers and in sandboxes.
-            render.engine, scene.cycles.device = "CYCLES", "CPU"
+            render.engine = "CYCLES"
+            if args.engine == "cpu":
+                scene.cycles.device, scene.cycles.denoising_use_gpu = "CPU", False
             scene.cycles.samples = 32 if self.lit else 5
             scene.cycles.use_denoising = style in ("color", "clay", "night")
             scene.cycles.denoising_prefilter = scene.cycles.denoising_quality = "FAST"  # looks the same here, in half the time
@@ -331,10 +334,16 @@ class Studio:
         render.filepath = str(Path(self.scratch, "tile.png"))
         path = Path(render.filepath)
         path.unlink(missing_ok=True)
-        if "FINISHED" not in bpy.ops.render.render(write_still=True) or not path.is_file():
-            if (self.scratch / "gpu").exists() and render.engine != "CYCLES":
+        from rigs.taking import take
+
+        try:
+            note = take(sure=False)
+            if note and note not in self.notes:
+                self.notes.append(note)
+        except RuntimeError as error:
+            if (self.scratch / "gpu").exists():
                 raise RuntimeError(f"graphics render cancelled for {label}")  # trigger a CPU retry
-            raise Problem(f"render cancelled for {label}")
+            raise Problem(f"render cancelled for {label}: {error}") from error
         image = bpy.data.images.load(render.filepath)
         colors = np.empty(width * height * 4, np.float32)
         image.pixels.foreach_get(colors)

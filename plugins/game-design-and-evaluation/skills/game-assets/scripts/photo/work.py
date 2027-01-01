@@ -149,7 +149,7 @@ class Works:
         self.shelf = Shelf(folder, written("photo", "rigs", "facts", "looks/colour.py", "joined.py", "scene.py", "ties.py", "belongings.py", "measure.py", "studio.py", "gde/look.py", "gde/door.py"), scratch)
         self.blender = look.find_blender()
         self.up = {}  # the models that are shown with another side on top than they come with, as {the file: that side}
-        self.marks, self.lock, self.again, self.hands, self.warned = {}, threading.Lock(), threading.Lock(), [], False
+        self.marks, self.lock, self.again, self.hands = {}, threading.Lock(), threading.Lock(), []
         self.known = {}  # what tells each model that was read from any other, as {its file: that}. See identity()
         self.made = {}  # what each of them is made of, by its name from there, and when it was last seen to be so, as {its file: (names, on time.time())}
         self.restless = set()  # models that somebody saved again while their pictures were taken, and was told so
@@ -201,7 +201,10 @@ class Works:
                 elif "done" in told:
                     done.add(told["done"])
                 with self.lock:
-                    heard(told, job)
+                    if last == "note":
+                        self.note([told["text"]])
+                    else:
+                        heard(told, job)
 
             there = hand.do(dict(job, seed=self.seed, up=self.up, asked="gpu" if asked == "auto" and self.can is False else asked), listen, self.tell)
             if self.over:  # that Blender didn't go down, it was sent home
@@ -418,9 +421,6 @@ class Works:
         count = Count(many, self.tell)
 
         def heard(told, job):
-            if told["kind"] == "engine" and told["name"] == "cpu" and self.engine == "auto" and not self.warned:
-                self.warned = True
-                self.tell("  Blender finds no graphics card here, so the processor draws, which takes longer. --quality draft is quicker")
             self.note(told.get("notes", ()))
             if told["kind"] == "took":
                 self.taken.add(self.shelf.accept(told["done"]))
@@ -597,4 +597,3 @@ class Count:
 def clock(seconds):
     seconds = max(1, round(seconds))
     return f"{seconds} s" if seconds < 90 else f"{round(seconds / 60)} min"
-

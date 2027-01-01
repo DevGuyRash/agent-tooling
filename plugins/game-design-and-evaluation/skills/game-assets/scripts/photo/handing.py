@@ -13,10 +13,10 @@ import numpy as np
 
 from gde import look, parts, shapes
 import measure
-import rigs
+from rigs.taking import bake
 from scene import Clips
 
-from . import carrying
+from . import carrying, say
 from .taking import renderer
 
 SMALL = 500  # triangles up to which a piece keeps them all
@@ -405,7 +405,7 @@ def sheet(obs, kind, what):
     for ob in obs:
         ob.hide_render = False
         parts.only(ob)
-        rigs.take(lambda: bpy.ops.object.bake(type="NORMAL" if what == "normal" else "EMIT", margin=0, use_clear=False, uv_layer=SHEET_UV))
+        bake(image, tell=lambda note: say("note", text=note), type="NORMAL" if what == "normal" else "EMIT", margin=0, use_clear=False, uv_layer=SHEET_UV)
         ob.hide_render = True
     for ob in away:
         ob.hide_render = False

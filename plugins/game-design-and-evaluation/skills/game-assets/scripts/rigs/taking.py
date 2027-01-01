@@ -32,25 +32,71 @@ FULL = re.compile(  # how the renderers and the denoiser say in a line that a gr
 UNSAVED = "cannot save"  # what Blender says of a picture that it has drawn and can't put into its file, which no other renderer can either
 
 
-def take(work=None, sure=True, few=None):
+def finished(result):
+    """Blender can cancel an operator without raising an exception."""
+    if "FINISHED" not in result:
+        raise RuntimeError(f"Blender did not finish the operation: {result}")
+
+
+def video(scene, out):
+    """Encode to a fresh folder. Some Blender versions put the frame range in the file name."""
+    out = Path(out)
+    with tempfile.TemporaryDirectory(dir=out.parent) as folder:
+        scene.render.use_file_extension, scene.render.filepath = False, str(Path(folder, out.name))
+        finished(bpy.ops.render.render(animation=True, scene=scene.name))
+        made = list(Path(folder).glob("*.mp4"))
+        if len(made) != 1 or not made[0].stat().st_size:
+            raise RuntimeError("Blender wrote no complete video")
+        made[0].replace(out)
+
+
+def bake(image, *, tell=print, **options):
+    """Bake into a transparent sheet. Covered texels have alpha even for black emission.
+    A retry starts with the previous objects' work, never a half-written sheet."""
+    dots = np.empty(len(image.pixels), np.float32)
+    before, covered = None, 0
+    if not options.get("use_clear", True):
+        before = np.empty_like(dots)
+        image.pixels.foreach_get(before)
+        covered = np.count_nonzero(before[3::4] > 0.5)
+
+    def work():
+        if before is None:
+            dots.fill(0)
+        image.pixels.foreach_set(dots if before is None else before)
+        return bpy.ops.object.bake(**options)
+
+    def written():
+        image.pixels.foreach_get(dots)
+        if np.count_nonzero(dots[3::4] > 0.5) <= covered:
+            return False
+        # A flat normal still has a blue component. Emission can legitimately be black.
+        return options["type"] == "EMIT" or dots.reshape(-1, 4)[:, :3].max() > .004
+
+    note = take(work, seen=written)
+    if note:
+        tell(note)
+
+
+def take(work=None, sure=True, few=None, *, seen=None):
     """Render what is set up, and give what somebody should know about how the picture was made, or nothing. work: what renders, unless it's to be
     bpy.ops.render.render(write_still=True). sure: whether to look again, small, where the renderer doesn't say what it left out. few: how often to look at
     each dot where the processor has to draw instead of a graphics card, which takes it many times as long. Whatever is wrong with a picture that didn't
     come out is raised as a RuntimeError."""
     scene, begun = bpy.context.scene, time.time()
-    work = work or (lambda: bpy.ops.render.render(write_still=True))
+    work = work or _still
     scene.update_tag()  # Blender doesn't notice when a script changes a setting of Cycles, and where it keeps its data it would go on with the old one
-    trouble, cycles = _tried(work), scene.cycles
+    trouble, cycles = _tried(work, seen), scene.cycles
     if trouble and scene.render.engine == "CYCLES":  # what is changed here stays for the pictures that follow, or each would fail first
         gave_up = f"the graphics card gave up on it ({trouble}), so the processor "
         if re.search("denois|oidn", trouble, re.IGNORECASE) and cycles.denoising_use_gpu:
             cycles.denoising_use_gpu = False
-            if not (trouble := _tried_anew(work)):
+            if not (trouble := _tried_anew(work, seen)):
                 return gave_up + "took the grain out of it"
         if trouble and cycles.device != "CPU":
             cycles.device, cycles.denoising_use_gpu, cycles.samples = "CPU", False, min(few or cycles.samples, cycles.samples)
             try:
-                trouble = _tried_anew(work)
+                trouble = _tried_anew(work, seen)
             except RuntimeError as error:
                 begins = "" if UNSAVED in str(error) else "the picture did not come out: "  # after which somebody may try again
                 raise RuntimeError(f"{begins}{_words(error)}. Before that the graphics card gave up on it: {trouble}") from error
@@ -58,8 +104,10 @@ def take(work=None, sure=True, few=None):
                 return gave_up + "drew it, which takes longer"
     if trouble:
         raise RuntimeError(f"the picture did not come out: {trouble}. {ROOM}, for fewer samples or for the processor")
+    if not sure or scene.render.engine == "CYCLES":
+        return ""
     path = _written()
-    if not sure or scene.render.engine == "CYCLES" or not path or path.stat().st_mtime < begun - 2:
+    if not path or path.stat().st_mtime < begun - 2:
         return ""
     return _all_there(work, path)
 
@@ -81,7 +129,7 @@ def _all_there(work, path):
 
 def _again_small():
     with small(4 * BLOCKS, 4) as path:
-        return None if _tried_anew(lambda: bpy.ops.render.render(write_still=True)) else _blocks(path)
+        return None if _tried_anew(_still) else _blocks(path)
 
 
 def _same(one, other):
@@ -147,18 +195,38 @@ def _nothing_kept():
         render.use_persistent_data = keeps
 
 
-def _tried_anew(work):
+def _tried_anew(work, seen=None):
     with _nothing_kept():
-        return _tried(work)
+        return _tried(work, seen)
 
 
-def _tried(work):
+def _still():
+    render = bpy.context.scene.render
+    path = Path(bpy.path.abspath(render.filepath))
+    if render.use_file_extension and not str(path).lower().endswith(render.file_extension.lower()):
+        path = Path(str(path) + render.file_extension)
+    def stamp():
+        if path.is_file():
+            info = path.stat()
+            if info.st_size:
+                return info.st_ino, info.st_size, info.st_mtime_ns
+        return None
+
+    before = stamp()
+    finished(bpy.ops.render.render(write_still=True))
+    if stamp() in (None, before):
+        raise RuntimeError("Blender wrote no new picture")
+
+
+def _tried(work, seen=None):
     """Do it, and give what went wrong meanwhile, if it may be the graphics card's doing. Where a card draws any error may be, but for one about saving. Where the processor draws an error is
     raised, unless it's about a full card all the same."""
     failed = ""
     with _overheard() as said, nullcontext() if _by_card() else _put_away():
         try:
-            work()
+            result = work()
+            if isinstance(result, set):  # custom callbacks may do more than one operation and return nothing
+                finished(result)
         except RuntimeError as error:
             if UNSAVED in str(error) or not (_by_card() or FULL.search(str(error))):
                 raise
@@ -166,7 +234,11 @@ def _tried(work):
     lines = [_words(line) for text in (failed, *said) for line in text.splitlines() if FULL.search(line)]
     if lines:
         return next((line for line in lines if "memory" in line.lower()), lines[0])
-    return failed or _spoilt()
+    if failed:
+        return failed
+    if seen is not None:
+        return "" if seen() else "the requested image was not produced"
+    return _spoilt()
 
 
 def _words(error):

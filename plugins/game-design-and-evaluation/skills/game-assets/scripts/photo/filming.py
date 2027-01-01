@@ -1,12 +1,12 @@
 """Films: the pictures of a loop, one after the other so that a long one can stop and go on, and then all of them as one video. Runs inside Blender."""
 from pathlib import Path
-import shutil
 
 import bpy
 import numpy as np
 
 from paper import paint
 import rigs
+from rigs.taking import video as encode
 from rigs import repertoire
 
 from . import Shot
@@ -36,7 +36,7 @@ def turning(model, film, frames, folder, quality, engine, done):
         finally:
             own.unlink(missing_ok=True)
             cloud.unlink(missing_ok=True)
-        done(i)
+        done(i, taken.notes)
 
 
 def lay(page, dots, left, top):
@@ -86,7 +86,4 @@ def cut(folder, many, fps, wide, tall, out):
     render.image_settings.file_format = "FFMPEG"
     video = render.ffmpeg
     video.format, video.codec, video.constant_rate_factor, video.ffmpeg_preset, video.gopsize = "MPEG4", "H264", "HIGH", "GOOD", fps * 2
-    render.use_file_extension, render.filepath = False, str(out)
-    bpy.ops.render.render(animation=True, scene=scene.name)
-    if not Path(out).is_file():  # some versions put the frames into the name
-        shutil.move(next(Path(out).parent.glob(f"{Path(out).stem}*")), out)
+    encode(scene, out)

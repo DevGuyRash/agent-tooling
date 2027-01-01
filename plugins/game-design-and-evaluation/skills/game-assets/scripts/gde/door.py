@@ -17,6 +17,16 @@ KINDS = {".fbx": "import_scene.fbx", ".obj": "wm.obj_import", ".ply": "wm.ply_im
          ".stl": "wm.stl_import", ".usd": "wm.usd_import", ".usda": "wm.usd_import", ".usdc": "wm.usd_import", ".usdz": "wm.usd_import"}
 
 opened = ""         # what it was asked to open last
+_reported_cpu = False
+
+
+@bpy.app.handlers.persistent
+def _choose_device(file="", *_):
+    """Apply the device default after a reset or file load, leaving a saved scene's engine alone."""
+    global _reported_cpu
+    if look.device(keep_engine=bool(file)) == "CPU" and not look.CPU_ONLY and not _reported_cpu:
+        print("Cycles found no usable graphics card, so Cycles will use the processor")
+        _reported_cpu = True
 
 
 def open_any(path, only=None):
@@ -27,11 +37,21 @@ def open_any(path, only=None):
     if kind == ".blend":
         with belongings.only_its_own(path):
             bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+        if _choose_device not in bpy.app.handlers.load_post:
+            _choose_device(path)
     elif kind == ".py":
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        sys.path.insert(0, os.path.dirname(path))
-        with open(path, encoding="utf-8") as f:
-            exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
+        handlers = bpy.app.handlers.load_post
+        outermost = _choose_device not in handlers
+        if outermost:
+            handlers.append(_choose_device)
+        try:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            sys.path.insert(0, os.path.dirname(path))
+            with open(path, encoding="utf-8") as f:
+                exec(compile(f.read(), path, "exec"), {"__name__": "__main__", "__file__": path})
+        finally:
+            if outermost and _choose_device in handlers:
+                handlers.remove(_choose_device)
     elif kind in GLTF or kind in KINDS:
 
         def read(rate=None):
@@ -62,6 +82,7 @@ def open_any(path, only=None):
                 strip.frame_start_ui = start            # the importer files each clip a frame late, which isn't how anybody meant it
         for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere") and not o.users_scene]:
             bpy.data.objects.remove(o)          # the importer's own picture of a bone
+        _choose_device()
     else:
         raise SystemExit("%s: not a 3D file this can open. It takes .blend .py %s" % (path, " ".join((*GLTF, *KINDS))))
     if kind != ".py" and belongings.strangers:

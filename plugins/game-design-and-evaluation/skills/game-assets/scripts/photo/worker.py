@@ -95,7 +95,7 @@ def take(job):
                         room = room or Set(Opened(some["model"]), job["quality"], job["engine"])
                         room.take(Shot(**{**one["shot"], "frame": tuple(one["shot"]["frame"])}), one["dots"], *rough)
                     if room:
-                        say("engine", name=room.engine, notes=room.notes)
+                        say("engine", name=room.drawn_by, notes=room.notes)
                     for path, made in zip(paths, rough):
                         if path:
                             made.replace(path)

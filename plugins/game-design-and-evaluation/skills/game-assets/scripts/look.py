@@ -277,7 +277,7 @@ def parse(argv):
         "--engine",
         choices=("auto", "cpu", "eevee"),
         default="auto",
-        help="auto uses EEVEE on graphics hardware, otherwise Cycles CPU",
+        help="auto tries hardware EEVEE, then Cycles on a card, then the processor",
     )
     args = p.parse_args(argv)
     for name in args.files:
@@ -611,7 +611,7 @@ def photographed(args, text):
             more += 1
             photo = model.with_name(f"{model.stem}-plain-{more}.png")
         with tempfile.TemporaryDirectory(prefix="look-") as work:
-            inspect(parse([str(model), "--to-paint", "-o", str(photo)]), Path(work))
+            inspect(parse([str(model), "--to-paint", "--engine", args.engine, "-o", str(photo)]), Path(work))
     except (OSError, RuntimeError):
         return text
     return text.replace(wants.PHOTO, wants.TAKEN.format(photo=wants.typed(photo)))

@@ -188,7 +188,7 @@ def look(view, subject, args, drawn):
         for name, how in more[1:2] * (count % 2) if sheet else more[: 4 - count]:
             pairs.append(pair(how))
             told.append(name)
-    bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}))
+    bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}), view.notes)
     if sheet and not args.near:
         same, gaps = [], []
         for i, (name, turn) in enumerate(VIEWS):

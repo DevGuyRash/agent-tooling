@@ -106,6 +106,34 @@ class Film(unittest.TestCase):
         self.assertEqual(video[4:8], b"ftyp")
         self.assertIn(b"avc1", video)
 
+    def test_cycles_at_script_start_and_after_a_factory_reset(self):
+        told = self.run_kit("run.py", HERE / "device.py")
+        self.assertIn("DEVICE CHECKED", told)
+        if "script ('CYCLES', 'CPU'" in told:
+            self.assertEqual(told.count("Cycles will use the processor"), 1)
+
+    def test_imports_scripts_and_saved_scenes_choose_a_card_and_respect_overrides(self):
+        done = subprocess.run([os.environ.get("BLENDER", "blender"), "-b", "--factory-startup", "--python-exit-code", "1", "-P", HERE / "opened.py", "--", KIT, self.work / "Ball.glb"],
+                              text=True, capture_output=True, cwd=self.work, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_film_can_be_asked_to_draw_on_the_processor(self):
+        out = self.work / "processor.png"
+        told = self.run_kit("film.py", "Ball.glb", "--size", "48x48", "--engine", "cpu", "-o", out)
+        self.assertIn("processor draws", told)
+        self.assertEqual(out.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_a_cancelled_frame_cannot_reuse_its_predecessor(self):
+        out = self.work / "cancelled.gif"
+        out.write_bytes(b"previous film")
+        with self.assertRaisesRegex(AssertionError, "second frame cancelled") as caught:
+            self.run_kit("film.py", HERE / "cancel.py", "--turn", "--fps", "1", "--size", "48x48", "-o", out)
+        self.assertIn("CANCELLED", str(caught.exception))
+        self.assertEqual(out.read_bytes(), b"previous film")
+
+    def test_proofs_and_bakes_check_their_own_output_and_keep_the_lights(self):
+        self.assertIn("RECOVERED", self.run_kit("run.py", HERE / "recovery.py"))
+
     def test_this_blender_knows_the_renderer_it_is_asked_for(self):
         told = self.run_kit("run.py", HERE / "engine.py")
         self.assertRegex(told, "chosen: .*EEVEE")

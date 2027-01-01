@@ -32,6 +32,7 @@ def renderer(wanted="auto"):
             return "gpu"
         if wanted == "auto" and ASKED != "gpu" and like_a_game():
             return "quick"
+        say("note", text="Cycles found no usable graphics card, so the processor draws. --quality draft is quicker")
     return "quick" if wanted == "quick" else "cpu"
 
 
@@ -50,6 +51,7 @@ class Room:
         self._clear()
         self.engine = renderer(engine)
         self._render()
+        self.drawn_by = self.engine
         rigs.ready(self.objects)
         self.notes = []  # what whoever asked should know about how the pictures were made
 
@@ -110,6 +112,7 @@ class Room:
         had = cycles.device, cycles.denoising_use_gpu
         cycles.denoising_use_gpu = had[1] and wide * tall <= SMOOTHED
         note = rigs.take(few=instead)
+        self.drawn_by = "quick" if render.engine != "CYCLES" else cycles.device.lower()
         if not note:
             cycles.denoising_use_gpu = had[1]
         elif "black all over" in note:  # some of what's shown is black by itself, and the next picture can have the graphics card again
