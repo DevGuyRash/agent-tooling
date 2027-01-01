@@ -1,5 +1,6 @@
 """The page of cuts.py: the cut itself, where else the versions differ, and every such place up close, each through a cut of its own. Everything is in mm until it's laid on the page."""
 from functools import cached_property
+import math
 from pathlib import Path
 
 import numpy as np
@@ -270,7 +271,7 @@ class Sheet:
                 tip = window.put(at @ axes[:2].T)
                 spot = gauge.free(tip, taken, self.busy(full, window), (window.x, window.y), (window.x + wide, window.y + window.tall), size=36, least=40, most=300)
                 taken.append(spot)
-                hidden = self.by.step.sides[0].other.hides(at, axes[2])
+                hidden = place.far > 0 and self.by.step.sides[0].other.hides(at, axes[2])  # the middle of a cut lies inside anyway
                 self.page.line([tip, spot], 4.5, "paper", z=3)
                 self.page.line([tip, spot], 2, "ink", z=3)
                 self.page.disc(*tip, 7, "ink", z=3)
@@ -323,26 +324,29 @@ class Sheet:
                 window = Window(centre - half, centre + half, x, top + 86, wide, exact=True, most=24)
                 path, _ = self.by.section(one.axes, one.at @ one.axes[2], window, 2.6)
                 gauge.number(self.page, (x + 17, top + 17), start + i + 1, 21)
-                much = told(one.far) + " mm" if self.by.step else ""
-                self.page.words(much, x + wide, top + 27, "label", size=27, align="right")
-                self.page.words(f"{told(one.gone)} mm along", x, top + 66, "note", size=22)
+                says, size = fitted(one.says, "strong", 27, wide - 50)
+                self.page.words(says, x + wide, top + 27, "label", size=size, align="right")
+                says, size = fitted(f"{told(one.gone)} mm along, at " + ", ".join(told(at) for at in one.at), "text", 22, wide)
+                self.page.words(says, x, top + 66, "note", size=size)
                 gauge.frame(self.page, window, 7, 0)
                 self.page.picture(path, window.x, window.y, window.wide, window.tall, z=2)
-                if one.far * window.unit > 9:
+                if one.far and one.far > self.by.step.threshold and one.far * window.unit > 9 and window.holds(np.stack([one.start, one.end]) @ one.axes[:2].T).all():
                     gauge.gap(self.page, *(window.put(p @ one.axes[:2].T) for p in (one.start, one.end)), thick=2.2)
             self.y += 86 + wide + 7 + (34 if plain else 52)
 
     def profile(self, stations, long):
-        """How far apart the versions are all along a way, as a bar for each cut."""
-        tall, most = 190, max(one.far for one in stations)
+        """How far apart the versions are all along a way, as a bar for each cut that can tell."""
+        tall, most = 190, max(one.far or 0 for one in stations)
         foot, each = self.y + tall, self.inner / len(stations)
+        few = math.ceil(18 / (each * 0.3))  # where there are many, only some have room for their numbers
         for k, one in enumerate(stations):
             x = self.edge + self.inner * one.gone / long
-            up = tall * one.far / most
+            up = tall * (one.far or 0) / most
             if up > 0.5:
                 self.page.panel(x - each * 0.32, foot - up, each * 0.64, up, "new")
-            self.page.words(told(one.far), x, foot - up - 12, "note", size=min(23, each * 0.3), align="middle")
-            self.page.words(str(k + 1), x, foot + 34, "label", size=min(23, each * 0.4), align="middle")
+            if k % few == 0:
+                self.page.words("–" if one.far is None else told(one.far), x, foot - up - 12, "note", size=min(23, each * few * 0.3), align="middle")
+                self.page.words(str(k + 1), x, foot + 34, "label", size=min(23, each * few * 0.4), align="middle")
         self.page.line([(self.edge, foot), (self.edge + self.inner, foot)], 2.5, "ink")
         self.y = foot + 34
 
@@ -354,7 +358,7 @@ class Sheet:
 
 
 def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, high=None, along=None):
-    """Gives what there is to say about how it was drawn. Either one large cut, by its axes, a place on it and its frame, or some along a way, as what sections.row gives."""
+    """Gives what there is to say about how it was drawn. Either one large cut, by its axes, a place on it and its frame, or some along a way, as what sections.row gives, of which the first is this pair and step."""
     from gde.sections import outlines, seen_from
 
     wears = looks.named("survey")
@@ -394,7 +398,13 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
 
         label(between(step) if step else newest)
         if along:
-            sheet.row(along[0], along[2], True)
+            rows, _, half = along
+            sheet.row(rows[0][2], half, True)
+            for one, _, stations in rows[1:]:
+                label(between(one))
+                more = Sheet(another(one), page, sheet.y, 90, 40)
+                more.row(stations, half, True)
+                sheet.y = more.y
             page.panel(0, 0, WIDE, sheet.y, wears.colours["ground"], z=-9)
             paint.paint(page.marks, WIDE, sheet.y, 1, path)
             return notes()
@@ -413,9 +423,10 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
     sheet = Sheet(drawer, page, 100)
     page.words(title, EDGE - size * 0.04, 100 + 96, "name", size=size)
     if along:
-        stations, long, half = along
+        rows, long, half = along
+        stations = rows[0][2]
         says = f"{len(stations)} cuts straight across it, {told(long / len(stations))} mm apart." if args.part else f"{len(stations)} cuts straight across a way {told(long)} mm long."
-        says += f" {newest} is drawn over {names[step.first]}." if step else ""
+        says += f" {newest} is drawn over {names[step.first]}." if len(rows) == 1 and step else " One step after the other." if step else f" Nothing differs between {listed(names)}." if len(names) > 1 else ""
     else:
         says = f"Cut {'open' if asked or not step else 'through the largest change'}, seen from {seen_from(axes)}." + (f" {newest} is drawn over {names[step.first]}." if step else "" if others or len(names) < 2 else f" Nothing differs between {listed(names)}.")
     says, small = fitted(says, "text", 30, INNER)
@@ -424,19 +435,30 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
     if along:
         from gde.changes import Place
 
-        sheet.row(stations, half)
-        if step and any(one.far for one in stations):
-            sheet.y += 62
-            page.words("How far apart, all along", EDGE, sheet.y, "title", size=54)
-            page.words("mm, at the widest place on each cut", WIDE - EDGE, sheet.y, "body", "soft", 30, "right")
-            sheet.y += 78
-            sheet.profile(stations, long)
+        def cuts(sheet, one, some):
+            if len(rows) > 1:
+                heading, size = fitted(between(one), "serif", 54, INNER)
+                page.words(heading, EDGE, sheet.y + 20, "title", size=size)
+                sheet.y += 66
+            sheet.row(some, half)
+            if one and any(place.far for place in some):
+                sheet.y += 62
+                page.words("How far apart, all along", EDGE, sheet.y, "title", size=54)
+                page.words("mm, at the widest place on each cut", WIDE - EDGE, sheet.y, "body", "soft", 30, "right")
+                sheet.y += 78
+                sheet.profile(some, long)
+
+        cuts(sheet, step, stations)
         sheet.y += 128
         page.words("Where they run", EDGE, sheet.y, "title", size=54)
         sheet.y += 44
         corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]) * half
         some = sorted({round(i) for i in np.linspace(0, len(stations) - 1, 3)})  # enough to tell which way they count
-        sheet.views([np.stack([one.at for one in stations]), *(one.at + corners @ one.axes[:2] for one in stations)], [(k, Place(stations[k].far, stations[k].at, stations[k].at, [], 1)) for k in some])
+        sheet.views([np.stack([one.at for one in stations]), *(one.at + corners @ one.axes[:2] for one in stations)], [(k, Place(0, stations[k].at, stations[k].at, [], 1)) for k in some])
+        for one, _, some in rows[1:]:  # each takes over what's on show in Blender, so the one before has to be done
+            more = Sheet(another(one), page, sheet.y + 110)
+            cuts(more, one, some)
+            sheet.y = more.y
         sheet.y += 78
         others = []
     else:
@@ -478,11 +500,11 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
     entries = []
     if step or others:
         one = step or others[0]
-        old, new = (names[one.first], names[one.first + 1]) if len(steps) == 1 or bool(step) + len(others) == 1 else ("the older of the two", "the newer of the two")
+        old, new = (names[one.first], names[one.first + 1]) if len(steps) == 1 or (len(along[0]) if along else bool(step) + len(others)) == 1 else ("the older of the two", "the newer of the two")
         entries = [("kept", "Stayed", "solid in both versions", None), ("new", "New", f"only in {new}", None), ("gone", "Gone", f"only in {old}", None)]
         if peak > 0:
             entries.append((None, f"{told(peak)} mm", "redder is further, up to that" if args.above is None else f"redder is further, from {told(args.above)} mm on", redder))
-        entries.append((None, "A gap", "to the nearest surface", gap))
+        entries.append((None, "A gap", "to the other's nearest line" if along else "to the nearest surface", gap))
         if any(one.unseen for one in drawers):
             entries.append((None, "An open number", "the place is out of sight there", lambda x, y: gauge.number(page, (x + 33, y + 33), 1, 22, True)))
     if not step and len(pair[-1].parts) > 1:

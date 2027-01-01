@@ -1260,9 +1260,27 @@ class Sections(unittest.TestCase):
         self.assertEqual([tuple(round(float(at)) + 0 for at in one) for one in re.findall(r"at \((\S+), (\S+), (\S+)\)", told)], [(100, 0, 0), (300, 0, 0), (400, 0, 100), (400, 0, 300)], told)
         self.assertEqual(len(list(self.work.glob("*.png"))), 1)
         before = (self.work / "wider.cuts.png").read_bytes()
-        for args, why in (("--along", "lid"), "lid"), (("--along", "1,2,3"), "two or more"), (("--along", "beam", "--plane", "x"), "leave out"), (("--along", "0,0,9000 0,0,9900"), "none of these cuts"):
+        for args, why in (("--along", "lid"), "lid"), (("--along", "1,2,3"), "two or more"), (("--along", "beam", "--plane", "x"), "leave out"), (("--along", "0,0,9000 0,0,9900"), "no edge of the model"):
             self.assertIn(why, self.cut("plain.obj", "wider.obj", *args, fails=True))
         self.assertEqual((self.work / "wider.cuts.png").read_bytes(), before)
+
+    def test_a_cut_measures_what_it_draws_and_says_what_it_cannot(self):
+        # Two sheets, one 10 mm above the other and both rising by 45 degrees. In space they're 7.07 mm apart, and on a cut across X 10.
+        for name, high in ("low", 0), ("high", .01):
+            (self.work / f"{name}.obj").write_text("o sheet\n" + "".join(f"v {x} {x + high} {z}\n" for x, z in ((-.1, -.1), (.1, -.1), (.1, .1), (-.1, .1))) + "f 1 2 3 4\n", encoding="utf-8")
+        told = self.cut("low.obj", "high.obj", "--along=-50,0,0 50,0,0", "--count", "3", "--radius", "50", "--stats", "along")
+        self.assertEqual([round(float(far), 3) for far in re.findall(r": (\S+) mm apart", told)], [10, 10, 10], told)
+        # A beam of 1000 by 200 by 200 mm that gets 50 mm wider on either side, and then another 20.
+        for name, half in ("a", .1), ("b", .15), ("c", .17):
+            places = [(x, .1 * y, half * z) for x, y, z in itertools.product((0, 1), (-1, 1), (-1, 1))]
+            (self.work / f"{name}.obj").write_text("o beam\n" + "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "".join(self.box("x", 1).splitlines(True)[9:]), encoding="utf-8")
+        told = self.cut("a.obj", "b.obj", "c.obj", "--along=-500,0,0 1500,0,0", "--count", "4", "--radius", "200", "--above", "30")
+        self.assertEqual(re.findall(r"along, at \(\S+, \S+, \S+\): ([a-z]+ [a-z]+ [a-z]+|\S+ mm)", told), ["neither is here", "50 mm", "50 mm", "neither is here", "neither is here", "20 mm", "20 mm", "neither is here"], told)
+        told = self.cut("a.obj", "b.obj", "c.obj", "--along", "beam", "--count", "2", "-o", "both.png")
+        self.assertEqual(re.findall(r": (\S+) mm apart", told), ["50", "50", "20", "20"], told)
+        self.assertIn("no edge in this frame", self.cut("a.obj", "b.obj", "--along", "beam", "--count", "2", "--radius", "90", fails=True))
+        self.cut("a.obj", "--along", "beam", "--count", "2", "-o", "alone.png")  # a model by itself has a sheet too
+        self.assertEqual({name: self.seen(name)["new"][0] > 1000 for name in ("both.png", "alone.png")}, {"both.png": True, "alone.png": False})
 
     def test_part_and_slant_and_a_miss_that_leaves_the_picture_alone(self):
         (self.work / "assembly.obj").write_text(self.box("body", 1) + self.box("pin", .125, 10), encoding="utf-8")

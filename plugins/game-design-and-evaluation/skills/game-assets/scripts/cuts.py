@@ -82,6 +82,8 @@ def parse(argv):
     if not 2 <= args.count <= 48:
         p.error("--count takes 2 to 48")
     args.way = None
+    if args.stats and "along" in args.stats and not args.along:
+        p.error("--stats along needs --along, which says where the cuts run")
     if args.along:
         if args.plane or args.mark or args.part:
             p.error("--along places its own cuts, so leave out --plane, --mark and --part")

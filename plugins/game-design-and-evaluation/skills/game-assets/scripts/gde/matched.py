@@ -13,6 +13,7 @@ import picture
 KINDS = dict(circle=3, ellipse=5, line=2, area=3, inside=1)  # the fewest points each kind takes
 CLOSED = {"circle", "ellipse", "area", "inside"}
 ROUND = {"circle", "ellipse"}  # of which a few points say where all of it runs
+FAINT = 0.015  # a change no stronger than that is grain, and no edge to draw a line to
 
 
 class Trace(NamedTuple):
@@ -32,6 +33,8 @@ class Fit(NamedTuple):
     larger: float  # 1 for as large
     turned: float  # degrees clockwise
     left: float  # half of it lies within that much of the other once it's been moved back
+    most: float  # and all of it within that much
+    another: bool  # whether that's so much that its shape must be another
 
 
 def read(path):
@@ -60,7 +63,7 @@ def read(path):
 
 
 def settled(view, name, kind, points, part, snap, near, art):
-    """A trace with the line it stands for. art: the picture of its view."""
+    """A trace with the line it stands for. art: the picture of its view, with how solid it is as one more colour."""
     tall, wide = art.shape[:2]
     if (points < 0).any() or (points > [wide, tall]).any():
         raise ValueError(f"{name}: outside {view}, which is {wide} x {tall}")
@@ -74,6 +77,8 @@ def settled(view, name, kind, points, part, snap, near, art):
     if snap:
         rough = corners(kind, points)
         drawn = snapped(art, rough, snap, kind in CLOSED)
+        if drawn is None:
+            raise ValueError(f"{name}: no edge within {snap:g} pixels of it to draw it to. Leave out snap, or make it larger")
     return Trace(view, name, kind, points, part, pieces(corners(kind, drawn) if kind in ROUND or not snap else drawn, kind in CLOSED))
 
 
@@ -150,20 +155,20 @@ def alike(art, place, near):
     tall, wide = art.shape[:2]
     x, y = np.minimum(place, [wide - 1, tall - 1]).astype(int)
     reach = max(1, round(max(tall, wide) / 400))
-    smooth = picture.blur(art[..., :3], max(1, reach // 2))
-    own = np.median(smooth[max(y - reach, 0):y + reach + 1, max(x - reach, 0):x + reach + 1].reshape(-1, 3), 0)
+    smooth = picture.blur(art, max(1, reach // 2))
+    own = np.median(smooth[max(y - reach, 0):y + reach + 1, max(x - reach, 0):x + reach + 1].reshape(-1, art.shape[2]), 0)
     like = np.abs(smooth - own).max(2) < near
     like[y, x] = True
     start = np.zeros_like(like)
     start[y, x] = True
-    patch = picture.spread(start, tall + wide, like)
+    patch = picture.flood(start, like)
     full = ~picture.spread(~picture.spread(patch, 2 * reach), 2 * reach)  # closed over what's narrower than that
     return picture.blur(full.astype(np.float32), 1)
 
 
 def steep(rgb, fine):
     """How much a picture changes at each dot, across and down, in whichever colour changes most there."""
-    smooth = picture.blur(rgb[..., :3], fine) * fine
+    smooth = picture.blur(rgb, fine) * fine
     down, across = np.gradient(smooth, axis=(0, 1))
     most = np.hypot(down, across).argmax(2)[..., None]
     return np.take_along_axis(across, most, 2)[..., 0], np.take_along_axis(down, most, 2)[..., 0]
@@ -201,7 +206,10 @@ def strongest(art, places, side, offsets):
     there = places[:, None] + side[:, None] * offsets[None, :, None]
     strength = abs(side[:, None, 0] * between(across, there) + side[:, None, 1] * between(down, there))
     strength = strength * (1 - 0.3 * (offsets / max(abs(offsets).max(), 1e-9)) ** 2)  # of two alike, the one that's nearer
-    return offsets[strength.argmax(1)], strength.max(1)
+    top = strength.max(1)
+    best = offsets[strength.argmax(1)]
+    near = np.where((strength >= 0.8 * top[:, None]) & (abs(offsets - best[:, None]) <= 2), strength, 0)  # a sharp edge changes as much on either side of it
+    return np.where(top > 0, (near * offsets).sum(1) / np.maximum(near.sum(1), 1e-12), best), top
 
 
 def widened(art, patch, line):
@@ -224,7 +232,8 @@ def widened(art, patch, line):
 
 
 def snapped(art, points, reach, closes):
-    """A rough line drawn to the strongest edge within reach of it, straight across from each place on it. Each place goes about as far as its neighbours do."""
+    """A rough line drawn to the strongest edge within reach of it, straight across from each place on it. Each place goes about as far as its neighbours do, and stays where there's no edge. None if
+    that's so for most of them."""
     places = stepped(pieces(points, closes), 1.0)
     along = np.roll(places, -2, 0) - np.roll(places, 2, 0)
     if not closes:
@@ -232,6 +241,9 @@ def snapped(art, points, reach, closes):
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
     side = along[:, ::-1] * [-1, 1]
     best, sure = strongest(art, places, side, np.arange(-reach, reach + 0.25, 0.5))
+    best, sure = np.where(sure > FAINT, best, 0), np.where(sure > FAINT, sure, 0)
+    if np.mean(sure > 0) < 0.5:
+        return None
     half = max(2, round(reach))
     window = (np.arange(len(best))[:, None] + np.arange(-half, half + 1))
     window = window % len(best) if closes else window.clip(0, len(best) - 1)
@@ -258,68 +270,107 @@ def fewer(points, most=3000):
     return points[np.linspace(0, len(points) - 1, most).round().astype(int)] if len(points) > most else points
 
 
-def compared(theirs, ours, kind, whole):
-    """How our line lies beside theirs. whole: whether ours is all of it and nothing else, so that it can be held against theirs from both sides."""
-    theirs, ours = fewer(theirs), fewer(ours)
-    centre = theirs.mean(0)
+class Lines(NamedTuple):
+    """Places along a line in the picture and along the model's, and what of either there's something to hold it against for."""
+
+    theirs: np.ndarray
+    ours: np.ndarray
+    free: np.ndarray  # whether the model has nothing else in front of it there
+    seen: np.ndarray  # whether that part of the model's is in sight
+    whole: bool  # whether ours is the same closed shape and nothing else, so that what one of them lacks counts as well
+
+
+def lines(theirs, ours, whole, free=None, seen=None, most=3000):
+    """Both with no more places than it takes."""
+    free, seen = (np.ones(len(one), bool) if some is None else some for one, some in ((theirs, free), (ours, seen)))
+    a, b = (fewer(np.arange(len(one)), most) for one in (theirs, ours))
+    return Lines(theirs[a], ours[b], free[a], seen[b], whole)
+
+
+def paired(two, flat=None):
+    """For each place the number of the nearest on the other line, as theirs, ours and how far apart they are, from both sides where that means anything. What's covered pairs with nothing.
+    flat: theirs moved somewhere else."""
+    flat = two.theirs if flat is None else flat
+    which, far = nearest(flat, two.ours)
+    keep = two.free & two.seen[which]
+    a, b, far = np.flatnonzero(keep), which[keep], far[keep]
+    if two.whole:
+        mine = np.flatnonzero(two.seen)
+        back, more = nearest(two.ours[mine], flat)
+        a, b, far = np.append(a, back), np.append(b, mine), np.append(far, more)
+    return a, b, far
+
+
+def compared(two, kind):
+    """How our line lies beside theirs, or None where that can't be told."""
+    size = np.ptp(two.theirs, axis=0).max()
     if kind in ROUND:
-        other = ours if whole else ours[np.unique(nearest(theirs, ours)[0])]
+        other = two.ours[two.seen] if two.whole else two.ours[np.unique(nearest(two.theirs, two.ours)[0])]
         if len(other) < KINDS[kind]:
             return None
         try:
-            (at, axes), (to, bigger) = rounded(kind, theirs), rounded(kind, other)
+            (at, axes), (to, bigger) = rounded(kind, two.theirs), rounded(kind, other)
         except ValueError:
             return None
-        left = nearest((other - to) @ np.linalg.inv(bigger) @ axes + at, theirs)[1]
-        return Fit(*(to - at), math.sqrt(abs(np.linalg.det(bigger) / np.linalg.det(axes))), 0.0, float(np.median(left)))
-    theirs, ours = fewer(theirs, 1200), fewer(ours, 1200)
-    starts = [(1 + 0j, 0j)]
-    if whole:  # from where it lies, and from the other's place and size: a shape far off can settle with one side on the wrong line
-        middle, to = complex(*theirs.mean(0)), complex(*ours.mean(0))
-        larger = np.hypot(*(ours - ours.mean(0)).T).mean() / max(np.hypot(*(theirs - theirs.mean(0)).T).mean(), 1e-9)
-        starts += [(size + 0j, to - size * middle) for size in (1, larger if kind in CLOSED else 1)]
-    off, turn, move, left = min((settle(theirs, ours, kind, whole, *start) for start in starts), key=lambda one: one[0])
-    c = complex(*centre)
-    way = turn * c + move - c
-    return Fit(way.real, way.imag, abs(turn), math.degrees(np.angle(turn)), left)
+        larger, turned = math.sqrt(abs(np.linalg.det(bigger) / np.linalg.det(axes))), 0.0
+        long = [(np.hypot(*one.T).max() / np.hypot(*one.T).min(), complex(*one[np.hypot(*one.T).argmax()])) for one in (axes, bigger)]
+        if kind == "ellipse" and min(share for share, _ in long) > 1.05:  # one that's nearly round lies no way in particular
+            turned = (math.degrees(np.angle(long[1][1] / long[0][1])) + 90) % 180 - 90
+        turn = larger * np.exp(1j * math.radians(turned))
+        centre = complex(*at)
+        move = complex(*to) - turn * centre
+    else:
+        two = lines(*two[:2], two.whole, two.free, two.seen, 1200)
+        starts, centre = [(1 + 0j, 0j)], complex(*two.theirs.mean(0))
+        if two.whole:  # from where it lies, and from the other's place and size: a shape far off can settle with one side on the wrong line
+            to = complex(*two.ours.mean(0))
+            larger = np.hypot(*(two.ours - two.ours.mean(0)).T).mean() / max(np.hypot(*(two.theirs - two.theirs.mean(0)).T).mean(), 1e-9)
+            starts += [(by + 0j, to - by * centre) for by in (1, larger)]
+        turn, move = min((settle(two, kind, *start) for start in starts), key=lambda one: one[0])[1:]
+    # What's left is measured once it's moved back by what's reported and by nothing else, or a wrong shape would look as if it fitted.
+    back = ((two.ours @ [1, 1j]) - move) / turn
+    far = paired(two._replace(ours=np.stack([back.real, back.imag], 1)))[2]
+    if not len(far):
+        return None
+    way = turn * centre + move - centre
+    return Fit(way.real, way.imag, abs(turn), math.degrees(np.angle(turn)), float(np.median(far)), float(far.max()), bool(np.percentile(far, 95) > 0.04 * size or far.max() > 0.15 * size))  # a corner that's only rounder is no other shape
 
 
-def settle(theirs, ours, kind, whole, turn, move):
-    """Their line turned, sized and moved onto ours in small steps, from a first guess. Gives how far ours then lies from it on average, the turn and the move, and how far half of it does."""
-    a_, b_ = theirs @ [1, 1j], ours @ [1, 1j]
+def settle(two, kind, turn, move):
+    """Their line turned, sized and moved onto ours in small steps, from a first guess. Gives how far apart they then are on average, the turn and the move."""
+    a_, b_ = two.theirs @ [1, 1j], two.ours @ [1, 1j]
     for _ in range(40):
         now = turn * a_ + move
-        flat = np.stack([now.real, now.imag], 1)
-        which, far = nearest(flat, ours)
-        a, b, off = a_, b_[which], far.mean()
-        if whole:
-            back, more = nearest(ours, flat)
-            a, b, far, off = np.append(a, a_[back]), np.append(b, b_), np.append(far, more), more.mean()
+        which, other, far = paired(two, np.stack([now.real, now.imag], 1))
+        if not len(far):
+            return math.inf, turn, move
         good = far <= max(3 * np.median(far), 1e-6)
-        a, b = a[good], b[good]
+        a, b = a_[which[good]], b_[other[good]]
         from_, to = a.mean(), b.mean()
         new = (np.conj(a - from_) * (b - to)).sum() / max((abs(a - from_) ** 2).sum(), 1e-12)
         if kind not in CLOSED or not 0.5 < abs(new) < 2:  # how long a line is that goes on says nothing
             new /= abs(new) or 1
         shift = to - new * from_
-        done = abs(new - turn) * np.ptp(theirs, axis=0).max() + abs(shift + new * from_ - move - turn * from_) < 1e-3
+        done = abs(new - turn) * np.ptp(two.theirs, axis=0).max() + abs(shift + new * from_ - move - turn * from_) < 1e-3
         turn, move = new, shift
         if done:
             break
-    return off, turn, move, float(np.median(far))
+    return far.mean(), turn, move
 
 
-def put(fit, mm, unit):
-    """In words: where the model's line lies, as seen in the picture, and what's left of the gap once that's put right."""
+def put(fit, each, unit):
+    """In words: where the model's line lies, as seen in the picture, and what's left of the gap once that's put right. each: how long a dot is."""
     from looks.survey.gauge import told
 
     said = []
     for much, more, less in (fit.right, "further right", "further left"), (fit.down, "lower", "higher"):
         if abs(much) >= 0.25:
-            said.append(f"{told(abs(much) * mm)} {unit} {more if much > 0 else less}")
+            said.append(f"{told(abs(much) * each)} {unit} {more if much > 0 else less}")
     if abs(fit.larger - 1) >= 0.005:
         said.append(f"{told(abs(fit.larger - 1) * 100)} % {'larger' if fit.larger > 1 else 'smaller'}")
     if abs(fit.turned) >= 0.5:
         said.append(f"turned {told(abs(fit.turned))}° {'clockwise' if fit.turned > 0 else 'anticlockwise'}")
-    left = f"alf within {told(fit.left * mm)} {unit}"
-    return f"{', '.join(said)}. H{left} once that's put right" if said else f"in place, h{left}"
+    left = f"alf within {told(fit.left * each)} {unit}, all within {told(fit.most * each)}"
+    if said:
+        return f"{', '.join(said)}{', and another shape' if fit.another else ''}. H{left} once that's put right"
+    return f"another shape, which no move or size puts right, h{left}" if fit.another else f"in place and as large, h{left}"

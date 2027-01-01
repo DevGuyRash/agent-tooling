@@ -36,7 +36,9 @@ from typed import Reader
 
 
 LOOKS = "color", "grey", "clay", "mesh", "lines", "apart", "over", "edges", "together", "levels", "difference"
+COUNTED = "edges", "difference"  # which have numbers of their own, beside those of the outline
 MOST = 6  # outlines that can be told apart over one picture
+UNITS = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4}
 LARGE = 1024  # large enough to judge a detail by
 
 
@@ -53,11 +55,12 @@ def main():
     parser.add_argument("--as", dest="looks", metavar="LOOK[,LOOK]", help="what to compare, any of color, grey (light and dark alone), clay (its form beside the picture in grey), mesh (that with the lines of its triangles), lines "
                         "(over the picture, its outline, where one part of it stands in front of another and strong changes of shade) and apart (red where only the model is, yellow where only the picture "
                         "has something, and the widest gap), over (the model half see-through on the picture), edges (the lines both have in themselves, over each other), together (the outlines of all versions on one picture), "
-                        "levels (light as the heights on a map) and difference (where the model is lighter or darker). The sheet always has color and apart, and with --bare or --pictures they're the default")
+                        "levels (light as the heights on a map) and difference (where the model is lighter or darker). The sheet always has color and apart, unless it's of traced shapes alone, and with --bare or --pictures they're the default")
     parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version in every look")
     parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {LARGE})")
     parser.add_argument("--pictures", metavar="FOLDER", help="save every tile as a picture of its own too, which stays sharp where a large sheet gets shrunk to be looked at")
-    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing")
+    parser.add_argument("--unit", choices=UNITS, default="mm", help="what lengths are given in (default mm)")
+    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing. --as edges and difference add theirs")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
     parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
     parser.add_argument("--cpu", action="store_true", help="ask for the processor even with a graphics card")
@@ -76,7 +79,7 @@ def main():
     if args.stats:
         if args.pictures:
             parser.error("--stats draws nothing, so leave out --pictures")
-        args.looks = []  # the outline is all that's measured
+        args.looks = [one for one in args.looks if one in COUNTED]
     if args.pictures and Path(args.pictures).exists() and not Path(args.pictures).is_dir():
         parser.error(f"--pictures {args.pictures}: that's a file, give a folder")
     args.measured, args.traces = str(measured), args.trace and str(Path(args.trace).absolute())
@@ -109,6 +112,7 @@ def main():
 
     if not args.stats:
         may(out)
+    args.long = UNITS[args.unit]
     args.engine = "cpu" if args.cpu else "auto"
     args.out, args.pictures = str(out), args.pictures and str(Path(args.pictures).absolute())
     with record.timed(files, "testing", "beside.py", begin=False), tempfile.TemporaryDirectory(prefix="beside-") as folder:

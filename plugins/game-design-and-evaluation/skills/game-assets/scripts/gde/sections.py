@@ -8,8 +8,9 @@ import numpy as np
 import cuts
 from gde import door, sheets
 from gde.changes import Step, numbers
-from gde.nearest import exactly, level
+from gde.nearest import Surface, exactly, level
 from looks.radiograph import _ray
+from looks.survey.gauge import told
 import measure
 from measure import Problem
 import scene
@@ -39,7 +40,7 @@ def read(name, path, part, all_of_it=False):
     faces = np.concatenate([p.corners + k for p, k in zip(parts, offsets)])
     focus = points[faces]
     if part:
-        focus = np.concatenate([parts[i].points[measure.lying_on(parts[i], ids)] for i, ids in measure.select(parts, part)]) * 1000
+        focus = measure.surface(parts, part) * 1000
     return Model(name, points, faces, np.repeat(np.arange(len(parts)), [len(p.corners) for p in parts]), [p.name for p in parts], focus)
 
 
@@ -232,9 +233,11 @@ class Station(NamedTuple):
     gone: float  # how far along that is
     at: np.ndarray
     axes: np.ndarray
-    far: float  # the most that the two versions are apart on it, inside its frame
+    far: float | None  # the most that the lines of the two versions are apart on it, from any place in its frame, or None where that can't be told
     start: np.ndarray  # and where, from one to the other
     end: np.ndarray
+    says: str  # that, or why it can't be told
+    met: bool  # whether any line of the model runs through its frame
 
 
 def way_through(triangles):
@@ -263,7 +266,18 @@ def way_through(triangles):
     return centre + marks[:, None] * long + np.stack([np.interp(marks, here, aside[:, k]) for k in (0, 1)], 1) @ axes[:2]
 
 
-def stations(way, count, step, pair, half):
+def beyond(points, way):
+    """How far a part goes to the side of its way at most, which bends where the part does."""
+    far = np.full(len(points), np.inf)
+    for i, (a, b) in enumerate(zip(way, way[1:])):
+        along = b - a
+        share = (points - a) @ along / max(along @ along, 1e-300)
+        off = points - a - np.clip(share, 0 if i else -np.inf, 1 if i < len(way) - 2 else np.inf)[:, None] * along  # what lies past its ends isn't beside it
+        far = np.minimum(far, np.linalg.norm(off, axis=1))
+    return far.max()
+
+
+def stations(way, count, pair, half):
     """Cuts at even distances along a way, straight across it, and how long that is. Each looks up as the one before it does, turned by no more than the way turns."""
     way = np.asarray(way, float)
     gone = np.append(0, np.linalg.norm(np.diff(way, axis=0), axis=1).cumsum())
@@ -288,40 +302,61 @@ def stations(way, count, step, pair, half):
         elif axes is None:
             axes = frame(unit(way[-1] - way[0]))
         at = beside(pair, axes, there(much))
-        far, start, end = 0.0, at, at
-        for side, model in zip(step.sides if step else (), pair):
-            for line, _, _ in outlines(model, axes, at @ axes[2]):
-                line = sheets.stepped(line, half / 60)
-                line = line[(abs(line - at @ axes[:2].T) <= half).all(1)]
-                if len(line):
-                    solid = line @ axes[:2] + (at @ axes[2]) * axes[2]
-                    to, away, _ = side.other.find(solid)
-                    i = ties.highest(away)
-                    if away[i] > far * (1 + 1e-6):
-                        far, start, end = float(away[i]), solid[i], to[i]
-        found.append(Station(much, at, axes, far if step and far > step.threshold else 0.0, start, end))
+        found.append(Station(much, at, axes, *apart(pair, axes, at, half)))
     return found, gone[-1]
 
 
+def apart(pair, axes, at, half):
+    """How far the lines of two versions are apart on a cut, measured in it, as the rest of a Station. The nearest place in space may lie off the cut, and then an arrow to it would be as long as
+    something else."""
+    every = [[line @ axes[:2] + (at @ axes[2]) * axes[2] for line, _, _ in outlines(model, axes, at @ axes[2])] for model in pair]
+    here = []
+    for lines in every:
+        places = np.concatenate([np.zeros((0, 3)), *(sheets.stepped(line, half / 60) for line in lines)])
+        here.append(places[(abs((places - at) @ axes[:2].T) <= half).all(1)])
+    met, (far, start, end) = any(map(len, here)), (None, at, at)
+    if len(pair) < 2:
+        return far, start, end, "" if met else "nothing here", met
+    if not all(every):
+        there = [one.name for one, lines in zip(pair, every) if lines]
+        return far, start, end, f"only {there[0]}" if there else "neither is here", met
+    if not met:
+        return far, start, end, "no edge in this frame", met
+    for places, lines in zip(here, every[::-1]):
+        if not len(places):
+            continue
+        a, b = np.concatenate([line[:-1] for line in lines]), np.concatenate([line[1:] for line in lines])
+        n = np.arange(len(a))
+        to, away, _ = Surface(np.concatenate([a, b]), np.stack([n, n + len(a), n + len(a)], 1)).find(places)
+        i = ties.highest(away)
+        if far is None or away[i] > far * (1 + 1e-6):
+            far, start, end = float(away[i]), places[i], to[i]
+    far = far if far > half * 1e-5 else 0.0  # what rounding does to two that are the same
+    return far, start, end, f"{told(far)} mm", met
+
+
 def row(args, models, changed):
-    """The cuts along a way, of the two versions that are furthest apart on them. Gives those, their step and what sheets.draw needs."""
+    """The cuts along a way, once for each step between two versions that changed anything. Gives what sheets.draw needs: for each its step, or None for a model alone, its versions and its cuts, then
+    how long the way is and how far a cut goes to each side."""
     way = args.way or way_through(models[-1].focus)
     if args.way:
         half = args.radius or 1.5 * sum(math.dist(*two) for two in zip(way, way[1:])) / args.count
     else:
-        points = models[-1].focus.reshape(-1, 3)
-        long = unit(way[-1] - way[0])
-        off = points - way[0]
-        half = args.radius or 1.15 * np.linalg.norm(off - (off @ long)[:, None] * long, axis=1).max()
-    tries = [(step, *stations(way, args.count, step, models[step.first:step.first + 2], half)) for step in changed] or [(None, *stations(way, args.count, None, models[-1:], half))]
-    step, found, long = ties.best(tries, key=lambda one: max(place.far for place in one[1]))
-    pair = models[step.first:step.first + 2] if step else models[-1:]
-    if not any(len(line) and ((line.max(0) >= one.at @ one.axes[:2].T - half) & (line.min(0) <= one.at @ one.axes[:2].T + half)).all() for one in found for model in pair for line, _, _ in outlines(model, one.axes, one.at @ one.axes[2])):
-        raise Problem("none of these cuts meets the model. Check the places, which are in mm, or try a larger --radius")
-    cuts.say(args, "along", f"{len(found)} cuts along {numbers([long])} mm, each {numbers([2 * half])} mm across" + (f", {pair[0].name} to {pair[1].name}" if step else ""))
-    for k, one in enumerate(found):
-        cuts.say(args, "along", f"  {k + 1}. {numbers([one.gone])} mm along, at ({numbers(one.at)})" + (f": {one.far:.5g} mm apart" + (f" at ({numbers(one.start)})" if one.far else "") if step else ""))
-    return pair, step, (found, long, half)
+        half = args.radius or 1.15 * beyond(models[-1].focus.reshape(-1, 3), way)
+    rows = []
+    for step in changed or [None]:
+        pair = models[step.first:step.first + 2] if step else models[-1:]
+        found, long = stations(way, args.count, pair, half)
+        rows.append((step, pair, found))
+        cuts.say(args, "along", f"{len(found)} cuts along {numbers([long])} mm, each {numbers([2 * half])} mm across" + (f", {pair[0].name} to {pair[1].name}" if step else ""))
+        for k, one in enumerate(found):
+            says = f"{one.far:.5g} mm apart" + (f" at ({numbers(one.start)})" if one.far else "") if one.far is not None else one.says
+            cuts.say(args, "along", f"  {k + 1}. {numbers([one.gone])} mm along, at ({numbers(one.at)})" + (f": {says}" if says else ""))
+        if step and step.peak.far > 2 * max([one.far or 0 for one in found]):
+            cuts.say(args, "along", f"  The largest change, {step.peak.far:.5g} mm at ({numbers(step.peak.start)}), lies on none of them. More cuts or another way may meet it")
+    if not any(one.met for _, _, found in rows for one in found):
+        raise Problem("no edge of the model runs through any of these cuts. Check the places, which are in mm, or try another --radius")
+    return rows, long, half
 
 
 def main():
@@ -333,7 +368,8 @@ def main():
         steps = [Step(models, i, args) for i in range(len(models) - 1)]
         changed = [step for step in steps if step.peak[0] > 0]
         if args.along:
-            pair, step, along = row(args, models, changed)
+            along = row(args, models, changed)
+            step, pair, _ = along[0][0]
             if args.stats is None:
                 for note in sheets.draw(path, args, pair, step, steps, models, along=along):
                     print(note)
