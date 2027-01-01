@@ -13,6 +13,8 @@ The numbers it prints are crossings along the two lines through the cross and
 the spaces between them, including open surfaces. Versions stay where their
 files put them.
 
+  python3 cuts.py old.glb new.glb --along handle      a row of cuts across it, from one end to the other
+  python3 cuts.py old.glb new.glb --along "0,0,5 40,0,8 60,10,8" --count 15
   python3 cuts.py old.glb new.glb --bare              only the cuts and their rulers, close together
   python3 cuts.py old.glb new.glb --stats             only the numbers, without a picture
   python3 cuts.py old.glb new.glb --stats gap places  only those
@@ -31,7 +33,7 @@ import signing
 from typed import Reader
 
 MOST = 6  # versions on one sheet
-STATS = "gap", "area", "places", "cut", "spans", "crossings"
+STATS = "gap", "area", "places", "along", "cut", "spans", "crossings"
 
 
 def plane(text):
@@ -52,6 +54,9 @@ def parse(argv):
     p.add_argument("--plane", type=plane, help="x, y, z or a normal, optionally =signed distance in mm from world zero")
     p.add_argument("--mark", nargs=3, type=float, metavar=("X", "Y", "Z"), help="cut through this point in mm and centre the ruler there")
     p.add_argument("--part", help="frame this part of the last file, keeping the surroundings")
+    p.add_argument("--along", metavar="WAY", help="small cuts straight across a way through the model, all at one scale: a part of the last file, from end to end, or two or more places in mm as \"X,Y,Z X,Y,Z\", "
+                   "after = if the first is negative. --radius says how much each shows")
+    p.add_argument("--count", type=int, default=9, metavar="N", help="how many of them (default 9, 2 to 48)")
     p.add_argument("--all", action="store_true", help="keep the floor or backdrop that a .blend was photographed on")
     p.add_argument("--all-places", action="store_true", help="print every group of changed samples (default first 24 per pair)")
     p.add_argument("--above", type=float, metavar="MM", help="map and measure area above this gap (default one millionth of model size)")
@@ -74,6 +79,20 @@ def parse(argv):
         p.error("--radius needs a positive length in mm")
     if args.mark and (not all(map(math.isfinite, args.mark)) or args.plane and args.plane[1] is not None):
         p.error("--mark sets the plane's position. Give three finite coordinates and omit =distance")
+    if not 2 <= args.count <= 48:
+        p.error("--count takes 2 to 48")
+    args.way = None
+    if args.stats and "along" in args.stats and not args.along:
+        p.error("--stats along needs --along, which says where the cuts run")
+    if args.along:
+        if args.plane or args.mark or args.part:
+            p.error("--along places its own cuts, so leave out --plane, --mark and --part")
+        try:
+            args.way = [tuple(map(float, one.split(","))) for one in args.along.split()]
+            if any(len(one) != 3 or not all(map(math.isfinite, one)) for one in args.way) or len(set(args.way)) < 2:
+                p.error("--along needs two or more different places, each X,Y,Z in mm")
+        except ValueError:
+            args.way = None  # the name of a part
     args.models = []
     if len(args.files) > MOST:
         p.error("one to six versions fit on a sheet")

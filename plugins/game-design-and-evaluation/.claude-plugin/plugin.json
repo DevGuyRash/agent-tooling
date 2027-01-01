@@ -1,6 +1,6 @@
 {
   "name": "game-design-and-evaluation",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Show, measure, compare, animate and lighten 3D files with Blender, and look up what has helped agents make things in 3D.",
   "author": {
     "name": "Agent Tooling Contributors"

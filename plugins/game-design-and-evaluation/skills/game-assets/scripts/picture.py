@@ -107,6 +107,18 @@ def spread(mask, steps, within=True):
     return mask
 
 
+def flood(start, within):
+    """All of a mask that hangs together with what a start holds. It fills whole rows and columns at a time, so that a large one takes a few rounds and not as many as it's wide."""
+    found, before = start & within, 0
+    while (now := np.count_nonzero(found)) > before:
+        before = now
+        for _ in range(2):
+            run = np.cumsum(~within, 1) + np.arange(len(within))[:, None] * (within.shape[1] + 1)
+            found = (np.bincount(run[found], minlength=run[-1, -1] + 1) > 0)[run] & within
+            found, within = found.T, within.T
+    return found
+
+
 def soften(values, within, steps):
     """Even out values one pixel at a time without crossing a gap, then let go of specks and close pinholes."""
     values = np.where(within, values, 0).astype(np.float32)

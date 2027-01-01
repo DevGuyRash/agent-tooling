@@ -137,6 +137,27 @@ class View:
             found.append(min(hits, key=lambda p: np.linalg.norm(p - self.place)) if hits else None)
         return found
 
+    def depth(self, pixels, parts):
+        """How far away, in metres, these parts of the scene lie that the pixels show: the middle one of those that show something, or None. Whatever else is in it, such as a backdrop that's left out,
+        is looked through."""
+        import bpy
+        from mathutils import Vector
+        from measure import unit
+
+        graph, scale, found = bpy.context.evaluated_depsgraph_get(), unit(), []
+        counts = {part.owner.name for part in parts}
+        for ray in self.toward(pixels):
+            start, way = Vector(self.place / scale), Vector(ray).normalized()
+            for _ in range(200):  # as many layers as there may be of what doesn't count
+                hit, where, _, _, ob, _ = bpy.context.scene.ray_cast(graph, start, way)
+                if not hit:
+                    break
+                if ob.original.name in counts:
+                    found.append(np.array(where) * scale @ self.rotation[2] + self.shift[2])
+                    break
+                start = where + way * max((where - start).length, 1e-3) * 1e-4
+        return float(np.median(found)) if found else None
+
     def size(self, pixels, at):
         """How long something is in metres, from its length in pixels and any position on it."""
         return pixels * (np.asarray(at, float) @ self.rotation[2] + self.shift[2]) / self.focal

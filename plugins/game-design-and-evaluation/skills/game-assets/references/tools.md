@@ -19,10 +19,12 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/sight.py points.txt -o measured.json                      where a picture was taken from, and real positions read off it
     python3 scripts/look.py thing.blend --view camera --beside design.png     the model laid over the picture
     python3 scripts/beside.py measured.json old.glb new.glb --near hub        one place in every picture from sight.py, and where each version parts from it
+    python3 scripts/beside.py measured.json car.glb --trace shapes.json       a shape you traced in a picture against that part of the model: how many mm off, and which way
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
     python3 scripts/cuts.py old.glb new.glb                                   what changed, cut through, from three sides and place by place
     python3 scripts/cuts.py old.glb new.glb --bare                            only the cuts. --stats prints the numbers and draws nothing
     python3 scripts/cuts.py a.glb b.glb c.glb --above .1                      where each step differs by over 0.1 mm and how much surface that covers
+    python3 scripts/cuts.py old.glb new.glb --along handle --count 12         small cuts across it from end to end, and how far apart the versions are on each
     python3 scripts/cuts.py case.blend --part hinge                           a broad section of the hinge with its surroundings
     python3 scripts/cuts.py case.blend --plane z=12                           a level cut 12 mm above world zero
     python3 scripts/cuts.py case.blend --plane 1,0,1 --mark 0 8 4 --radius 5  a slanted cut through that point, 10 mm across
@@ -50,12 +52,14 @@ The whole model stands below from three sides, redder where its surface lies fur
     python3 scripts/beside.py measured.json Before=old.glb After=new.glb --near hub,.15
     python3 scripts/beside.py measured.json car.blend --places details.txt --as lines -o rims.png
     python3 scripts/beside.py measured.json car.blend --near hub --as color,clay,lines --bare --pictures hub/
+    python3 scripts/beside.py measured.json a.glb b.glb c.glb --as together,edges,difference --bare
+    python3 scripts/beside.py measured.json car.blend --trace shapes.json
 
 The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` shows 15 cm either side of the point in every view that frames it. A name can also be a part, material or weighted group in the first model. The versions share coordinates in metres. The camera stays put even when the object moves. A point behind another surface shows what covers it. What a `.blend` was photographed on stays out.
 
 A places file holds one request per line, for example `hub,.15`, `0,-2,.7,.2` for X,Y,Z and radius, or `side,420,80,160,120,4` for a box in one view at four times the size. Box pixels count from that view’s top left, even on a larger sheet. The same box works with `--box`. `--contrast` stretches tones separately. `--light side=-1,2,1` puts the sun to the left, above and towards the viewer in that picture.
 
-For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place, or in pixels for a box.
+For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place. For a box or a whole picture that's the middle depth of what the first version shows there, and in pixels if it shows nothing.
 
 Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges and bright spots for holes. Without a plain background there are no colours and no gaps, only the lines of the model over the picture. Millimetres assume the selected depth and the scale from `sight.py`. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
 
@@ -69,14 +73,36 @@ Median and p95 give the middle and 95th percentile of nearest outline distances 
 | `mesh` | light and dark alone | in clay, with the lines of its triangles |
 | `lines` | as it is, under the model's lines | its outline, the rim of whatever stands in front of another part of it, and strong changes of shade, which can also be paint or a shadow |
 | `apart` | pale, under the rest | red where only the model is, yellow where only the picture has something, its outline and the widest gap |
+| `over` | as it is, under the model | see-through, over the picture |
+| `edges` | its own lines: edges, seams and borders of paint or shade | its own lines. Dark is where both run, yellow only the picture's, red only the model's |
+| `together` | pale, under the rest | the outlines of up to six versions at once, each in a colour of its own |
+| `levels` | its light in eight steps, with a line between them like the heights on a map | the same, so that a form that turns at another place shows |
+| `difference` | not shown | mid grey where it's as light as the picture once both are exposed alike, lighter or darker where it's that. Hatched is where only one of them is, or neither |
 
-On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Only the outline is measured. The full sheet always has `color` and `apart`, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Gaps are measured between the outlines, and for `edges` between the lines. The full sheet always has `color` and `apart`, unless it's of traced shapes alone, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+
+### Trace a shape and see how far off the model is
+
+An outline says little about what lies inside it, such as an eye, a window or a badge. Trace that in the picture, in pixels from the view's top left, and name the part that it is:
+
+    {"front": {"iris":   {"circle": [[412, 310], [438, 296], [455, 322]], "part": "Iris"},
+               "window": {"area":   [[120, 88], [240, 92], [236, 170], [118, 166]], "snap": 8, "part": "Glass"},
+               "badge":  {"inside": [350, 402], "near": 0.15, "part": "Badge"},
+               "crease": {"line":   [[90, 200], [160, 214], [230, 209]], "snap": 6}}}
+
+`circle` and `ellipse` are fitted to the places you give, three or more and five or more. `area` closes a line through them and `line` leaves it open. `snap` draws a rough one to the strongest edge within that many pixels. `inside` takes one place and finds the edge of whatever looks alike around it, and a higher `near` lets more colours count as alike.
+
+The sheet shows your trace in yellow and the same part of each version in red, and says for example `2.7 mm further right, 0.5 mm higher, 6 % larger. Half within 0.1 mm, all within 1.2 once that's put right`. The first part is for moving and resizing it. What's left is a matter of its shape, and where that's another one altogether, it says so. The bold number is the widest gap as it stands. What only one of them has counts too. Where something stands in front of the part, that stretch of either edge isn't counted. If all of it is hidden, you get the numbers as if it weren't, and it says that it's hidden. `--as` adds other looks at the same place, and `--unit cm`, `m` or `in` gives all lengths in that. Without `part`, the nearest of the model's own lines are taken, which only works where nothing else runs close by.
+
+A trace is as good as its places, so look at the picture with your line on it before you trust the numbers.
 
 In `cuts.py`, what's solid in both versions is grey, what only the newer one has is red and what only the older one has is yellow. Anything that's open in both, such as a boot, is hollow and keeps only its line. Where a part is closed in one version and has an opening in the other, it's filled in both, and the command says how wide the opening is. The close-ups show the largest change of each thing first, so the rims and the wall of one hole don't take all of them. Its numbers are those of the list it prints. With `--plane`, `--mark` or `--part` a small cross marks where the crossings are counted. Several versions are compared one step at a time, also with `--bare`, and never all on top of each other.
 
+`--along` cuts straight across a way through the model, at even distances and all at one scale. That's for anything long whose shape changes as it goes, such as a handle, a fender or a jaw. The way is a part's own, from end to end through its middle, or the places you give in mm as in `--along "0,0,5 40,0,8 60,10,8"`. The sheet has the cuts by number, a bar for each with how far apart the versions are on it, and where they run. With several versions, every step that changed something has its row. Each bar is the largest gap within that cut, and the command says when the largest change lies on none of them. `--stats along` prints that alone.
+
 ## Just what you need while you work
 
-`cuts.py` and `beside.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, close together, which is quicker to look at over and over. `beside.py` draws those 1,024 dots long, or as long as `--size` says. Many of them make a sheet that may get shrunk before an agent sees it, and `--pictures FOLDER` saves each tile as a file of its own at its full size. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `cut`, `spans` and `crossings`.
+`cuts.py` and `beside.py` draw a sheet that anybody can read. `--bare` leaves only the tiles and their measurements, close together, which is quicker to look at over and over. `beside.py` draws those 1,024 dots long, or as long as `--size` says. Many of them make a sheet that may get shrunk before an agent sees it, and `--pictures FOLDER` saves each tile as a file of its own at its full size. `--stats` draws nothing and prints the numbers. `cuts.py --stats gap places` prints only those, out of `gap`, `area`, `places`, `along`, `cut`, `spans` and `crossings`.
 
 ## Blender
 

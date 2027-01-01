@@ -648,9 +648,14 @@ def regions(parts, faint=False):
 
 def select(parts, target):
     """Return stable (part index, vertex indices) pairs for an unambiguous region."""
+    return [(i, indices) for _, _, i, indices in chosen(parts, target)]
+
+
+def chosen(parts, target):
+    """What `regions` gives of the one that's meant."""
     choices = {}
-    for name, _, i, indices in regions(parts):
-        choices.setdefault(name, []).append((i, indices))
+    for one in regions(parts):
+        choices.setdefault(one[0], []).append(one)
     return choices[match(target, choices, "part, material or weighted group")]
 
 
@@ -665,6 +670,20 @@ def match(target, names, kind):
             f"{'ambiguous' if hits else 'no'} {kind} {target!r}. Choices: {listing(options, 30) or 'none'}"
         )
     return hits[0]
+
+
+def surface(parts, target):
+    """The triangles of a region, as the places of their corners: those that wear a material, or those that lie on the corners of anything else."""
+    found = {}
+    for name, what, i, indices in chosen(parts, target):
+        part = parts[i]
+        if what == "materials":  # by its corners alone it would take in whatever it surrounds
+            mine = np.concatenate([some for material, some in by_slot(part.materials, part.paint) if material and called(material) == name])
+        else:
+            within = np.isin(part.corners, indices)
+            mine = np.flatnonzero(within.all(1) if within.all(1).any() else within.any(1))
+        found[i] = np.union1d(found.get(i, []), mine).astype(int)
+    return np.concatenate([parts[i].points[parts[i].corners[mine]] for i, mine in found.items()])
 
 
 def positions(parts, selection):
