@@ -9,7 +9,7 @@ from gde import look
 import rigs
 import studio
 
-from . import chance, say
+from . import chance, say, stills
 from .drawing import drawn
 from .skins import Wardrobe
 
@@ -129,6 +129,8 @@ class Set(Room):
 
     def __init__(self, model, quality="good", engine="auto"):
         super().__init__(model, quality, engine)
+        if self.engine == "quick":
+            stills.prepare()
         self.wardrobe, self.cut, self.light = Wardrobe(model, self.objects), None, ""
         self.relight()
         self.empty = {}  # floors with nothing on them, which every shade is held against

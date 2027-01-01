@@ -19,6 +19,7 @@ import measure
 import revisions
 import wants
 from measure import Problem
+from photo import stills
 
 
 def plainly(error):
@@ -54,8 +55,7 @@ def render_visibility():
         for mod in obj.modifiers:
             if mod.show_viewport != mod.show_render:
                 mod.show_viewport = mod.show_render
-            if mod.type in ("SUBSURF", "MULTIRES") and mod.levels != mod.render_levels:
-                mod.levels = mod.render_levels
+            stills.render_level(mod)
     bpy.context.view_layer.update()
 
 
@@ -358,7 +358,7 @@ def run(args, work):
     from gde import door
 
     paths = [Path(p) for p in args.files]
-    rows, lines = [], []
+    lines = []
     seams = getattr(args, "seams", False)
     part_view = seams or bool(getattr(args, "part", None))
     door.KEEPS = args.ground
@@ -409,6 +409,9 @@ def run(args, work):
                 import closeup
 
                 return closeup.study(subject, args, work, lines)
+            # An outline report counts rendered pixels. Even a subpixel shift can change the numbers.
+            if (not args.view and not (args.unpainted and drawn.sides)) or (args.to_paint and args.view != "camera"):
+                stills.prepare()
             view = studio.Studio(work, subject.size, args, lines)
             if args.view:
                 tile, notes = studio.single_view(view, subject, args)

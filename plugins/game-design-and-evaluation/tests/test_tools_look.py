@@ -644,34 +644,39 @@ class Part(unittest.TestCase):
 
 
 class Stills(unittest.TestCase):
-    def test_several_views_share_a_render_unless_the_model_can_change(self):
+    def test_all_sizes_use_one_finished_mesh_only_for_a_fixed_model(self):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             seen = work / "renders"
             env = dict(os.environ, BLENDER_SYSTEM_SCRIPTS=str(HERE / "look" / "stills"), GDE_RENDERS=str(seen))
             subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "rounded.py", work], cwd=work, check=True, capture_output=True, timeout=120)
-            commands = [("look.py", ["--to-paint"], "guide.png"), ("film.py", ["--turn", "--fps", "1", "--size", "96x96"], "turn.gif"),
-                        ("look.py", ["--from=0,-4,0", "--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"], "around.png")]
-            for command, options, name in commands:
-                guides = []
-                for model in ("still.blend", "moving.blend") if name != "around.png" else ("still.blend",):
-                    with self.subTest(command=command, model=model):
-                        seen.write_bytes(b"")
-                        original = (work / model).read_bytes()
-                        out = work / name
-                        out.unlink(missing_ok=True)
-                        done = subprocess.run([sys.executable, KIT / command, model, *options, "-o", out], cwd=work, env=env, capture_output=True, timeout=600)
-                        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-                        self.assertEqual((work / model).read_bytes(), original)
-                        self.assertGreater(out.stat().st_size, 100)
-                        if name == "guide.png":  # both guides show frame one, including the same camera records
-                            guides.append(out.read_bytes())
-                            self.assertTrue(guides[-1] == guides[0], "the shared render differs from the separate stills")
-                        events = seen.read_text(encoding="utf-8").splitlines()
-                        self.assertGreaterEqual(events.count("picture"), 4)
-                        if not events[0].startswith("BLENDER_EEVEE"):
-                            self.skipTest("sharing a render graph here needs EEVEE")
-                        self.assertEqual("picture\npicture" in "\n".join(events), model == "still.blend", events)
+            # Two disjoint cubes, each with 6 * 4**2 quads and two more vertices than faces.
+            finished, live = "196", "8 MIRROR SUBSURF"
+            turn = ["--turn", "--fps", "1", "--size", "96x96"]
+            sheet = ["--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"]
+            around = ["--jobs", "1", "--fresh", "--engine", "quick", "--parts", "around", "--quality", "draft", "--wide", "480"]
+            for command, options, name, model, expected in [
+                ("look.py", sheet, "sheet.png", "still.blend", finished),
+                ("look.py", ["--to-paint"], "guide.png", "moving.blend", live),
+                ("look.py", ["--to-paint"], "guide.png", "pattern.blend", live),
+                ("film.py", turn, "turn.gif", "still.blend", finished),
+                ("show.py", around, "around.png", "paint.blend", finished),
+            ]:
+                with self.subTest(command=command, model=model):
+                    seen.write_bytes(b"")
+                    original = (work / model).read_bytes()
+                    out = work / name
+                    out.unlink(missing_ok=True)
+                    done = subprocess.run([sys.executable, KIT / command, model, *options, "-o", out], cwd=work, env=env, capture_output=True, timeout=600)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertEqual((work / model).read_bytes(), original)
+                    self.assertGreater(out.stat().st_size, 100)
+                    events = seen.read_text(encoding="utf-8").splitlines()
+                    self.assertGreaterEqual(len(events), 4)
+                    for event in events:
+                        engine, shape = event.split(" ", 1)
+                        # On a machine without EEVEE, show uses persistent Cycles data instead.
+                        self.assertEqual(shape, live if command == "show.py" and engine == "CYCLES" else expected)
 
 
 if __name__ == "__main__":

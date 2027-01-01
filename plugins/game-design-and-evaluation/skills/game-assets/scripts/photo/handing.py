@@ -16,7 +16,7 @@ import measure
 from rigs.taking import bake
 from scene import Clips
 
-from . import carrying, say, taking
+from . import carrying, say, stills, taking
 
 SMALL = 500  # triangles up to which a piece keeps them all
 STREWN = 4_000_000  # triangles that may lie strewn about before they're too many to make real
@@ -163,12 +163,7 @@ def applied(obs):
 def put(ob, mesh):
     """Gives an object a mesh that its modifiers have been applied to, in place of its own and of them."""
     old = ob.data
-    where, size = old.texspace_location.copy(), old.texspace_size.copy()
-    mesh.use_auto_texspace = False
-    mesh.texspace_location, mesh.texspace_size = where, size  # patterns that go by the size of a thing stay where they were
-    ob.data = mesh
-    for mod in [mod for mod in ob.modifiers if mod.type != "ARMATURE"]:
-        ob.modifiers.remove(mod)
+    stills.replace(ob, mesh)
     if shapes.read(mesh):
         shapes.give(ob, SimpleNamespace(data=old))
 
