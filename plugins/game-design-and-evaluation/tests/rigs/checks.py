@@ -44,6 +44,60 @@ def way():
     return float(np.degrees(np.arctan2(x, -y))), float(np.degrees(np.arcsin(z)))
 
 
+def shining():
+    """A light that fades out and covers nothing, seen on black, and a bright see-through thing that doesn't shine, with and without a black light beside it. All in a file with a picture that's named like Blender's own."""
+    found = {}
+    for engine in "cpu", "eevee":
+        if engine != "cpu" and studio.auto_engine(Path(bpy.app.tempdir)) != engine:
+            continue  # nothing here can draw the way games do
+        taken = {}
+        for light, glass in (True, False), (None, True), (False, True):
+            models.fresh()
+            scene = bpy.context.scene
+            bpy.data.images.new("Render Result", 20, 20)
+            for name, shines, at, there in ("Light", True, 0, light is not False), ("Glass", False, 2, glass):
+                if not there:
+                    continue
+                bpy.ops.mesh.primitive_plane_add(size=2, location=(at, 0, 0))
+                coat = bpy.data.materials.new(name)
+                coat.use_nodes = True
+                bpy.context.object.data.materials.append(coat)
+                nodes, links = coat.node_tree.nodes, coat.node_tree.links
+                fade = nodes.new("ShaderNodeTexGradient")
+                links.new(nodes.new("ShaderNodeTexCoord").outputs["Generated"], fade.inputs[0])
+                if shines:
+                    glow, clear, both = (nodes.new("ShaderNode" + kind) for kind in ("Emission", "BsdfTransparent", "AddShader"))
+                    glow.inputs["Color"].default_value = (*[1.0 if light else 0.0] * 3, 1)
+                    clear.inputs[0].default_value = (0.95, 0.95, 0.95, 1)
+                    links.new(fade.outputs[0], glow.inputs["Strength"])
+                    links.new(glow.outputs[0], both.inputs[0])
+                    links.new(clear.outputs[0], both.inputs[1])
+                    links.new(both.outputs[0], next(node for node in nodes if node.type == "OUTPUT_MATERIAL").inputs["Surface"])
+                else:
+                    links.new(fade.outputs[0], next(node for node in nodes if node.type == "BSDF_PRINCIPLED").inputs["Alpha"])
+            eye = bpy.data.objects.new("Eye", bpy.data.cameras.new("Eye"))
+            eye.data.type, eye.data.ortho_scale, eye.location = "ORTHO", 4, (1, 0, 5)
+            sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+            sun.data.energy = 20 if glass else 0
+            scene.collection.objects.link(sun)
+            scene.collection.objects.link(eye)
+            if engine != "cpu":
+                studio.graphics(scene, 64)
+            scene.camera, scene.render.film_transparent = eye, True
+            scene.render.resolution_x, scene.render.resolution_y, scene.render.dither_intensity = 200, 100, 0
+            scene.cycles.samples, scene.cycles.use_denoising = 64, False
+            scene.view_settings.view_transform = "Standard"
+            scene.render.image_settings.file_format, scene.render.image_settings.color_mode = "PNG", "RGBA"
+            with tempfile.TemporaryDirectory() as folder:
+                scene.render.filepath = str(Path(folder, "seen.png"))
+                rigs.take()
+                taken[light, glass] = studio.picture.load(scene.render.filepath)
+        row = taken[True, False][50, 2:98]
+        row = row[:, 0] * row[:, 3]
+        found[engine] = {"bright": float(row[-1]), "leap": float(np.abs(np.diff(row)).max()), "changed": float(np.abs(taken[None, True][:, 104:] - taken[False, True][:, 104:]).max())}
+    return found
+
+
 def held():
     """A thing far from the middle and of an odd shape, in pictures of three shapes."""
     found = {}

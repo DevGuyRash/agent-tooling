@@ -63,17 +63,20 @@ class Finished(unittest.TestCase):
         told = self.look("build/Sides.glb", "-o", "build/sheet.png", "--width", "1200", code=1, facts=False)  # in a smaller one, where red meets blue it's purple
         self.assertIn("the design, some name.png (the oldest picture here", told)
         self.assertIn("as the camera in Sides.blend sees it", told)
-        # Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
-        self.assertEqual(self.colours(build / "sheet.png", 3), ["red|", "yellow|blue|blue red|blue green", "blue||blue red|"])
+        # From the front and its right it shows red. Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
+        self.assertEqual(self.colours(build / "sheet.png", 6), [
+            "All of it: red", "All of it, without its paint:", "The design: yellow", "As built: blue", "Turned 20° one way: blue red", "Turned 20° the other way: blue green"])
         self.assertNotIn("the design", self.look("build/Sides.glb", "--beside", "none", "-o", "build/sheet.png", code=1, facts=False))
         os.remove(drawing)
         os.utime(build / "sheet.png", (1e9, 1e9))  # what these commands drew is no design
         self.assertNotIn("the design", self.look("build/Sides.glb", "-o", "build/again.png", code=1, facts=False))
         self.assertIn("Name the design it was built from", self.look("build/sheet.png", code=1, facts=False))
 
-    def colours(self, sheet, rows):
-        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "row.py", sheet, str(rows)], text=True, capture_output=True, timeout=600)
-        return [line[6:] for line in done.stdout.splitlines() if line.startswith("FOUND")]
+    def colours(self, sheet, many):
+        return [line[6:] for line in self.read(sheet, many) if line.startswith("FOUND")]
+
+    def read(self, sheet, many):
+        return subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "row.py", sheet, str(many)], encoding="utf-8", capture_output=True, timeout=600).stdout.splitlines()
 
     def test_a_design_comes_with_the_words_for_drawing_its_other_sides(self):
         told = self.look("Three views.png", code=0, facts=False)
@@ -81,28 +84,75 @@ class Finished(unittest.TestCase):
         self.assertIn("from the front, from its left side and from the back", told)
 
     def test_the_bare_model_is_measured_against_its_drawn_sides(self):
-        # Its head large and then from its left, and its three sides. Drawn on green, the painted model in its colours, and bare ones with none but the red outline.
-        for name, drawn, rows in (
-            ("Beast", "row.png", ["blue red|", "blue red||green|red", "green|red|green|red"]),
+        # Its head large and from its left, all of it, and its three sides. Drawn on green, the painted model in its colours, and bare ones with none but the red outline.
+        for name, drawn, ground, seen, turned in (
+            ("Beast", "row.png", "green", ("blue red", "blue red", "blue red"), ["with that outline"] * 3),
             # Whichever way it faces and wherever the sides are. Its drawn head takes the place of the painted one.
-            ("Turned", "column.png", ["purple|", "blue green||green yellow|red", "green yellow|red|green yellow|red"]),
+            ("Turned", "column.png", "green yellow", ("purple", "blue green", "blue red"), [f"{side} in the file" for side in ("Left", "Back", "Right")]),
         ):
             with self.subTest(model=name):
                 place = self.work / ("against " + name)
                 place.mkdir()
                 shutil.copy(self.work / drawn, place / "turnaround v2.png")  # whatever it's called
                 shutil.copy(self.work / (name + ".glb"), place)
-                told = self.look(place / (name + ".glb"), "-o", place / "look.png", code=1, facts=False)
+                told = self.look(place / (name + ".glb"), "-o", place / "look.png", "--width", "1200", code=1, facts=False)
                 self.assertRegex(told, r"left side (9\d|100)% the same")
                 found = told.split("worth a look at why:\n")[1].split("\nview:")[0].splitlines()
                 self.assertEqual(len(found), 1, found)
                 self.assertRegex(found[0], r"from the front, (19|20)(\.\d)? cm too narrow toward its left, 0% to 3[89]% of the way up")
-                self.assertEqual(self.colours(place / "look.png", 3), rows)
+                painted = [line for name, colours in zip(("Its head", "From its left", "Between front and left"), seen) for line in (f"{name}: {colours}", f"{name}, without its paint:")]
+                sides = [line for name, built in zip(("Front", "Left side", "Back"), turned) for line in (f"{name}, as drawn: {ground}", f"{name}, As built, {built}: red")]
+                self.assertEqual(self.colours(place / "look.png", 12), painted + sides)
+
+    def test_light_that_covers_nothing_is_seen(self):
+        for model, engine in ("Flame", "auto"), ("Flame", "cpu"), ("Borrowed", "eevee"):
+            with self.subTest(model=model, engine=engine):
+                self.look(f"{model}.blend", "--beside", "none", "--engine", engine, "-o", "flame-look.png", code=1, facts=False)
+                self.assertEqual(self.colours(self.work / "flame-look.png", 1), ["All of it: blue yellow"])
+
+    def test_a_face_in_pieces_is_shown_whole_and_alone(self):
+        self.look("Pieces.glb", "--beside", "none", "-o", "pieces-look.png", "--width", "1200", code=1, facts=False)
+        # From its left the other one would stand in the way.
+        self.assertEqual(self.colours(self.work / "pieces-look.png", 3)[::2], ["Its head: blue yellow", "From its left: blue yellow"])
+
+    def test_a_comparison_hides_nothing_of_anybody(self):
+        self.look("Hidden.glb", *["Beast.glb"] * 5, "--as", "flat", "-o", "six.png", code=1, facts=False)
+        read = self.read(self.work / "six.png", 48)
+        seen = dict(line[5:].split(": ") for line in reversed(read) if line.startswith("DOTS"))  # the first of each name stays
+        share, uneven = map(float, seen["1. Hidden.glb, Front"].split())
+        self.assertGreater(share, 0.3)
+        self.assertLess(uneven, 0.01)  # no line of the ruler runs over its panel
+        found = [line[6:] for line in read if line.startswith("FOUND")]
+        self.assertEqual(found[:8], ["1. Hidden.glb, " + line for line in ("Front:", "Left:", "Back:", "Right:", "Front-left, above: red", "Back-right, above: red", "Top: red", "Under:")])
+        self.assertEqual(len(found), 48)
+        self.look("Beast.glb", "Turned.glb", "--near", "Head", "--width", "1200", "-o", "heads.png", code=1, facts=False)
+        self.assertEqual([line.split(": ")[1] for line in self.colours(self.work / "heads.png", 10)], ["blue red"] * 10)
+
+    def test_a_guide_keeps_what_the_model_stood_before(self):
+        self.look("Hidden.glb", "--view", "front", "--as", "flat", "-o", "guide.png", code=0, facts=False)
+        self.look("Hidden.glb", "--view", "guide.png", "-o", "again.png", code=0, facts=False)
+        first, again = (self.read_ground(self.work / name) for name in ("guide.png", "again.png"))
+        self.assertEqual(first, again)
+        self.assertEqual(first, "#26313a")  # both others are on it
+
+    def read_ground(self, path):
+        with patch.object(sys, "path", [str(KIT), *sys.path]):
+            import look
+
+            return look.read_camera(path)["ground"]
+
+    def test_bare_leaves_only_pictures_and_their_names(self):
+        sides = "Front", "Left", "Back", "Right"
+        self.look("Beast.glb", "--bare", "--beside", "none", "--sides", "none", "-o", "bare.png", code=1, facts=False)
+        names = [line.split(":")[0] for line in self.colours(self.work / "bare.png", 99)]
+        self.assertEqual(names, ["Its head", "Its head, without its paint", "From its left", "From its left, without its paint", *sides, *(f"{side}, without its paint" for side in sides),
+                                 "Front-left, above", "Back-right, above", "Top, front to the left", "Under"])
+        self.assertIn("one bare picture already", self.look("Beast.glb", "--bare", "--view", "front", code=2, facts=False))
 
     def test_a_drawing_wider_than_the_model_counts_whole(self):
         told = self.look("Beast.glb", "--sides", "broad.png", "-o", "broad-look.png", code=1, facts=False)
         self.assertLess(int(re.search(r"left side (\d+)% the same", told)[1]), 60)  # 52% as drawn
-        short = [float(cm) for cm in re.findall(r"from the left side, ([\d.]+) cm too narrow toward its (?:front|back), 0% to 7\d% of the way up", told)]
+        short = [float(cm) for cm in re.findall(r"from the left side, ([\d.]+) cm too narrow toward its (?:front|back), [01]% to 7\d% of the way up", told)]
         self.assertAlmostEqual(sum(short), 120, delta=6, msg=told)  # drawn 2.4 m long and built 1.2 m
 
     def test_drawings_that_lie_there_by_chance(self):
@@ -247,7 +297,8 @@ class Part(unittest.TestCase):
             path = folder / page["file"]
             self.assertIn(f"picture: {path}", told)
             data = path.read_bytes()
-            self.assertEqual(struct.unpack(">II", data[16:24]), (800, 400 * len(page["rows"])))
+            self.assertEqual(struct.unpack(">II", data[16:24]), tuple(page["size"]))
+            self.assertEqual(page["size"][0], 800)
             self.assertIn(b"game-assets", data[-70:])
         return index, [row for page in index["pictures"] for row in page["rows"]], folder
 
@@ -267,14 +318,14 @@ class Part(unittest.TestCase):
         self.assertLess(max(row["width_m"] for row in rows), 6)
         self.assertTrue(any(name in row["labels"] for row in rows))
         pairs = self.blender(folder)
-        local = [p["blue"] for p in pairs if p["view"].startswith("PATCH")]
-        across = [p["blue"] for p in pairs if p["view"].startswith("ACROSS")]
+        local = [p["blue"] for p in pairs if p["view"].startswith("Patch")]
+        across = [p["blue"] for p in pairs if p["view"].startswith("Across")]
         self.assertTrue(local and len(local) == len(across))
         self.assertGreater(max(local), .003)
         self.assertGreater(max(across), .003)
         # A longer stretch needs a wider frame. Compare the projected blue area in square metres across the two scales.
-        patch = [row["width_m"] for row in rows if row["view"].startswith("PATCH")]
-        wide = [row["width_m"] for row in rows if row["view"].startswith("ACROSS")]
+        patch = [row["width_m"] for row in rows if row["view"].startswith("Patch")]
+        wide = [row["width_m"] for row in rows if row["view"].startswith("Across")]
         self.assertTrue(all(b > a for a, b in zip(patch, wide)))
         self.assertGreater(sum(b * w**2 for b, w in zip(across, wide)), sum(b * w**2 for b, w in zip(local, patch)))
         return index, rows
@@ -287,9 +338,9 @@ class Part(unittest.TestCase):
         for pair in pairs:
             bounds = pair["bounds"]
             x, y, right, bottom = bounds["both"]
-            self.assertGreater(max(right - x, bottom - y), 340, pair)
-            self.assertLess(max(abs(399 - x - right), abs(399 - y - bottom)), 12, pair)
-            self.assertTrue(all(abs(a - b) < 6 for a, b in zip(bounds["clay"], bounds["outline"])), pair)
+            self.assertGreater(max(right - x, bottom - y), .85, pair)
+            self.assertLess(max(abs(1 - x - right), abs(1 - y - bottom)), .03, pair)
+            self.assertTrue(all(abs(a - b) < .015 for a, b in zip(bounds["clay"], bounds["outline"])), pair)
 
     def test_local_skin(self):
         index, rows = self.stretch("Skin.blend", "Skin", "--colour", "Skin=#2288ff", "--join", "Skin")
@@ -308,7 +359,7 @@ class Part(unittest.TestCase):
         self.assertIn("outside --reach", self.look("Chain.blend", "Seed", "--join", "End", "--reach", ".2", code=1))
         self.assertIn("--reach", self.look("Chain.blend", "Seed", "--reach", "nan", code=2))
         index, rows, _ = self.look("Chain.blend", "Seed", "--only", "End", "--reach", ".2")
-        self.assertIn("ACROSS omitted", " ".join(index["notes"]))
+        self.assertIn("Across omitted", " ".join(index["notes"]))
         self.assertFalse(any(row["across"] for row in rows))
         self.assertFalse(next(p for p in index["parts"] if p["name"] == "End")["in_patch"])
 
@@ -340,7 +391,7 @@ class Part(unittest.TestCase):
         pairs = self.blender(folder)
         self.assertEqual(len(rows), len(pairs))
         for pair in pairs:
-            wide = pair["view"].startswith("WHOLE")
+            wide = pair["view"].startswith("Whole")
             self.assertGreater(pair["spread"], 0.01 if wide else 0.025, pair)
             self.assertGreater(pair["gold"], 150 if wide else 400, pair)
             self.assertGreater(pair["blue"], 0.25 if wide else 0.9, pair)
@@ -441,12 +492,12 @@ class Part(unittest.TestCase):
             self.assertAlmostEqual(x, 1 if row["neighbour"] == "East" else -1)
             self.assertLessEqual(max(abs(y), abs(z)), 0.201)
         for pair in self.blender(folder):
-            if pair["view"].startswith("JOIN"):
+            if pair["view"].startswith("Join"):
                 self.assertTrue(0.05 < pair["blue"] < 0.9, pair)  # both pieces, even though a cover hides the entire assembly
 
     def test_in_the_shadow_of_a_neighbour(self):
         _, rows, folder = self.look("Pin.blend", "Pin")
-        joins = [pair for pair in self.blender(folder) if pair["view"].startswith("JOIN")]
+        joins = [pair for pair in self.blender(folder) if pair["view"].startswith("Join")]
         self.assertTrue(joins)
         for pair in joins:
             self.assertGreater(pair["lit"], 0.08, pair)
@@ -460,7 +511,7 @@ class Part(unittest.TestCase):
         self.assertEqual(rows[0]["neighbour"], "West")
         self.assertEqual({row["neighbour"] for row in rows}, {"West", None})
         self.assertEqual(index["unseen_percent"]["in_place"], 100)
-        self.assertTrue(any(0.05 < pair["blue"] < 0.9 for pair in self.blender(folder) if pair["view"].startswith("JOIN")))
+        self.assertTrue(any(0.05 < pair["blue"] < 0.9 for pair in self.blender(folder) if pair["view"].startswith("Join")))
 
     def test_join_needs_a_second_part(self):
         self.assertIn("East", self.look("Joins.blend", "Case", "--join", "Lost", code=1))
@@ -469,12 +520,12 @@ class Part(unittest.TestCase):
     def test_a_missing_contact_stays_missing(self):
         index, rows, _ = self.look("Joins.blend", "West", "--join", "East")
         self.assertFalse(index["contact_found"])
-        self.assertTrue(any(row["view"] == "NEAREST" for row in rows))
-        self.assertFalse(any(row["view"].startswith("JOIN") for row in rows))
+        self.assertTrue(any(row["view"] == "Nearest" for row in rows))
+        self.assertFalse(any(row["view"].startswith("Join") for row in rows))
 
     def test_a_slanted_part_keeps_its_shape(self):
         index, _, folder = self.look("Slant.blend", "Handle")
-        self.assertAlmostEqual(next(p for p in self.blender(folder) if p["view"] == "TOP")["shape"], 4, delta=.15)
+        self.assertAlmostEqual(next(p for p in self.blender(folder) if p["view"] == "Top")["shape"], 4, delta=.15)
         self.assertEqual(index["part"], "Handle")
 
     def test_a_property_that_only_looks_like_ours(self):
@@ -505,7 +556,7 @@ class Part(unittest.TestCase):
         self.assertAlmostEqual(index["gap_m"], .04, delta=.002)
         self.assertIsNone(next(p for p in index["parts"] if p["name"] == "Skin")["distance"])
         self.assertEqual(index["seams"], [])
-        self.assertTrue(any(row["view"] == "NEAREST" for row in rows))
+        self.assertTrue(any(row["view"] == "Nearest" for row in rows))
 
     def test_a_button_in_the_air(self):
         self.hangs("Button.blend")
@@ -529,7 +580,7 @@ class Part(unittest.TestCase):
         self.assertTrue(index["contact_found"])
         self.assertEqual(rows[0]["neighbour"], "Cap")
         for row in rows:
-            if row["view"].startswith("JOIN"):
+            if row["view"].startswith("Join"):
                 self.assertEqual(row["centre_m"][1:], [-1, 1])
 
     def test_join_at_a_spot_cut_out_of_a_face(self):
@@ -552,7 +603,7 @@ class Part(unittest.TestCase):
         self.assertGreater(pairs[0]["red"], 0.55)
         for pair in pairs:
             self.assertGreater(pair["spread"], 0.02, pair)
-            if pair["view"].startswith("JOIN"):
+            if pair["view"].startswith("Join"):
                 self.assertGreater(pair["blue"], 0.1, pair)
 
     def test_weighted_group(self):

@@ -23,6 +23,8 @@ import time
 import bpy
 import numpy as np
 
+import glow
+
 BLACK = "it is black all over"
 BLOCKS = 48  # across a picture, to compare two of them by
 ROOM = "Make room on the graphics card, or ask for a smaller picture"
@@ -88,7 +90,7 @@ def bake(image, *, tell=print, **options):
 
 def take(work=None, sure=True, few=None, *, seen=None):
     """Render what is set up, and give what somebody should know about how the picture was made, or nothing. work: what renders, unless it's to be
-    bpy.ops.render.render(write_still=True). sure: whether to look again, small, where the renderer doesn't say what it left out. few: how often to look at
+    bpy.ops.render.render(write_still=True), which also keeps light that covers nothing. sure: whether to look again, small, where the renderer doesn't say what it left out. few: how often to look at
     each dot where the processor has to draw instead of a graphics card, which takes it many times as long. Whatever is wrong with a picture that didn't
     come out is raised as a RuntimeError."""
     scene, begun = bpy.context.scene, time.time()
@@ -244,10 +246,13 @@ def _still():
                 return info.st_ino, info.st_size, info.st_mtime_ns
         return None
 
-    before = stamp()
+    before, adding = stamp(), glow.adding()
+    glow.blend(adding)
     finished(bpy.ops.render.render(write_still=True))
     if stamp() in (None, before):
         raise RuntimeError("Blender wrote no new picture")
+    if adding:
+        glow.keep(path)
 
 
 def _tried(work, seen=None):

@@ -91,6 +91,13 @@ class Pictures(unittest.TestCase):
     def test_each_sample_keeps_the_colour_of_its_face(self):
         self.assertLess(ask("painted_sides"), 1e-9)
 
+    def test_a_fading_light_has_no_rim_and_changes_nothing_else(self):
+        for engine, found in ask("shining").items():
+            with self.subTest(engine=engine):
+                self.assertGreater(found["bright"], 0.9)
+                self.assertLess(found["leap"], 0.1)
+                self.assertLess(found["changed"], 0.02)
+
     def test_everything_is_in_the_picture_and_fills_it(self):
         for shape, (left, right, foot, top, nearest) in ask("held").items():
             with self.subTest(shape=shape):

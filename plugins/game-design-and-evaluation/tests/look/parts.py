@@ -7,7 +7,8 @@ import sys
 import bpy
 import numpy as np
 
-import picture
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tiles import tiles
 
 
 def build(out):
@@ -202,27 +203,26 @@ def long_body(out):
 
 def read(folder):
     for page in json.loads((folder / "part.json").read_text())["pictures"]:
-        image = picture.load(folder / page["file"])[..., :3]
-        for row, tiles in zip(page["rows"], np.split(image, len(page["rows"]))):
-            alone, there = np.split(tiles, 2, axis=1)
+        taken = [dots for _, dots in tiles(folder / page["file"])]
+        for row, alone, there in zip(page["rows"], taken[::2], taken[1::2]):
             r, g, b = there.transpose(2, 0, 1)
+            blue = b > r + 0.15  # no backdrop is that blue
             gold = (r > 0.95) & (g > 0.45) & (b < 0.4)
             grey = (np.ptp(there, axis=2) < 0.06) & (g > 0.36)
             bounds = {}
-            if row["view"].startswith(("PATCH", "ACROSS")):
-                # The left column has no writing. Locate the same silhouette under the gold outline on the right.
+            if row["view"].startswith(("Patch", "Across")):
+                # Locate the same silhouette under the gold outline on the right.
                 clay = np.max(np.abs(alone - alone[5, 5]), axis=2) > .04
-                clay[[0, -1], :] = clay[:, [0, -1]] = False
-                for key, mask in (("clay", clay), ("outline", gold), ("both", clay | (b > r + .1))):
+                for key, mask in (("clay", clay), ("outline", gold), ("both", clay | blue)):
                     y, x = np.where(mask)
                     if len(x):
-                        bounds[key] = [int(x.min()), int(y.min()), int(x.max()), int(y.max())]
-            y, x = np.where(np.max(np.abs(alone - alone[5, 5]), axis=2)[1:-1, 1:-1] > .04)
+                        bounds[key] = [float(at) / len(there) for at in (x.min(), y.min(), x.max() + 1, y.max() + 1)]
+            y, x = np.where(np.max(np.abs(alone - alone[5, 5]), axis=2) > .04)
             shape = float(np.ptp(x) / np.ptp(y)) if len(x) and np.ptp(y) else None  # how wide the part alone is, for its height
-            print("PAIR", json.dumps(dict(view=row["view"], shape=shape, spread=float(alone.std()), gold=int(gold.sum()), lit=float(grey.mean()),
+            print("PAIR", json.dumps(dict(view=row["view"], shape=shape, spread=float(alone.std((0, 1)).max()), gold=int(gold.sum()), lit=float(grey.mean()),
                                           bounds=bounds,
-                                          warm=float((r > g + .4).mean()), centre=float(g[130:270, 130:270].mean()),
-                                          blue=float((b > r + 0.1).mean()), red=float((alone[..., 0] > alone[..., 2] + 0.5).mean()))))
+                                          warm=float((r > g + .4).mean()), centre=float(g[len(g) // 3 : -len(g) // 3, len(g) // 3 : -len(g) // 3].mean()),
+                                          blue=float(blue.mean()), red=float((alone[..., 0] > alone[..., 2] + 0.5).mean()))))
 
 
 where = Path(sys.argv[-1])

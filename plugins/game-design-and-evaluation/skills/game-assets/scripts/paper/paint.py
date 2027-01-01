@@ -37,7 +37,9 @@ def colour(text):
 
 
 def load(path):
-    """A picture as rows from the top down, its colours already weighted by how much of each dot they cover."""
+    """A picture as rows from the top down, its colours already weighted by how much of each dot they cover. path: a file, or solid dots that somebody has at hand."""
+    if isinstance(path, np.ndarray):
+        return np.dstack([path[..., :3], np.ones(path.shape[:2])]).astype(np.float32)
     import bpy
 
     image = bpy.data.images.load(str(path))

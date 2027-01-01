@@ -171,11 +171,11 @@ class Patch:
         outside = [graph.names[i] for i, style in styles.items()
                    if style["shown"] and not style["in_patch"] and graph.distance.get(i) == 1]
         if outside:
-            notes.append(f"Within the model's contact tolerance but outside PATCH: {listing(outside, 10)}. Widen --reach.")
+            notes.append(f"Within the model's contact tolerance but outside Patch: {listing(outside, 10)}. Widen --reach.")
         if not (shown & ~selected).any():
             notes.append("No visible neighbours within --reach. Widen it or check the filters.")
         if np.array_equal(extended, shown):
-            notes.append("No more visible surface in the next stretch. ACROSS omitted.")
+            notes.append("No more visible surface in the next stretch. Across omitted.")
         return shown, extended
 
     def inside(self, points, width=None):
