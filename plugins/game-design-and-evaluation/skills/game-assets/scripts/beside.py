@@ -44,7 +44,7 @@ def main():
     parser.add_argument("--as", dest="looks", default="color", metavar="LOOK[,LOOK]", help="what to compare, any of color, grey (light and dark alone), clay (its form beside the picture in grey), mesh (that with the lines of its triangles) and lines "
                         "(over the picture, its outline, where one part of it stands in front of another and strong changes of shade)")
     parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version in every look")
-    parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {BARE} with --bare, else 832)")
+    parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {BARE} with --bare or --pictures, else 832)")
     parser.add_argument("--pictures", metavar="FOLDER", help="save every tile as a picture of its own too, which stays sharp where a large sheet gets shrunk to be looked at")
     parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
@@ -58,7 +58,7 @@ def main():
     args.looks = list(dict.fromkeys(one.strip().replace("colour", "color") for one in args.looks.split(",")))
     if strange := [one for one in args.looks if one not in LOOKS]:
         parser.error(f"--as {strange[0]}: choose from {', '.join(LOOKS)}")
-    args.size = args.size or (BARE if args.bare else 832)
+    args.size = args.size or (BARE if args.bare or args.pictures else 832)
     if not 64 <= args.size <= 4096:
         parser.error("--size takes 64 to 4096")
     args.measured = str(measured)
