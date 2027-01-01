@@ -600,12 +600,12 @@ def fps():
     return render.fps / render.fps_base
 
 
-def by_material(materials, slots):
-    """Triangle indices for each material slot, in face order so that sums come out the same."""
+def by_slot(items, slots):
+    """Triangle indices for each material or picture, in face order so that sums come out the same."""
     order = np.argsort(slots, kind="stable")
-    start = np.searchsorted(slots[order], np.arange(len(materials) + 1))
-    for material, a, b in zip(materials, start, start[1:]):
-        yield material, order[a:b]
+    start = np.searchsorted(slots[order], np.arange(len(items) + 1))
+    for item, a, b in zip(items, start, start[1:]):
+        yield item, order[a:b]
 
 
 def regions(parts, faint=False):
@@ -614,7 +614,7 @@ def regions(parts, faint=False):
     bones = {bone.name for ob in bpy.data.objects if ob.type == "ARMATURE" for bone in ob.data.bones}
     for i, part in enumerate(parts):
         yield part.name, "parts", i, np.unique(part.corners)
-        for material, mine in by_material(part.materials, part.paint):
+        for material, mine in by_slot(part.materials, part.paint):
             faces = part.corners[mine]
             if material and faces.size and called(material) != part.name:
                 yield called(material), "materials", i, np.unique(faces)
@@ -1263,7 +1263,7 @@ def undercoat(parts, side=4):
         mesh.uv_layers.active.uv.foreach_get("vector", layout)
         areas *= abs(part.owner.matrix_world.determinant()) ** (2 / 3)
         middles = layout.reshape(-1, 2)[loops].reshape(-1, 3, 2).mean(1) % 1
-        for material, mine in by_material(part.materials, slots):
+        for material, mine in by_slot(part.materials, slots):
             total += areas[mine].sum()
             tree = material.node_tree if material else None
             coat = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if tree else None

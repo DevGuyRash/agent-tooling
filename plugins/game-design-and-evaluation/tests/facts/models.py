@@ -214,6 +214,17 @@ def rectangle(left, low, right, top, wide=256, tall=128):
 
 STRIPES = lambda x, y: (200 / 255, 40 / 255, 30 / 255) if x < 128 else (40 / 255, 160 / 255, 60 / 255) if x < 192 else (50 / 255, 80 / 255, 200 / 255)
 WHOLE = rectangle(0, 0, 256, 128)
+fresh()
+slots = [3, 0, 4, 1] * 2  # the middle slot is unused, and two pictures are flat colours
+ob = put("Swatches", together(*(card(3 * i) for i in range(len(slots)))))
+lay(ob, [[(u * (slot + 1), v) for u, v in WHOLE] for slot in slots])
+for i in range(5):
+    dot = (lambda x, y: ((x + y) % 2,) * 3) if i % 2 else (lambda x, y: (1, 1, 1))
+    ob.data.materials.append(made_of(f"Coat {i}", image=picture(f"Map {i}", 32, 32, dot)))
+for face, slot in zip(ob.data.polygons, slots):
+    face.material_index = slot
+save("Swatches", (".blend",))
+
 for name, shape, corners in (
     ("Painted", card(), [WHOLE]),  # 256 dots along 2 metres and 128 along 1
     ("Tiled", card(), [[(u * 4, v * 4) for u, v in WHOLE]]),

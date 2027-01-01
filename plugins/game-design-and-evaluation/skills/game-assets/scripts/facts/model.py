@@ -328,19 +328,26 @@ class Model:
         """Where its triangles lie on their pictures, which picture each wears, and those pictures: see Paint.layout."""
         return self.paint.layout()
 
+    def on_pictures(self):
+        """Each picture with the triangles laid on it and where they lie."""
+        lies, which, images = self.layout
+        good = np.isfinite(lies).all((1, 2))
+        for image, mine in measure.by_slot(images, which):
+            mine = mine[good[mine]]
+            if len(mine):
+                yield image, mine, lies[mine]
+
     @once
     def sheets(self):
         """How it covers each of its colour pictures, but for those that are laid over it again and again."""
         from .paint import covered
 
-        lies, which, images = self.layout
-        if not images:
+        if not self.layout[2]:
             raise Nothing("it wears no pictures, only plain colours")
-        good, found = np.isfinite(lies).all((1, 2)), []
-        for i, image in enumerate(images):
-            mine = np.flatnonzero((which == i) & good)
-            if len(mine) and np.ptp(lies[mine].reshape(-1, 2), axis=0).max() <= 1.001:
-                found.append(covered(image, lies[mine], self.patches[mine]))
+        found = []
+        for image, mine, lies in self.on_pictures():
+            if np.ptp(lies.reshape(-1, 2), axis=0).max() <= 1.001:
+                found.append(covered(image, lies, self.patches[mine]))
         if not found:
             raise Nothing("its pictures repeat, so there's no sheet to fill")
         return found
