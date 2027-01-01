@@ -37,6 +37,7 @@ Agentic Design & Evaluation is distributed as a complete plugin. Its task skills
 
 Current standalone skills, installable with any Agent Skills installer that reads a GitHub source:
 
+- `skills/himalaya/` reads, searches, drafts and sends email with the Himalaya 3 command line.
 - `skills/app-verification/` proves that something works for its users by driving the real app the way they do, using a repository's own verification skill when it has one, and keeps the evidence outside the repository.
 - `skills/formal-verification/` verifies one property of a repository's code in every case within a stated scope, with the tool the question calls for, and shows the check can fail before trusting a pass.
 
