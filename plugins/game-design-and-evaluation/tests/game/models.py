@@ -319,6 +319,13 @@ box("Arm", (0.8, 0.1, 0.1), (0.3, 0, 1.9), coat("Brass", (0.6, 0.4, 0.1)))
 box("Lamp", (0.3, 0.3, 0.3), (0.6, 0, 1.6), drawn("Lit", (1, 0.6, 0.2)))
 save("Lamp")
 
+# A little more than a box has, and too little to take much away from.
+fresh()
+bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.1, depth=0.1)
+bpy.context.object.name = "Knob"
+bpy.context.object.data.materials.append(coat("Brass", (0.8, 0.6, 0.2)))
+save("Knob")
+
 fresh()
 bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0, 0, 1), segments=48, ring_count=32)
 head = bpy.context.object
@@ -540,3 +547,9 @@ shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
 tree.links.new(look.outputs["Color"], shader.inputs["Base Color"])
 tree.links.new(look.outputs["Alpha"], shader.inputs["Alpha"])
 save("Fence")
+
+fresh()
+# A ball whose grey is the one pictures are often taken on, which hides it there.
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
+bpy.context.object.data.materials.append(drawn("Slate", [((channel / 255 + 0.055) / 1.055) ** 2.4 for channel in (107, 111, 120)]))
+save("Slate")

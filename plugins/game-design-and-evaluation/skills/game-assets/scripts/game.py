@@ -8,7 +8,7 @@ A .py model runs in Blender and builds the scene. Only name scripts you trust.
 
 It lays out one sheet of texture, prints colour, relief, shine and glow onto it, drops what nobody can see, and keeps bones and
 clips. You get NAME.glb, two lighter copies for far away, a simple shape to bump into, the textures, a .blend with both, and
-before-after.png. Open that picture. What you built stays as it was.
+before-after.png: both from four sides, where they differ most, and the lighter copies. Open that picture. What you built stays as it was.
 """
 import os
 import sys

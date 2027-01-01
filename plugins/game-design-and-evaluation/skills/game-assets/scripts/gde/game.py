@@ -16,6 +16,7 @@ import struct
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
@@ -32,7 +33,7 @@ import wants
 from look import unharmed
 from rigs.taking import bake
 from .unfold import _loops
-from . import coat, door, look, parts, proof, shapes, unfold
+from . import coat, door, look, parts, proof, shapes, shipped, unfold
 
 PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
@@ -515,6 +516,7 @@ def thin(todo):
     settle(last)
 
 
+SMALL = 24                                              # a box has nothing to give, and nothing is to become less than one
 STEPS = (.6, .4, .27, .18, .12, .08, .05, .032, .02, .012)
 
 
@@ -662,8 +664,7 @@ def fewest(obs, uses, budget, pixel, weight):
         if not old.users:
             spent.append(old)
     loose = budget >= 100000
-    least = 24                                          # a box has nothing to give
-    shape = [_shape(world(o, o.data), _tris(o)) if tris(o) > least else None for o in obs]      # what each was
+    shape = [_shape(world(o, o.data), _tris(o)) if tris(o) > SMALL else None for o in obs]      # what each was
     flat = [o for o in obs if tris(o) < 200000 and tris(o) > 12 and not shapes.read(o.data)]      # what's flat now may bulge in one of its shapes
     for o in flat:
         m = o.modifiers.new("flat bits", "DECIMATE")    # merge what is already flat, which costs nothing to the eye
@@ -1202,7 +1203,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     bpy.context.view_layer.update()
     fit = look.cloud(masters)       # both rows of the proof are framed by this
     sided = [_one_sided(m) for m in {m for o in masters for m in o.data.materials} if m and m.use_backface_culling and (seen := look.outline(m)) and _even(seen[0])]
-    master_tiles = look.tiles(masters, list(views), size=520, samples=48, label="master") if check else []
+    master_tiles = _proof(masters, views, fit) if check else []
     for undo in sided:
         undo()
     stage("photographed the master")
@@ -1234,11 +1235,11 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     found = len(groups)
     if own := sorted({g["src"].name for g in groups if g["kind"] == "own"}):
         print("  see-through, so it keeps its own material and stays a part of its own: %s. Colour and alpha reach the game as plain values or pictures only" % ", ".join(own[:6]))
+    master_tris, sheet = sum(g["n"] * len(g["at"]) for g in groups), None
     _once(groups, R)
     both = _outward([g for g in groups if not g["line"]], R)
     if not arm:
         groups = _alike(groups)
-    master_tris = sum(g["n"] * len(g["at"]) for g in groups)
     stage("found %d pieces, %d of them different" % (found, len(groups)))
 
     # ---- what no eye can reach goes, then every part is thinned until it would start to show
@@ -1687,6 +1688,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             _px(im, a)
             _store(im, os.path.join(folder, "textures", "%s_%s" % (name, k)), 95 if k == "normal" else 90)      # relief shows every blemish, the others don't
             out[k] = im
+            if k == "color" and (printed or laid):      # a few plain cells show nothing
+                sheet = im.filepath_raw
         body["both"] = both                 # thin sheets seen from behind too: cloth, leaves, hair
         _material(body, out, flat, masters)
         stage("printed corner shadow")
@@ -1729,12 +1732,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             c.data = done[o.data.name] = o.data.copy()
             if c.data.shape_keys:
                 c.shape_key_clear()
-            if count(c) > 24:
+            if count(c) > SMALL:
                 thinned.append((c, o, [m for m in c.modifiers if m.show_viewport]))
                 for m in thinned[-1][2]:
                     m.show_viewport = False
                 _bend(c, _posed(c, bends))
-                _fewer(c, k)
+                _fewer(c, max(k, SMALL / count(c)))
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
         new = [bpy.data.meshes.new_from_object(c.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for c, _, _ in thinned]
@@ -1769,12 +1772,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     report = dict(name=name, master=dict(triangles=int(master_tris), **heavy), game_triangles=int(n0), texture=tex, sheet_used=round(float(used), 2),
                   materials=len({m for o in game for m in o.data.materials}), draws=sum(len({p.material_index for p in o.data.polygons}) for o in game), bones=len(arm.data.bones) if arm else 0,
                   clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
-    if check:
-        report.update(_check(path, folder, masters, game, arm, views, master_tiles, fit))
     for o in game:
         o.hide_render = True
         o.hide_viewport = True
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"), compress=True)      # before the check, which loads more
+    if check:
+        report.update(_check(folder, report, views, master_tiles, fit, sheet, laid))
     area = [float(_normals(parts.points(o)[_tris(o)])[1].sum()) for o in masters]
     bare = [(a, o.name) for a, o in zip(area, masters) if o.data.materials and all(_plain(m, flat) for m in o.data.materials)]
     todo = [] if report["clips"] else [wants.STILL]
@@ -2241,8 +2244,9 @@ def _still(path, to):
     return to
 
 
-def _check(path, folder, masters, game, arm, views, before, fit):
-    """Load the exported file and photograph it beside the master."""
+@contextmanager
+def _shipped(path):
+    """The meshes of an exported file as it stands by itself, with everything else out of sight meanwhile."""
     was = {o: o.hide_render for o in bpy.context.scene.objects}
     for o in was:
         o.hide_render = True
@@ -2266,26 +2270,42 @@ def _check(path, folder, masters, game, arm, views, before, fit):
     for m in {x for o in meshes for x in o.data.materials if x and x.node_tree}:
         if m.use_backface_culling:
             _one_sided(m)
-    keep = look.cloud
-    look.cloud = lambda obs: fit
     try:
-        after = look.tiles(meshes, list(views), size=520, samples=48, label="game file")
+        yield meshes
     finally:
-        look.cloud = keep
-    wires = look.tiles(meshes, list(views), mode="wires", size=520, samples=12)
-    diff, (worst, i, x, y, n) = look.apart(before, after, top=20)
-    if worst:
-        b = after[i]
-        lo, hi = np.array((x, y)) - n // 4, np.array((x, y)) + n + n // 4
-        for p, q in (((lo[0], lo[1]), (hi[0], lo[1])), ((hi[0], lo[1]), (hi[0], hi[1])), ((hi[0], hi[1]), (lo[0], hi[1])), ((lo[0], hi[1]), (lo[0], lo[1]))):
-            look.line(b, np.clip(p, 1, b.shape[0] - 2), np.clip(q, 1, b.shape[0] - 2), (1, .1, .1))
-    look.save(os.path.join(folder, "before-after.png"), look.grid(before + after + wires, len(views)))
-    for o in new:
-        bpy.data.objects.remove(o)
-    for a in set(bpy.data.actions) - acts:
-        bpy.data.actions.remove(a)
-    for o, h in was.items():
-        o.hide_render = h
-    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, boxed in %s" % (
-        diff * 100, len(views), worst * 100, list(views)[i]))
-    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst * 100, 1))
+        for o in new:
+            bpy.data.objects.remove(o)
+        for a in set(bpy.data.actions) - acts:
+            bpy.data.actions.remove(a)
+        for o, h in was.items():
+            o.hide_render = h
+
+
+def _proof(obs, views, fit, mode="color", size=None):
+    """Pictures for the page that holds the two against each other. fit: the points that fill them, so that both are framed alike."""
+    return look.tiles(obs, list(views), mode=mode, size=size or shipped.large(), samples=48 if mode == "color" else 12, clear=True, fit=fit)
+
+
+def _check(folder, report, views, before, fit, sheet, newly):
+    """Load the exported files, photograph them as the master was, and lay it all on a page."""
+    full, *others = (os.path.join(folder, file["file"]) for file in report["files"])
+    with _shipped(full) as meshes:
+        after, mesh = _proof(meshes, views, fit), _proof(meshes, views, fit, "wires")
+    lighter = []
+    for path in others:
+        with _shipped(path) as meshes:
+            lighter.append([_proof(meshes, views[:1], fit, mode, shipped.middling())[0] for mode in ("color", "wires")])
+    diff, worst = shipped.apart(before, after)
+    spot = shipped.apart(shipped.outlines(before), shipped.outlines(after))[1] if newly else worst
+
+    def sized(dots, wide):
+        dots = look.resize(np.concatenate([dots[..., :3] * dots[..., 3:], dots[..., 3:]], 2), wide)
+        return np.concatenate([dots[..., :3] / np.maximum(dots[..., 3:], 1e-4), dots[..., 3:]], 2).astype(np.float32)
+
+    names = [v.capitalize() if isinstance(v, str) else "%g degrees round and %g up" % tuple(v) for v in views]
+    page = os.path.join(folder, "before-after.png")
+    shipped.page(page, report, names, before, after, mesh, spot, lighter, look.load(sheet, clear=True) if sheet else None, sized, newly)
+    where = ", framed in the view " + names[spot[1]].lower() if spot[0] >= shipped.SEEN else ""
+    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst%s" % (diff * 100, len(views), worst[0] * 100, ". It has a new paint. Its outline differs by %.0f%% at its worst%s" % (spot[0] * 100, where) if newly else where))
+    print("picture:", page)
+    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst[0] * 100, 1))

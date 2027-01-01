@@ -18,7 +18,7 @@ import belongings
 from gde import door, held, look, matched
 from gde.matched import contour, crests
 import looks
-from looks.survey.gauge import told
+from looks.survey.gauge import fitted, told
 import measure
 import revisions
 from measure import Problem, unit
@@ -470,13 +470,14 @@ class Detail:
         # By itself a tile has to say which is which.
         each, line = max(1, self.width // 500), 34
         tall = self.height + line * math.ceil(len(names) / each) + 12
-        page = Page(self.width, looks.plain("#15212e", "bold"))
-        page.panel(0, 0, self.width, tall, "#15212e", z=-1)
+        page = Page(self.width, looks.named("survey"))
+        page.panel(0, 0, self.width, tall, page.wears.colours["ground"], z=-1)
         page.picture(plain, 0, 0, self.width, self.height)
         for i, ((_, colour), name) in enumerate(zip(held.VERSIONS, names)):
             x, y = i % each * self.width / each + 8, self.height + 10 + i // each * line
             page.panel(x, y + 7, 30, 12, colour)
-            Words(name, colour="#ffffff", size=20, most=1).put(page, x + 42, y, self.width / each - 58)
+            name, size = fitted(name, page.style("label").face, 20, self.width / each - 58)
+            Words(name, "label", size=size, most=1).put(page, x + 42, y, self.width / each - 58)
         order, _, *rest = self.rows[-1]
         keyed = plain.with_name(f"{plain.stem}-keyed.png")
         paint.paint(page.marks, self.width, tall, 1, str(keyed))
@@ -522,17 +523,20 @@ def sheet(details, path):
             rows += [[(d, d.rows[k]) for d in some[start : start + 3]] for k in range(len(some[start].rows))]
             rows.append([])
     wide, across = max(460, max(d.width for d in details)), max(map(len, rows))
-    page = Page((wide + gap) * across + gap, looks.plain("#15212e", "bold"))
+    page = Page((wide + gap) * across + gap, looks.named("survey"))
     tall = {image: asking.picture_size(image)[1] for d in details for _, image, *_ in d.rows}  # one with a key under it is taller
     y = gap
     for row in rows:
-        for i, (d, (_, image, title, note, _)) in enumerate(row):
+        notes = [Words(one[3], "note", size=18, most=3) for _, one in row]
+        head = math.ceil(40 + max((note.tall(page, wide) for note in notes), default=0))
+        for i, ((d, (_, image, title, _, _)), note) in enumerate(zip(row, notes)):
             x = gap + i * (wide + gap)
-            Words(title, colour="#66e0e5" if title.startswith(d.title) else "#ffffff", size=24, most=1).put(page, x, y, wide)
-            Words(note, colour="#c2d0dc", size=18, most=1).put(page, x, y + 33, wide)
-            page.picture(image, x + (wide - d.width) // 2, y + 64, d.width, tall[image])
-        y += max(tall[one[1]] for _, one in row) + 64 + gap if row else gap
-    page.panel(0, 0, page.wide, y, "#15212e", z=-1)
+            title, size = fitted(title, page.style(style := "title" if title.startswith(d.title) else "label").face, 24, wide)
+            Words(title, style, size=size, most=1).put(page, x, y, wide)
+            note.put(page, x, y + 33, wide)
+            page.picture(image, x + (wide - d.width) // 2, y + head, d.width, tall[image])
+        y += max(tall[one[1]] for _, one in row) + head + gap if row else gap
+    page.panel(0, 0, page.wide, y, page.wears.colours["ground"], z=-1)
     paint.paint(page.marks, page.wide, y, 1, path)
 
 
