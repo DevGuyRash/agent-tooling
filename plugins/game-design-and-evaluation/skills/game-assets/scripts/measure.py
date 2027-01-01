@@ -602,6 +602,10 @@ def fps():
 
 def by_slot(items, slots):
     """Triangle indices for each material or picture, in face order so that sums come out the same."""
+    if len(items) <= 3:  # A few direct scans cost less than sorting a dense mesh.
+        for i, item in enumerate(items):
+            yield item, np.flatnonzero(slots == i)
+        return
     order = np.argsort(slots, kind="stable")
     start = np.searchsorted(slots[order], np.arange(len(items) + 1))
     for item, a, b in zip(items, start, start[1:]):
