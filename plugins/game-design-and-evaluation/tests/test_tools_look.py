@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from test_tools_facts import png
+
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent / "skills" / "game-assets" / "scripts"
 
@@ -644,6 +646,11 @@ class Part(unittest.TestCase):
 
 
 class Stills(unittest.TestCase):
+    def test_only_independent_meshes_can_be_replaced(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "guards.py"], cwd=folder, capture_output=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_all_sizes_use_one_finished_mesh_only_for_a_fixed_model(self):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
@@ -653,7 +660,9 @@ class Stills(unittest.TestCase):
             # Two disjoint cubes, each with 6 * 4**2 quads and two more vertices than faces.
             finished, live = "196", "8 MIRROR SUBSURF"
             turn = ["--turn", "--fps", "1", "--size", "96x96"]
-            sheet = ["--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"]
+            boxes = [(x, 20, w, 120, (100, 100, 100)) for x, w in [(20, 240), (300, 100), (440, 240)]]
+            (work / "sides.png").write_bytes(png(700, 160, (0, 255, 0), *boxes))
+            sheet = ["--sides", "sides.png", "--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"]
             around = ["--jobs", "1", "--fresh", "--engine", "quick", "--parts", "around", "--quality", "draft", "--wide", "480"]
             for command, options, name, model, expected in [
                 ("look.py", sheet, "sheet.png", "still.blend", finished),
@@ -669,6 +678,8 @@ class Stills(unittest.TestCase):
                     out.unlink(missing_ok=True)
                     done = subprocess.run([sys.executable, KIT / command, model, *options, "-o", out], cwd=work, env=env, capture_output=True, timeout=600)
                     self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    if options == sheet:
+                        self.assertIn(b"the outline in red is from sides.png", done.stdout)
                     self.assertEqual((work / model).read_bytes(), original)
                     self.assertGreater(out.stat().st_size, 100)
                     events = seen.read_text(encoding="utf-8").splitlines()

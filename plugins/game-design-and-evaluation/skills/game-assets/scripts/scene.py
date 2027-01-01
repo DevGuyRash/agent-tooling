@@ -409,8 +409,8 @@ def run(args, work):
                 import closeup
 
                 return closeup.study(subject, args, work, lines)
-            # An outline report counts rendered pixels. Even a subpixel shift can change the numbers.
-            if (not args.view and not (args.unpainted and drawn.sides)) or (args.to_paint and args.view != "camera"):
+            # Sheets (including drawn outlines) and multi-view paint guides reuse the measured surface.
+            if not args.view or (args.to_paint and args.view != "camera"):
                 stills.prepare()
             view = studio.Studio(work, subject.size, args, lines)
             if args.view:
