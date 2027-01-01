@@ -9,7 +9,6 @@ import numpy as np
 
 import measure
 import neighbours
-from looks.colour import rgb
 from looks.survey import plates
 from measure import Problem, listing, spot
 from photo import solids
@@ -224,22 +223,21 @@ def examples(points):
     return np.array(places).tolist()
 
 
-def pair(view, row, rest, side, fill, graph, styles):
-    """Trace even the part hidden behind something, without claiming that the camera saw it there. Gives back the part alone and in its place, and where it is in both."""
-    def shoot():
-        tile = view.shoot(row["centre_m"], row["width_m"] / studio.SPARE, row["around"], row["up"], side)
-        tile[:, :, :3] += (1 - tile[:, :, 3:]) * (rgb(plates.GROUNDS[1]) - tile[:, :, :3])
-        return tile
+def taken(view, row, side):
+    return view.shoot(row["centre_m"], row["width_m"] / studio.SPARE, row["around"], row["up"], side)
 
+
+def pair(view, row, rest, side, fill, graph, styles, ground):
+    """Trace even the part hidden behind something, without claiming that the camera saw it there. Gives back the part alone and in its place, and where it is in both."""
     if fill:
         fill.hide_render = row["neighbour"] is None
     rest.show(alone=True)
-    alone = shoot()
+    alone = taken(view, row, side)
     mask = alone[:, :, 3] > 0.5
     rest.show(join=row["neighbour_id"], across=row["across"])
     # Keep the original zero-based index for part.json. Use the graph ID everywhere else.
     row["neighbour_index"] = row["neighbour_id"] - 1 if row["neighbour_id"] else None
-    there = shoot()
+    there = studio.shown(plates.over(taken(view, row, side), ground))
     there[picture.spread(mask, max(2, side // 200)) & ~mask, :3] = (1, 0.68, 0.04)
     row["labels"] = caption(there, row.pop("spots"), graph, styles, mask)
     says = f"{row['view']}, in its place"
@@ -247,7 +245,7 @@ def pair(view, row, rest, side, fill, graph, styles):
         says = f"{row['view']} with {row['neighbour']}"
     elif row["visible_percent"] == 0:
         says += ", hidden"
-    return [plates.Plate(alone, "Alone"), plates.Plate(there, says)]
+    return [plates.Plate(alone, f"{row['view']}, alone"), plates.Plate(there, says)]
 
 
 def study(subject, args, work, lines):
@@ -272,7 +270,6 @@ def study(subject, args, work, lines):
         if ob.type != "LIGHT":
             ob.hide_render = True
     pieces = list(part.separate(groups.ids, patch))
-    args.clear = True
     view = studio.Studio(work, size, args, lines)
     view.ground.hide_render = True
     rest = Surroundings(pieces, styles)
@@ -299,12 +296,14 @@ def study(subject, args, work, lines):
             names = [graph.names[i] for i in graph.names if graph.distance.get(i) == d and styles[i].get("across", styles[i]["shown"])]
             if names:
                 lines.append(f"Ring {d}: {listing(names, 12)}")
+    rest.show(alone=True)
+    ground = plates.grounds([[taken(view, row, 200) for row in views[:6]]])[0]
     for start in range(0, len(views), 2):
         rows = views[start:start + 2]
         name = f"{len(pages) + 1:02}.png"
-        album = plates.Album(args.width, part.title, f"{measured}, in {revisions.name(subject.path)}")
+        album = plates.Album(args.width, part.title, f"{measured}, in {revisions.name(subject.path)}", ground, args.bare)
         for row in rows:
-            album.row(pair(view, row, rest, album.side(2), fill, graph, styles))
+            album.row(pair(view, row, rest, album.side(2), fill, graph, styles, ground))
         pages.append(dict(file=name, size=album.save(folder / name), rows=rows))
         lines.append(name + ": " + ", ".join(row["view"] + (" with " + row["neighbour"] + " at " + spot(row["centre_m"]) if row["neighbour"] else "") for row in rows))
     if gap is not None:

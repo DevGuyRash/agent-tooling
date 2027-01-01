@@ -36,7 +36,7 @@ def length(metres, imperial=False):
         return f"{metres / 1e3:,.0f} km"
     if metres >= 100:
         return f"{metres:,.0f} m"
-    if metres >= 1:
+    if metres >= 0.9995:  # or a ball would be 100.0 cm wide and 1.00 m tall
         return f"{metres:.2f} m"
     return f"{metres * 100:.1f} cm" if metres >= 0.01 else f"{metres * 1000:.2g} mm"
 

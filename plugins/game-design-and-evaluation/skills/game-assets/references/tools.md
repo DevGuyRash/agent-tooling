@@ -43,7 +43,9 @@ They estimate how much of a part no view has shown, which says how much the came
 
 **Pages.** The page itself says what was left out as the ground as well. A saved page remembers `--ground` until `--no-ground`. The places it shows from close by are found by looking at the model: a face first, then wherever there's the most fine work. `--near` names your own. A part of the usual page that would show next to nothing stays away and says why, unless `--parts` names it.
 
-**The sheet.** `look.py` stands every side of a model on one floor at one scale, with a ruler in metres, before the backdrop that hides the least of its edge. Each picture says underneath what it shows. The file also says so in a note called `Pictures`, a JSON list of `[x, y, wide, tall, what it shows]` in dots, for a program that wants to cut one out.
+**The sheet.** `look.py` stands every side of a model on one floor at one scale, with a ruler in metres, before the backdrop that hides the least of its edge. Each picture says underneath what it shows. The file also says so in a note called `Pictures`, a JSON list of `[x, y, wide, tall, what it shows]` in dots, for a program that wants to cut one out, and no two of them are called the same. `--bare` leaves only the pictures and their names, also with `--part`.
+
+Several models stand under each other at one scale, each level from four sides and then from above and below. What they stand before is the same for all unless it would hide one of them.
 
 **Cuts.** One to six files, in order, each optionally named as in `Before=old.glb`. The picture goes beside the last file as `new.cuts.png` or wherever `-o` says. They keep their world positions and sizes. What stayed is grey, what's new red and what's gone yellow. Each frame is its own ruler, and the sheet says how long its bars are. Behind the cut stands what's left of the newest version in white, seen from the cut side. The crossings along the two lines through the cross and the spaces between them are printed, which can be material or air. Faces flat in the plane are skipped.
 

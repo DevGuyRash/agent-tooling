@@ -172,6 +172,7 @@ def check(camera):
         and 0 < camera.get("ortho_width_m", camera.get("angle_deg", 0)) < math.inf
         and (camera["clip"] is None or isinstance(camera["clip"], str))
         and (camera["seconds"] is None or math.isfinite(camera["seconds"]))
+        and (camera.setdefault("ground", None) is None or re.fullmatch("#[0-9a-f]{6}", camera["ground"]))
     ):
         raise ValueError
     return camera
@@ -275,7 +276,8 @@ def parse(argv):
         help="what a finding calls missing and they want left out, with the reason in their words",
     )
     p.add_argument("--ground", action="store_true", help="keep the floor or backdrop that the model was photographed on")
-    p.add_argument("--facts", action="store_true", help="measure without drawing")
+    p.add_argument("--bare", action="store_true", help="nothing but the pictures, each with its name: no title, floor, ruler or person")
+    p.add_argument("--facts", "--stats", action="store_true", help="measure without drawing")
     p.add_argument("--width", type=int, choices=WIDTHS, help="pixels across a sheet or a single view")
     p.add_argument(
         "--engine",
@@ -316,6 +318,8 @@ def parse(argv):
         args.view, args.style = "part", args.style or "clay"
     elif args.out and (Path(args.out).suffix.lower() != ".png" or Path(args.out).is_symlink()):
         p.error("--out must name a PNG file, not a symbolic link")
+    if args.bare and (args.facts or args.seams or args.to_paint or args.view not in (None, "part")):
+        p.error("--bare goes with a sheet or --part. --view draws one bare picture already")
     if args.facts and (args.out or args.stand or args.style or args.near or args.beside or args.view):
         p.error("--facts omits pictures, drop the view options")
     standing = bool(args.stand and args.near)
@@ -327,8 +331,8 @@ def parse(argv):
     drawn = drawings(Path(args.files[0])) if whole else []
     args.found = args.beside is None and whole and design(Path(args.files[0]), drawn) or None
     args.beside = None if args.beside == "none" else args.beside or args.found
-    args.bare = len(args.files) == 1 and args.style in (None, "color") and not (args.view or args.stand or args.clip or args.facts or args.to_paint or args.near and args.beside)
-    if args.sides and not (whole and args.bare):
+    args.unpainted = len(args.files) == 1 and args.style in (None, "color") and not (args.view or args.stand or args.clip or args.facts or args.to_paint or args.near and args.beside)
+    if args.sides and not (whole and args.unpainted):
         p.error("--sides needs one file, and goes with no other view or style")
     if args.sides not in (None, "none"):
         if not Path(args.sides).is_file():

@@ -206,22 +206,23 @@ def read(folder):
         taken = [dots for _, dots in tiles(folder / page["file"])]
         for row, alone, there in zip(page["rows"], taken[::2], taken[1::2]):
             r, g, b = there.transpose(2, 0, 1)
+            blue = (b > r + 0.1) & (np.abs(there - there[2, 2]).max(2) > 0.04)  # the backdrop can be a little blue too
             gold = (r > 0.95) & (g > 0.45) & (b < 0.4)
             grey = (np.ptp(there, axis=2) < 0.06) & (g > 0.36)
             bounds = {}
             if row["view"].startswith(("Patch", "Across")):
                 # Locate the same silhouette under the gold outline on the right.
                 clay = np.max(np.abs(alone - alone[5, 5]), axis=2) > .04
-                for key, mask in (("clay", clay), ("outline", gold), ("both", clay | (b > r + .1))):
+                for key, mask in (("clay", clay), ("outline", gold), ("both", clay | blue)):
                     y, x = np.where(mask)
                     if len(x):
                         bounds[key] = [float(at) / len(there) for at in (x.min(), y.min(), x.max() + 1, y.max() + 1)]
             y, x = np.where(np.max(np.abs(alone - alone[5, 5]), axis=2) > .04)
             shape = float(np.ptp(x) / np.ptp(y)) if len(x) and np.ptp(y) else None  # how wide the part alone is, for its height
-            print("PAIR", json.dumps(dict(view=row["view"], shape=shape, spread=float(alone.std()), gold=int(gold.sum()), lit=float(grey.mean()),
+            print("PAIR", json.dumps(dict(view=row["view"], shape=shape, spread=float(alone.std((0, 1)).max()), gold=int(gold.sum()), lit=float(grey.mean()),
                                           bounds=bounds,
                                           warm=float((r > g + .4).mean()), centre=float(g[len(g) // 3 : -len(g) // 3, len(g) // 3 : -len(g) // 3].mean()),
-                                          blue=float((b > r + 0.1).mean()), red=float((alone[..., 0] > alone[..., 2] + 0.5).mean()))))
+                                          blue=float(blue.mean()), red=float((alone[..., 0] > alone[..., 2] + 0.5).mean()))))
 
 
 where = Path(sys.argv[-1])

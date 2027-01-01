@@ -63,9 +63,9 @@ class Finished(unittest.TestCase):
         told = self.look("build/Sides.glb", "-o", "build/sheet.png", "--width", "1200", code=1, facts=False)  # in a smaller one, where red meets blue it's purple
         self.assertIn("the design, some name.png (the oldest picture here", told)
         self.assertIn("as the camera in Sides.blend sees it", told)
-        # Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
+        # From the front and its right, which is grey, it shows red. Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
         self.assertEqual(self.colours(build / "sheet.png", 6), [
-            "All of it: blue red", "Without its paint:", "The design: yellow", "As built: blue", "Turned 20° one way: blue red", "Turned 20° the other way: blue green"])
+            "All of it: red", "All of it, without its paint:", "The design: yellow", "As built: blue", "Turned 20° one way: blue red", "Turned 20° the other way: blue green"])
         self.assertNotIn("the design", self.look("build/Sides.glb", "--beside", "none", "-o", "build/sheet.png", code=1, facts=False))
         os.remove(drawing)
         os.utime(build / "sheet.png", (1e9, 1e9))  # what these commands drew is no design
@@ -73,8 +73,10 @@ class Finished(unittest.TestCase):
         self.assertIn("Name the design it was built from", self.look("build/sheet.png", code=1, facts=False))
 
     def colours(self, sheet, many):
-        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "row.py", sheet, str(many)], encoding="utf-8", capture_output=True, timeout=600)
-        return [line[6:] for line in done.stdout.splitlines() if line.startswith("FOUND")]
+        return [line[6:] for line in self.read(sheet, many) if line.startswith("FOUND")]
+
+    def read(self, sheet, many):
+        return subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "row.py", sheet, str(many)], encoding="utf-8", capture_output=True, timeout=600).stdout.splitlines()
 
     def test_a_design_comes_with_the_words_for_drawing_its_other_sides(self):
         told = self.look("Three views.png", code=0, facts=False)
@@ -83,10 +85,10 @@ class Finished(unittest.TestCase):
 
     def test_the_bare_model_is_measured_against_its_drawn_sides(self):
         # Its head large and from its left, all of it, and its three sides. Drawn on green, the painted model in its colours, and bare ones with none but the red outline.
-        for name, drawn, ground, seen in (
-            ("Beast", "row.png", "green", ("blue red", "blue red", "blue red")),
+        for name, drawn, ground, seen, turned in (
+            ("Beast", "row.png", "green", ("blue red", "blue red", "blue red"), ["with that outline"] * 3),
             # Whichever way it faces and wherever the sides are. Its drawn head takes the place of the painted one.
-            ("Turned", "column.png", "green yellow", ("purple", "blue green", "blue red")),
+            ("Turned", "column.png", "green yellow", ("purple", "blue green", "blue red"), [f"{side} in the file" for side in ("Left", "Back", "Right")]),
         ):
             with self.subTest(model=name):
                 place = self.work / ("against " + name)
@@ -98,13 +100,48 @@ class Finished(unittest.TestCase):
                 found = told.split("worth a look at why:\n")[1].split("\nview:")[0].splitlines()
                 self.assertEqual(len(found), 1, found)
                 self.assertRegex(found[0], r"from the front, (19|20)(\.\d)? cm too narrow toward its left, 0% to 3[89]% of the way up")
-                painted = [line for name, colours in zip(("Its head", "From its left", "Between front and left"), seen) for line in (f"{name}: {colours}", "Without its paint:")]
-                sides = [line for name in ("Front", "Left side", "Back") for line in (f"{name}, as drawn: {ground}", "As built, with that outline: red")]
+                painted = [line for name, colours in zip(("Its head", "From its left", "Between front and left"), seen) for line in (f"{name}: {colours}", f"{name}, without its paint:")]
+                sides = [line for name, built in zip(("Front", "Left side", "Back"), turned) for line in (f"{name}, as drawn: {ground}", f"{name}, As built, {built}: red")]
                 self.assertEqual(self.colours(place / "look.png", 12), painted + sides)
 
     def test_a_face_in_pieces_is_shown_whole_and_alone(self):
         self.look("Pieces.glb", "--beside", "none", "-o", "pieces-look.png", "--width", "1200", code=1, facts=False)
-        self.assertEqual(self.colours(self.work / "pieces-look.png", 1), ["Its head: blue yellow"])
+        # From its left the other one would stand in the way.
+        self.assertEqual(self.colours(self.work / "pieces-look.png", 3)[::2], ["Its head: blue yellow", "From its left: blue yellow"])
+
+    def test_a_comparison_hides_nothing_of_anybody(self):
+        self.look("Hidden.glb", *["Beast.glb"] * 5, "--as", "flat", "-o", "six.png", code=1, facts=False)
+        read = self.read(self.work / "six.png", 48)
+        seen = dict(line[5:].split(": ") for line in reversed(read) if line.startswith("DOTS"))  # the first of each name stays
+        share, uneven = map(float, seen["1. Hidden.glb, Front"].split())
+        self.assertGreater(share, 0.3)
+        self.assertLess(uneven, 0.01)  # no line of the ruler runs over its panel
+        found = [line[6:] for line in read if line.startswith("FOUND")]
+        self.assertEqual(found[:8], ["1. Hidden.glb, " + line for line in ("Front:", "Left:", "Back:", "Right:", "Front-left, above: red", "Back-right, above: red", "Top: red", "Under:")])
+        self.assertEqual(len(found), 48)
+        self.look("Beast.glb", "Turned.glb", "--near", "Head", "--width", "1200", "-o", "heads.png", code=1, facts=False)
+        self.assertEqual([line.split(": ")[1] for line in self.colours(self.work / "heads.png", 10)], ["blue red"] * 10)
+
+    def test_a_guide_keeps_what_the_model_stood_before(self):
+        self.look("Hidden.glb", "--view", "front", "--as", "flat", "-o", "guide.png", code=0, facts=False)
+        self.look("Hidden.glb", "--view", "guide.png", "-o", "again.png", code=0, facts=False)
+        first, again = (self.read_ground(self.work / name) for name in ("guide.png", "again.png"))
+        self.assertEqual(first, again)
+        self.assertEqual(first, "#26313a")  # both others are on it
+
+    def read_ground(self, path):
+        with patch.object(sys, "path", [str(KIT), *sys.path]):
+            import look
+
+            return look.read_camera(path)["ground"]
+
+    def test_bare_leaves_only_pictures_and_their_names(self):
+        sides = "Front", "Left", "Back", "Right"
+        self.look("Beast.glb", "--bare", "--beside", "none", "--sides", "none", "-o", "bare.png", code=1, facts=False)
+        names = [line.split(":")[0] for line in self.colours(self.work / "bare.png", 99)]
+        self.assertEqual(names, ["Its head", "Its head, without its paint", "From its left", "From its left, without its paint", *sides, *(f"{side}, without its paint" for side in sides),
+                                 "Front-left, above", "Back-right, above", "Top, front to the left", "Under"])
+        self.assertIn("one bare picture already", self.look("Beast.glb", "--bare", "--view", "front", code=2, facts=False))
 
     def test_a_drawing_wider_than_the_model_counts_whole(self):
         told = self.look("Beast.glb", "--sides", "broad.png", "-o", "broad-look.png", code=1, facts=False)

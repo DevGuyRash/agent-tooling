@@ -12,7 +12,7 @@ import bpy
 from mathutils import Euler, Vector
 import numpy as np
 
-from looks.colour import in_light
+from looks.colour import in_light, on_screen, written
 from looks.survey import plates
 from looks.survey.plates import Plate
 import measure
@@ -24,6 +24,7 @@ PERSON = 1.75
 BACKDROP = (0.16, 0.17, 0.185)  # linear light
 CLAY = (0.6, 0.57, 0.53)
 NIGHT = (0.012, 0.016, 0.03)
+NIGHT_SKY = written(on_screen(NIGHT))  # the same as a screen shows it
 SKY = (0.3, 0.33, 0.38, 1)
 SIDES = (
     ("Front", 0, 0),
@@ -36,6 +37,7 @@ SIDES = (
     ("Under", 25, -50),
 )
 TURNS = ("Front", 0), ("Front-left", 45), ("Left", 90), ("Back-left", 135), ("Back", 180), ("Back-right", 225), ("Right", 270), ("Front-right", 315)
+ABOVE = ("Front-left", 40, 20), ("Back-right", 220, 20), ("Top", 0, 90), ("Under", 25, -50)  # what no level view shows
 CORNERS = (("Front-right", 320, 20), ("Back-left", 140, 20))
 # Together these see nearly every surface squarely enough to paint it.
 AROUND = (30, 25), (120, 15), (210, 25), (300, 15)
@@ -112,7 +114,7 @@ class Studio:
         self.fallback = args.engine == "cycles" and bpy.context.scene.cycles.device == "CPU"
         self.width = args.width
         self.scale = 1 / measure.unit()
-        # clear: pictures come without a backdrop, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
+        # clear: pictures come without a backdrop, each dot with how much of it is covered, for a page that stands them on a ground of its own. person: the colour of the figure for scale.
         # behind: the colour of the backdrop as a screen shows it.
         self.clear, self.person_colour, self.behind = getattr(args, "clear", False), getattr(args, "person", None), getattr(args, "behind", None)
         style = args.style
@@ -263,14 +265,15 @@ class Studio:
             if style == "clay":  # One lamp and a dim room, so every bump and hollow throws a shade that can still be looked into.
                 light.inputs["Strength"].default_value = 0.4
 
-    def shoot(self, center, radius, azimuth, elevation, pixels):
-        """One picture centered on a point, as rows of color from the top down. radius: half of how much it shows from left to right. pixels: how large it is, one number for a square."""
+    def shoot(self, center, radius, azimuth, elevation, pixels, before=None):
+        """One picture centered on a point, as rows of color from the top down. radius: half of how much it shows from left to right. pixels: how large it is, one number for a square.
+        before: nothing that stands further than this before the middle is in it."""
         eye, lens = self.eye, self.eye.data
         turn = math.radians(azimuth)
         eye.rotation_euler = (math.radians(90 - elevation), 0, turn)
         away = (self.reach + radius) * self.scale
         lens.type, lens.sensor_fit, lens.ortho_scale = "ORTHO", "HORIZONTAL", radius * SPARE * self.scale
-        lens.clip_start, lens.clip_end = away * 1e-3, away * 100
+        lens.clip_start, lens.clip_end = away * 1e-3 if before is None else max(away * 1e-3, away - before * self.scale), away * 100
         eye.location = Vector(center) * self.scale + eye.rotation_euler.to_matrix() @ Vector((0, 0, away))
         half = (self.deep or radius) * self.scale
         for far in self.far:
@@ -822,6 +825,7 @@ def camera_record(studio, args):
         style=args.style,
         clip=args.clip,
         seconds=args.time,
+        ground=args.behind if studio.clear else None,
         width_px=studio.width,
         **lens_m,
         position_m=position.tolist(),
@@ -902,6 +906,9 @@ def single_view(studio, subject, args):
         raise Problem("--view needs a guide PNG, camera or one of " + ", ".join(sides))
     else:
         tile = studio.shoot(*fit_view(subject, args, *sides[side]), *sides[side], studio.width)
+    if studio.clear:  # on what this very picture stands out from, which the guide remembers
+        args.behind = args.camera["ground"] if locked else plates.grounds([[tile]])[0]
+        tile = shown(plates.over(tile, args.behind))
     if guide:
         (studio.scratch / "camera.json").write_text(json.dumps(camera_record(studio, args)), encoding="ascii")
     if not args.beside:
@@ -929,7 +936,7 @@ def study(studio, subject, args, side):
     left, middle, right = (studio.shoot(center, radius, *view, side) for (center, _), view in zip(frames, views))
     art = np.ones_like(middle)
     design = reference(args.beside, args.crop)
-    art[..., :3] = put_over(design if args.crop else picture.largest(design), middle[..., :3], False)
+    art[..., :3] = put_over(design if args.crop else picture.largest(design), plates.over(middle, args.behind or plates.GROUNDS[0]), False)
     return [Plate(left, "Turned 20° one way"), Plate(art, "The design"), Plate(middle, "As built"), Plate(right, "Turned 20° the other way")]
 
 
@@ -960,14 +967,14 @@ class Line:
     """Models on one floor at one scale, each from all its sides."""
 
     def __init__(self, album, subjects, most):
-        """subjects: for each model its lowest and its highest corner."""
+        """subjects: for each model its lowest and its highest corner. most: how tall all the lines of one may be together."""
         across = [high - low for low, high in subjects]
         tall = max(float(one[2]) for one in across)
         # Once round in quarters, or in eighths where a narrow thing leaves room for them.
         ways = []
         for turns, each in (TURNS[::2], 4), (TURNS[::2], 2), (TURNS, 8):
             wide = [[self.wide(one, turn) for _, turn in turns[i : i + each]] for one in across for i in range(0, len(turns), each)]
-            ways.append((plates.Standing(album, wide, tall, most), turns, each))
+            ways.append((plates.Standing(album, wide, tall, most * each / len(turns)), turns, each))
         quarters, halved, eighths = (way[0].unit for way in ways)
         # More sides are worth being a little smaller, and a second line has to make them a good deal larger.
         self.standing, self.turns, self.each = ways[2 if eighths > 0.8 * quarters else 1 if halved > 1.25 * quarters else 0]
@@ -989,26 +996,59 @@ class Line:
             taken.append(Plate(studio.shoot(middle, wide / standing.unit / SPARE, turn, 0, [wide, tall]), name))
         return [taken[k : k + self.each] for k in range(0, len(taken), self.each)]
 
-    def put(self, lines):
+    def put(self, lines, also=""):
+        """also: what sets them apart from the same sides further up."""
         for line in lines:
-            self.standing.put(line)
+            self.standing.put([plate.too(also) for plate in line] if also else line)
 
 
 class Compared:
     """Several models from the same sides at one scale, one under the other."""
 
     def __init__(self, album, subjects, near):
-        self.album, self.near = album, near
-        self.line = None if near else Line(album, [(one.low, one.high) for one in subjects], album.inner * 0.3)
-        self.radius = max(frame(one, near)[1] for one in subjects) if near else None
+        """subjects: one after the other, since opening a file takes the one before it away."""
+        self.album, self.near, self.taken, self.line = album, near, [], None
+        places, radii = [], []
+        for one in subjects:
+            places.append((one.low, one.high))
+            radii.append(frame(one, near)[1])
+        self.radius = max(radii)
+        if not near:
+            self.line = Line(album, places, album.inner * 0.16)
+            self.above = [[(says, turn, up, *shown_from(corners(*place), turn, up)) for says, turn, up in ABOVE] for place in places]
+            room, across = album.inner - album.gap * (len(ABOVE) - 1), max(sum(wide for *_, wide, _ in row) for row in self.above)
+            self.unit = min(room / across, album.inner * 0.26 / max(tall for row in self.above for *_, tall in row))  # dots for each metre
 
-    def put(self, studio, subject, i, name, size):
-        self.album.heading(f"{name}, {size}")
-        if self.line:
-            self.line.put(self.line.take(studio, i))
-        else:
+    def take(self, studio, subject, i, called, says):
+        """Pictures of the next one. They wait until all are there, to choose what they stand before."""
+        if self.near:
             center = frame(subject, self.near)[0]
-            self.album.row([Plate(studio.shoot(center, self.radius, az, el, self.album.side(5)), title) for title, az, el in SIDES[:5]])
+            lines, row = [], [Plate(studio.shoot(center, self.radius, az, el, self.album.side(5)), title) for title, az, el in SIDES[:5]]
+        else:
+            low, high = self.line.places[i]
+            lines, row = [] if (high - low)[2] * self.line.standing.unit < 2 else self.line.take(studio, i), []
+            tall = max(8, int(max(tall for *_, tall in self.above[i]) * self.unit))
+            for title, turn, up, middle, wide, _ in self.above[i]:
+                wide = max(8, int(wide * self.unit))
+                row.append(raised(studio.shoot(middle, wide / self.unit / SPARE, turn, up, [wide, tall]), title, up))
+        small = [[plate._replace(dots=plate.dots.astype(np.float16)) for plate in some] for some in (*lines, row)]  # there can be many
+        self.taken.append((called, f"{called}, {says}", small[:-1], small[-1]))
+
+    def put(self, ground=None):
+        """ground: what they all stand before, if it isn't to be chosen."""
+        grounds = [ground] * len(self.taken) if ground else plates.grounds([[plate.dots for some in (*lines, row) for plate in some] for *_, lines, row in self.taken])
+        for (called, says, lines, row), self.album.ground in zip(self.taken, grounds):
+            self.album.heading(says)
+            lines, row = ([[plate.of(called) for plate in some] for some in lines], [plate.of(called) for plate in row])
+            if lines:
+                self.line.put(lines)
+            self.album.row(row)
+
+
+def raised(dots, says, up):
+    """Told apart from the level view of the same side for whoever cuts it out."""
+    plate = Plate(dots, says)
+    return plate.too("above") if up == 20 else plate
 
 
 def in_rows(album, taken):
@@ -1024,16 +1064,23 @@ def in_rows(album, taken):
 def around(studio, album, subject):
     """What no level view shows, how large it is beside a person, and what's left of it across a room."""
     points, long = every_point(subject), subject.high - subject.low
-    views = [("Front-left", points, 40, 20), ("Back-right", points, 220, 20), ("Top", points, 90 if long[1] > 1.2 * long[0] else 0, 90), ("Under", points, 25, -50)]
-    with_person = beside_person(studio, subject)
-    shapes = [(says, around, up, *kept_to(*shown_from(some, around, up), 0.55, 1.8)) for says, some, around, up in [*views, ("Beside a person", with_person, 0, 6)]]
-    sizes = [size for row in plates.rows([*(wide / high for *_, wide, high in shapes), 0.62], album.inner, album.gap, album.inner * 0.22) for size in row]
+    views = [(says, points, turn, up) for says, turn, up in ABOVE]
+    if long[1] > 1.2 * long[0]:  # a long one lies down to be large
+        views[2] = "Top, front to the left", points, 90, 90
+    if not album.bare and 0.03 < subject.size < 60:  # or one of the two would be a speck
+        views.append(("Beside a person", beside_person(studio, subject), 0, 6))
+    shapes = [(says, around, up, *kept_to(*shown_from(some, around, up), 0.75 if some is not points else 0.55, 1.8)) for says, some, around, up in views]
+    sizes = [size for row in plates.rows([*(wide / high for *_, wide, high in shapes), *[0.62] * (not album.bare)], album.inner, album.gap, album.inner * 0.22) for size in row]
     taken = []
     for (says, turn, up, middle, wide, _), size in zip(shapes, sizes):
-        studio.person.hide_render = says != "Beside a person"
-        studio.ground.hide_render = studio.person.hide_render
-        taken.append(Plate(studio.shoot(middle, wide / SPARE, turn, up, [*size]), says))
-    studio.person.hide_render = studio.ground.hide_render = True
+        alone = says != "Beside a person"
+        if studio.person:
+            studio.person.hide_render = studio.ground.hide_render = alone
+        taken.append(raised(studio.shoot(middle, wide / SPARE, turn, up, [*size]), says, up))
+    if studio.person:
+        studio.person.hide_render = studio.ground.hide_render = True
+    if album.bare:
+        return taken
     wide = sizes[-1][0]
     taken.append(Plate(studio.shoot((subject.low + subject.high) / 2, subject.size / 2 * wide / 64, 35, 12, [*sizes[-1]]), "Small on screen"))
     return taken
@@ -1059,10 +1106,10 @@ def strip(studio, album, subject, motion, many, azimuth, elevation, near=None, s
     subject.clips.play(motion.name)
     studio.set_ground((motion.low + motion.high) / 2, float(motion.low[2]), float(np.linalg.norm(motion.high - motion.low)) / 2)
     studio.ground.hide_render = near is not None
-    center, wide, tall = shown_from(corners(motion.low, motion.high), azimuth, elevation, 1.02)
+    center, wide, tall = shown_from(corners(motion.low, motion.high), azimuth, elevation, 1.05)
     if near:
         tall = wide
-    many = many or (8 if album.side(8) * tall / wide > 0.1 * album.inner else 4)
+    many = many or (8 if album.side(8) * tall / wide > (0.1 if len(subject.clips.entries) < 3 else 0.05) * album.inner else 4)  # many clips make a long page
     size, radius = [album.side(many), max(8, int(album.side(many) * min(tall / wide, 1.6)))], max(wide, tall / 1.6) / SPARE
     selection = measure.select(subject.parts, near) if isinstance(near, str) else None
     taken = []
@@ -1076,7 +1123,7 @@ def strip(studio, album, subject, motion, many, azimuth, elevation, near=None, s
                 center, radius = fit_points(measure.positions(parts, selection), subject.size)
             else:
                 center, radius = region(parts, near, subject.size)
-        taken.append(Plate(studio.shoot(center, radius, azimuth, elevation, size), f"{(frame - motion.start) / measure.fps():.2f} s"))
+        taken.append(Plate(studio.shoot(center, radius, azimuth, elevation, size), f"{(frame - motion.start) / measure.fps():.2f} s").of(motion.name + seen))
     studio.ground.hide_render = True
     return lambda: (album.heading(motion.name + seen), in_rows(album, taken))
 
@@ -1175,11 +1222,12 @@ def close_up(studio, album, subject, motion, finding):
     center = (finding.point + finding.reference) / 2
     radius = finding.radius + float(np.linalg.norm(finding.point - finding.reference)) / 2
     for azimuth in near_sides(subject, center):
+        seen = f"{motion.name}, from the {dict((turn, name) for name, turn in TURNS)[azimuth].lower()}"
         subject.clips.reset()
-        taken.append(Plate(studio.shoot(center, radius, azimuth, 0, side), "At rest"))
+        taken.append(Plate(studio.shoot(center, radius, azimuth, 0, side), "At rest").of(seen))
         subject.clips.play(motion.name)
         subject.clips.seek(motion.start + finding.time * measure.fps())
-        taken.append(Plate(studio.shoot(center, radius, azimuth, 0, side), f"At {finding.time:.3g} s"))
+        taken.append(Plate(studio.shoot(center, radius, azimuth, 0, side), f"At {finding.time:.3g} s").of(seen))
     return lambda: (album.heading(f"What looks wrong in {motion.name}"), album.row(taken))
 
 
@@ -1202,15 +1250,22 @@ def draw(studio, album, subject, motions, args):
         for azimuth, elevation, seen in (diagonal, 12, ", from between two sides"), (side, 4, ", from one side"):
             bands.append(strip(studio, album, subject, motions[0], 4, azimuth, elevation, args.near, seen))
     else:
-        line = Line(album, [(subject.low, subject.high)], album.inner * 0.36)
-        taken, more = line.take(studio), around(studio, album, subject)
-        bands += [lambda: line.put(taken), lambda: in_rows(album, more)]
+        line = Line(album, [(subject.low, subject.high)], album.inner * 0.32)
+        if line.standing.flat:
+            line = None
+            notes.append("it's so low for its width that nothing would show in a level view of all of it. --near shows a part of it up close")
+        else:
+            taken = line.take(studio)
+            bands.append(lambda: line.put(taken))
+        more = around(studio, album, subject)
+        bands.append(lambda: in_rows(album, more))
         for motion in motions:
             bands.append(strip(studio, album, subject, motion, None, 40, 10))
         stand = interior(subject)
         if stand:
             subject.clips.reset()
-            put, notes = inside(studio, album, subject, stand)
+            put, told = inside(studio, album, subject, stand)
+            notes += told
             bands.append(put)
     if not args.near:
         for motion in motions:
@@ -1220,11 +1275,12 @@ def draw(studio, album, subject, motions, args):
     return bands, notes, line
 
 
-def stands_out(studio, subject):
-    """The colour for the backdrop that hides the least of this model's edge."""
+def stands_out(studio, subject, near):
+    """What hides the least of this model, and of what of it is looked at from close by."""
     taken = []
-    for turn in 40, 220:
-        center, wide, tall = shown_from(every_point(subject), turn, 20, 1.15)
-        dots = studio.shoot(center, max(wide, tall) / SPARE, turn, 20, 200)
-        taken.append((dots, ~picture.paper(dots[..., :3])))
-    return plates.ground(taken)
+    for turn, up in (40, 20), (220, 20), (0, 0), (90, 0):
+        center, wide, tall = shown_from(every_point(subject), turn, up, 1.15)
+        taken.append(studio.shoot(center, max(wide, tall) / SPARE, turn, up, 200))
+        if near:
+            taken.append(studio.shoot(*frame(subject, near), turn, up, 200))
+    return plates.grounds([taken])[0]

@@ -104,13 +104,13 @@ class Places:
 
     def __call__(self, center, radius, turn):
         right = np.array([math.cos(math.radians(turn)), math.sin(math.radians(turn)), 0])
-        step = radius * 2.08 / self.size
+        step = radius * studio.SPARE / self.size
         x, y = np.meshgrid((np.arange(self.size) + 0.5 - self.size / 2) * step, (self.size / 2 - np.arange(self.size) - 0.5) * step)
         return x + (center - self.middle) @ right, y + center[2] - self.ground
 
 
 def head(parts, size):
-    """Where its head is, by what somebody called its bones, parts and materials, or None."""
+    """Where its head is and how far round that, by what somebody called its bones, parts and materials, or None. Last how far off somebody else's begins to be in the way."""
     names = [g.name for p in parts if p.owner.type == "MESH" for g in p.owner.vertex_groups] + [p.name for p in parts] + [m.name for p in parts for m in p.materials if m]
 
     def places(called):
@@ -134,24 +134,26 @@ def head(parts, size):
             begins = re.compile(re.escape(short[: named.search(short).end()]) + "(?![a-z])")
             ways = [[name for name in called if begins.match(plain[name])]] * (begins.fullmatch(short) is None) + [[name] for name in called]
         found = next(filter(None, map(places, ways)), None)
+        before = None
         if found and named is HEAD:
-            found = together(found)
+            found, before = together(found)
         if found:
             points = np.concatenate(found)
             low, high = points.min(0), points.max(0)
             low[2] = max(low[2], high[2] - 1.3 * max((high - low)[:2]))  # long hair hangs from a head, and isn't what people look at
-            return (low + high) / 2, max(max(high - low) * 0.54 * grown, size * 0.01)
+            return (low + high) / 2, max(max(high - low) * 0.54 * grown, size * 0.01), before
     return None
 
 
 def together(pieces):
-    """The first and all that lie close around it, because a file can hold more than one figure."""
+    """The first and all that lie close around it, because a file can hold more than one figure, and half the way to the next one."""
     boxes = [(points.min(0), points.max(0)) for points in pieces]
     (low, high), taken = boxes[0], {0}
     while more := [i for i, box in enumerate(boxes) if i not in taken and np.maximum(box[0] - high, low - box[1]).max() <= 0.2 * max(*(high - low), *(box[1] - box[0]))]:
         taken.update(more)
         low, high = np.min([low, *(boxes[i][0] for i in more)], 0), np.max([high, *(boxes[i][1] for i in more)], 0)
-    return [pieces[i] for i in sorted(taken)]
+    away = [np.linalg.norm((box[0] + box[1] - low - high) / 2) for i, box in enumerate(boxes) if i not in taken]
+    return [pieces[i] for i in sorted(taken)], min(away) / 2 if away else None
 
 
 def look(view, album, subject, args, drawn):
@@ -164,7 +166,7 @@ def look(view, album, subject, args, drawn):
     tall = float(subject.high[2] - subject.low[2])
     if drawn.sides and tall > 0.02 * subject.size:
         sheet = Sheet(drawn.sides, tall)
-        first, same = turned(sheet, {turn: ~picture.paper(view.shoot(middle, radius, turn, 0, size)[..., :3]) for turn in (0, 90, 180, 270)}, places, middle, radius)
+        first, same = turned(sheet, {turn: view.shoot(middle, radius, turn, 0, size)[..., 3] > 0.5 for turn in (0, 90, 180, 270)}, places, middle, radius)
         radius = max(radius, sheet.reach())
         if not args.sides and min(same[:2]) < 0.5:
             notes.append(wants.OTHER.format(sheet=Path(drawn.path).name, front=same[0], side=same[1], file=wants.typed(drawn.path)))
@@ -177,14 +179,17 @@ def look(view, album, subject, args, drawn):
     def whole(turn, up=0):
         return middle, radius, turn + first, up
 
-    def pair(how, says, side=size):
-        return [Plate(view.shoot(*how, side), says), (how, side)]
+    def pair(how, says, side=size, before=None):
+        return [Plate(view.shoot(*how, side, before), says), (*how, side, before)]
 
     # A pair is a picture and either another one or how to take one of the bare model.
+    before = None
     if args.near:
         focus, named = studio.frame(subject, args.near), args.near if isinstance(args.near, str) else "that place"
     else:
         focus, named = head(subject.parts, subject.size), "its head"
+        if focus:
+            *focus, before = focus
     close = [] if args.near else drawn.close
     two = focus or len(close) > 1
     near = []
@@ -193,13 +198,15 @@ def look(view, album, subject, args, drawn):
         # One alone is the front if its two halves match. More than one start there.
         at = i - (len(close) == 1 and evenness(close[0][1]) < 0.85)
         if at in range(len(close)):
-            near.append([Plate(alone(close[at][0], side), says), (how, side)])
+            near.append([Plate(alone(close[at][0], side), says), (*how, side, before)])
         elif two or sheet:
-            near.append(pair(how, says, side))
+            near.append(pair(how, says, side, before))
         else:  # over the whole page, in the shape of the model
-            center, wide, high = studio.shown_from(studio.every_point(subject), 40, 12)
+            long = subject.high - subject.low
+            turn, up = 320, 12 if long[2] > 0.15 * max(long) else 40  # a flat thing shows itself from above
+            center, wide, high = studio.shown_from(studio.every_point(subject), turn, up)
             shape = min(1, high / wide)
-            near.append(pair((center, max(wide, high) / studio.SPARE, 40, 12), says, [side, int(side * shape)]))
+            near.append(pair((center, max(wide, high) / studio.SPARE, turn, up), says, [side, int(side * shape)]))
     design = Path(args.beside) if args.beside and (args.beside != drawn.path or args.crop) else None
     pairs, told = [], [f"{named} from its left"] if two else []
     if design:
@@ -218,16 +225,19 @@ def look(view, album, subject, args, drawn):
     bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}), view.notes)
     if sheet and not args.near:
         same, gaps = [], []
+        facing = {turn: next(name for name, at in studio.TURNS if at == (turn + first) % 360) for _, turn in VIEWS}
+        if first:
+            notes.append(wants.FACES.format(side=facing[0]))
         for i, (name, turn) in enumerate(VIEWS):
             across, up = places(middle, radius, turn)
             tile = bare.shoot(*whole(turn), size)
-            solid = ~picture.paper(tile[..., :3])
+            solid = tile[..., 3] > 0.5
             share = sheet.line_up(i, solid, across, up)
             ink = sheet.ink(i, across, up)
             if turn in ENDS:
                 same.append(f"{name} {share:.0%}")
                 gaps += differences(ink, solid, up[:, 0], float(across[0, 1] - across[0, 0]), name, ENDS[turn])
-            pairs.append([Plate(sheet.tile(i, across, up), f"{name.capitalize()}, as drawn"), Plate(outlined(tile, ink), "As built, with that outline")])
+            pairs.append([Plate(sheet.tile(i, across, up), f"{name.capitalize()}, as drawn"), Plate(outlined(tile, ink), f"As built, {facing[turn]} in the file" if first else "As built, with that outline").of(name.capitalize())])
         told.append("its front, left side and back as drawn")
         if sheet.mirrored[1] and len(drawn.close) > 1:  # its head was drawn from that other side too
             near[1][0] = near[1][0]._replace(dots=near[1][0].dots[:, ::-1])
@@ -235,7 +245,7 @@ def look(view, album, subject, args, drawn):
 
     def taken(one):
         for plate in one:
-            yield plate if isinstance(plate, Plate) else Plate(bare.shoot(*plate[0], plate[1]), "Without its paint")
+            yield plate if isinstance(plate, Plate) else Plate(bare.shoot(*plate), "Without its paint", f"{one[0].says}, without its paint")
 
     closer, rest = ([plate for one in some for plate in taken(one)] for some in (near, pairs))
     notes.insert(0, f"top rows: {named if focus else 'all of it'}, large" + "".join(f"; {one}" for one in told) + (f". {wants.TURNED}" if design and not sheet else ""))

@@ -368,7 +368,7 @@ def run(args, work):
         import picture
         import studio
 
-        if args.bare:
+        if args.unpainted:
             import bare
 
             drawn = bare.Drawn(args.drawn, bool(args.sides))
@@ -379,18 +379,21 @@ def run(args, work):
                 args.beside = args.found = None
         if args.beside and not args.view:
             args.around, args.seen = (args.around, "as you turned it") if args.around else shot(paths[0])
-        if not args.view and not part_view:
-            album = None
-            if len(paths) > 1:
-                args.behind = plates.GROUNDS[1]  # the one that hides least of most
-                album = plates.Album(args.width, listed([revisions.name(path) for path in paths]))
-                compared = studio.Compared(album, [Subject(path, guess=guess) for path in paths], args.near)
+        fitted = args.view not in (None, "camera", "there") and not (args.camera or args.beside or args.to_paint) and args.style != "night"
+        args.behind = None  # chosen once something has been seen of the model
+        args.clear = not args.view or part_view or fitted or bool(args.camera and args.camera["ground"])
+        if not args.view and not part_view and len(paths) > 1:
+            album = plates.Album(args.width, listed([revisions.name(path) for path in paths]), bare=args.bare)
+            compared = studio.Compared(album, (Subject(path, guess=guess) for path in paths), args.near)
     for i, path in enumerate(paths, 1):
         subject = Subject(path, args.to_paint, (args.clip or "").lower() == "timeline", part_view=part_view, guess=guess)
         report, motions = subject.inspect(args)
         lines.extend(report)
         if subject.aside:
             lines.append(belongings.left_out(revisions.name(path), sorted(ob.name for ob in subject.aside)))
+        rounded = np.spacing(np.float32(max(abs(subject.low).max(), abs(subject.high).max()) / measure.unit())) * measure.unit()
+        if rounded > subject.size / 300:
+            lines.append(f"{revisions.name(path)} lies so far from the middle of the world that Blender rounds its places to {measure.length(rounded)}. That makes it ragged and a little off in a picture. Build it near the middle")
         if not args.facts:
             if not seams and args.engine == "auto":
                 args.engine = "eevee" if studio.auto_engine(work) == "eevee" else "cycles"
@@ -407,30 +410,33 @@ def run(args, work):
 
                 return closeup.study(subject, args, work, lines)
             view = studio.Studio(work, subject.size, args, lines)
-            fitted = args.view not in (None, "camera", "there") and not (args.camera or args.beside or args.to_paint)
-            if not view.night and (fitted or not args.view and len(paths) == 1):
-                args.behind = studio.stands_out(view, subject)
-                view.stand_before(args.behind)
             if args.view:
                 tile, notes = studio.single_view(view, subject, args)
                 studio.save(tile, work / "sheet.png")
                 lines.extend(notes)
                 continue
             size = f"{', '.join(measure.length(one) + what for one, what in zip(subject.high - subject.low, (' wide', ' deep', ' tall')))}, {sum(len(part.corners) for part in subject.parts):,} triangles"
+            if args.time is not None:
+                size += f", {args.clip} at {args.time:g} s"
             if len(paths) > 1:
-                compared.put(view, subject, i - 1, f"{i}. {revisions.name(path)}", size)
+                compared.take(view, subject, i - 1, f"{i}. {revisions.name(path)}", size)
+                if i == len(paths):
+                    compared.put(studio.NIGHT_SKY if view.night else None)
                 continue
-            album = plates.Album(args.width, revisions.name(path), size)
-            if args.beside and not args.bare:
+            if not view.night:
+                args.behind = studio.stands_out(view, subject, args.near)
+                view.stand_before(args.behind)
+            album = plates.Album(args.width, revisions.name(path), size, args.behind or studio.NIGHT_SKY, args.bare)
+            if args.beside and not args.unpainted:
                 album.row(studio.study(view, subject, args, album.side(4)))
                 lines.append(wants.BESIDE.format(art=Path(args.beside).name, seen=args.seen))
             bands, notes, line = studio.draw(view, album, subject, motions, args)
-            if args.bare:  # paint comes off last, and is looked under first
+            if args.unpainted:  # paint comes off last, and is looked under first
                 subject.clips.reset()
                 pairs, told, plain = bare.look(view, album, subject, args, drawn)
                 if line and plain:
                     sides = line.take(plain)
-                    bands.insert(1, lambda: line.put(sides))
+                    bands.insert(1, lambda: line.put(sides, "without its paint"))
                 bands[:0] = pairs
                 notes = told + notes
             for put in bands:
@@ -444,7 +450,7 @@ def run(args, work):
             label = "the file's own camera" if args.view == "camera" else "from where you stand"
             label += " in its own light, as strong as a game shows it" if view.lit else ""
         lines.append(f"view: {args.style}, {view.scene.render.engine}, {label}, {tile.shape[1] if args.view else args.width} px wide")
-        if args.bare:  # right above the picture's name, where everybody reads
+        if args.unpainted:  # right above the picture's name, where everybody reads
             lines.append(wants.EYES)
     return "\n".join(lines) + "\n"
 
