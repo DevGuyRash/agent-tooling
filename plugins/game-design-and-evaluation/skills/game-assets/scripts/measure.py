@@ -614,8 +614,8 @@ def regions(parts, faint=False):
     bones = {bone.name for ob in bpy.data.objects if ob.type == "ARMATURE" for bone in ob.data.bones}
     for i, part in enumerate(parts):
         yield part.name, "parts", i, np.unique(part.corners)
-        for j, material in enumerate(part.materials):
-            faces = part.corners[part.paint == j]
+        for material, mine in by_material(part.materials, part.paint):
+            faces = part.corners[mine]
             if material and faces.size and called(material) != part.name:
                 yield called(material), "materials", i, np.unique(faces)
         obj = part.owner
