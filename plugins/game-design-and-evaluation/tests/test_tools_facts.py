@@ -457,6 +457,21 @@ class Beside(unittest.TestCase):
             self.assertAlmostEqual(left, 826 * 50 / 320, delta=8)
             self.assertLess(both - left, 8)
 
+    def test_a_table_that_is_lit_from_one_side_and_a_glint_are_no_part_of_the_thing(self):
+        table = [(x, 0, 1, 160, (round(245 - 50 * (x / 199)**2),) * 3) for x in range(200)]
+        card, glint, hole = (70, 50, 80, 70, (180, 35, 30)), (90, 70, 2, 2, (238, 238, 238)), (105, 80, 12, 12, (233, 233, 233))
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["views"] = dict(front=dict(measured["views"]["front"], crop=[0, 0, 200, 160]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        most = []
+        for more in (), (hole,):
+            (self.work / "card.png").write_bytes(png(200, 160, (255, 255, 255), *table, card, glint, *more))
+            told = self.see("second.obj")
+            self.assertIn("plain rim", told)
+            most.append(float(re.search(r"p95 ([0-9.]+)", told)[1]))
+        self.assertLess(most[0], .6)
+        self.assertGreater(most[1], 20)
+
     def test_a_look_says_the_same_whatever_else_is_asked_for_and_references_stay(self):
         # A panel nobody can see, which clay would show, and a small block before it.
         (self.work / "glass.py").write_text("""import bpy

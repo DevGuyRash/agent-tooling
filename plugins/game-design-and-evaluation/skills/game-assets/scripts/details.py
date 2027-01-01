@@ -31,7 +31,7 @@ def places(seen, specs, report, subject):
     """Resolve once, with the first version open. All rectangles are local to a sight view."""
     if not specs:
         for name, v in seen.items():
-            yield name, "Whole", (0, 0, v.width, v.height), None, None
+            yield name, held.WHOLE, (0, 0, v.width, v.height), None, None
     for spec in specs:
         fields = spec.split(",")
         name = fields[0]
@@ -163,7 +163,7 @@ class Detail:
             edge[1:-1, 1:-1] = False
             plain = art[..., :3].copy()
             plain[clear] = np.median(plain[edge & ~clear], 0) if (edge & ~clear).any() else 1
-            background = picture.paper(plain, gaps=True)
+            background = picture.ground(plain)
             mask, method = ~background, "plain rim estimate" if background.any() else "no plain background"
         crop = np.s_[y : y + h, x : x + w]
         tile = art[crop].copy()

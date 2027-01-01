@@ -11,6 +11,7 @@ from looks.survey.model import TONES
 from paper import Page, paint
 import picture
 
+WHOLE = "Whole"  # the place that a picture has when nobody asks for one
 LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles"}
 
 
@@ -151,10 +152,14 @@ def draw(details, labels, path, folder, args):
     groups = {}
     for one in details:
         groups.setdefault(one.place, []).append(one)
-    title, size = fitted(called(next(iter(groups))) if len(groups) == 1 else "Beside the picture", "serif", 150, INNER)
+    title = called(next(iter(groups)))
+    if len(groups) > 1 or title == WHOLE:  # which says nothing by itself
+        title = labels[0] if len(labels) == 1 else "Beside the picture"
+    title, size = fitted(title, "serif", 150, INNER)
     page.words(title, EDGE - size * 0.04, 196, "name", size=size)
     seen = len({one.name for one in details})
-    says, small = fitted(f"{listed(labels)}, held against {'the picture, from the same camera' if seen == 1 else f'{seen} pictures, each from its own camera'}.", "text", 30, INNER)
+    who = "Held" if title == listed(labels) else f"{listed(labels)}, held"
+    says, small = fitted(f"{who} against {'the picture, from the same camera' if seen == 1 else f'{seen} pictures, each from its own camera'}.", "text", 30, INNER)
     page.words(says, EDGE + 2, 270, "body", "soft", small)
     sheet = Sheet(page)
     sheet.y = 360

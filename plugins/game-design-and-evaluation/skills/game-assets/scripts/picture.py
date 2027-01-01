@@ -278,6 +278,37 @@ def paper(rgb, gaps=False, near=0.07):
     return like & (found.repeat(step, 0).repeat(step, 1)[: like.shape[0], : like.shape[1]] | gaps)
 
 
+def ground(rgb, near=0.07):
+    """The paper of a photograph, gaps in its subject included. Light falls off across a table, so what's compared is how far each place is from the light that the rest of the
+    ground suggests there. A glint on the subject that happens to be as bright as the table is no gap."""
+    found = paper(rgb, gaps=True, near=near)
+    if not found.any():
+        return found
+    tall, wide = found.shape
+    step = max(1, max(tall, wide) // 200)
+    y, x = np.mgrid[0:tall:step, 0:wide:step]
+    small = rgb[::step, ::step]
+
+    def terms(y, x):
+        y, x = y / tall * 2 - 1, x / wide * 2 - 1
+        return np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], -1).astype(np.float32)
+
+    some, known = terms(y, x), found[::step, ::step]
+    for _ in range(6):  # each time the fit reaches a little further into what's lit differently
+        if known.sum() < 50:
+            return found
+        fit = np.linalg.lstsq(some[known], small[known], rcond=None)[0]
+        low, high = np.percentile(small[known], [1, 99], axis=0)
+        known = np.abs(small - (some @ fit).clip(low, high)).max(2) < near
+    light = (terms(*np.mgrid[0:tall, 0:wide]) @ fit).clip(low, high)
+    lit = paper(rgb - light + 0.5, near=near)
+    if not lit.any():
+        return found
+    holes = (np.abs(rgb - light).max(2) < near) & ~lit
+    fine = max(1, round(max(tall, wide) / 700))
+    return lit | spread(~spread(~holes, fine), 3 * fine, holes)
+
+
 def box(mask, margin=0.0):
     """The part of a picture with anything in it, as left, top, right and bottom, and all of it when that's nothing."""
     h, w = mask.shape
