@@ -1263,8 +1263,7 @@ def undercoat(parts, side=4):
         mesh.uv_layers.active.uv.foreach_get("vector", layout)
         areas *= abs(part.owner.matrix_world.determinant()) ** (2 / 3)
         middles = layout.reshape(-1, 2)[loops].reshape(-1, 3, 2).mean(1) % 1
-        for slot, material in enumerate(part.materials):
-            mine = slots == slot
+        for material, mine in by_material(part.materials, slots):
             total += areas[mine].sum()
             tree = material.node_tree if material else None
             coat = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if tree else None
