@@ -47,7 +47,9 @@ def way():
 def shining():
     """A light that fades out and covers nothing, seen on black, and a bright see-through thing that doesn't shine, with and without a black light beside it. All in a file with a picture that's named like Blender's own."""
     found = {}
-    for engine in "CYCLES", "BLENDER_EEVEE":
+    for engine in "cpu", "eevee":
+        if engine != "cpu" and studio.auto_engine(Path(bpy.app.tempdir)) != engine:
+            continue  # nothing here can draw the way games do
         taken = {}
         for light, glass in (True, False), (None, True), (False, True):
             models.fresh()
@@ -79,9 +81,11 @@ def shining():
             sun.data.energy = 20 if glass else 0
             scene.collection.objects.link(sun)
             scene.collection.objects.link(eye)
-            scene.camera, scene.render.engine, scene.render.film_transparent = eye, engine, True
+            if engine != "cpu":
+                studio.graphics(scene, 64)
+            scene.camera, scene.render.film_transparent = eye, True
             scene.render.resolution_x, scene.render.resolution_y, scene.render.dither_intensity = 200, 100, 0
-            scene.cycles.samples, scene.cycles.use_denoising, scene.eevee.taa_render_samples = 64, False, 64
+            scene.cycles.samples, scene.cycles.use_denoising = 64, False
             scene.view_settings.view_transform = "Standard"
             scene.render.image_settings.file_format, scene.render.image_settings.color_mode = "PNG", "RGBA"
             with tempfile.TemporaryDirectory() as folder:

@@ -11,6 +11,7 @@ import picture
 
 LIT = {"EMISSION": ("Color", "Strength"), "BSDF_PRINCIPLED": ("Emission Color", "Emission Strength"), "PRINCIPLED_VOLUME": (), "VOLUME_COEFFICIENTS": ()}  # what has to be more than nothing for each to glow
 
+SMEAR = 0.25  # of how bright it is beside it. Up to 0.12 was seen
 
 def _given(socket):
     """Whether something may come out of it."""
@@ -42,6 +43,21 @@ def blend(materials):
             material.surface_render_method = "BLENDED"
 
 
+def _around(most, near=2):
+    """For each dot the most there is in those around it."""
+    for axis in 0, 1:
+        wide = np.pad(most, [(near, near) if axis == one else (0, 0) for one in (0, 1)], mode="edge")
+        most = np.max([wide.take(range(at, at + most.shape[axis]), axis) for at in range(2 * near + 1)], 0)
+    return most
+
+
+def _own(bright, cover, smeared):
+    """The light that a dot has from what covers it. The edge of something that shines is as bright as the rest of it, and taking the noise out of a picture smears some of that
+    over the edge, to where nothing is covered."""
+    beside = _around(np.where(cover > 0.98, bright, 1).clip(1))
+    return beside * (np.maximum(cover, SMEAR * _around(cover)) if smeared else cover)
+
+
 def keep(path):
     """After a picture with a see-through ground. Where it holds more light than it covers, it covers as much as it's bright. Laid on black, it's then what was there to be seen,
     and no ground takes the light away."""
@@ -63,7 +79,8 @@ def keep(path):
             light.pixels.foreach_get(dots)
             dots = dots.reshape(light.size[1], light.size[0], 4)
             bright, cover = dots[..., :3].max(2), dots[..., 3].copy()
-            share = np.clip((bright - cover) / np.maximum(3 * cover, 1e-4), 0, 1)[::-1, :, None]  # by and by, or a light that fades would end at a line
+            own = _own(bright, cover, scene.render.engine == "CYCLES" and scene.cycles.use_denoising)
+            share = np.clip((bright - own) / np.maximum(3 * own, 1e-4), 0, 1)[::-1, :, None]  # by and by, or a light that fades would end at a line
             if not share.any():
                 return
             dots[..., 3] = 1
