@@ -438,8 +438,8 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
         def cuts(sheet, one, some):
             if len(rows) > 1:
                 heading, size = fitted(between(one), "serif", 54, INNER)
-                page.words(heading, EDGE, sheet.y + 20, "title", size=size)
-                sheet.y += 66
+                page.words(heading, EDGE, sheet.y + 50, "title", size=size)
+                sheet.y += 96
             sheet.row(some, half)
             if one and any(place.far for place in some):
                 sheet.y += 62
