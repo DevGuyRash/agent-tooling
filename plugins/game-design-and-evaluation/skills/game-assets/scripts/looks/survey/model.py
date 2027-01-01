@@ -13,7 +13,6 @@ from ..drawing import bench
 from ..drawing import dots as d
 
 TONES = (0, "#4d6070"), (0.35, "#93a5b0"), (0.7, "#d3dcdf"), (0.92, "#f3f6f6"), (1, "#fdfefe")
-SAMPLES = 40
 SHARP = 0.6  # an edge that turns by more than that, in radians, stays one
 
 
@@ -71,7 +70,7 @@ class Plaster(Room):
         back = Vector(axes[2])
         self.cam.matrix_world = Matrix.Translation(Vector((middle - self.home) * self.scale) + back * 3) @ Matrix([Vector(a) for a in axes]).transposed().to_4x4()
         self.sun.rotation_euler = (Vector(axes[0]) * -0.75 + Vector(axes[1]) * 0.8 + back * 0.7).to_track_quat("Z", "Y").to_euler()
-        self.draw(path, across, down, SAMPLES, look_="Standard")
+        self.draw(path, *self.counted((across, down)), look_="Standard")
         return path
 
     def cut(self, path, axes, window, height, finer):

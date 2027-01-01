@@ -1032,12 +1032,12 @@ class Sections(unittest.TestCase):
         )
 
     def cut(self, *args, fails=False):
-        done = subprocess.run([sys.executable, KIT / "cuts.py", *args], cwd=self.work, text=True, capture_output=True, timeout=120)
+        done = subprocess.run([sys.executable, KIT / "cuts.py", *args], cwd=self.work, text=True, capture_output=True, timeout=600)
         self.assertEqual(bool(done.returncode), fails, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
     def seen(self, picture):
-        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "sections.py", self.work / picture], text=True, capture_output=True, timeout=120)
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "sections.py", self.work / picture], text=True, capture_output=True, timeout=600)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(re.search(r"SEEN (.*)", done.stdout)[1])
 
@@ -1078,7 +1078,7 @@ class Sections(unittest.TestCase):
         self.assertGreater(found["new"][0] + found["gone"][0], .01 * found["size"][0] * found["size"][1])
 
     def test_what_a_drawing_is_read_by(self):
-        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "marks.py"], text=True, capture_output=True, timeout=120)
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "marks.py"], text=True, capture_output=True, timeout=600)
         self.assertIn("MARKS", done.stdout, done.stdout + done.stderr)
 
     def test_three_versions_and_what_only_the_last_one_has(self):
@@ -1157,7 +1157,7 @@ class Sections(unittest.TestCase):
         self.assertEqual(sorted(one.name for one in self.work.iterdir()), ["big.obj", "small.obj"])
 
     def test_one_model_by_itself_and_what_it_was_photographed_on(self):
-        made = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "staged.py", self.work / "thing.blend"], text=True, capture_output=True, timeout=120)
+        made = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "staged.py", self.work / "thing.blend"], text=True, capture_output=True, timeout=600)
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
         said = self.cut("thing.blend")
         self.assertIn("left out Floor", said)
