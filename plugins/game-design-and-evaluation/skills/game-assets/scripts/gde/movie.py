@@ -1,4 +1,5 @@
 """Film a scene, frame by frame, and turn it into pixel art if asked."""
+from itertools import chain, islice
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import bpy
 import numpy as np
 
 import studio
+from rigs import stills
 from rigs.taking import take, video
 from . import door, look
 from .coat import _lab, _linear
@@ -166,12 +168,34 @@ def film(work, ask):
 
     notes = set()
 
+    def aim(i):
+        az, el = look.VIEWS["front-left"]
+        look.camera((az + 360 * i / len(frames), el), mid, r, aspect=w / h, fill=.95)
+
+    sample = sorted({int(i) for i in np.linspace(0, len(frames) - 1, min(len(frames), 8))}) if ask["pixels"] or ask["kind"] == ".gif" else []
+    taken = {}
+    together = ask["turn"] and len(frames) > 1 and stills.fixed()
+    if together:
+        strips = s.sequence_editor and s.sequence_editor.strips
+        together = not (strips or getattr(s, "compositing_node_group", None) or getattr(s, "node_tree", None))
+        order = chain(sample, (i for i in range(len(frames)) if i not in sample))
+        many = max(1, (256 << 20) // (w * h * k * k * 4))  # bound extra pictures on disk by their uncompressed size
+
     def shoot(i):
+        nonlocal together
+        if together and not taken:
+            indices = list(islice(order, many))
+            paths = [Path(work, f"turn-{j}.png") for j in indices]
+            together = stills.series(paths, lambda k: aim(indices[k]))
+            if together:
+                taken.update(zip(indices, paths))
+        if taken:
+            taken.pop(i).replace(part)
+            return look.load(part)
         f = float(frames[i])
         s.frame_set(int(math.floor(f)), subframe=f % 1)
         if ask["turn"]:
-            az, el = look.VIEWS["front-left"]
-            look.camera((az + 360 * i / len(frames), el), mid, r, aspect=w / h, fill=.95)
+            aim(i)
         s.render.filepath = str(part)
         part.unlink(missing_ok=True)
         if i == 0 and s.render.engine == "CYCLES" and s.cycles.device == "CPU":
@@ -186,7 +210,7 @@ def film(work, ask):
     samples_on_disk = {}
     if ask["pixels"] or ask["kind"] == ".gif":
         some = []
-        for i in sorted({int(i) for i in np.linspace(0, len(frames) - 1, min(len(frames), 8))}):
+        for i in sample:
             some.append(shoot(i)[::2, ::2].copy())
             samples_on_disk[i] = part.replace(Path(work, f"sample-{i}.png"))
         palette = _palette(some, ask["colours"] if ask["pixels"] else 255)

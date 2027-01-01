@@ -129,14 +129,15 @@ def take(work=None, sure=True, few=None, *, seen=None):
     return _all_there(work, path)
 
 
-def _all_there(work, path):
+def _all_there(work, path, check=None):
     """Take a picture again until another take shows the same, or a small second look does. Eevee loads the whole model onto the card anew for every picture,
     so each fails by itself, and what is missing from one of them is there in the next. Only what is missing from all of them alike goes unnoticed. Something
     that mirrors a lot looks a little different when it's small, and then it takes a second take to be sure."""
     takes = [_blocks(path)]
     while True:
-        if any(_same(takes[-1], other) for other in takes[:-1]) or _same(takes[-1], _again_small()):
+        if any(_same(takes[-1], other) for other in takes[:-1]) or _same(takes[-1], check if check is not None else _again_small()):
             return "" if _same(takes[-1], takes[0]) else "part of the model was missing in the first picture, as it happens when a graphics card is full, so it was taken again"
+        check = None
         if len(takes) == 4:
             raise RuntimeError(f"the picture did not come out: each time something else is missing in it, as it happens when a graphics card is full. {ROOM}")
         if trouble := _tried_anew(work):

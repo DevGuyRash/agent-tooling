@@ -166,7 +166,9 @@ def look(view, album, subject, args, drawn):
     tall = float(subject.high[2] - subject.low[2])
     if drawn.sides and tall > 0.02 * subject.size:
         sheet = Sheet(drawn.sides, tall)
-        first, same = turned(sheet, {turn: view.shoot(middle, radius, turn, 0, size)[..., 3] > 0.5 for turn in (0, 90, 180, 270)}, places, middle, radius)
+        turns = (0, 90, 180, 270)
+        tiles = view.series([(middle, radius, turn, 0, size) for turn in turns])
+        first, same = turned(sheet, {turn: tile[..., 3] > 0.5 for turn, tile in zip(turns, tiles)}, places, middle, radius)
         radius = max(radius, sheet.reach())
         if not args.sides and min(same[:2]) < 0.5:
             notes.append(wants.OTHER.format(sheet=Path(drawn.path).name, front=same[0], side=same[1], file=wants.typed(drawn.path)))
@@ -223,14 +225,16 @@ def look(view, album, subject, args, drawn):
         pairs.append(pair(whole(40, 5), "Between front and left"))
         told.append("between front and left")
     bare = studio.Studio(view.scratch, subject.size, type(args)(**{**vars(args), "style": "clay", "view": None}), view.notes)
+    bare.fixed = view.fixed  # the person added for scale has modifiers of its own
     if sheet and not args.near:
         same, gaps = [], []
         facing = {turn: next(name for name, at in studio.TURNS if at == (turn + first) % 360) for _, turn in VIEWS}
         if first:
             notes.append(wants.FACES.format(side=facing[0]))
+        tiles = bare.series([(*whole(turn), size) for _, turn in VIEWS])
         for i, (name, turn) in enumerate(VIEWS):
             across, up = places(middle, radius, turn)
-            tile = bare.shoot(*whole(turn), size)
+            tile = tiles[i]
             solid = tile[..., 3] > 0.5
             share = sheet.line_up(i, solid, across, up)
             ink = sheet.ink(i, across, up)
