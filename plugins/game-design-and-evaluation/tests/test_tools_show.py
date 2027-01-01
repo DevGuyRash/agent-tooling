@@ -400,6 +400,12 @@ class Show(unittest.TestCase):
         self.show("Crate.glb", "-o", "feet.html", "--parts", "numbers", "--units", "imperial", *QUICK)
         self.assertIn("4 ft 11 in", self.words("feet.html"))
 
+    def test_explaining_a_wall_lists_the_first_forty_picture_names(self):
+        told = self.show(*(["Box=Crate.glb"] * 43), "--parts", "wall", "--view", "front", "--look", "white", "--explain", "--jobs", "1")
+        names = ["wall-front-box", *(f"wall-front-box-{i}" for i in range(2, 41))]
+        self.assertIn("pictures: " + ", ".join(names) + " and 3 more.", told)
+        self.assertIn("--dots wall-front-box=4096", told)
+
     def test_a_folder_of_any_size_goes_on_a_wall(self):
         yard = self.work / "yard"
         yard.mkdir()
