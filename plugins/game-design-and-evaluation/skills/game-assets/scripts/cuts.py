@@ -28,6 +28,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import asking
 import look
+import revisions
 import run
 import signing
 from typed import Reader
@@ -50,7 +51,7 @@ def plane(text):
 
 def parse(argv):
     p = Reader(description=__doc__, allow_abbrev=False)
-    p.add_argument("files", nargs="+", metavar="[NAME=]FILE", help=look.FORMATS)
+    p.add_argument("files", nargs="+", type=revisions.model, metavar="[NAME=]FILE", help=look.FORMATS)
     p.add_argument("--plane", type=plane, help="x, y, z or a normal, optionally =signed distance in mm from world zero")
     p.add_argument("--mark", nargs=3, type=float, metavar=("X", "Y", "Z"), help="cut through this point in mm and centre the ruler there")
     p.add_argument("--part", help="frame this part of the last file, keeping the surroundings")
@@ -97,14 +98,14 @@ def parse(argv):
     if len(args.files) > MOST:
         p.error("one to six versions fit on a sheet")
     for entry in args.files:
-        name, _, file = entry.rpartition("=") if not Path(entry).is_file() else ("", "", entry)
+        name, file = revisions.apart(entry)
         path = Path(file).absolute()
         if path.suffix.lower() not in look.FORMATS.split() or not path.is_file():
             p.error(f"{file}: give an existing model ({look.FORMATS})")
         args.models.append(dict(file=str(path), name=name))
     asking.told_apart(args.models)
     args.models = [(one["name"] or asking.said(one["file"]), Path(one["file"])) for one in args.models]
-    args.output = args.output or path.with_suffix(".cuts.png")
+    args.output = args.output or revisions.beside(path).with_suffix(".cuts.png")
     if args.output.suffix.lower() != ".png":
         p.error("give a .png output")
     return args

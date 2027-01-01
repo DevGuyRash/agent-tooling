@@ -12,6 +12,7 @@ import tempfile
 import zlib
 
 from belongings import near, way
+import revisions
 
 MAKER = "show.py"
 DRAWN = b"tEXtSoftware\0game-assets"  # what a picture of the other commands ends with
@@ -20,7 +21,7 @@ DRAWN = b"tEXtSoftware\0game-assets"  # what a picture of the other commands end
 def mark(files, out, *more, sheet=1):
     """What's written into something that goes there: who made it, which models it shows, and which piece of it this is. Models go by where they lie from there. So those of two projects are told
     apart even where they're called the same, and a folder can move with all that's in it. more: what else sets it apart."""
-    names = "\n".join([*(way(file, Path(out).parent) for file in files), *more])
+    names = "\n".join([*(way(revisions.shown(file), Path(out).parent) for file in files), *more])
     return f"{MAKER} {hashlib.sha256(names.encode()).hexdigest()[:16]} {sheet}"
 
 

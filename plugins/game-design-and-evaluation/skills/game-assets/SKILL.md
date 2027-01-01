@@ -1,7 +1,7 @@
 ---
 name: game-assets
 description: Commands that show, inspect, measure, compare, move, film and lighten 3D files with Blender, and the research on what helps agents make things in 3D and what doesn't. Use to see and check a model while you make or change it, to show or compare 3D files, to animate one or turn it into a light file for a game, or to look up what has been tried. Not for flat art, game rules or code with nothing to model in it.
-compatibility: The commands need Blender 4.5 or newer and Python 3.9 or newer.
+compatibility: The commands need Blender 4.5 or newer and Python 3.9 or newer. Only to build a program as it was at a commit they need Git too.
 ---
 
 # Game Assets
@@ -10,7 +10,7 @@ Commands for anything in 3D, and the research behind them. How you make a thing 
 
 ## The commands
 
-They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Wherever a command takes a model, a named `.py` script can build it in an empty Blender scene instead. Only run scripts and imports you trust, even with `--check`. `--help` says all that each can do, and `run.py` says it when you give it nothing.
+They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file. Wherever a command takes a model, a named `.py` script can build it in an empty Blender scene instead, and `chair.py@HEAD~1` builds it as it was at that commit. Only run scripts and imports you trust, even with `--check`. `--help` says all that each can do, and `run.py` says it when you give it nothing.
 
     python3 scripts/run.py build.py                                    a script of your own inside Blender, without its chatter
     python3 scripts/look.py thing.blend                                the whole from every side, and faults that a picture hides

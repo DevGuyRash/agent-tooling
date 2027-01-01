@@ -25,6 +25,7 @@ sys.path[0] = str(Path(__file__).resolve().parents[1])  # the folder this one li
 
 import own  # noqa: E402
 from photo.work import Trouble, Works  # noqa: E402
+import revisions  # noqa: E402
 import run  # noqa: E402
 from typed import Reader  # noqa: E402
 import worlds  # noqa: E402
@@ -38,7 +39,7 @@ def pair(text):
 def parse(argv):
     p = Reader(prog="worlds", description=__doc__)
     p.add_argument("place", nargs="?", help="its name")
-    p.add_argument("model", nargs="*", help="a 3D file to stand in it. More of them go to a place that does something with them, which those say who have it")
+    p.add_argument("model", nargs="*", type=revisions.model, help="a 3D file to stand in it. More of them go to a place that does something with them, which those say who have it")
     p.add_argument("--find", metavar="WORDS", help="look for places by what they show, as 'hard light', 'snow' or 'how glass looks'")
     p.add_argument("-o", "--out", metavar="FILE", help="a .png or a .blend")
     p.add_argument("--at", type=float, metavar="SECOND", help="the moment of the loop to show in a picture, its best one unless you say")

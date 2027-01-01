@@ -43,6 +43,7 @@ import own  # noqa: E402
 import packs  # noqa: E402
 from photo import upright  # noqa: E402
 from photo.work import QUALITIES, Trouble  # noqa: E402
+import revisions  # noqa: E402
 from rigs import SIDES  # noqa: E402
 import singles  # noqa: E402
 import typed  # noqa: E402
@@ -126,7 +127,7 @@ class Help(argparse.Action):
 
 def parser():
     p = typed.Reader(prog=own.COMMAND, usage="%(prog)s FILE [FILE ...] [options]", description=ours(MORE), add_help=False)
-    p.add_argument("files", nargs="*", metavar="FILE", help="models, as FILE or NAME=FILE, a folder of them, a .show folder kept from before, or a .json that says the same as these options")
+    p.add_argument("files", nargs="*", type=revisions.model, metavar="FILE", help="models, as FILE or NAME=FILE, a folder of them, a .show folder kept from before, or a .json that says the same as these options")
     p.add_argument("-o", "--out", nargs="+", metavar="PAGE", help="where it goes: .png for a picture, .html for a browser, .mp4 for a film, or several of them. NAME.png unless you say")
     p.add_argument("-h", "--help", nargs="?", const="", action=Help, metavar="OPTION", help="how to begin, what one option is for, or all of this with --help all")
     said = p.add_argument_group("what's said about them")

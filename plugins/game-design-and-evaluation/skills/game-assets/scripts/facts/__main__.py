@@ -32,16 +32,17 @@ from facts import ask, limits  # noqa: E402
 import look  # noqa: E402
 import own  # noqa: E402
 import record  # noqa: E402
+import revisions  # noqa: E402
 from typed import Reader  # noqa: E402
 
 
 def parse(argv):
     p = Reader(prog="facts", description=__doc__, allow_abbrev=False)
-    p.add_argument("files", nargs="*", metavar="FILE")
+    p.add_argument("files", nargs="*", type=revisions.model, metavar="FILE")
     p.add_argument("--pick", nargs="+", default=[], metavar="NAME", help=f"facts by name, stage, phase or pattern, or all. The stages are {', '.join(facts.STAGES)}")
     p.add_argument("--for", dest="roles", nargs="+", default=[], choices=limits.ROLES, help="what it's for, one for all or one for each, or else judged by its size and its bones")
     p.add_argument("--on", dest="target", choices=limits.TARGETS, default="pc", help="the machine it has to run on, a PC or console unless you say")
-    p.add_argument("--against", metavar="MODEL", help="a model to hold each of them against, such as its original or an earlier version")
+    p.add_argument("--against", type=revisions.model, metavar="MODEL", help="a model to hold each of them against, such as its original or an earlier version")
     p.add_argument("--design", metavar="PICTURE", help="the picture they are made from")
     p.add_argument("--measured", metavar="JSON", help="what sight.py measured in that picture")
     p.add_argument("--timed", metavar="LIST", help="how long each picture took while the game ran, in thousandths of a second, one to a line")
@@ -153,6 +154,8 @@ def log(files, words):
             more["seconds" if key == "minutes" else key] = float(value) * (60 if key == "minutes" else 1) if key != "tokens" else int(float(value))
         else:
             more[key] = value.lower() not in ("no", "false", "0") if key == "failed" else value
+    if then := next(filter(revisions.moment, files), None):
+        raise ValueError(f"{revisions.name(then)} is over and done with, so there's nothing to note about it. Name the program as it is now")
     for file in files:
         if not record.note(file, stage, **more):
             raise OSError(f"can't write {ask.shorter(str(record.place_of(file) or record.beside(file)))}")

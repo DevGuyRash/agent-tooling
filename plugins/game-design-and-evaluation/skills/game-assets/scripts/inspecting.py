@@ -18,6 +18,7 @@ from belongings import left_out, unchanged, way
 import laying
 from making import Making, shorter, weight
 from photo.work import Trouble, Works, written
+import revisions
 import signing
 
 LIGHT = "inspection"  # the set-up of the rigs that says where the camera is at each moment, and why
@@ -85,7 +86,7 @@ def look_over(home, made, args, was):
 
 def beside(models, marked):
     """The folder it goes to unless somebody names one. What was made of other models there stays."""
-    first = Path(models[-1].file).with_name("-and-".join(Path(model.file).stem for model in models) + "-inspected")
+    first = revisions.beside(models[-1].file).with_name("-and-".join(revisions.beside(model.file).stem for model in models) + "-inspected")
     home, k = first, 2
     while signing.read(home / TOLD) and signing.taken(home / TOLD, marked(home / TOLD)):
         home, k = first.with_name(f"{first.name}-{k}"), k + 1

@@ -51,13 +51,14 @@ import sys
 sys.dont_write_bytecode = True
 import look
 import record
+import revisions
 import run
 from typed import Reader
 
 
 def main():
     p = Reader(description=__doc__)
-    p.add_argument("model", type=Path)
+    p.add_argument("model", type=lambda word: Path(revisions.model(word)))
     p.add_argument("moves", nargs="?", type=Path)
     p.add_argument("-o", "--out", type=Path, help="new .blend or .glb")
     p.add_argument("--walk", type=float, metavar="SPEED")
@@ -71,7 +72,7 @@ def main():
         if f and not f.is_file():
             p.error(f"{f} is not a file")
     src = a.model.absolute()
-    out = a.out or src.with_name(src.stem + "-motion.blend")
+    out = a.out or revisions.beside(src).with_name(revisions.beside(src).stem + "-motion.blend")
     if out.suffix.lower() not in (".blend", ".glb"):
         p.error("the output ends in .blend or .glb")
     try:

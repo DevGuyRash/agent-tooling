@@ -26,6 +26,7 @@ from mathutils.bvhtree import BVHTree
 from belongings import drawn_on, mark, near
 from facts import limits, raw
 import measure
+import revisions
 import scene
 import wants
 from look import unharmed
@@ -1920,8 +1921,8 @@ def _as_played(owners):
 def _made_from(folder, asked):
     """What a copy in this folder comes from, for telling later whether it's still true: the model, every file that holds some of it, each with its fingerprint, and what was asked for.
     They're named from the folder, so that all of it can move together and nobody's own folders are named."""
-    files = {near(p, folder): mark(p) for p, opens in {door.opened: True, **drawn_on(door.opened)}.items() if opens}
-    return dict(model=near(door.opened, folder), files={p: known for p, known in files.items() if known}, asked=sorted(k for k, v in asked.items() if v))
+    files = {near(revisions.shown(p), folder): mark(p) for p, opens in {door.opened: True, **drawn_on(door.opened)}.items() if opens}
+    return dict(model=near(revisions.shown(door.opened), folder), files={p: known for p, known in files.items() if known}, asked=sorted(k for k, v in asked.items() if v))
 
 
 def _credits(by, licence):

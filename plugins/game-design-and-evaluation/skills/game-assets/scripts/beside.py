@@ -32,6 +32,7 @@ import asking
 import look
 import signing
 import record
+import revisions
 from typed import Reader
 
 
@@ -45,7 +46,7 @@ LARGE = 1024  # large enough to judge a detail by
 def main():
     parser = Reader(description=__doc__, allow_abbrev=False)
     parser.add_argument("measured", metavar="MEASURED.json")
-    parser.add_argument("files", nargs="+", metavar="[NAME=]MODEL")
+    parser.add_argument("files", nargs="+", type=revisions.model, metavar="[NAME=]MODEL")
     parser.add_argument("--near", action="append", default=[], metavar="PLACE", help="sight point or first model's part, or X,Y,Z. Append ,RADIUS in metres")
     parser.add_argument("--box", action="append", default=[], metavar="VIEW,X,Y,W,H[,ZOOM]", help="pixels from the view's top left. Zoom is a multiplier")
     parser.add_argument("--places", metavar="FILE", help="one PLACE or box per line, as above, without flags")

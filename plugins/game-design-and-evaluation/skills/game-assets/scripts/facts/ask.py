@@ -7,6 +7,7 @@ import tempfile
 from typing import NamedTuple
 
 from belongings import near
+import revisions
 from .fact import FACTS, Known
 
 
@@ -55,9 +56,10 @@ def measure(files, asked=(), roles=(), target="pc", imperial=False, against=None
             stopped = f"given up over {over}, which took longer than {within + 600:g} s"
         for i, line in zip(left, lines):
             line["known"] = {name: Known(**known) for name, known in line["known"].items()}
-            found[i] = Found(files[i], **line)
+            line["aside"] = {revisions.shown(file): names for file, names in line["aside"].items()}
+            found[i] = Found(revisions.shown(files[i]), **line)
         if stopped and len(lines) < len(left):
-            found[left[len(lines)]] = Found(files[left[len(lines)]], "", "", {}, 0.0, {}, stopped)
+            found[left[len(lines)]] = Found(revisions.shown(files[left[len(lines)]]), "", "", {}, 0.0, {}, stopped)
     return found
 
 
