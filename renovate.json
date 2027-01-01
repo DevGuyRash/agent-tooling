@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>FutureDevGuys/.github:mend"],
+  "packageRules": [
+    {
+      "description": "Preserve evaluation scenarios and golden test fixtures.",
+      "matchFileNames": ["evals/**", "crates/**/tests/golden/**"],
+      "enabled": false
+    }
+  ]
+}
