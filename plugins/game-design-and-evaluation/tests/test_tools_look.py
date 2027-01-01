@@ -63,7 +63,7 @@ class Finished(unittest.TestCase):
         told = self.look("build/Sides.glb", "-o", "build/sheet.png", "--width", "1200", code=1, facts=False)  # in a smaller one, where red meets blue it's purple
         self.assertIn("the design, some name.png (the oldest picture here", told)
         self.assertIn("as the camera in Sides.blend sees it", told)
-        # From the front and its right, which is grey, it shows red. Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
+        # From the front and its right it shows red. Bare shapes have no colour. Its camera stands on the blue side. Turned, it shows some of the red and some of the green.
         self.assertEqual(self.colours(build / "sheet.png", 6), [
             "All of it: red", "All of it, without its paint:", "The design: yellow", "As built: blue", "Turned 20° one way: blue red", "Turned 20° the other way: blue green"])
         self.assertNotIn("the design", self.look("build/Sides.glb", "--beside", "none", "-o", "build/sheet.png", code=1, facts=False))

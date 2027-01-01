@@ -206,7 +206,7 @@ def read(folder):
         taken = [dots for _, dots in tiles(folder / page["file"])]
         for row, alone, there in zip(page["rows"], taken[::2], taken[1::2]):
             r, g, b = there.transpose(2, 0, 1)
-            blue = (b > r + 0.1) & (np.abs(there - there[2, 2]).max(2) > 0.04)  # the backdrop can be a little blue too
+            blue = b > r + 0.15  # no backdrop is that blue
             gold = (r > 0.95) & (g > 0.45) & (b < 0.4)
             grey = (np.ptp(there, axis=2) < 0.06) & (g > 0.36)
             bounds = {}
