@@ -516,6 +516,7 @@ def thin(todo):
     settle(last)
 
 
+SMALL = 24                                              # a box has nothing to give, and nothing is to become less than one
 STEPS = (.6, .4, .27, .18, .12, .08, .05, .032, .02, .012)
 
 
@@ -663,8 +664,7 @@ def fewest(obs, uses, budget, pixel, weight):
         if not old.users:
             spent.append(old)
     loose = budget >= 100000
-    least = 24                                          # a box has nothing to give
-    shape = [_shape(world(o, o.data), _tris(o)) if tris(o) > least else None for o in obs]      # what each was
+    shape = [_shape(world(o, o.data), _tris(o)) if tris(o) > SMALL else None for o in obs]      # what each was
     flat = [o for o in obs if tris(o) < 200000 and tris(o) > 12 and not shapes.read(o.data)]      # what's flat now may bulge in one of its shapes
     for o in flat:
         m = o.modifiers.new("flat bits", "DECIMATE")    # merge what is already flat, which costs nothing to the eye
@@ -1732,12 +1732,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             c.data = done[o.data.name] = o.data.copy()
             if c.data.shape_keys:
                 c.shape_key_clear()
-            if count(c) > 24:
+            if count(c) > SMALL:
                 thinned.append((c, o, [m for m in c.modifiers if m.show_viewport]))
                 for m in thinned[-1][2]:
                     m.show_viewport = False
                 _bend(c, _posed(c, bends))
-                _fewer(c, k)
+                _fewer(c, max(k, SMALL / count(c)))
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
         new = [bpy.data.meshes.new_from_object(c.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for c, _, _ in thinned]
@@ -2281,9 +2281,9 @@ def _shipped(path):
             o.hide_render = h
 
 
-def _proof(obs, views, fit, mode="color"):
+def _proof(obs, views, fit, mode="color", size=None):
     """Pictures for the page that holds the two against each other. fit: the points that fill them, so that both are framed alike."""
-    return look.tiles(obs, list(views), mode=mode, size=shipped.large(), samples=48 if mode == "color" else 12, clear=True, fit=fit)
+    return look.tiles(obs, list(views), mode=mode, size=size or shipped.large(), samples=48 if mode == "color" else 12, clear=True, fit=fit)
 
 
 def _check(folder, report, views, before, fit, sheet, newly):
@@ -2294,7 +2294,7 @@ def _check(folder, report, views, before, fit, sheet, newly):
     lighter = []
     for path in others:
         with _shipped(path) as meshes:
-            lighter.append([_proof(meshes, views[:1], fit, mode)[0] for mode in ("color", "wires")])
+            lighter.append([_proof(meshes, views[:1], fit, mode, shipped.middling())[0] for mode in ("color", "wires")])
     diff, worst = shipped.apart(before, after)
     spot = shipped.apart(shipped.outlines(before), shipped.outlines(after))[1] if newly else worst
 

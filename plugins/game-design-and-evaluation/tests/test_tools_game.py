@@ -87,6 +87,8 @@ class Game(unittest.TestCase):
                 full, *lighter = (self.work / Path(model).stem / made["file"] for made in copy["files"])
                 for other in lighter:  # and nothing jumps when a lighter copy takes over
                     self.stand_alike(full, other)
+                for made in copy["files"][1:]:  # nor is a small thing thinned away
+                    self.assertGreaterEqual(made["triangles"], min(24, copy["game_triangles"]), made["file"])
         return said
 
     def page(self, name):
@@ -326,6 +328,9 @@ class Game(unittest.TestCase):
         self.game("Lamp.blend")
         materials = told(self.work / "Lamp" / "Lamp.glb")["materials"]
         self.assertTrue(any(any(m.get("emissiveFactor", [0])) or "emissiveTexture" in m for m in materials), materials)
+
+    def test_a_small_thing_is_still_there_from_afar(self):
+        self.game("Knob.blend")
 
     def test_imported_lamps_keep_their_intensity_and_reach(self):
         # Author the glTF values here so the test does not depend on Blender's light conversions.

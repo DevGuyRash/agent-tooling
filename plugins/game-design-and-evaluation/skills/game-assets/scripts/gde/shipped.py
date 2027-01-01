@@ -6,13 +6,18 @@ from looks.survey import LOOK
 from looks.survey.plates import GROUNDS, Album, Plate, grounds, over
 
 WIDE = 1760
-FAR = "From further away", "From far away"
+FAR = "For further away", "For far away"
 SEEN = 0.005  # a patch that differs by less looks the same to anybody
 
 
 def large():
     """How wide and tall the pictures have to be taken, in dots. The page shows two of them as large as that."""
     return Album(WIDE, "").side(2)
+
+
+def middling():
+    """The same for the lighter copies, of which three things stand in a row at most."""
+    return Album(WIDE, "").side(3)
 
 
 def apart(before, after):
@@ -52,6 +57,16 @@ def framed(dots, x, y, wide):
     return dots
 
 
+def band(taken):
+    """From where to where, as shares from the top down, anything is in pictures that are all framed alike. What lies across them doesn't need squares that are mostly empty."""
+    rows = np.flatnonzero(np.any([(dots[..., 3] > 0.02).any(1) for dots in taken], 0))
+    if not len(rows):
+        return 0, 1
+    many = len(taken[0])
+    middle, half = (rows[0] + rows[-1] + 1) / 2 / many, max((rows[-1] + 1 - rows[0]) / 2 / many + 0.04, 0.1)
+    return (0, 1) if half > 0.4 else (max(0, middle - half), min(1, middle + half))
+
+
 def halves(painted, mesh):
     """One figure, painted up to its middle and as a mesh from there on."""
     across = np.flatnonzero((painted[..., 3] > 0.5).any(0))
@@ -67,10 +82,16 @@ def page(path, report, views, before, after, meshes, worst, lighter, sheet, size
     was = report["master"]
     said = f"{less(was['triangles'], report['game_triangles'], 'triangle', 'triangles')}, drawn in {less(was['draws'], report['draws'], 'piece', 'pieces')}"
     album = Album(WIDE, f"{report['name']}, as a game file", said, ground=ground)
-    small = album.side(4)
     made = "The game file, with its new paint" if newly else "The game file"
     share, which, x, y, wide = worst
     telling = share >= SEEN
+
+    top, end = band([*before, *after])
+    shape = end - top
+    across = 4 if shape > 0.5 else 2    # flat strips can be twice as wide
+
+    def strip(dots):
+        return dots[round(top * len(dots)) : round(end * len(dots))]
 
     def plate(dots, size, says, whole, at=0):
         dots = sized(dots, size)
@@ -80,31 +101,33 @@ def page(path, report, views, before, after, meshes, worst, lighter, sheet, size
 
     def pair(at, size, first, second):
         new = framed(after[at], x, y, wide) if telling and at == which else after[at]
-        return plate(before[at], size, first, f"{views[at]}, the original", at), plate(new, size, second, f"{views[at]}, the game file", at)
+        return plate(strip(before[at]), size, first, f"{views[at]}, the original", at), plate(strip(new), size, second, f"{views[at]}, the game file", at)
 
+    small = album.side(across)
     album.row(pair(0, large(), f"The original, {views[0].lower()}", made))
     rest = range(1, len(views))
-    pairs = [pair(at, small if telling or at < len(views) - 1 or len(rest) % 2 == 0 else large(), views[at], f"{views[at]}, game file") for at in rest]     # one that's left over fills its row
+    pairs = [pair(at, small if telling or at < len(views) - 1 or len(rest) % 2 == 0 else large(), f"{views[at]}, original", f"{views[at]}, game file") for at in rest]     # one that's left over fills its row
     if telling:
-        end = len(before[which])
-        side = min(4 * wide, end)
-        left, top = (int(np.clip(at + wide / 2 - side / 2, 0, end - side)) for at in (x, y))
-        near = [dots[which][top : top + side, left : left + side] for dots in (before, after)]
+        most = len(before[which])
+        side = min(round(max(4 * wide, 2 * wide / shape)), most)
+        tall = round(side * shape)
+        left, high = (int(np.clip(at + wide / 2 - size / 2, 0, most - size)) for at, size in ((x, side), (y, tall)))
+        near = [dots[which][high : high + tall, left : left + side] for dots in (before, after)]
         whole = f"{views[which]}, where the two are least alike"
-        pairs.append((plate(near[0], small, f"{views[which]}, least alike here", f"{whole}, the original", which), plate(framed(near[1], x - left, y - top, wide), small, f"{'Outline ' if newly else ''}{share:.0%} off in the frame", f"{whole}, the game file", which)))
-    for i in range(0, len(pairs), 2):
-        album.row([one for pair in pairs[i : i + 2] for one in pair])
+        pairs.append((plate(near[0], small, f"{views[which]}, least alike here", f"{whole}, the original", which), plate(framed(near[1], x - left, y - high, wide), small, f"{'Outline ' if newly else ''}{share:.0%} off in the frame", f"{whole}, the game file", which)))
+    for i in range(0, len(pairs), across // 2):
+        album.row([one for pair in pairs[i : i + across // 2] for one in pair])
 
     full, *others = report["files"]
-    for i in range(0, len(views), 4):
-        row = range(len(views))[i : i + 4]
+    for i in range(0, len(views), across):
+        row = range(len(views))[i : i + across]
         size = album.side(max(2, len(row)))
-        album.row([plate(meshes[at], size, f"{views[at]}, {less(*[full['triangles']] * 2, 'triangle', 'triangles')}" if not at else views[at], f"{views[at]}, the mesh of the game file", at) for at in row])
+        album.row([plate(strip(meshes[at]), size, f"{views[at]}, {less(*[full['triangles']] * 2, 'triangle', 'triangles')}" if not at else views[at], f"{views[at]}, the mesh of the game file", at) for at in row])
 
-    last = [(halves(painted, mesh), f"{FAR[min(i, len(FAR) - 1)]}, {less(*[file['triangles']] * 2, 'triangle', 'triangles')}", f"{file['file']}, half painted and half as a mesh") for i, ((painted, mesh), file) in enumerate(zip(lighter, others))]
-    if sheet is not None:
-        last.append((sheet, f"Its colours, {report['texture']:,} dots wide", "The picture with its colours"))
-    for i in range(0, len(last), 4):
-        size = album.side(max(3, len(last[i : i + 4])))
-        album.row([plate(dots, size, says, whole) for dots, says, whole in last[i : i + 4]])
+    last = [(strip(halves(painted, mesh)), f"{FAR[min(i, len(FAR) - 1)]}, {less(*[file['triangles']] * 2, 'triangle', 'triangles')}", f"{file['file']}, half painted and half as a mesh") for i, ((painted, mesh), file) in enumerate(zip(lighter, others))]
+    sheets = [(sheet, f"Its colours, {report['texture']:,} dots wide", "The picture with its colours")] if sheet is not None else []
+    for row, least in ((last, 3), (sheets, 4)) if across == 2 else ((last + sheets, 3),):
+        for i in range(0, len(row), 4):
+            size = album.side(max(least, len(row[i : i + 4])))
+            album.row([plate(dots, size, says, whole) for dots, says, whole in row[i : i + 4]])
     album.save(path)
