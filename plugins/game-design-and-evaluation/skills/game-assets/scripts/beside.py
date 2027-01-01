@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing. --as edges and difference add theirs")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
     parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
-    parser.add_argument("--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
+    parser.add_argument("--ground", "--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
     parser.add_argument("--cpu", action="store_true", help="ask for the processor even with a graphics card")
     parser.add_argument("-o", "--out", default="beside.png", help="PNG sheet (default beside.png)")
     args = parser.parse_args()

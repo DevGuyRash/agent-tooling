@@ -14,6 +14,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 import belongings
+import measure
 import scene
 import wants
 from . import look
@@ -388,11 +389,15 @@ def stage(obs=None, floor=False):
     return []
 
 
-def set_aside(path):
+def set_aside(path, guess=True):
     """Hides what the scene that's open was photographed on, as long as nobody counts it as part of the model, and gives those objects. A game file can hold that as well: whoever writes one
     with all that's in a scene has the ground in it, and a thing on a sheet two hundred metres wide is a dot in every picture. Nobody exports their studio, though, so there a wall with a switch on it
-    is the model, and so are wings: only what lies under the foot of all the rest and reaches out past it on every side counts. path: the file that the scene came from."""
-    some = [] if KEEPS else stage(floor=Path(path).suffix.lower() not in belongings.SCENES)
+    is the model, and so are wings: only what lies under the foot of all the rest and reaches out past it on every side counts. path: the file that the scene came from. guess: whether to look for that as well, or to go by what says of itself that it's a stage."""
+    some = [] if KEEPS else [ob for ob in bpy.context.scene.objects if ob.type in measure.SOLID and ob.get("stage") is True]
     for ob in some:
         ob.hide_render = True
-    return some
+    more = stage(floor=Path(path).suffix.lower() not in belongings.SCENES) if guess and not KEEPS else []
+    for ob in more:
+        ob.hide_render = True
+    measure.ASIDE[:] = [ob.name for ob in some + more]
+    return some + more

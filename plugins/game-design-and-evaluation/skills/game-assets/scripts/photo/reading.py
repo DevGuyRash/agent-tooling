@@ -33,12 +33,8 @@ class Opened:
     def __init__(self, path):
         self.path = Path(path)
         self.subject = scene.Subject(self.path, reopen=True)  # check and measure what the other workers will open
-        known = [ob for ob in bpy.data.objects if ob.type in measure.SOLID and ob.get("stage") is True and not door.KEEPS]  # a studio that says so itself
-        self.subject.aside = door.set_aside(self.path)
-        self.guessed = [ob.name for ob in self.subject.aside]
-        self.aside = [ob.name for ob in known] + self.guessed
-        if self.guessed:
-            self.subject.read()
+        self.aside = [ob.name for ob in self.subject.aside]
+        self.guessed = [ob.name for ob in self.subject.aside if ob.get("stage") is not True]  # and not a studio that says so itself
         self.clips = self.subject.clips
         low, high = self.subject.low, self.subject.high
         self.foot = np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]])  # the middle of the floor it stands on

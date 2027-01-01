@@ -34,6 +34,7 @@ def unit():
 
 
 SOLID = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+ASIDE = []  # what was left out of the model that's open, by name: see set_aside() in gde/door.py
 NODE = "look node"  # which node of a game file an object with a surface was made of
 OWN = "look name"  # what a file itself calls something, what Blender called it when it was opened, and which one of the file it is: see scene.Keep
 
@@ -657,7 +658,12 @@ def chosen(parts, target):
     choices = {}
     for one in regions(parts):
         choices.setdefault(one[0], []).append(one)
-    return choices[match(target, choices, "part, material or weighted group")]
+    try:
+        return choices[match(target, choices, "part, material or weighted group")]
+    except Problem as lacks:
+        if gone := [name for name in ASIDE if target.casefold() in name.casefold()]:
+            raise Problem(f"{lacks}. {belongings.left_out('The model', gone)}") from None
+        raise
 
 
 def match(target, names, kind):

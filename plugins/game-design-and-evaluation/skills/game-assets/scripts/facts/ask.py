@@ -20,13 +20,14 @@ class Found(NamedTuple):
     seconds: float  # how long that took
     slow: dict  # {the name of a fact: seconds} for those that took more than one
     error: str = ""  # why Blender couldn't open it. What stands in the file itself is known all the same
+    aside: dict = {}  # {it, or what it was held against: the names of what that was photographed on}, which none of this counts
 
 
-def measure(files, asked=(), roles=(), target="pc", imperial=False, against=None, design=None, measured=None, timed=None, within=300):
+def measure(files, asked=(), roles=(), target="pc", imperial=False, against=None, design=None, measured=None, timed=None, within=300, ground=False):
     """One Found for each file, in their order. asked: as choose() takes it. roles: what the models are for, one for all or one for each. target: the machine they have to
     run on. against: a model to hold each of them against. design: the picture they are made from. measured: what sight.py worked out from it. timed: a file with
     how long each picture took while the game ran, in thousandths of a second, one to a line. within: how many seconds each file may take before no other fact is
-    begun. Ten minutes after that it is given up. A file that is, or that stops Blender altogether, says so, and the others go on."""
+    begun. Ten minutes after that it is given up. ground: whether what a model was photographed on counts as part of it. A file that is, or that stops Blender altogether, says so, and the others go on."""
     from . import choose
     import look
 
@@ -34,7 +35,7 @@ def measure(files, asked=(), roles=(), target="pc", imperial=False, against=None
     roles = list(roles) * (len(files) if len(roles) == 1 else 1) or [""] * len(files)
     if len(roles) != len(files):
         raise ValueError(f"give one role for all of them or one for each, so 1 or {len(files)}")
-    request = Namespace(names=choose(asked), target=target, imperial=imperial, within=within,
+    request = Namespace(names=choose(asked), target=target, imperial=imperial, within=within, ground=ground,
                         **{name: str(Path(given).absolute()) if given else None for name, given in dict(against=against, design=design, measured=measured, timed=timed).items()})
     found = [None] * len(files)
     while None in found:

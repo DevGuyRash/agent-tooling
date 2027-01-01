@@ -49,7 +49,7 @@ def played(original, made, names):
     compared, how many movements were. apart, the game file's movements, if the original plays everything at once and these can't be told apart in it."""
     def collect():
         return [p for p in measure.collect() if p.owner.name in names]
-    was = scene.Subject(Path(original)).clips
+    was = scene.Subject(Path(original), guess=False).clips
     parts = collect()
     of = np.repeat(np.arange(len(parts)), [len(p.corners) for p in parts])
     edges = np.concatenate([p.points[p.corners] for p in parts])
@@ -70,7 +70,7 @@ def played(original, made, names):
             poses[name, (end - start) * s / measure.fps()] = np.einsum("ij,ijk->ik", where, corners[pick])
     entries, lasted = list(was.entries), {name: float(np.subtract(*was.span(name)[::-1])) / measure.fps() for name in was.entries}
 
-    made = scene.Subject(Path(made)).clips
+    made = scene.Subject(Path(made), guess=False).clips
     pairs = _pairs(entries, list(made.entries))
     whole = "Timeline" in entries and not pairs and bool(made.entries)
     out = SimpleNamespace(gone=[n for n in entries if n not in dict(pairs) and not whole], changing=sorted(changing), apart=list(made.entries) if whole else [], compared=0, behind=[], paced=[])

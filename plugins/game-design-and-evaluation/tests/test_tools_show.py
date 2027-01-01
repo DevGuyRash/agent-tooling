@@ -312,6 +312,27 @@ class Show(unittest.TestCase):
         self.assertIn("40.00 m wide, 1.10 m tall", self.words("with.html"))
         self.assertIn("left out Ground", self.show("with.show", "-o", "with.html", "--no-ground"))
 
+    def test_every_command_that_measures_leaves_out_the_same_ground(self):
+        def told(*command):  # look.py doesn't end well as long as it has something to say
+            done = subprocess.run([sys.executable, *command], text=True, capture_output=True, cwd=self.work, timeout=600)
+            return done.stdout + done.stderr
+        for command in (KIT / "look.py", "Grounded.glb", "--facts"), (KIT / "facts", "Grounded.glb", "--pick", "size", "triangles"):
+            without, kept = told(*command), told(*command, "--ground")
+            self.assertRegex(without, r"Grounded\.glb: left out Ground, .*--ground keeps it")
+            self.assertRegex(without, r"\b120\b")
+            self.assertNotIn("left out", kept)
+            self.assertRegex(kept, r"\b132\b")
+            self.assertRegex(kept, r"\b40(\.0+)? m wide")
+        self.assertRegex(told(KIT / "facts", "Crate.glb", "--against", "Grounded.glb", "--pick", "missing_here"), r"Grounded\.glb: left out Ground, ")  # what it's held against is a model too
+        self.assertRegex(told(KIT / "facts", "Staged.blend", "--pick", "triangles"), r"\b12\b(.|\n)*Staged\.blend: left out Cube, ")  # and so is what says of itself that it's a stage
+        told(KIT / "look.py", "Grounded.glb", "--ground", "--as", "clay", "--width", "800", "-o", "clay.png")
+        self.assertIn("green", self.seen("Grounded-plain.png"))  # the picture to paint over that it takes of its own accord
+        self.assertRegex(told(KIT / "look.py", "Grounded.glb", "Crate.glb", "--near", "Ground", "-o", "two.png"), r"no part.*'Ground'(.|\n)*left out Ground, ")
+        named = "look.py", "Grounded.glb", "--near", "Ground", "-o", "near.png"
+        self.assertRegex(told(KIT / named[0], *named[1:]), r"no part.*'Ground'(.|\n)*left out Ground, .*--ground keeps it")
+        told(KIT / named[0], *named[1:], "--ground")
+        self.assertTrue((self.work / "near.png").is_file())
+
     def test_what_is_left_out_is_said_again_when_nothing_is_read_again(self):
         for reads in True, False:
             told = self.show("Grounded.glb", "--inspect", "--quality", "draft")

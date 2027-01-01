@@ -7,7 +7,7 @@ import time
 import webbrowser
 
 import asking
-from belongings import near
+from belongings import left_out, near
 import browsing
 from explaining import chosen, explained
 from figures import every
@@ -139,11 +139,6 @@ def allowed(outs, photo, models, options, folder=None):
 
 def some(names):
     return f"{', '.join(names[:4])}{' and more' if len(names) > 4 else ''}"
-
-
-def left_out(name, names):
-    """What's said when a model isn't shown with all that its file holds."""
-    return f"{name}: left out {some(names)}, which {'looks' if len(names) == 1 else 'look'} like what it was photographed on. The pictures and numbers are of the rest, except for the size of the file. --ground keeps it"
 
 
 class Making:

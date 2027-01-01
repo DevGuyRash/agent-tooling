@@ -60,7 +60,7 @@ not_yet("seen_in_a_game", "testing", "Seen in a game", "whether it was ever look
 def licence(m):
     told = []
     if m.gltf:
-        about = m.raw.told.get("asset", {})
+        about = m.stored.told.get("asset", {})
         more = about.get("extras") if isinstance(about.get("extras"), dict) else {}
         told = [str(one) for one in (about.get("copyright"), more.get("author"), more.get("license"), more.get("licence")) if one]
         told = [one for i, one in enumerate(told) if not any(one in other for other in told[:i])]  # the first often says all of it in one line
@@ -122,5 +122,5 @@ def made_with(m):
         if m.path.suffix.lower() == ".py":
             return f"Blender {bpy.app.version_string}"
         return f"Blender {'.'.join(map(str, bpy.data.version))}" if m.native else m.path.suffix[1:].upper()
-    about = m.raw.told.get("asset", {})
+    about = m.stored.told.get("asset", {})
     return Known(about.get("generator") or "it doesn't say", note=". ".join(filter(None, (about.get("copyright"), about.get("extras", {}).get("license") if isinstance(about.get("extras"), dict) else None))))

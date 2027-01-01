@@ -272,6 +272,7 @@ def parse(argv):
         default=[],
         help="what a finding calls missing and they want left out, with the reason in their words",
     )
+    p.add_argument("--ground", action="store_true", help="keep the floor or backdrop that the model was photographed on")
     p.add_argument("--facts", action="store_true", help="measure without drawing")
     p.add_argument("--width", type=int, choices=WIDTHS, help="pixels across a sheet or a single view")
     p.add_argument(
@@ -623,7 +624,7 @@ def photographed(args, text):
             more += 1
             photo = model.with_name(f"{model.stem}-plain-{more}.png")
         with tempfile.TemporaryDirectory(prefix="look-") as work:
-            inspect(parse([str(model), "--to-paint", "--engine", args.engine, "-o", str(photo)]), Path(work))
+            inspect(parse([str(model), "--to-paint", *["--ground"] * args.ground, "--engine", args.engine, "-o", str(photo)]), Path(work))
     except (OSError, RuntimeError):
         return text
     return text.replace(wants.PHOTO, wants.TAKEN.format(photo=wants.typed(photo)))

@@ -277,14 +277,17 @@ class Clips:
 
 
 class Subject:
-    def __init__(self, path, rest=False, timeline=False, part_view=False, reopen=False):
+    def __init__(self, path, rest=False, timeline=False, part_view=False, reopen=False, guess=True):
+        """guess: whether what it was photographed on is looked for and left out, where the file doesn't say so itself."""
+        from gde import door  # which opens files with this one
+
         self.path = path
-        self.aside = []  # the objects that were left out as what it was photographed on: see door.set_aside()
         load(path, reopen=reopen)
         if path.suffix.lower() in belongings.SCENES:
             render_visibility()
         self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"), timeline)
         self.clips.reset()
+        self.aside = door.set_aside(path, guess)  # the objects that were left out as what it was photographed on
         if part_view:
             from photo.parts import strands
 
@@ -350,8 +353,14 @@ def shot(model):
 
 
 def run(args, work):
+    from gde import door
+
     paths = [Path(p) for p in args.files]
     rows, lines = [], []
+    seams = getattr(args, "seams", False)
+    part_view = seams or bool(getattr(args, "part", None))
+    door.KEEPS = args.ground
+    guess = not part_view and args.view not in ("camera", "there")  # whoever names a part may mean any, and those two show what's there
     if not args.facts:
         import picture
         import studio
@@ -368,13 +377,13 @@ def run(args, work):
         if args.beside and not args.view:
             args.around, args.seen = (args.around, "as you turned it") if args.around else shot(paths[0])
         if len(paths) > 1:
-            radius = max(studio.frame(Subject(path), args.near)[1] for path in paths)
-    seams = getattr(args, "seams", False)
-    part_view = seams or bool(getattr(args, "part", None))
+            radius = max(studio.frame(Subject(path, guess=guess), args.near)[1] for path in paths)
     for i, path in enumerate(paths, 1):
-        subject = Subject(path, args.to_paint, (args.clip or "").lower() == "timeline", part_view=part_view)
+        subject = Subject(path, args.to_paint, (args.clip or "").lower() == "timeline", part_view=part_view, guess=guess)
         report, motions = subject.inspect(args)
         lines.extend(report)
+        if subject.aside:
+            lines.append(belongings.left_out(path.name, sorted(ob.name for ob in subject.aside)))
         if not args.facts:
             if not seams and args.engine == "auto":
                 args.engine = "eevee" if studio.auto_engine(work) == "eevee" else "cycles"

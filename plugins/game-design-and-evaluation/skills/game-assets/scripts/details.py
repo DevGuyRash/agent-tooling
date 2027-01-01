@@ -14,6 +14,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asking
+import belongings
 from gde import door, held, look, matched
 from gde.matched import contour, crests
 import looks
@@ -603,11 +604,11 @@ def run(work, args):
         if name not in seen or len(light) != 3 or not 0 < math.hypot(*light) < math.inf:
             raise ValueError(f"give VIEW=RIGHT,UP,OUT with a nonzero direction for {', '.join(seen)}")
         lights[name] = light
+    door.KEEPS = args.ground
     for i, model in enumerate(args.models):
         subject = scene.Subject(Path(model["file"]))
-        if not args.all and (stage := door.set_aside(model["file"])):
-            subject.read()
-            report.append(f"{model['name'] or Path(model['file']).stem}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on. --all keeps it")
+        if subject.aside:
+            report.append(belongings.left_out(model["name"] or Path(model["file"]).stem, sorted(ob.name for ob in subject.aside)))
         if not i:
             found = [(*one, None) for one in places(seen, args.places_list, report, subject)] if args.places_list or not args.traces else []
             found += traced(seen, list(matched.read(args.traces)), report, subject) if args.traces else []

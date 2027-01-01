@@ -73,6 +73,7 @@ class Model:
         self.native = self.path.suffix.lower() in belongings.SCENES
         self.kept = {"subject": (subject, None)} if subject else {}  # {what was asked: (the answer, or why there is none)}
         self.eyes, self.solids, self.outlines = {}, {}, {}
+        self.aside = []  # what was left out of it, by name, once Blender has opened it. That lasts when it has to be opened again
         self.took = {}  # {a fact: how many seconds it took}
 
     def keep(self, name, find):
@@ -93,21 +94,29 @@ class Model:
 
     @once
     def raw(self):
-        if not self.gltf:
-            raise Nothing("only a .glb or .gltf file says that")
-        aside = self.subject.aside if "subject" in self.kept else ()
-        return raw.File(self.path, {ob.get(measure.NODE) for ob in aside})
+        whole, asked = self.stored, "subject" in self.kept
+        try:
+            aside = self.subject.aside
+        except Exception:  # what stands in the file can be told even where Blender can't open it, and that's no error of a model unless something needs it open
+            aside = ()
+            if not asked:
+                del self.kept["subject"]
+        return raw.File(self.path, {ob.get(measure.NODE) for ob in aside}) if aside else whole
 
     @once
     def stored(self):
         """The game file with all that's in it, also what isn't part of the model."""
-        return raw.File(self.path) if self.kept.get("subject") and self.subject.aside else self.raw
+        if not self.gltf:
+            raise Nothing("only a .glb or .gltf file says that")
+        return raw.File(self.path)
 
     @once
     def subject(self):
         import scene
 
-        return scene.Subject(self.path)
+        opened = scene.Subject(self.path)
+        self.aside = sorted(ob.name for ob in opened.aside)
+        return opened
 
     @property
     def scene(self):

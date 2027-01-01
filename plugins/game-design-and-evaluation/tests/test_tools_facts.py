@@ -422,8 +422,9 @@ class Beside(unittest.TestCase):
         made = subprocess.run([sys.executable, KIT / "run.py", HERE.parent / "compare" / "staged.py", self.work / "thing.blend"], text=True, capture_output=True, timeout=120)
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
         asked = "thing.blend", "--near", "0,0,0,.16", "--stats"
-        self.assertRegex(self.see(*asked), r"left out Floor .*--all keeps it")
-        self.assertNotIn("left out", self.see(*asked, "--all"))
+        self.assertRegex(self.see(*asked), r"left out Floor, .*--ground keeps it")
+        for kept in "--ground", "--all":
+            self.assertNotIn("left out", self.see(*asked, kept))
 
     def test_one_place_two_distances_and_a_known_offset(self):
         made = subprocess.run([sys.executable, KIT / "run.py", HERE / "card.py", self.work / "first.blend"], cwd=self.work, text=True, capture_output=True, timeout=120)

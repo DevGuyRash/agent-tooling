@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+import belongings
 import cuts
 from gde import door, sheets
 from gde.changes import Step, numbers
@@ -30,10 +31,10 @@ def middle(points):
     return (points.min(0) + points.max(0)) / 2
 
 
-def read(name, path, part, all_of_it=False):
+def read(name, path, part):
     scene.load(path)
-    if not all_of_it and (stage := door.set_aside(path)):
-        print(f"{name}: left out {', '.join(sorted(ob.name for ob in stage))} as what it was photographed on. --all keeps it")
+    if stage := door.set_aside(path):
+        print(belongings.left_out(name, sorted(ob.name for ob in stage)))
     parts = measure.collect()
     offsets = np.cumsum([0] + [len(p.points) for p in parts])
     points = np.concatenate([p.points for p in parts]) * 1000
@@ -362,9 +363,10 @@ def row(args, models, changed):
 def main():
     path, *argv = sys.argv[sys.argv.index("--") + 1:]
     args = cuts.parse(argv)
+    door.KEEPS = args.ground
     try:
         args.part = args.along if args.along and not args.way else args.part
-        models = [read(name, file, args.part if i == len(args.models) - 1 else None, args.all) for i, (name, file) in enumerate(args.models)]
+        models = [read(name, file, args.part if i == len(args.models) - 1 else None) for i, (name, file) in enumerate(args.models)]
         steps = [Step(models, i, args) for i in range(len(models) - 1)]
         changed = [step for step in steps if step.peak[0] > 0]
         if args.along:
