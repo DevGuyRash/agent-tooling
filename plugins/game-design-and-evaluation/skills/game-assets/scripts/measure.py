@@ -600,6 +600,14 @@ def fps():
     return render.fps / render.fps_base
 
 
+def by_material(materials, slots):
+    """Triangle indices for each material slot, in face order so that sums come out the same."""
+    order = np.argsort(slots, kind="stable")
+    start = np.searchsorted(slots[order], np.arange(len(materials) + 1))
+    for material, a, b in zip(materials, start, start[1:]):
+        yield material, order[a:b]
+
+
 def regions(parts, faint=False):
     """Every region with a name of its own, as (name, what it is, part index, vertex indices). One name can have several.
     faint: include groups that hold no point by as much as half its weight, for a close look at those too."""

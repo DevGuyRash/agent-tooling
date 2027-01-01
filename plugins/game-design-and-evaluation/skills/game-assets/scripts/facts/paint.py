@@ -100,10 +100,9 @@ class Paint:
         nan where it has no layout and -1 where it wears no picture. And those pictures."""
         m, images = self.model, []
         lies, which = self.corners("sheets", "").copy(), np.full(len(m.at), -1)
-        for i, material in enumerate(m.materials):
+        for material, mine in measure.by_material(m.materials, m.material):
             nodes = pictures_of(material, "Base Color") or pictures_of(material, "Normal", "Roughness", "Metallic", "Emission Color", "Alpha")
             node = next((node for node in nodes if node.image.size[0]), None)
-            mine = np.flatnonzero(m.material == i)
             if node is None or not len(mine):
                 continue
             if node.image not in images:
