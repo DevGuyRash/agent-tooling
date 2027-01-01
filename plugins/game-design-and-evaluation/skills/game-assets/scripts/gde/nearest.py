@@ -73,7 +73,7 @@ class Surface:
         def wide(corners, long):
             longest = long.max(1)
             high = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / np.maximum(longest, 1e-300)
-            off = np.where(high > self.size * FLAT, 2 * np.finfo(np.float32).eps * longest**3 / np.maximum(high, 1e-300)**2, 0)
+            off = np.where(high > self.size * FLAT, 2 * np.finfo(np.float32).eps * longest**3 / np.maximum(high, 1e-150)**2, 0)
             cut = off > self.size * OFF
             self.off = max(self.off, off[~cut].max(initial=0))
             return cut
