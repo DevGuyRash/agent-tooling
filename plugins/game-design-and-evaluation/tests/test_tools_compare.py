@@ -4,6 +4,7 @@ import base64
 import html
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -1100,6 +1101,14 @@ class Sections(unittest.TestCase):
         found = self.seen("thing.cuts.png")
         self.assertGreater(found["kept"][0], 1000)
         self.assertEqual(found["new"][0] + found["gone"][0], 0)
+
+    def test_versions_that_are_only_scripts(self):
+        for name, half in ("first", 0.1), ("second", 0.125):
+            (self.work / f"{name}.py").write_text(f"import bpy\nbpy.ops.mesh.primitive_cube_add(size={half * 2})\n", encoding="utf-8")
+        said = self.cut("first.py", "second.py", "--plane", "y=0", "--stats", "gap", "spans")
+        self.assertAlmostEqual(float(re.search(r"gap ([^ ]+) mm", said)[1]), 25 * math.sqrt(3), delta=0.01)
+        self.assertIn("First: spans 200, 200 mm", said)
+        self.assertIn("Second: spans 250, 250 mm", said)
 
     def test_every_step_maps_the_parts_that_moved_and_counts_their_area_once_per_side(self):
         # Three flat squares facing front, 100, 50 and 25 mm across. Even the biggest move

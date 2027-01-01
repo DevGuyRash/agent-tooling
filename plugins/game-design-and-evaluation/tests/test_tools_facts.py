@@ -455,7 +455,10 @@ class Beside(unittest.TestCase):
 
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
-        told = self.see("second.obj", "--places", "places.txt", "--contrast", "--light", "front=-1,2,1", "--cpu")
+        # The same card out of a script, in a file of its own.
+        (self.work / "second.py").write_text("import bpy\nmesh = bpy.data.meshes.new('Card')\nmesh.from_pydata([(-.3, 0, -.4), (.5, 0, -.4), (.5, 0, .3), (-.3, 0, .3)], [], [(0, 1, 2, 3)])\n"
+                                             "bpy.context.scene.collection.objects.link(bpy.data.objects.new('Card', mesh))\n", encoding="utf-8")
+        told = self.see("second.py", "--places", "places.txt", "--contrast", "--light", "front=-1,2,1", "--cpu")
         self.assertIn("CPU", told)
         self.assertIn("p95 0.", told)
         self.assertNotIn("mm/px", told)
