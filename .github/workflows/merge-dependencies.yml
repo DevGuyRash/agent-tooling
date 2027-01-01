@@ -26,7 +26,7 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
-    uses: FutureDevGuys/.github/.github/workflows/automerge-repository.yml@279446bc2e6454509795856dd4bb88c97ce590db # main
+    uses: DevGuyRash/.github/.github/workflows/automerge-repository.yml@d82fa4449bb81f7183d144405b1f7677d0f62e6f # main
     with:
       required-check: "Plugin audit (changed plugins)"
       trusted-bot-id: '29139614' # renovate[bot]
