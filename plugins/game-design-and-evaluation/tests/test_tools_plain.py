@@ -216,7 +216,7 @@ class Typed(unittest.TestCase):
     """What the commands say to somebody who types something they don't know."""
 
     COMMANDS = {"look.py": ("--neer", "--near"), "game.py": ("--trs", "--tris"), "film.py": ("--pixls", "--pixels"), "move.py": ("--wlk", "--walk"), "sight.py": ("--outt", "--out"), "film.py ": ("--outt", "--out"), "show.py": ("--loook", "--look"),
-                "beside.py": ("--neer", "--near"), "facts": ("--pik", "--pick"), "worlds": ("--fnd", "--find")}
+                "beside.py": ("--neer", "--near"), "cuts.py": ("--sttats", "--stats"), "facts": ("--pik", "--pick"), "worlds": ("--fnd", "--find")}
 
     def run_(self, *command, code=0, folder=KIT):
         done = subprocess.run([sys.executable, *command], cwd=folder, text=True, capture_output=True, timeout=120)

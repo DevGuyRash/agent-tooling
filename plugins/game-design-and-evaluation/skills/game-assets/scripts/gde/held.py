@@ -2,7 +2,7 @@
 pixels of the picture where nobody knows how deep that is."""
 import numpy as np
 
-from asking import said
+from asking import listed, said
 import looks
 from looks.drawing import dots as d
 from looks.survey import gauge
@@ -14,10 +14,6 @@ import picture
 LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles"}
 
 
-def listed(names):
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-
-
 def called(place):
     """A place as somebody asked for it, in words."""
     fields = place.split(",")
@@ -25,12 +21,20 @@ def called(place):
 
 
 def solid(mask):
-    """Without what's only a dot wide, which two pictures of the same thing differ by."""
-    return d.softened(picture.spread(~picture.spread(~mask, 1), 1).astype(np.float32), 0.6)
+    """Without what's only a dot wide, which two pictures of the same thing differ by. Two dots stay."""
+    def four(a):
+        return a[:-1, :-1], a[1:, :-1], a[:-1, 1:], a[1:, 1:]
+
+    wide = np.pad(mask, 1)
+    whole = np.logical_and.reduce(four(wide))  # where a square of two by two lies in it
+    wide[:] = False
+    for corner in four(wide):
+        corner |= whole
+    return d.softened(wide[1:-1, 1:-1].astype(np.float32), 0.6)
 
 
-def apart(detail, take, path, edges):
-    """The picture as a pale wash, with what only the model covers in red, what only the picture shows in yellow, and the model's outline over it."""
+def apart(detail, take, path, edges, gap=None):
+    """The picture as a pale wash, with what only the model covers in red, what only the picture shows in yellow, and the model's outline over it. gap: the widest one, if it's to be drawn in."""
     colours = looks.named("survey").colours
     photo, mask = np.load(detail.photo), detail.mask
     light = photo @ np.float32([0.21, 0.72, 0.07])
@@ -40,13 +44,23 @@ def apart(detail, take, path, edges):
     if detail.plain:
         art = d.over(np.broadcast_to(d.tint(colours["field"]), wash.shape).copy(), wash, d.softened(mask.astype(np.float32), 0.6))
         art = d.over(art, d.tint(colours["new"]), solid((cover >= 0.5) & ~mask))
-        art = d.over(art, d.tint(colours["gone"]) * (0.72 + 0.28 * light[..., None]), solid(mask & (cover < 0.5)))
+        art = d.over(art, d.tint(colours["gone"]) * (0.88 + 0.12 * light[..., None]), solid(mask & (cover < 0.5)))
     else:
         art = wash
     if edges or not detail.plain:
         art = d.over(art, d.tint(colours["newline"]), d.softened(take["inside"].astype(np.float32), 0.5) * 0.9)
         art = d.over(art, d.tint(colours["ink"]), d.softened(picture.spread(take["front"], 1).astype(np.float32), 0.6) * 0.9)
     art = d.over(art, d.tint(colours["ink"] if detail.plain else colours["newline"]), np.clip(d.slope(d.softened(cover, 0.9)) * 2.6, 0, 1))
+    if gap and gap["far"]:
+        scale = np.array([detail.width, detail.height]) / detail.box[2:]
+        a, b = (np.array(gap[end]) * scale for end in ("start", "end"))
+        long = np.linalg.norm(b - a)
+        if long > 6:
+            thick = max(2, max(detail.width, detail.height) / 400)
+            foot = np.array([a[1] - b[1], b[0] - a[0]]) / long * thick * 3
+            starts, ends = np.array([a, a - foot, b - foot]), np.array([b, a + foot, b + foot])
+            for tone, more in ("paper", 2.6), ("ink", 1):
+                art = d.over(art, d.tint(colours[tone]), d.strokes(starts, ends, thick * more, detail.height, detail.width))
     d.save(path, art)
     return path
 
@@ -85,18 +99,27 @@ class Sheet:
         return window
 
     def detail(self, detail, labels, folder, edges):
-        """The picture and the newest version large, and under them where each version parts from it. A single version has all three in one row."""
-        alone = len(labels) == 1
+        """The picture and the newest version, and where each version parts from it. For a single one that's the largest: under the two where they're wide, beside them where they aren't, and in one row with
+        them where they're tall."""
+        alone, tall = len(labels) == 1, detail.height / detail.width
         arts = [apart(detail, take, str(folder / f"apart-{detail.index}-{i}.png"), edges) for i, take in enumerate(detail.takes)]
-        wide = (INNER - (1 + alone) * GAP) / (2 + alone)
+        half, third = (INNER - GAP) / 2, (INNER - 2 * GAP) / 3
+        under, beside = tall <= 0.8, alone and 0.8 < tall <= 1.3
+        wide = half if under or not alone else third
         bars = f"bars of {told(gauge.step(detail.box[2] * (detail.mm or 1), 40))} {'mm' if detail.mm else 'px'}"
+        top = self.y
         for i, (name, says, art) in enumerate((("The picture", bars, detail.ground), (labels[-1], "from the same camera", detail.takes[-1]["art"]))):
-            x = EDGE + i * (wide + GAP)
+            x = EDGE + (0 if beside else i * (wide + GAP))
             self.caption(x, wide, name, "", says)
             window = self.frame(detail, art, x, self.y + 92, wide)
+            if i or beside:
+                self.y += 92 + window.tall + 9 + 50
         if alone:
-            self.part(detail, "Where they part", detail.takes[0], arts[0], EDGE + 2 * (wide + GAP), wide)
-        self.y += 92 + window.tall + 9 + 50
+            after = self.y
+            if not under:
+                self.y = top
+            window = self.part(detail, "Where they part", detail.takes[0], arts[0], EDGE if under else EDGE + (wide + GAP) * (1 if beside else 2), INNER if under else 2 * third + GAP if beside else third)
+            self.y = max(after, self.y + 92 + window.tall + 9 + 50)
         self.dressed(detail, labels)
         if alone:
             return
@@ -106,7 +129,6 @@ class Sheet:
             for i, at in enumerate(range(start, min(start + each, len(labels)))):
                 window = self.part(detail, labels[at], detail.takes[at], arts[at], EDGE + i * (small + GAP), small)
             self.y += 92 + window.tall + 9 + 50
-
 
     def dressed(self, detail, labels):
         """The looks somebody asked for, each beside the picture without its colours."""
@@ -132,7 +154,7 @@ def draw(details, labels, path, folder, args):
     title, size = fitted(called(next(iter(groups))) if len(groups) == 1 else "Beside the picture", "serif", 150, INNER)
     page.words(title, EDGE - size * 0.04, 196, "name", size=size)
     seen = len({one.name for one in details})
-    says, small = fitted(f"{listed(labels)}, held against {'the picture' if seen == 1 else f'{seen} pictures'} from the same camera.", "text", 30, INNER)
+    says, small = fitted(f"{listed(labels)}, held against {'the picture, from the same camera' if seen == 1 else f'{seen} pictures, each from its own camera'}.", "text", 30, INNER)
     page.words(says, EDGE + 2, 270, "body", "soft", small)
     sheet = Sheet(page)
     sheet.y = 360
@@ -152,7 +174,7 @@ def draw(details, labels, path, folder, args):
         return lambda x, y: page.line([(x, y + 50), (x + 20, y + 22), (x + 44, y + 30), (x + 66, y + 10)], 3, tone)
 
     entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "and where a part stands in front" if "lines" in args.looks else "over the picture, washed pale", line("ink")),
-               (None, "The widest gap", "between the two outlines", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
+               (None, "The widest gap", "that ends inside the frame", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
     if "lines" in args.looks or len(plain) < len(details):
         entries.append((None, "A red line", "a strong change of shade on it" if len(plain) == len(details) else "the model over the picture", line("newline")))
     for i, one in enumerate(entries):

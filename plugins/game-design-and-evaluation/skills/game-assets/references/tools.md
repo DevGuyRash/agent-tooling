@@ -55,7 +55,7 @@ The JSON from `sight.py` brings the pictures, cameras and points. `hub,.15` show
 
 A places file holds one request per line, for example `hub,.15`, `0,-2,.7,.2` for X,Y,Z and radius, or `side,420,80,160,120,4` for a box in one view at four times the size. Box pixels count from that view’s top left, even on a larger sheet. The same box works with `--box`. `--contrast` stretches tones separately. `--light side=-1,2,1` puts the sun to the left, above and towards the viewer in that picture.
 
-For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place, or in pixels for a box. 
+For each place the sheet shows the picture, the last version from the same camera, and the picture washed pale under the outline of each version. What only the model covers is red, what only the picture shows is yellow, and a line measures the widest gap that lies wholly in the frame. A frame is its own ruler, in mm at the depth of the place, or in pixels for a box.
 
 Median and p95 give the middle and 95th percentile of nearest outline distances pooled both ways within the crop, holes included. The outline comes from transparency or a guess at plain background, which can mistake shadows for edges and bright spots for holes. Without a plain background there are no colours and no gaps, only the lines of the model over the picture. Millimetres assume the selected depth and the scale from `sight.py`. Distances use the displayed grid. Shrinking loses fine differences and enlarging adds no precision to the original marks.
 
@@ -68,8 +68,11 @@ Median and p95 give the middle and 95th percentile of nearest outline distances 
 | `clay` | light and dark alone | in grey clay, which leaves its form and the light on it |
 | `mesh` | light and dark alone | in clay, with the lines of its triangles |
 | `lines` | as it is, under the model's lines | its outline, the rim of whatever stands in front of another part of it, and strong changes of shade, which can also be paint or a shadow |
+| `apart` | pale, under the rest | red where only the model is, yellow where only the picture has something, its outline and the widest gap |
 
-On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Only the outline is measured.
+On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Only the outline is measured. The full sheet always has `color` and `apart`, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+
+In `cuts.py`, what's solid in both versions is grey, what only the newer one has is red and what only the older one has is yellow. Anything that's open in both, such as a boot, is hollow and keeps only its line. Where a part is closed in one version and has an opening in the other, it's filled in both, and the command says how wide the opening is. The close-ups show the largest change of each thing first, so the rims and the wall of one hole don't take all of them. Its numbers are those of the list it prints. With `--plane`, `--mark` or `--part` a small cross marks where the crossings are counted. Several versions are compared one step at a time, also with `--bare`, and never all on top of each other.
 
 ## Just what you need while you work
 

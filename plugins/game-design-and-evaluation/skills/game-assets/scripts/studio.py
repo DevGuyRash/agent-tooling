@@ -415,13 +415,13 @@ def cover(material, all_of_it=False):
 
 def recoat(material, style):
     """Swap what a surface is made of, for its own colour without any light, grey clay, clay with the lines of its mesh, or a coat that tells its depth or its piece,
-    and keep its cut-outs and, on clay, its relief."""
+    and keep its cut-outs and, on clay, its relief. Gives what takes it off again."""
     had_nodes = material.node_tree is not None
     wire_up(material)
     nodes, link = material.node_tree.nodes, material.node_tree.links.new
     output = surface_output(material)
     if output is None:
-        return
+        return lambda: None
     target = output.inputs["Surface"]
     shader = target.links[0].from_node if had_nodes and target.is_linked else None
     while shader and shader.type == "MIX_SHADER":
@@ -456,7 +456,9 @@ def recoat(material, style):
         link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
         link(coat.outputs[0], mix.inputs[2])
         coat = mix
-    link(coat.outputs[0], target)
+    was = target.links[0].from_socket if target.is_linked else None
+    worn = link(coat.outputs[0], target)
+    return lambda: link(was, target) if was else material.node_tree.links.remove(worn)
 
 
 def stretch(near, far):

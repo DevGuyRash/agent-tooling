@@ -27,6 +27,8 @@ sys.dont_write_bytecode = True
 import asking
 import look
 import run
+import signing
+from typed import Reader
 
 MOST = 6  # versions on one sheet
 STATS = "gap", "area", "places", "cut", "spans", "crossings"
@@ -45,7 +47,7 @@ def plane(text):
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = Reader(description=__doc__, allow_abbrev=False)
     p.add_argument("files", nargs="+", metavar="[NAME=]FILE", help=look.FORMATS)
     p.add_argument("--plane", type=plane, help="x, y, z or a normal, optionally =signed distance in mm from world zero")
     p.add_argument("--mark", nargs=3, type=float, metavar=("X", "Y", "Z"), help="cut through this point in mm and centre the ruler there")
@@ -58,7 +60,11 @@ def parse(argv):
     p.add_argument("--bare", action="store_true", help="only the cuts with their rulers, close together, for whoever checks it while working")
     p.add_argument("--stats", nargs="*", choices=STATS, metavar="WHAT", help=f"print numbers and draw nothing: all of them, or those named of {', '.join(STATS)}")
     p.add_argument("--engine", choices=("auto", "cpu"), default="auto", help="cpu draws without a graphics card")
-    p.add_argument("-o", "--output", type=Path, help="PNG to replace (default LAST.cuts.png)")
+    p.add_argument("-o", "--output", type=Path, help="PNG to write (default LAST.cuts.png). Takes the place of an earlier one of ours and of nothing else")
+    if "--stats" in argv:  # or it would take the files for numbers somebody wants
+        at = argv.index("--stats")
+        end = next((i for i in range(at + 1, len(argv)) if argv[i] not in STATS and (argv[i].startswith("-") or Path(argv[i].rpartition("=")[2]).suffix)), len(argv))
+        argv = [*argv[:at], *argv[end:], *argv[at:end]]
     args = p.parse_args(argv)
     if args.above is not None and not 0 <= args.above < math.inf:
         p.error("--above needs a finite nonnegative distance in mm")
@@ -96,13 +102,16 @@ if __name__ == "__main__":
     try:
         if settings.stats is None:
             look.unharmed([path for _, path in settings.models], [settings.output])
+            if signing.theirs(settings.output):
+                raise RuntimeError(signing.stays(settings.output))
         with tempfile.TemporaryDirectory() as scratch:
             png = Path(scratch) / "cut.png"
             code = run.play("from gde import sections; sections.main()", [str(png), *sys.argv[1:]])
             if code:
                 sys.exit(code)
             if settings.stats is None:
-                look.publish(png, settings.output)
+                signing.sign(png)
+                signing.put(png, settings.output)
                 print(settings.output)
     except (OSError, RuntimeError) as error:
         sys.exit(f"error: {error}")

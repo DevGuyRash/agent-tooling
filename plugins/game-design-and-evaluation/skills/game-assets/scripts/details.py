@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asking
 from gde import door, held, look
 import looks
+from looks.survey.gauge import told
 from measure import Problem, unit
 from paper import Page, Words, paint
 from photo.taking import Room
@@ -72,6 +73,7 @@ def places(seen, specs, report, subject):
             raise ValueError(f"{spec} is outside every picture")
 
 
+CUT_OUT = 0.01  # the share of a picture that has to be clear before that says where its subject ends
 GREY = {"grey", "clay", "mesh"}  # the looks that are held against the picture without its colours
 RIM, FRONT, SHADE = (0, 0.95, 1), (0.45, 1, 0.1), (0.96, 0.24, 0.58)  # its outline, the rim of what stands in front of the rest of it, and a strong change of shade
 
@@ -153,11 +155,15 @@ class Detail:
         art = picture.load(view.art)[top : top + height, left : left + width]
         if min(left, top) < 0 or art.shape[:2] != (height, width):
             raise ValueError(f"{name}: sight's crop doesn't fit {view.art}")
-        alpha = art[..., 3]
-        if alpha.min() < 0.5:
-            mask, method = alpha >= 0.5, "alpha"
-        else:
-            background = picture.paper(art[..., :3], gaps=True)
+        clear = art[..., 3] < 0.5
+        if clear.mean() > CUT_OUT:
+            mask, method = ~clear, "alpha"
+        else:  # a few clear dots are the round corners of a screenshot
+            edge = np.ones_like(clear)
+            edge[1:-1, 1:-1] = False
+            plain = art[..., :3].copy()
+            plain[clear] = np.median(plain[edge & ~clear], 0) if (edge & ~clear).any() else 1
+            background = picture.paper(plain, gaps=True)
             mask, method = ~background, "plain rim estimate" if background.any() else "no plain background"
         crop = np.s_[y : y + h, x : x + w]
         tile = art[crop].copy()
@@ -168,25 +174,29 @@ class Detail:
         self.photo, self.mask, self.plain = work / f"photo{index}.npy", tile[..., 3] >= 0.5, method != "no plain background"
         np.save(self.photo, tile[..., :3].astype(np.float32))
         self.ground = work / f"ground{index}.png"
-        look.save(self.ground, tile[..., :3])
+        look.save(self.ground, self.toned(tile[..., :3], self.mask))
         # The model stands on what the picture has round it, so that the two differ in nothing else.
         self.round = np.median(tile[..., :3][~self.mask], 0) if self.plain and not self.mask.all() else np.ones(3)
         self.reference = work / f"ref{index}.npy"
         np.save(self.reference, rim(tile[..., 3] >= 0.5))
         self.method = method
-        if {"color", "lines"} & set(args.looks):
+        if {"color", "lines", "apart"} & set(args.looks):
             self.back = self.add(0, "picture", tile[..., :3], self.title, self.info, self.mask)
         if GREY & set(args.looks):
             self.grey = self.add(3, "picture, grey", grey(tile[..., :3]), f"{self.title}   /   grey", self.info, self.mask)
 
+    def toned(self, rgb, subject):
+        """As --contrast wants it. subject: where the tones are that it stretches, or nothing."""
+        if not self.args.contrast or subject is None:
+            return rgb
+        low, high = np.percentile(rgb[subject] if subject.any() else rgb, [1, 99])
+        # Limit the gain on nearly flat surfaces, where the last few levels are grain.
+        return np.clip((rgb - (low + high) / 2) / max(high - low, 0.25) + 0.5, 0, 1)
+
     def add(self, order, what, rgb, title, note, subject):
-        """One more tile. order: where it goes among the rows. subject: where the tones are that --contrast stretches, or nothing."""
-        if self.args.contrast and subject is not None:
-            low, high = np.percentile(rgb[subject] if subject.any() else rgb, [1, 99])
-            # Limit the gain on nearly flat surfaces, where the last few levels are grain.
-            rgb = np.clip((rgb - (low + high) / 2) / max(high - low, 0.25) + 0.5, 0, 1)
+        """One more tile. order: where it goes among the rows. subject: see toned."""
         path = self.work / f"{self.index}-{len(self.rows)}.png"
-        look.save(path, rgb)
+        look.save(path, self.toned(rgb, subject))
         self.rows.append((order, path, title, note, f"{self.index + 1} {self.place} {self.name} {what}"))
         return path
 
@@ -236,13 +246,13 @@ class Detail:
             median, most = gap["median"], gap["most"]
             note = f"Median {median:.2f} · p95 {most:.2f} px"
             if self.mm:
-                note += f"  ·  ~{median*self.mm:.3g} / {most*self.mm:.3g} mm"
+                note += f"  ·  ~{told(median * self.mm)} / {told(most * self.mm)} mm"
             if gap["far"]:
                 across, down = gap["start"] + self.box[:2]
-                widest = f"  ·  widest {gap['far']:.2f} px" + (f", ~{gap['far']*self.mm:.3g} mm," if self.mm else "") + f" at ({across:.0f}, {down:.0f})"
+                widest = f"  ·  widest {gap['far']:.2f} px" + (f", ~{told(gap['far'] * self.mm)} mm," if self.mm else "") + f" at ({across:.0f}, {down:.0f})"
         report.append(f"{self.title} {self.box} / {label}: {note}{widest}")
         take = dict(gap=gap, note=note, looks={}, art=self.work / f"{self.index}-{len(self.takes)}-model.png", cover=self.work / f"{self.index}-{len(self.takes)}-cover.npy")
-        look.save(take["art"], self.on_ground(model))
+        look.save(take["art"], self.toned(self.on_ground(model), alpha[..., 0] >= 0.5))
         np.save(take["cover"], alpha[..., 0].astype(np.float32))
         self.takes.append(take)
         inside = np.zeros_like(edge)
@@ -255,6 +265,9 @@ class Detail:
             inside = crests(strength, (abs(dy) >= abs(dx), abs(dx) > abs(dy)), 0.035) & (alpha[..., 0] >= 0.5)
         take["inside"], take["front"] = inside, np.zeros_like(edge)
         over = self.on_ground(model)
+        if "apart" in looks_:
+            path = self.work / f"{self.index}-{len(self.takes)}-apart.png"
+            self.add(7, f"{label}, apart", picture.artwork(held.apart(self, take, path, False, gap)), f"{label}   /   red: only the model, yellow: only the picture" if self.plain else f"{label}   /   over the picture", note, None)
         if "color" in looks_:
             self.add(1, label, over, label, note, alpha[..., 0] >= 0.5)
         if "grey" in looks_:
@@ -267,8 +280,11 @@ class Detail:
 
     def lines(self, room, sun, light, label, size):
         """The model's lines over the picture. By now it wears the coat that tells how far away it is, from 0 to 1 over size metres."""
+        room.scene.cycles.use_denoising = False  # it has no grain, and the filter would put a pattern on it that reads as steps
         model = self.draw(room, sun, light, look_="Raw", depth="16")
-        take, solid = self.takes[-1], model[..., 3] >= 0.5
+        room.scene.cycles.use_denoising = True
+        take = self.takes[-1]
+        solid = np.load(take["cover"]) >= 0.5  # the outline that was measured, and no other
         deep = np.where(solid, model[..., 0], 0) * size
         if solid.any():
             near, far = np.percentile(deep[solid], [2, 98])
@@ -305,14 +321,12 @@ def sheet(details, path):
 
 
 def dress(details, room, sun, lights, label, asked):
-    """Every look that gives the model something else to wear, which changes what's open for good."""
+    """Every look that gives the model something else to wear. It takes each off again, so that none depends on what else was asked for."""
     styles = [style for style in ("clay", "mesh", "lines") if style in asked]
     if styles:
         studio.cover(bpy.data.materials.new("unpainted"))
     for style in styles:
-        for material in bpy.data.materials:
-            if material.users:
-                studio.recoat(material, "depth" if style == "lines" else style)
+        off = [studio.recoat(material, "depth" if style == "lines" else style) for material in bpy.data.materials if material.users]
         corners = np.array([ob.matrix_world @ Vector(corner) for ob in room.objects for corner in ob.bound_box])
         for detail in details:
             light = lights.get(detail.name, (-1, 1, 1))
@@ -321,8 +335,11 @@ def dress(details, room, sun, lights, label, asked):
                 continue
             away = corners @ detail.view.rotation[2] + detail.view.shift[2] / unit()
             near, far = max(0, away.min()), away.max()
+            near -= max(far - near, 1e-3 * far) / 8  # nothing may come out black, which looks like a card that failed
             studio.stretch(near, far)
             detail.lines(room, sun, light, label, (far - near) * unit())
+        for one in off:
+            one()
 
 
 def run(work, args):
@@ -335,8 +352,9 @@ def run(work, args):
         if not art.exists():
             art = Path(args.measured).parent / art.name
         v.art = str(art)
-        if Path(args.out).exists() and art.samefile(args.out):
+        if not args.stats and Path(args.out).exists() and art.samefile(args.out):
             raise ValueError(f"{art} is a reference and stays as it is")
+    (work / "read.json").write_text(json.dumps([v.art for v in seen.values()]), encoding="utf-8")
     lights = {}
     for item in args.light:
         name, _, direction = item.partition("=")
@@ -388,9 +406,11 @@ def run(work, args):
                 while (work / "tiles" / f"{name}.png").exists():
                     name += "-again"
                 shutil.copyfile(path, work / "tiles" / f"{name}.png")
-    if args.bare:
+    if args.stats:
+        pass
+    elif args.bare:
         sheet(details, work / "sheet.png")
-    elif not args.stats:
+    else:
         labels = [model["name"] or held.said(model["file"]) for model in args.models]
         held.draw(details, labels, str(work / "sheet.png"), work, args)
     return "\n".join(report) + "\n"

@@ -1077,6 +1077,73 @@ class Sections(unittest.TestCase):
         found = self.seen("right.cuts.png")
         self.assertGreater(found["new"][0] + found["gone"][0], .01 * found["size"][0] * found["size"][1])
 
+    def test_what_a_drawing_is_read_by(self):
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE / "compare" / "marks.py"], text=True, capture_output=True, timeout=120)
+        self.assertIn("MARKS", done.stdout, done.stdout + done.stderr)
+
+    def test_three_versions_and_what_only_the_last_one_has(self):
+        for name, text in dict(start=self.box("body", .5), added=self.box("body", .5) + self.box("button", .1, 1), removed=self.box("body", .5)).items():
+            (self.work / f"{name}.obj").write_text(text, encoding="utf-8")
+        told = self.cut("start.obj", "added.obj", "removed.obj", "--bare", "--places", "1")
+        self.assertIn("places: 1, from Added to Removed,", told)
+        found = self.seen("removed.cuts.png")  # what came in the one step and went in the other
+        self.assertGreater(found["new"][0], 1000)
+        self.assertGreater(found["gone"][0], 1000)
+        # The largest change is between the first two, and the plane only goes through the last.
+        (self.work / "far.obj").write_text(self.box("body", .5, 5), encoding="utf-8")
+        (self.work / "farther.obj").write_text(self.box("body", .5, 5.25), encoding="utf-8")
+        told = self.cut("start.obj", "far.obj", "farther.obj", "--plane", "x=5600", "--stats", "crossings")
+        self.assertIn("  Farther, between them (mm): 1000", told)
+        self.assertNotIn("Far, ", told)
+        # Both ends of a gap are in its close-up, however long it is. Here the large cut only shows what's gone.
+        self.cut("start.obj", "far.obj", "--bare", "--places", "1")
+        self.assertGreater(self.seen("far.cuts.png")["new"][0], 1000)
+
+    def test_a_line_that_only_crosses_the_frame_and_a_picture_of_somebody_else(self):
+        for name, shift in ("before", 0), ("after", .004):
+            (self.work / f"{name}.obj").write_text(f"v -2 {shift} 2\nv 2 {shift} 2\nv 0 {shift} -2\nf 1 2 3\n", encoding="utf-8")
+        picture = self.work / "after.cuts.png"
+        picture.write_bytes(b"somebody drew this")
+        args = "before.obj", "after.obj", "--plane", "y", "--mark", "0", "0", "0", "--radius", "20", "--bare", "--places", "0"
+        self.assertIn("stays", self.cut(*args, fails=True))
+        self.assertEqual(picture.read_bytes(), b"somebody drew this")
+        self.cut(*args, "-o", "ours.png")
+        found = self.seen("ours.png")
+        self.assertGreater(found["newline"][0], 500)
+        self.assertGreater(found["goneline"][0], 500)
+
+    def test_the_same_shape_in_other_triangles_and_one_face_left_out(self):
+        rim = [(.1 * math.cos(i * math.tau / 48), .1 * math.sin(i * math.tau / 48)) for i in range(48)]
+        corners = [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]
+        points = "".join(f"v {x} {y} 0\n" for x, y in corners + rim)
+
+        def plate(turn):  # a square with a hole in it. Each corner has a fan to a quarter of the rim, which starts somewhere else in the other version
+            faces = []
+            for k in range(4):
+                first = 24 + 12 * k + turn
+                near = [5 + (first + i) % 48 for i in range(13)]
+                faces += [(k + 1, near[i + 1], near[i]) for i in range(12)]
+                faces.append((k + 1, (k + 1) % 4 + 1, near[12]))
+            return points + "".join("f {} {} {}\n".format(*one) for one in faces)
+
+        for name, turn in ("one", 0), ("other", 5):
+            (self.work / f"{name}.obj").write_text(plate(turn), encoding="utf-8")
+        told = self.cut("one.obj", "other.obj", "--stats", "gap", "area", "places")
+        self.assertNotIn("places:", told)
+        self.assertEqual(told.count("about 0 mm²"), 2, told)
+        # A box without one of its sides is still a box, and its cut is still solid.
+        whole = self.box("crate", .5)
+        (self.work / "shut.obj").write_text(whole, encoding="utf-8")
+        (self.work / "ajar.obj").write_text(whole.rstrip("\n").rpartition("\n")[0] + "\n", encoding="utf-8")
+        told = self.cut("shut.obj", "ajar.obj", "--places", "0", "--bare")
+        self.assertIn("Ajar isn't closed on a cut", told)
+        found = self.seen("ajar.cuts.png")
+        self.assertGreater(found["kept"][0], 20 * max(found["gone"][0], 1))
+        # One that's open in both versions is hollow, and stays that.
+        (self.work / "wider.obj").write_text((self.work / "ajar.obj").read_text(encoding="utf-8").replace("v 0.5", "v 0.6"), encoding="utf-8")
+        self.assertNotIn("isn't closed", self.cut("ajar.obj", "wider.obj", "--plane", "z=0", "--places", "0", "--bare"))
+        self.assertEqual(self.seen("wider.cuts.png")["kept"][0], 0)
+
     def test_numbers_alone_and_only_those_asked_for(self):
         (self.work / "big.obj").write_text(self.box("body", .5), encoding="utf-8")
         (self.work / "small.obj").write_text(self.box("body", .25), encoding="utf-8")

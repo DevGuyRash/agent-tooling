@@ -18,8 +18,11 @@ def step(span, most=50):
 
 def told(mm, near=None):
     """A length as somebody would say it: as fine as one of that size needs, or as its neighbours on a ruler do. near: how far apart those are."""
-    digits = max(0, -math.floor(math.log10(near)) if near else 1 - math.floor(math.log10(abs(mm))) if abs(mm) > 1e-9 else 0)
-    text = f"{mm:.{min(digits, 6)}f}"
+    if near:  # 2.5 apart takes a place behind the point as well
+        digits = next((n for n in range(12) if abs(round(near, n) - near) < near * 1e-6), 12)
+    else:
+        digits = min(max(0, 1 - math.floor(math.log10(abs(mm))) if abs(mm) > 1e-9 else 0), 6)
+    text = f"{mm:.{digits}f}"
     return (text.rstrip("0").rstrip(".") if near is None and "." in text and mm == float(text) else text).replace("-", "\u2212")
 
 
@@ -51,6 +54,17 @@ class Window:
     def holds(self, points, more=0):
         p = np.asarray(points, float)
         return ((p >= self.low - more) & (p <= self.high + more)).all(-1)
+
+    def within(self, line):
+        """For each stretch of a line whether any of it is in here, and the middle of what is, which lies in here even where both ends don't."""
+        a, along = line[:-1], np.diff(line, axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ends = np.sort(np.stack([(self.low - a) / along, (self.high - a) / along]), axis=0)
+        level = along == 0  # never comes to the sides in that direction: always between them, or never
+        between = (a >= self.low) & (a <= self.high)
+        first = np.where(level, np.where(between, 0, 2), ends[0]).max(1).clip(0)
+        last = np.where(level, np.where(between, 1, -1), ends[1]).min(1).clip(None, 1)
+        return first <= last, a + along * ((first + last) / 2)[:, None]
 
 
 def frame(page, window, band=14, words=23, z=1):
@@ -93,6 +107,14 @@ def gap(page, a, b, colour="ink", thick=2.6, z=3):
             page.line([end - side * 15, end + side * 15], thick + more, tone, z=z)
             if long > 24:
                 page.line([end + along * way * head + side * 6, end, end + along * way * head - side * 6], thick + more, tone, z=z)
+
+
+def cross(page, x, y, long=26, open_=7, z=3):
+    """A small cross with an open middle, so that what it stands on can still be seen."""
+    for tone, thick in ("paper", 6.5), ("ink", 2.2):
+        for way in (1, 0), (-1, 0), (0, 1), (0, -1):
+            way = np.array(way)
+            page.line([(x, y) + way * open_, (x, y) + way * long], thick, tone, z=z)
 
 
 def number(page, place, text, size=26, hollow=False, z=4):

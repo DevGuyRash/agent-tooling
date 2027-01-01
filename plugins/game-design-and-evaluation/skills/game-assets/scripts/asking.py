@@ -67,6 +67,10 @@ def slug(text):
     return "-".join("".join(c if c.isalnum() else " " for c in text.lower()).split())
 
 
+def listed(names):
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def said(file):
     """A name out of the name of a file: 'treasure-chest_v2.glb' becomes 'Treasure chest v2'."""
     words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[-_.]+", " ", Path(file).stem)).split()

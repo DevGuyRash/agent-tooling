@@ -445,7 +445,7 @@ class Beside(unittest.TestCase):
         self.assertEqual({struct.unpack(">II", tile.read_bytes()[16:24]) for tile in tiles}, {(1024, 1024)})
         # Only numbers, and the same ones.
         sheet = (self.work / "beside.png").read_bytes()
-        numbers = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--stats")
+        numbers = self.see("Before=first.blend", "After=second.obj", "--near", "side,.16", "--stats", "-o", "card.png")
         self.assertEqual(numbers.count("Median"), 4)
         self.assertNotIn("sheet:", numbers)
         self.assertEqual((self.work / "beside.png").read_bytes(), sheet)
@@ -457,6 +457,31 @@ class Beside(unittest.TestCase):
             self.assertAlmostEqual(left, 826 * 50 / 320, delta=8)
             self.assertLess(both - left, 8)
 
+    def test_a_look_says_the_same_whatever_else_is_asked_for_and_references_stay(self):
+        # A panel nobody can see, which clay would show, and a small block before it.
+        (self.work / "glass.py").write_text("""import bpy
+glass = bpy.data.materials.new("Glass")
+glass.use_nodes = True
+glass.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0
+for name, size, far in ("Panel", .35, 0), ("Block", .1, -.2):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(.1 - size, far, -size), (.1 + size, far, -size), (.1 + size, far, size), (.1 - size, far, size)], [], [(0, 1, 2, 3)])
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
+bpy.data.meshes["Panel"].materials.append(glass)
+""", encoding="utf-8")
+        args = "glass.py", "--box", "front,60,20,100,100", "--size", "200", "--bare", "--as"
+        self.see(*args, "lines", "--pictures", "alone")
+        self.see(*args, "clay,mesh,lines", "--pictures", "among")
+        lines = "1-detail-front-glass-lines.png"
+        self.assertEqual((self.work / "alone" / lines).read_bytes(), (self.work / "among" / lines).read_bytes())
+        # One of our own tiles may be a reference by now. Then it stays, and so does everything else.
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["views"] = dict(front=dict(measured["views"]["front"], art=f"alone/{lines}", crop=[0, 0, 200, 160]))
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        before = {path: path.read_bytes() for path in (self.work / "alone" / lines, self.work / "beside.png")}
+        self.assertIn("stays", self.see(*args, "lines", "--pictures", "alone", ok=False))
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
         # The same card out of a script, in a file of its own.
@@ -467,6 +492,9 @@ class Beside(unittest.TestCase):
         self.assertIn("p95 0.", told)
         self.assertNotIn("mm/px", told)
         out = self.work / "beside.png"
+        before = out.read_bytes()
+        self.see("second.py", "--places", "places.txt", "--light", "front=-1,2,1", "--cpu")
+        self.assertNotEqual(out.read_bytes(), before)  # the large pictures had their tones stretched
         before = out.read_bytes()
         self.assertIn("inside front", self.see("second.obj", "--box", "front,180,0,50,60", ok=False))
         self.assertEqual(out.read_bytes(), before)

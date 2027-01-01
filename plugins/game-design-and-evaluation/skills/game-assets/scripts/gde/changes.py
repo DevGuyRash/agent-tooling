@@ -1,11 +1,10 @@
 """Where neighbouring versions differ. Distances and areas are in world mm and mm²."""
 from typing import NamedTuple
 
-from mathutils.bvhtree import BVHTree
 import numpy as np
 
 from cuts import say
-import measure
+from gde.nearest import Surface, halved
 from measure import Problem
 import ties
 
@@ -17,8 +16,7 @@ class Side(NamedTuple):
     total: float
     peak: tuple
     spread: np.ndarray  # for each point of its surface how far it, or the middle of a face beside it, lies from the other version
-    nearest: object  # gives the other version's nearest place, how far that is, and on which of its faces
-    hides: object  # says whether the other version stands before a place, for who looks at it from some way
+    other: Surface  # the other version
 
 
 class Place(NamedTuple):
@@ -60,14 +58,10 @@ def sample(source, target, threshold):
     still, same = shared(points, faces, other, triangles)
     area = np.where(same, 0, area)
     spread = np.zeros(len(points))
-    if not area.any():
-        return Side(points[:0], area[:0], area[:0], total, (0, points[0], points[0]), spread, lambda p: (p, 0.0, 0), lambda p, way: False)
-    origin = (other.min(0) + other.max(0)) / 2
-    tree = BVHTree.FromPolygons((other - origin).tolist(), triangles.tolist(), all_triangles=True)
-
-    def far(sites):
-        return np.fromiter((tree.find_nearest(p)[3] for p in (sites - origin).tolist()), float, count=len(sites))
-
+    surface = Surface(other, triangles, threshold)
+    far = surface.far
+    if not area.any():  # the other may still have more than this one, and somebody ask about that
+        return Side(points[:0], area[:0], area[:0], total, (0, points[0], points[0]), spread, surface)
     vertices = np.unique(faces[area > 0])
     vertices = vertices[~still[vertices]]
     spread[vertices] = corners = far(points[vertices])
@@ -91,51 +85,25 @@ def sample(source, target, threshold):
     sites = np.concatenate([middles, points[vertices], inside])
     area = np.concatenate([weights[changed], np.zeros(len(vertices)), weights[ids]])
     distances = np.concatenate([between, corners, far(inside)])
-    if not np.isfinite(distances).all():
-        raise Problem("no nearest triangle found. Check for collapsed faces")
-
-    def nearest(point):
-        found = tree.find_nearest(np.asarray(point) - origin)
-        return origin + np.array(found[0]), found[3], found[2]
-
-    def hides(point, way):
-        way = np.asarray(way, float)
-        return tree.ray_cast(np.asarray(point) - origin + way * 1e-3 * np.ptp(other, axis=0).max(), way)[0] is not None
-
     i = ties.highest(distances, 1e-6)
     keep = distances > threshold
-    return Side(sites[keep], distances[keep], area[keep], total, (distances[i], sites[i], nearest(sites[i])[0]), spread, nearest, hides)
+    return Side(sites[keep], distances[keep], area[keep], total, (distances[i], sites[i], surface.nearest(sites[i])[0]), spread, surface)
 
 
 def finer(points, faces, side, most):
-    """The surface of a version with every wide face that changed cut into pieces, and how far off each point is. Or a whole side of a box would look as if it had moved as far as its corners did."""
+    """The surface of a version with every wide face that changed cut into pieces, how far off each point is, and which face each piece is of. Or a whole side of a box would look as if it had moved as
+    far as its corners did."""
     far = side.spread.copy()
     corners = points[faces]
     wide = np.linalg.norm(corners - np.roll(corners, -1, 1), axis=2).max(1)
     split = (wide > most) & (far[faces] > 0).any(1)
     if not split.any():
-        return points, faces, far
-    made, done, left = [points], [faces[~split]], faces[split]
-    again = [np.unique(left)]
-    count = len(points)
-    while len(left):
-        corners = np.concatenate(made)[left]
-        long = np.linalg.norm(corners - np.roll(corners, -1, 1), axis=2)
-        at, each = long.argmax(1), np.arange(len(left))
-        keep = long[each, at] <= most
-        done.append(left[keep])
-        at, left, corners = at[~keep], left[~keep], corners[~keep]
-        each = np.arange(len(left))
-        a, b, c = (left[each, (at + k) % 3] for k in range(3))
-        made.append((corners[each, at] + corners[each, (at + 1) % 3]) / 2)  # halfway along its longest edge
-        half = count + each
-        again.append(half)
-        count += len(left)
-        left = np.concatenate([np.column_stack([a, half, c]), np.column_stack([half, b, c])])
-    points, again = np.concatenate(made), np.concatenate(again)
-    far = np.concatenate([far, np.zeros(count - len(far))])
-    far[again] = [side.nearest(p)[1] for p in points[again]]
-    return points, np.concatenate(done), far
+        return points, faces, far, np.arange(len(faces))
+    every, pieces, of = halved(points, faces[split], lambda _, long: long.max(1) > most)
+    again = np.concatenate([np.unique(faces[split]), np.arange(len(points), len(every))])
+    far = np.concatenate([far, np.zeros(len(every) - len(points))])
+    far[again] = side.other.far(every[again])
+    return every, np.concatenate([faces[~split], pieces]), far, np.concatenate([np.flatnonzero(~split), np.flatnonzero(split)[of]])
 
 
 def hills(tops, edges, own=0.7):
@@ -162,7 +130,10 @@ def hills(tops, edges, own=0.7):
 
 
 def numbers(values):
-    return ", ".join(f"{v:.7g}" for v in values)
+    """As fine as the largest of them is known, so that what's nothing beside it reads as 0."""
+    values = np.asarray(values, float)
+    fine = 7 - int(np.ceil(np.log10(max(abs(values).max(initial=0), 1e-6))))
+    return ", ".join(f"{v:.7g}" for v in np.round(values, fine) + 0.0)
 
 
 class Step:
@@ -179,13 +150,22 @@ class Step:
         where = f"{names[a]} ({numbers(start)}) to {names[b]} ({numbers(end)})" if far else f"{names[a]} and {names[b]}"
         say(args, "gap", f"largest sampled 3D gap {far:.6g} mm: {where}")
         for j, side in enumerate(self.sides):
-            say(args, "area", f"  {names[i+j]} above {self.threshold:.6g} mm: about {side.areas.sum():.6g} mm² of {side.total:.6g} mm² ({side.areas.sum()/side.total:.3%})")
+            say(args, "area", f"  {names[i+j]}, against {names[i+1-j]}, above {self.threshold:.6g} mm: about {side.areas.sum():.6g} mm² of {side.total:.6g} mm² ({side.areas.sum()/side.total:.3%})")
         self.points, self.distances = (
             np.concatenate([side.points for side in self.sides]), np.concatenate([side.distances for side in self.sides]))
         self.count = 0
-        self.places = self.group(span / 64, args) if len(self.points) else []
+        self.span = span
+        self.places = self.group(span / 64, args, f"from {names[i]} to {names[i+1]},") if len(self.points) else []
 
-    def group(self, width, args):
+    def chosen(self, many):
+        """The places to draw, with their numbers: the largest changes, and where several belong to one thing, such as both rims of a hole and its wall, only the largest of those as long as there's another."""
+        taken, left = [], []
+        for k, one in enumerate(self.places):
+            beside = any(np.linalg.norm(one.start - other.start) < max(self.span / 8, 3 * min(one.far, other.far)) for _, other in taken)
+            (left if beside else taken).append((k, one))
+        return sorted((taken + left)[:many], key=lambda one: one[0])
+
+    def group(self, width, args, names):
         """Nearby samples in touching cubes, including the far side and inside, are one place. Where several changes run into each other, each is a place that has a hill of its own. Never add the two
         surfaces' areas together."""
         cells = np.floor((self.points - self.points.min(0)) / width).astype(np.int64)
@@ -205,7 +185,7 @@ class Step:
         _, first = np.unique(groups[order], return_index=True)
         peaks = order[np.sort(first)]
         self.count = len(peaks)
-        say(args, "places", f"  places: {len(peaks)}, told apart from {width:.5g} mm on, areas in file order")
+        say(args, "places", f"  places: {len(peaks)}, {names} told apart from {width:.5g} mm on, areas in file order")
         places = []
         for k, i in enumerate(peaks):
             if k == 24 and not args.all_places:
@@ -213,7 +193,7 @@ class Step:
                 break
             dist, point, sizes = self.distances[i], self.points[i], [area[groups[i]] for area in areas]
             say(args, "places", f"  {k+1}. peak {dist:.5g} mm at ({numbers(point)}), about {numbers(sizes)} mm²")
-            if k < 9:
+            if k < 24:
                 side = int(i >= len(self.sides[0].points))
-                places.append(Place(dist, point, self.sides[side].nearest(point)[0], sizes, side))
+                places.append(Place(dist, point, self.sides[side].other.nearest(point)[0], sizes, side))
         return places

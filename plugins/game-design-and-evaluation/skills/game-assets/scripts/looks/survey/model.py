@@ -5,6 +5,7 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
+from gde.nearest import level
 import measure
 from photo.taking import Room
 
@@ -75,7 +76,7 @@ class Plaster(Room):
 
     def cut(self, path, axes, window, height, finer):
         """What lies beyond a plane, seen straight on. height: how far along the last axis the plane stands."""
-        front = self.at @ axes[2] > height
+        front = level(self.at, axes, height) > 0
         self._show(self.at, self.corners[~front[self.corners].all(1)])
         middle = (window.low + window.high) / 2 @ axes[:2] + height * axes[2]
         return self._seen(path, axes, middle, window.wide / window.unit, *dots_of(window, finer), 3)
