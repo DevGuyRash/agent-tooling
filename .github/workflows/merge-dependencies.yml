@@ -1,0 +1,34 @@
+name: Merge dependency updates
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Preview without merging or requesting a rebase
+        type: boolean
+        default: true
+  schedule:
+    - cron: '27 8 * * *'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+permissions: {}
+jobs:
+  merge:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'renovate/'))
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    uses: FutureDevGuys/.github/.github/workflows/automerge-repository.yml@279446bc2e6454509795856dd4bb88c97ce590db # main
+    with:
+      required-check: "Plugin audit (changed plugins)"
+      trusted-bot-id: '29139614' # renovate[bot]
+      workflow-pin-check: ci.yml
+      dry-run: ${{ vars.RENOVATE_MERGE_ENABLED != 'true' || inputs.dry-run || false }}
