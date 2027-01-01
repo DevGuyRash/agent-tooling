@@ -1,12 +1,10 @@
 """Blender worker for look.py. Open a private request and publish observations after completion."""
 
 from functools import cached_property
-import hashlib
 import json
 import math
 from pathlib import Path
 import sys
-import tempfile
 from types import SimpleNamespace
 
 import bpy
@@ -107,23 +105,12 @@ BUILDS = None  # private scratch shared by the workers of one command, when a mo
 TURNED = {}  # files that are opened with another side on top than they come with, as {the file: (the line they're turned round, by how many degrees)}
 
 
-def load(path, empty=True):
+def load(path, empty=True, *, reopen=False):
     """Build a trusted script or open a model with its own files. empty: without what was open before."""
     if path.suffix.lower() == ".py":
         from gde import door
 
-        # Measure and photograph the same build, even when the script uses randomness.
-        saved = BUILDS / (hashlib.sha256(str(path).encode()).hexdigest() + ".blend") if BUILDS else None
-        if saved and saved.is_file():
-            _import(saved, empty)
-        else:
-            door.build(path)
-            if saved:
-                with tempfile.TemporaryDirectory(dir=BUILDS) as folder:
-                    copy = Path(folder, saved.name)
-                    if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(copy), copy=True):
-                        raise Problem(f"Blender could not keep the scene built by {path.name}")
-                    copy.replace(saved)
+        door.built(path, BUILDS, reopen)
     else:
         _import(path, empty)
     name = str(path)
@@ -287,9 +274,9 @@ class Clips:
 
 
 class Subject:
-    def __init__(self, path, rest=False, timeline=False, part_view=False):
+    def __init__(self, path, rest=False, timeline=False, part_view=False, reopen=False):
         self.path = path
-        load(path)
+        load(path, reopen=reopen)
         if path.suffix.lower() in belongings.SCENES:
             render_visibility()
         self.clips = Clips(path.suffix.lower() in (".glb", ".gltf"), timeline)

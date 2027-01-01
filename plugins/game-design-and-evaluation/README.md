@@ -18,7 +18,7 @@ How something is made is left to your agent. Earlier versions also had a guide t
 
 Your agent runs them for you, and you can run any of them yourself. They open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.ply`, `.stl` and all kinds of `.usd`, whoever made the file, and they're in `skills/game-assets/scripts/` of this plugin.
 
-Anywhere a command takes a model, you can name a trusted Python script that builds it in an empty Blender scene. For example, `python3 show.py Before=Cup.blend After=Cup.py` compares the saved scene with the one the script builds. The script can import modules and read files beside it. Leave the scene open. A script that saves or overwrites a file will still do so, even during a check or comparison.
+Anywhere a command takes a model, you can name a trusted Python script that builds it in an empty Blender scene. For example, `python3 show.py Before=Cup.blend After=Cup.py` compares the saved scene with the one the script builds. The script can import modules beside it. Relative paths start in the folder you called the command from. Use `Path(__file__).parent` for files beside the script. Leave the scene open. A script that saves or overwrites a file will still do so, even during a check or comparison.
 
 | Command | What it does |
 | --- | --- |

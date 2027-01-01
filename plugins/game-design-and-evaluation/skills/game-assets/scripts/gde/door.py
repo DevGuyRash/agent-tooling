@@ -1,6 +1,7 @@
 """Open whatever somebody built, however they built it."""
 from contextlib import contextmanager
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -36,15 +37,16 @@ def _baking(*_):
 
 
 @contextmanager
-def _beside(path, command, argv):
+def _beside(path, argv):
     """Give each build its own imports, including when two versions use the same helper names."""
     cwd, search, args = os.getcwd(), sys.path[:], sys.argv
     prefix, disabled = sys.pycache_prefix, sys.dont_write_bytecode
     # A local scene.py or look.py must win even if the command already imported its own.
     root = Path(__file__).resolve().parents[1]
-    hidden = {name: module for name, module in sys.modules.copy().items()
+    shadowed = {name for name, module in sys.modules.copy().items()
               if "." not in name and (file := getattr(module, "__file__", None)) and root in Path(file).parents
               and ((path.parent / (name + ".py")).is_file() or (path.parent / name / "__init__.py").is_file())}
+    hidden = {name: module for name, module in sys.modules.copy().items() if name.partition(".")[0] in shadowed}
     for name in hidden:
         del sys.modules[name]
     modules = set(sys.modules)
@@ -53,8 +55,8 @@ def _beside(path, command, argv):
         with tempfile.TemporaryDirectory() as cache:
             sys.pycache_prefix, sys.dont_write_bytecode = cache, True
             sys.path.insert(0, str(path.parent))
-            if not command:
-                os.chdir(path.parent)
+            if argv is None:  # look, facts and show start their workers in scratch
+                os.chdir(os.environ.get("GDE_FROM", cwd))
             sys.argv = argv if argv is not None else [str(path), "--"]
             yield
     finally:
@@ -70,7 +72,7 @@ def _beside(path, command, argv):
 
 
 def build(path, *, command=False, argv=None):
-    """Build a scene in place. A model reads relative to itself. run.py keeps the caller's working directory for its arguments."""
+    """Build a scene in place. Relative filenames start in the caller's working directory."""
     path = Path(path).absolute()
     handlers = bpy.app.handlers
     hooks = [(handlers.load_post, _choose_device), (handlers.render_pre, look.processor), (handlers.object_bake_pre, _baking)]
@@ -80,18 +82,14 @@ def build(path, *, command=False, argv=None):
     try:
         belongings.strangers.clear()
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        with _beside(path, command, argv):
+        with _beside(path, argv):
             try:
                 runpy.run_path(str(path), run_name="__main__")
             except SystemExit as error:
                 if command or error.code not in (None, 0):
                     raise
             if not command:
-                # Blender may wait until drawing to read an image. The worker will have moved on by then.
-                base = os.path.dirname(bpy.data.filepath) or str(path.parent)
-                for image in bpy.data.images:
-                    if image.filepath and not image.library and not image.packed_file:
-                        image.filepath_raw = os.path.abspath(bpy.path.abspath(image.filepath, start=base))
+                _keep_resources()
                 bpy.context.view_layer.update()
     except (Exception, SystemExit) as error:
         if command:
@@ -104,6 +102,122 @@ def build(path, *, command=False, argv=None):
         for group, hook in added:
             if hook in group:
                 group.remove(hook)
+
+
+def _keep_resources():
+    """Blender may read a file long after the script and in another working directory."""
+    base = os.path.dirname(bpy.data.filepath) or os.getcwd()
+
+    def absolute(name):
+        return os.path.abspath(bpy.path.abspath(name, start=base))
+
+    for library in bpy.data.libraries:
+        if not library.parent:
+            library.filepath = absolute(library.filepath)
+    for blocks in (bpy.data.fonts, bpy.data.volumes, bpy.data.cache_files, bpy.data.sounds, bpy.data.movieclips):
+        for block in blocks:
+            if block.filepath and block.filepath != "<builtin>" and not block.library and not getattr(block, "packed_file", None):
+                block.filepath = absolute(block.filepath)
+    for tree in bpy.data.node_groups:
+        if not tree.library:
+            for node in tree.nodes:
+                if node.bl_idname.startswith(belongings.READS):
+                    source = node.inputs.get("Path")
+                    if source and not source.is_linked and source.default_value:
+                        source.default_value = absolute(source.default_value)
+    for image in bpy.data.images:
+        if image.filepath and not image.library and not image.packed_file:
+            image.filepath_raw = absolute(image.filepath)
+        if image.users and image.is_dirty and not image.library and image.source in ("GENERATED", "FILE", "TILED"):
+            image.pack()
+            if not image.packed_file:
+                raise RuntimeError(f"could not pack painted image {image.name}")
+
+
+def snapshot(path, folder):
+    """Private scene shared by all workers reading this script during one command."""
+    return folder / (hashlib.sha256(os.fsencode(path)).hexdigest() + ".blend")
+
+
+def built(path, folder, reopen=False):
+    """Measure and draw one build. Only a named program can create this private copy."""
+    if not folder:
+        return build(path)
+    saved = snapshot(path, folder)
+    if not saved.exists():
+        with saved.with_suffix(".lock").open("a+b") as lock:
+            _exclusive(lock)
+            if not saved.exists():
+                failure = saved.with_suffix(".error")
+                if failure.exists():
+                    raise scene.Problem(failure.read_text(encoding="utf-8"))
+                try:
+                    before = _callbacks()
+                    build(path)
+                    if extra := _callbacks() - before:
+                        raise scene.Problem(f"{path.name}: a Blender scene cannot store {next(iter(extra))[0]} callbacks. Bake the animation to keyframes")
+                    _save(saved, path)
+                except scene.Problem as error:
+                    failure.write_text(str(error), encoding="utf-8")
+                    raise
+                if not reopen:
+                    return
+    # A script's nodes can read its inputs. The import rules for unsolicited files
+    # would instead judge these paths against the temporary folder.
+    belongings.strangers.clear()
+    if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=str(saved), load_ui=False, use_scripts=False):
+        raise scene.Problem(f"Blender could not reopen the scene built by {path.name}")
+    bpy.context.view_layer.update()
+    _drivers(path)
+
+
+def _exclusive(lock):
+    """Two readings of one model can start together. Closing the file or losing the worker releases the lock."""
+    if os.name == "nt":
+        import errno
+        import msvcrt
+        import time
+
+        while True:
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError as error:
+                if error.errno != errno.EACCES:
+                    raise
+                time.sleep(.1)
+    else:
+        import fcntl
+
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+
+def _callbacks():
+    return {(name, id(callback)) for name in ("frame_change_pre", "frame_change_post", "depsgraph_update_pre", "depsgraph_update_post")
+            for callback in getattr(bpy.app.handlers, name)}
+
+
+def _drivers(path):
+    """Blender evaluates some Python expressions even with auto-execution disabled."""
+    for block in bpy.data.user_map():
+        for owner in (block, getattr(block, "node_tree", None), getattr(block, "compositing_node_group", None)):
+            animation = getattr(owner, "animation_data", None)
+            for curve in animation.drivers if animation else ():
+                driver = curve.driver
+                if driver.type == "SCRIPTED" and not driver.is_valid:
+                    raise scene.Problem(f"{path.name}: cannot restore Python driver {driver.expression!r} on {block.name}. Bake it to keyframes before reopening the scene")
+
+
+def _save(saved, path):
+    for tree in bpy.data.node_groups:
+        for node in tree.nodes:
+            if node.bl_idname.startswith(belongings.READS) and (source := node.inputs.get("Path")) and source.is_linked:
+                raise scene.Problem(f"{path.name}: cannot preserve a computed file path on {node.name}. Set the path directly before reopening the scene")
+    with tempfile.TemporaryDirectory(dir=saved.parent) as folder:
+        copy = Path(folder, saved.name)
+        if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(copy), copy=True, relative_remap=False):
+            raise scene.Problem(f"Blender could not keep the scene built by {path.name}")
+        copy.replace(saved)
 
 
 def open_any(path, only=None, *, command=False):

@@ -502,7 +502,7 @@ def run_blender(args, scratch, script):
     env = dict(
         os.environ,
         PYTHONDONTWRITEBYTECODE="1",
-        GDE_FROM=os.getcwd(),
+        PWD=os.getcwd(), GDE_FROM=os.getcwd(),
         TMPDIR=str(scratch),
         TMP=str(scratch),
         TEMP=str(scratch),

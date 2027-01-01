@@ -72,7 +72,7 @@ class Hand:
 
     def __init__(self, blender, scratch, trace):
         self.home, self.trace, self.tail, self.done, self.worn, self.busy = tempfile.mkdtemp(prefix="blender-", dir=scratch), trace, [], 0, False, False
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1", BLENDER_USER_RESOURCES=str(Path(self.home, "blender")), TMPDIR=self.home, TMP=self.home, TEMP=self.home)
+        env = dict(os.environ, PWD=os.getcwd(), GDE_FROM=os.getcwd(), PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1", BLENDER_USER_RESOURCES=str(Path(self.home, "blender")), TMPDIR=self.home, TMP=self.home, TEMP=self.home)
         for name, usual in ("XDG_CACHE_HOME", ".cache"), ("XDG_CONFIG_HOME", ".config"):  # Blender leaves a folder or two in there, which nobody should find who had none of it before
             if name not in env and not Path.home().joinpath(usual).exists():
                 env[name] = str(Path(self.home, usual))

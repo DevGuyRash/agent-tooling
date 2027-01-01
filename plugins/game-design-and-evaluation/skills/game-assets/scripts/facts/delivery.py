@@ -119,6 +119,8 @@ def made_with(m):
     if not m.gltf:
         import bpy
 
+        if m.path.suffix.lower() == ".py":
+            return f"Blender {bpy.app.version_string}"
         return f"Blender {'.'.join(map(str, bpy.data.version))}" if m.native else m.path.suffix[1:].upper()
     about = m.raw.told.get("asset", {})
     return Known(about.get("generator") or "it doesn't say", note=". ".join(filter(None, (about.get("copyright"), about.get("extras", {}).get("license") if isinstance(about.get("extras"), dict) else None))))
