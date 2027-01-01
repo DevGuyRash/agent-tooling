@@ -38,7 +38,7 @@ PLACE = (
     'as much as for what stands in the middle. If they only want that, say --meant alone="why, in their words"'
 )
 UNLIKE = (
-    "LOOKS. The game file doesn't look like the original: {share:.0f}% off on average, where 1% is usual, and {worst:.0f}% in the worst spot, where 15% is. {file} shows both, with that spot boxed. "
+    "LOOKS. The game file doesn't look like the original: {share:.0f}% off on average, where 1% is usual, and {worst:.0f}% in the worst spot, where 15% is. {file} shows both, with that spot enlarged. "
     "Find what got lost there, give it a material a game can draw, one colour or one picture, and run this again"
 )
 GONE = (

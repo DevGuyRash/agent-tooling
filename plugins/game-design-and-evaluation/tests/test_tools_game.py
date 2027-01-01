@@ -89,6 +89,11 @@ class Game(unittest.TestCase):
                     self.stand_alike(full, other)
         return said
 
+    def page(self, name):
+        """What's called what on the page that holds a game file against its original, and how much of each picture isn't its backdrop."""
+        done = subprocess.run([sys.executable, KIT / "run.py", HERE.parent / "look" / "row.py", self.work / name / "before-after.png", "99"], encoding="utf-8", capture_output=True, timeout=600)
+        return [(says, numbers.split()[0]) for says, numbers in (line[5:].rsplit(": ", 1) for line in done.stdout.splitlines() if line.startswith("DOTS "))]
+
     def stand_alike(self, full, other):
         """Every part that both files know by name, and so everything that moves, is in the same place and turned the same way."""
         here, there, file = stands(full), stands(other), told(full)
@@ -284,6 +289,14 @@ class Game(unittest.TestCase):
         said = self.game("Stall.blend")
         self.assertLess(float(re.search(r"by ([\d.]+)% at its worst", said).group(1)), 15, said)
         self.assertIn("Ball -2", said)  # sealed in the crate
+        # The page holds both against each other from all sides, and shows the lighter copies and the paint as well.
+        page = self.page("Stall")
+        names = [says for says, _ in page]
+        sides = [f"{side}, the {which}" for side in ("Front-left", "Left", "Back", "Front") for which in ("original", "game file")]
+        self.assertEqual(names[:8], sides)
+        self.assertRegex(" ".join(names[8:10]), r"^[\w-]+, where the two are least alike, the original [\w-]+, where the two are least alike, the game file$")
+        self.assertEqual(names[10:], [f"Stall{end}.glb, half painted and half as a mesh" for end in ("", "_lod1", "_lod2")] + ["The picture with its colours"])
+        self.assertTrue(all(float(share) > 0.02 for _, share in page), page)  # something is to be seen on each
         self.assertTrue([x for x, y, z in points(self.work / "Stall" / "Stall.glb") if y < 0.7 and x > 1.6], "its twin is gone as well")
         self.assertTrue(any("emissiveTexture" in material for material in told(self.work / "Stall" / "Stall.glb")["materials"]))
 

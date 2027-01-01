@@ -17,15 +17,15 @@ _FONT = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:/%+,()<> ", (
     "69996 26227 6924f e161e 99f11 f8e1e 68e96 f1244 69696 69716 00006 00f00 06060 1248f 91249 04e40 00024 24442 42224 24842 84248 00000").split()))
 
 
-def load(path, size=None):
-    """A picture file as an array of 0..1 values, height x width x 3."""
+def load(path, size=None, clear=False):
+    """A picture file as an array of 0..1 values, height x width x 3. clear: with how much of each dot is covered as the fourth."""
     im = bpy.data.images.load(os.path.abspath(str(path)), check_existing=False)
     w, h = im.size
     a = np.empty(w * h * 4, np.float32)
     im.pixels.foreach_get(a)
     bpy.data.images.remove(im)
     a = a.reshape(h, w, 4)[::-1]
-    a = a[:, :, :3].copy()
+    a = a[:, :, :4 if clear else 3].copy()
     return resize(a, size) if size else a
 
 
@@ -293,14 +293,16 @@ def _lamp(name, cam, offset, power, size, color, target, r):
     return l
 
 
-def _snap(path, w, h, samples):
+def _snap(path, w, h, samples, clear=False):
     s = bpy.context.scene
+    if clear:
+        s.render.film_transparent = True
     card = s.cycles.device == "GPU"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.use_adaptive_sampling = samples if card else max(16, samples // 3), True, True     # the same to the eye, in a third of the time
     s.cycles.max_bounces = 10
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
     s.render.image_settings.file_format = "PNG"
-    s.render.image_settings.color_mode = "RGB"
+    s.render.image_settings.color_mode = "RGBA" if clear else "RGB"
     s.render.filepath = path
     s.render.use_file_extension = False
     from rigs.taking import take
@@ -455,8 +457,8 @@ def is_flat(obs):
     return drawn > lit or not lit and any(shows(m)[0] == "drawn" for m in ms)
 
 
-def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspect=1., samples=24, label=None, own_light=False, lens=70):
-    """The pictures of a sheet, as arrays."""
+def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspect=1., samples=24, label=None, own_light=False, lens=70, clear=False):
+    """The pictures of a sheet, as arrays. clear: before nothing and without words, with how much of each dot is covered as the fourth value."""
     obs = shown(obs)
     mid, rad, _, _ = extent(obs)
     target, rad = (mid if focus is None else focus), (r or rad)
@@ -484,9 +486,10 @@ def tiles(obs=None, views=ALL, mode="color", size=400, focus=None, r=None, aspec
                         q.lamps.append(_lamp("look rim", cam, (1.9, 1.2, -1.8), 1.3, 1.2, (.85, .93, 1), target, rad))
                 with tempfile.TemporaryDirectory(prefix="proof-") as folder:
                     f = os.path.join(folder, "tile.png")
-                    _snap(f, size, int(size / aspect), samples)
-                    t = load(f)
-                write(t, 0, 0, label or (("%s " % md if md != "color" else "") + (v if isinstance(v, str) else "%g %g" % tuple(v))))
+                    _snap(f, size, int(size / aspect), samples, clear)
+                    t = load(f, clear=clear)
+                if not clear:
+                    write(t, 0, 0, label or (("%s " % md if md != "color" else "") + (v if isinstance(v, str) else "%g %g" % tuple(v))))
                 out.append(t)
     finally:
         s.render.use_persistent_data = False

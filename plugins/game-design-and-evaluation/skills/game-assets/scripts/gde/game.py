@@ -16,6 +16,7 @@ import struct
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
@@ -32,8 +33,9 @@ import wants
 from look import unharmed
 from rigs.taking import bake
 from .unfold import _loops
-from . import coat, door, look, parts, proof, shapes, unfold
+from . import coat, door, look, parts, proof, shapes, shipped, unfold
 
+GROUND = "#6b6f78"  # what both stand before when they're held against each other, whatever the page shows them on
 PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
 
@@ -1202,7 +1204,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     bpy.context.view_layer.update()
     fit = look.cloud(masters)       # both rows of the proof are framed by this
     sided = [_one_sided(m) for m in {m for o in masters for m in o.data.materials} if m and m.use_backface_culling and (seen := look.outline(m)) and _even(seen[0])]
-    master_tiles = look.tiles(masters, list(views), size=520, samples=48, label="master") if check else []
+    master_tiles = _proof(masters, views, fit) if check else []
     for undo in sided:
         undo()
     stage("photographed the master")
@@ -1770,7 +1772,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                   materials=len({m for o in game for m in o.data.materials}), draws=sum(len({p.material_index for p in o.data.polygons}) for o in game), bones=len(arm.data.bones) if arm else 0,
                   clips=played, files=[dict(file=a, triangles=b, megabytes=round(c / 1e6, 2)) for a, b, c in sizes])
     if check:
-        report.update(_check(path, folder, masters, game, arm, views, master_tiles, fit))
+        sheet = os.path.join(folder, "textures", name + "_color.jpg")
+        report.update(_check(folder, report, views, master_tiles, fit, sheet if os.path.exists(sheet) else None, laid))
     for o in game:
         o.hide_render = True
         o.hide_viewport = True
@@ -2241,8 +2244,9 @@ def _still(path, to):
     return to
 
 
-def _check(path, folder, masters, game, arm, views, before, fit):
-    """Load the exported file and photograph it beside the master."""
+@contextmanager
+def _shipped(path):
+    """The meshes of an exported file as it stands by itself, with everything else out of sight meanwhile."""
     was = {o: o.hide_render for o in bpy.context.scene.objects}
     for o in was:
         o.hide_render = True
@@ -2266,26 +2270,42 @@ def _check(path, folder, masters, game, arm, views, before, fit):
     for m in {x for o in meshes for x in o.data.materials if x and x.node_tree}:
         if m.use_backface_culling:
             _one_sided(m)
-    keep = look.cloud
-    look.cloud = lambda obs: fit
     try:
-        after = look.tiles(meshes, list(views), size=520, samples=48, label="game file")
+        yield meshes
+    finally:
+        for o in new:
+            bpy.data.objects.remove(o)
+        for a in set(bpy.data.actions) - acts:
+            bpy.data.actions.remove(a)
+        for o, h in was.items():
+            o.hide_render = h
+
+
+def _proof(obs, views, fit, mode="color", size=None):
+    """Pictures for the page that holds the two against each other. fit: the points that fill them, so that both are framed alike."""
+    keep = look.cloud
+    look.cloud = lambda _: fit
+    try:
+        return look.tiles(obs, list(views), mode=mode, size=size or shipped.large(), samples=48 if mode == "color" else 12, clear=True)
     finally:
         look.cloud = keep
-    wires = look.tiles(meshes, list(views), mode="wires", size=520, samples=12)
-    diff, (worst, i, x, y, n) = look.apart(before, after, top=20)
-    if worst:
-        b = after[i]
-        lo, hi = np.array((x, y)) - n // 4, np.array((x, y)) + n + n // 4
-        for p, q in (((lo[0], lo[1]), (hi[0], lo[1])), ((hi[0], lo[1]), (hi[0], hi[1])), ((hi[0], hi[1]), (lo[0], hi[1])), ((lo[0], hi[1]), (lo[0], lo[1]))):
-            look.line(b, np.clip(p, 1, b.shape[0] - 2), np.clip(q, 1, b.shape[0] - 2), (1, .1, .1))
-    look.save(os.path.join(folder, "before-after.png"), look.grid(before + after + wires, len(views)))
-    for o in new:
-        bpy.data.objects.remove(o)
-    for a in set(bpy.data.actions) - acts:
-        bpy.data.actions.remove(a)
-    for o, h in was.items():
-        o.hide_render = h
-    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, boxed in %s" % (
-        diff * 100, len(views), worst * 100, list(views)[i]))
-    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst * 100, 1))
+
+
+def _check(folder, report, views, before, fit, sheet, newly):
+    """Load the exported files, photograph them as the master was, and lay it all on a page."""
+    steps = []
+    for i, file in enumerate(report["files"]):
+        with _shipped(os.path.join(folder, file["file"])) as meshes:
+            if not i:
+                after = _proof(meshes, views, fit)
+            steps.append((after[0] if not i else _proof(meshes, views[:1], fit)[0], _proof(meshes, views[:1], fit, "wires")[0]))
+    diff, worst = look.apart(shipped.plain(before, GROUND), shipped.plain(after, GROUND))
+
+    def sized(dots, wide):
+        dots = look.resize(np.concatenate([dots[..., :3] * dots[..., 3:], dots[..., 3:]], 2), wide)
+        return np.concatenate([dots[..., :3] / np.maximum(dots[..., 3:], 1e-4), dots[..., 3:]], 2).astype(np.float32)
+
+    names = [v.capitalize() for v in views]
+    shipped.page(os.path.join(folder, "before-after.png"), report, names, before, after, worst, steps, look.load(sheet, clear=True) if sheet else None, sized, newly)
+    print("the exported file differs from the master by %.1f%% on average across %d views, and by %.0f%% at its worst, framed in %s" % (diff * 100, len(views), worst[0] * 100, views[worst[1]]))
+    return dict(difference_percent=round(diff * 100, 2), worst_percent=round(worst[0] * 100, 1))
