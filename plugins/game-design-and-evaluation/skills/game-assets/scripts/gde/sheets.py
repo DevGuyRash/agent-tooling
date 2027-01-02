@@ -149,6 +149,7 @@ class Drawer:
             for part in reversed(self.shown):  # so that a small one inside a large one is seen
                 where, one = parts[part]
                 art[where] = d.over(art[where], d.tint(self.wash(part)), one)
+            art = self.clash(art, parts)
             moved = [[np.zeros(len(line) - 1, bool) for line, _, _ in new]]
         # A shape of a few dots gets its line from its own edge, or the lines of a rope's fibres would run together into a blot.
         small = [closes and np.ptp(line, axis=0).max() < 24 * fine for line, closes, _ in new]
@@ -164,6 +165,10 @@ class Drawer:
     def wash(self, part):
         """The colour of a part of a single model. The smallest share one if there are more than that."""
         return (*WASHES, OTHERS)[min(self.shown.index(part), len(WASHES))]
+
+    def clash(self, art, parts):
+        """Whether parts run into each other isn't what a cut through a whole model is about. parts: for each where it's solid and how much of each dot there."""
+        return art
 
     def view(self, axes, window, trace):
         """The whole model from one side: redder where it moved further, what's gone as yellow glass, and the line of the cut."""
@@ -344,7 +349,7 @@ class Sheet:
     def key(self, entries):
         wide = (self.inner - 2 * self.gap) / 3
         for i, (colour, name, says, draw) in enumerate(entries):
-            gauge.swatch(self.page, self.edge + (i % 3) * (wide + self.gap), self.y + (i // 3) * 104, colour, name, says, draw)
+            gauge.swatch(self.page, self.edge + (i % 3) * (wide + self.gap), self.y + (i // 3) * 104, colour, name, says, draw, wide - 92)
         self.y += (len(entries) + 2) // 3 * 104 - 38
 
 
@@ -499,7 +504,7 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
         if any(one.unseen for one in drawers):
             entries.append((None, "An open number", "the place is out of sight there", lambda x, y: gauge.number(page, (x + 33, y + 33), 1, 22, True)))
     if not step and len(pair[-1].parts) > 1:
-        entries += [(drawer.wash(part), fitted(pair[-1].parts[part], "strong", 30, 330)[0], "", None) for part in drawer.shown[:len(WASHES)]]
+        entries += [(drawer.wash(part), pair[-1].parts[part], "", None) for part in drawer.shown[:len(WASHES)]]
         if (more := len(drawer.shown) - len(WASHES)) > 0:
             entries.append((OTHERS, f"{more} smaller part{'s' * (more > 1)}", "", None))
     if any(one.skins for one in drawers):

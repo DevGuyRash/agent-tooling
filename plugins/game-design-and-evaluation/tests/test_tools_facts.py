@@ -39,7 +39,7 @@ SHAPE = {
         size=[1, 0.5, 2], beside_a_person=2 / 1.75, triangles=12, corner_points=8, four_sided=NONE, parts=1, heaviest_part=NONE, shells=1,
         groups_that_touch=1, stops_just_short=0, open_edges=0, overfull_edges=0, clashing_faces=0, inside_out=0, doubled_faces=0, runs_through_itself=0, loose_points=0, empty_faces=0,
         slivers=0, surface_area=2 * (1 * 0.5 + 1 * 2 + 0.5 * 2), space_it_fills=(1, 0.002), depth=0.5, proportions=0.5, fills_its_outline=(1, 0.01), left_matches_right=1,
-        would_it_stand=(0.25, 0.005), stands_on=1, thinnest=0.5, not_closed=0, hidden_surface=0, corners_in_one_step=1, shaded_as_if_cut=0,
+        would_it_stand=(0.25, 0.005), stands_on=1, thinnest=0.5, not_closed=0, hidden_surface=0, corners_in_one_step=1, folds_back=0, shaded_as_if_cut=0,
         # Its front and back are four triangles of one square metre each, more than half of the surface, and nothing on it is larger.
         triangle_size=math.sqrt(1 * 4 / math.sqrt(3)),
         big_middle_and_small=1, gaps_in_its_outline=(0, 0.01), how_high_its_weight_is=(0.5, 0.003), crumbs=0, placed_copies=0, pivots_far_off=NONE, uneven_scales=0, steps_left_open=NONE, fine_forms=(0, 0.01),
@@ -282,6 +282,15 @@ MISLED = {
     "Plain shade.glb": dict(shade_fits_the_shape=NONE, ambient_occlusion_map=64),
 }
 KNOWN = SHAPE, SURFACE, MOVEMENT, LIT, IN_A_GAME, MISSED, MISLED
+
+
+def grey(path, rows):
+    """A picture of one value for each dot, in 16 bits."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    data = b"".join(b"\0" + struct.pack(f">{len(row)}H", *row) for row in rows)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 16, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
 
 
 def png(wide, tall, ground, *boxes):
@@ -685,6 +694,140 @@ bpy.ops.wm.save_as_mainfile(filepath="pane.blend")
         # Its frame is 128 pixels wide and 1024 dots. Both rims are drawn about 3 dots thick, the outer one 320 pixels long and the inner one 160.
         self.assertGreater(red, 1.25 * 320 * 8 * 3)
 
+    def test_which_way_stripes_run(self):
+        def stripe(x, y, turned):
+            """Whether a place, in pixels from the middle and up, lies on a dark one of the stripes that run that many degrees up from level."""
+            return (y * math.cos(math.radians(turned)) - x * math.sin(math.radians(turned))) % 12 < 6
+
+        rows = [[((70,) * 3 if stripe(x - 100, 80 - y, 30) else (160,) * 3) if (x - 100) ** 2 + (y - 80) ** 2 < 45**2 else (255,) * 3 for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, colour) for y, row in enumerate(rows) for x, colour in enumerate(row) if colour != (255,) * 3)))
+        self.front({})
+        for turned in 30, 50:  # boards of 60 mm, every other one dark, in a frame that goes on past the picture's disc
+            (self.work / f"by{turned}.py").write_text(f"""import math
+import bpy
+ways = math.cos(math.radians({turned})), math.sin(math.radians({turned}))
+for dark in False, True:
+    boards = [k for k in range(-12, 12) if (k % 2 == 0) is dark]
+    places = [(a * ways[0] - b * ways[1], 0, a * ways[1] + b * ways[0]) for k in boards for a, b in ((-.6, k * .06), (.6, k * .06), (.6, k * .06 + .06), (-.6, k * .06 + .06))]
+    mesh = bpy.data.meshes.new("Boards")
+    mesh.from_pydata(places, [], [tuple(range(4 * i, 4 * i + 4)) for i in range(len(boards))])
+    paint = bpy.data.materials.new("Paint")
+    paint.use_nodes = True
+    paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.06, .06, .06, 1) if dark else (.35, .35, .35, 1)
+    mesh.materials.append(paint)
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("Boards", mesh))
+""", encoding="utf-8")
+        told = self.see("by30.py", "by50.py", "--as", "direction", "--bare", "--pictures", "tiles")
+        for expected, actual in zip((0, 20), re.findall(r"direction: half within ([0-9]+)°", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=2)
+        self.assertEqual(told.count("direction: half within"), 2)
+        self.assertEqual(sorted(tile.name.split("whole-front-")[1] for tile in (self.work / "tiles").iterdir()),
+                         ["by30-direction-map.png", "by30-direction.png", "by50-direction-map.png", "by50-direction.png", "picture-direction-map.png", "picture-direction.png", "picture.png"])
+        # The file for other programs says the same of the picture: red is the cosine of twice the angle and green the sine.
+        red, green, clear = self.read("middle", next((self.work / "tiles").glob("*picture-direction-map.png")))[0]
+        self.assertAlmostEqual(math.degrees(math.atan2(green - 127.5, red - 127.5)) / 2, 30, delta=2)
+        self.assertGreater(clear, 200)
+        # What's all of one colour runs nowhere.
+        self.flat("plain.obj", Card=(0, [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]))
+        self.assertRegex(self.see("plain.obj", "--as", "direction", "--stats"), r"direction: on (9[0-9]|100) % of what runs clearly in the picture the model has no direction")
+
+    def test_how_far_away_it_is_by_what_another_program_guessed(self):
+        # Three boards, 0, 100 and 200 mm nearer than 2 m, and a fourth version whose middle one stands out by 40 mm more.
+        boards = (-.6, 0), (-.2, .1), (.2, .2)
+        corners = lambda left: [(left, -.5), (left + .4, -.5), (left + .4, .5), (left, .5)]
+        self.flat("right.obj", **{f"B{i}": (near, corners(left)) for i, (left, near) in enumerate(boards)})
+        self.flat("out.obj", **{f"B{i}": (near + .04 * (i == 1), corners(left)) for i, (left, near) in enumerate(boards)})
+
+        def far(x, y):
+            return min((2 - near for left, near in boards if left <= (x - 100) / 200 * (2 - near) < left + .4 and abs((80 - y) / 200 * (2 - near)) < .5), default=None)
+
+        deep = [[far(x + .5, y + .5) for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        self.front({})
+        grey(self.work / "near is light.png", [[round(200000 / one - 90000) if one else 0 for one in row] for row in deep])
+        grey(self.work / "far is light.png", [[round(20000 * one) if one else 65535 for one in row] for row in deep])
+        for file in "near is light.png", "far is light.png":
+            told = self.see("right.obj", "out.obj", "--depth", f"front={file}", "--stats")
+            right, out = re.findall(r"^  distance: (.*)$", told, re.M)
+            self.assertIn("by the model itself", right)
+            # Put to scale by the model that has the fault, the 40 mm spread over all three boards.
+            self.assertLess(float(re.search(r"half within ([0-9.]+)", right)[1]), 1)
+            self.assertTrue(10 < float(re.search(r"half within ([0-9.]+)", out)[1]) < 30, out)
+        # Places that were measured say how large it all is, whatever the model does. One of them lies behind the boards, where nobody can see it.
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["points"] = dict(a=[-.5, 0, .3], b=[-.4, 0, -.3], c=[0, -.1, .2], d=[.4, -.2, .3], e=[.5, -.2, -.3], hidden=[0, .6, 0])
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        told = self.see("right.obj", "out.obj", "--depth", "front=near is light.png", "--as", "distance")
+        right, out = re.findall(r"^  distance: (.*)$", told, re.M)
+        for says in right, out:
+            self.assertIn("by 5 of 6 measured points", says)
+        self.assertNotIn("too near", right)
+        self.assertAlmostEqual(float(re.search(r"([0-9.]+) mm too near", out)[1]), 40, delta=2)
+        x = float(re.search(r"too near around \(([0-9]+), ", out)[1])
+        self.assertTrue(79 < x < 122, out)
+        self.assertNotIn("too far", out)
+        # A file that can't be of that picture, and one that's missing.
+        grey(self.work / "other.png", [[i * j for j in range(90)] for i in range(90)])
+        self.assertIn("neither the shape", self.see("right.obj", "--depth", "front=other.png", "--stats", ok=False))
+        self.assertIn("needs --depth", self.see("right.obj", "--as", "distance", ok=False))
+        picture = [(x, y, 1, 1, (round(255 * (one - 1.75) / .25), 40, 200)) for y, row in enumerate(deep) for x, one in enumerate(row) if one]
+        (self.work / "colours.png").write_bytes(png(200, 160, (255, 255, 255), *picture))
+        self.assertIn("is in colour", self.see("right.obj", "--depth", "front=colours.png", "--stats", ok=False))
+        alone = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--depth", "card=other.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertIn("error", alone.stderr)
+        self.assertIn("one file for each", self.see("right.obj", "--depth", "front=beside.png", "--depth", "front=far is light.png", ok=False))
+        # Where the picture has the very shape of the view that's a part of it, its size says which of them a file is of.
+        measured["views"]["front"].update(crop=[0, 0, 200, 160])
+        measured["views"]["side"] = dict(measured["views"]["front"])
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        (self.work / "card.png").write_bytes(png(400, 320, (255, 255, 255), *((x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        grey(self.work / "whole.png", [[round(20000 * one) if one else 65535 for one in [*row, *[None] * 200]] for row in deep] + [[65535] * 400] * 160)
+        self.assertIn("none of the places", self.see("right.obj", "--depth", "side=whole.png", "--box", "front,10,10,90,90", "--stats", ok=False))
+        self.assertRegex(self.see("right.obj", "--depth", "side=whole.png", "--stats"), r"side .*, right, distance: half within")  # since that view isn't the last that was spoken of
+        for file in "whole.png", "far is light.png":
+            out, = re.findall(r"distance: (.*)$", self.see("out.obj", "--depth", f"side={file}", "--as", "distance", "--bare", "--unit", "px"), re.M)
+            self.assertAlmostEqual(float(re.search(r"([0-9.]+) mm too near", out)[1]), 40, delta=2)  # no number of the picture's dots
+            self.assertGreater(min(self.size(self.work / "beside.png")), 500)  # although the first view has nothing to show
+
+    def test_points_that_cannot_tell_which_kind_of_distance_a_file_has(self):
+        # A board that runs from 2 to 4 m away. All that was measured lies within 340 mm of depth, and the file is coarse.
+        self.flat("board.obj")
+        (self.work / "board.obj").write_text("o Board\nv -1 -.6 0\nv 1 -.6 -2\nv 1 .6 -2\nv -1 .6 0\nf 1 2 3 4\n", encoding="utf-8")
+
+        def far(x, y):  # where the line through a dot comes to the board
+            way = (x - 100) / 200
+            deep = 3 / (1 - way)  # since it's as far away as 3 m and what it is to the right
+            return deep if abs(way * deep) <= 1 and abs((80 - y) / 200 * deep) <= .6 else None
+
+        deep = [[far(x + .5, y + .5) for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        self.front({})
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["points"] = {f"p{i}": [x, x + 1, z] for i, (x, z) in enumerate([(-.17, -.3), (0, .3), (.17, -.2), (-.1, .1), (.1, .4)])}
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        for name, made in ("plain", lambda one: one / 4), ("inverse", lambda one: 2 / one):
+            grey(self.work / f"{name}.png", [[round(60 * made(one)) * 1000 if one else 0 for one in row] for row in deep])
+            says = re.search(r"^  distance: (.*)$", self.see("board.obj", "--depth", f"front={name}.png", "--stats"), re.M)[1]
+            self.assertIn("by 5 of 5 measured points. They lie too close together", says)
+            self.assertLess(float(re.search(r"half within ([0-9.]+)", says)[1]), 100, says)  # by the wrong kind it's 152
+
+    def test_a_picture_by_itself_has_its_own_dots_on_its_frame(self):
+        picture = self.work / "card.png"
+        told = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--box", "card,80,40,120,90"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(told.returncode, 0, told.stdout + told.stderr)
+        self.assertIn("(80, 40)  ·  120 × 90 px", told.stdout)
+        self.assertTrue((self.work / "beside.png").is_file())
+        self.assertEqual(picture.read_bytes(), png(440, 180, (255, 255, 255), (90, 50, 80, 70, (180, 35, 30)), (305, 60, 40, 35, (180, 35, 30))))
+        self.assertIn("without a model", self.see("--stats", ok=False))
+        told = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--near", "1,2,3"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertIn("--box card,X,Y,W,H", told.stdout + told.stderr)
+        # What sight.py measured may go without a model too, from any folder and whatever its name is spelled like.
+        (self.work / "card.json").rename(self.work / "Card.JSON")
+        told = subprocess.run([sys.executable, KIT / "beside.py", self.work / "Card.JSON", "-o", self.work / "other.png"], text=True, capture_output=True, timeout=120)
+        self.assertEqual(told.returncode, 0, told.stdout + told.stderr)
+        (self.work / "Card.JSON").rename(self.work / "card.json")
+        self.assertIn(" px", self.see("second.obj", "--near", "side,.16", "--unit", "px", "--stats"))
+
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
         # The same card out of a script, in a file of its own.
@@ -708,6 +851,37 @@ bpy.ops.wm.save_as_mainfile(filepath="pane.blend")
         self.assertIn("No plain background", told)
         self.assertNotIn("Median", told)
         self.assertNotEqual(out.read_bytes(), before)
+
+
+class Places(unittest.TestCase):
+    """A fault that's counted is also named and placed, so that somebody can go there."""
+
+    def test_which_parts_run_through_each_other_and_where_a_surface_folds_back(self):
+        def box(name, half, across):  # OBJ is Y up
+            places = [(across + x * half, y * half, z * half) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+            return f"o {name}\n" + "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "f -8 -7 -5 -6\nf -4 -2 -1 -3\nf -8 -4 -3 -7\nf -6 -5 -1 -2\nf -8 -6 -2 -4\nf -7 -3 -1 -5\n"
+
+        # A fastener that goes through a wide wall near one of its corners.
+        wall = "o wall\nv 20 0 0\nv 32 0 0\nv 20 6 0\nf -3 -2 -1\n"
+        pin = "o pin\nv 20.05 .1 -.1\nv 20.05 .1 .1\nv 20.05 .15 0\nf -3 -2 -1\n"
+        flap = "o flap\nv 5 0 0\nv 6 0 0\nv 5 0 1\nv 5 .05 .9\nf -4 -3 -2\nf -3 -4 -1\n"  # two triangles on one edge a metre long, one nearly flat on the other
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "parts.obj")
+            file.write_text(box("lid", 0.1, 0) + box("rim", 0.05, 0.1) + box("knob", 0.1, 1) + wall + pin + flap, encoding="utf-8")
+            done = subprocess.run([sys.executable, KIT / "facts", file, "--pick", "runs_through_itself", "folds_back", "--json"], text=True, capture_output=True, timeout=600)
+        known = json.loads(done.stdout)["models"][0]["known"]
+        place = lambda said: [float(one) for one in re.search(r"near (\S+?),(\S+?),([-.\de]+)", said).groups()]
+        through, folds = (known[name]["note"] for name in ("runs_through_itself", "folds_back"))
+        self.assertIn("lid and rim", through)
+        self.assertNotIn("knob", through)
+        for at, middle in zip(place(through), (0.1, 0, 0)):
+            self.assertAlmostEqual(at, middle, delta=0.06)  # somewhere along where the rim enters the lid
+        for at, middle in zip(place(through[through.index("wall"):]), (20.05, 0, 0.12)):
+            self.assertAlmostEqual(at, middle, delta=0.03)
+        self.assertEqual(known["folds_back"]["value"], 1)
+        self.assertIn("1.00 m in all, the longest on flap", folds)
+        for at, middle in zip(place(folds), (5.5, 0, 0)):  # halfway along the edge
+            self.assertAlmostEqual(at, middle, delta=1e-4)
 
 
 class Facts(unittest.TestCase):

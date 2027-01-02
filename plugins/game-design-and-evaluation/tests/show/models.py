@@ -83,6 +83,24 @@ for frame, turn in (1, 0), (12, 0.5), (24, 0):  # it only turns round, so that i
 moves.action.name = "Turn"
 bpy.context.scene.frame_set(1)
 save("Waving")
+for frame, lean in (1, 0), (12, 1.2), (24, 0):  # and the same one bowing, as it was bound
+    rig.pose.bones["Post"].rotation_euler = lean, 0, 0
+    rig.pose.bones["Post"].keyframe_insert("rotation_euler", frame=frame)
+moves.action.name = "Bow"
+save("Bowing")
+lever = bpy.data.objects.new("Lever", None)  # and bowing with a lever that turns beside it, without a movement of its own
+bpy.context.collection.objects.link(lever)
+for frame, lean in (1, 0), (12, 1.2), (24, 0):
+    lever.rotation_euler.x = lean
+    lever.keyframe_insert("rotation_euler", frame=frame)
+lever.animation_data.action.name = "Bow"
+rig.animation_data_clear()
+rig.pose.bones["Post"].rotation_euler = 0, 0, 0
+follows = rig.pose.bones["Post"].constraints.new("COPY_ROTATION")
+follows.target, follows.owner_space = lever, "LOCAL"
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Led.blend"), copy=True)
+rig.pose.bones["Post"].constraints.remove(follows)
+bpy.data.objects.remove(lever)
 file = out / "Waving.glb"
 data = file.read_bytes()
 size = struct.unpack("<I", data[12:16])[0]

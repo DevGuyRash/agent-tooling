@@ -31,11 +31,15 @@ def middle(points):
     return (points.min(0) + points.max(0)) / 2
 
 
-def read(name, path, part):
+def opened(name, path):
     scene.load(path)
     if stage := door.set_aside(path):
         print(belongings.left_out(name, sorted(ob.name for ob in stage)))
-    parts = measure.collect()
+    return measure.collect()
+
+
+def read(name, path, part):
+    parts = opened(name, path)
     offsets = np.cumsum([0] + [len(p.points) for p in parts])
     points = np.concatenate([p.points for p in parts]) * 1000
     faces = np.concatenate([p.corners + k for p, k in zip(parts, offsets)])
@@ -360,13 +364,48 @@ def row(args, models, changed):
     return rows, long, half
 
 
+def comparisons(args, models):
+    """No sheet. Keep missing steps visible, even when a feature disappears and later returns."""
+    probes = [None] * len(models)
+    if args.within:  # a tiny sphere can fall entirely between samples on a broad face
+        for i, model in enumerate(models):
+            point, away, _ = Surface(model.points, model.faces).nearest(args.within[:3])
+            if away <= args.within[3]:
+                probes[i] = point
+        if all(point is None for point in probes):
+            raise Problem("no surface within the sphere. Check world mm or increase the radius")
+    failed = False
+    for j in range(1, len(models)):
+        i = 0 if args.first else j - 1
+        pair = models[i], models[j]
+        if args.within and probes[i] is None and probes[j] is None:
+            print(f"{pair[0].name} to {pair[1].name}: neither has a surface in the sphere")
+            continue
+        step = Step(pair, 0, args, args.within or args.only, outside=bool(args.only), probes=(probes[i], probes[j]))
+        if args.only:
+            print(f"{pair[0].name} to {pair[1].name} outside: {step.count} places above {step.threshold:.6g} mm")
+            failed |= bool(step.count)
+    if failed:
+        sys.exit(1)
+
+
 def main():
     path, *argv = sys.argv[sys.argv.index("--") + 1:]
     args = cuts.parse(argv)
     door.KEEPS = args.ground
     try:
+        if args.between:
+            from gde import fit, joints
+            joint = fit.measured(opened(*args.models[0]), args.between, args.plane)
+            fit.say(joint)
+            for note in joints.draw(path, args, joint) if args.stats is None else ():
+                print(note)
+            return
         args.part = args.along if args.along and not args.way else args.part
         models = [read(name, file, args.part if i == len(args.models) - 1 else None) for i, (name, file) in enumerate(args.models)]
+        if args.first or args.within or args.only:
+            comparisons(args, models)
+            return
         steps = [Step(models, i, args) for i in range(len(models) - 1)]
         changed = [step for step in steps if step.peak[0] > 0]
         if args.along:

@@ -553,3 +553,26 @@ fresh()
 bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
 bpy.context.object.data.materials.append(drawn("Slate", [((channel / 255 + 0.055) / 1.055) ** 2.4 for channel in (107, 111, 120)]))
 save("Slate")
+
+for name, sides in ("Snow", (-1, 1)), ("Cap", (0,)):  # a cover in two halves that meet along the ridge, and one in one piece
+    fresh()
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16)
+    bpy.context.object.data.materials.append(coat("Body", (0.01, 0.01, 0.01)))
+    white = coat("White", (1, 1, 1))
+    for side in sides:
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.01)  # just above the dark ball
+        half = bpy.context.object
+        half.data.materials.append(white)
+        bm = bmesh.new()
+        bm.from_mesh(half.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.001 or side * v.co.x < -0.001], context="VERTS")
+        for v in bm.verts:
+            if abs(v.co.x) < 0.001:
+                v.co.x = 0
+        bm.to_mesh(half.data)
+        bm.free()
+        solid = half.modifiers.new("Thickness", "SOLIDIFY")
+        solid.thickness = 0.003
+    for part in bpy.context.scene.objects:
+        part.scale = (5, 5, 5)
+    save(name)

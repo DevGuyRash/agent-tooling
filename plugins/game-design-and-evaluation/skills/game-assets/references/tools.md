@@ -23,6 +23,9 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/show.py Before=old.glb After=new.glb --near hand          two versions from the same places, whole and close up
     python3 scripts/cuts.py old.glb new.glb                                   what changed, cut through, from three sides and place by place
     python3 scripts/cuts.py old.glb new.glb --bare                            only the cuts. --stats prints the numbers and draws nothing
+    python3 scripts/cuts.py a.glb b.glb c.glb --first --within 0 8 4 5 --stats gap   each against the first within 5 mm of (0, 8, 4)
+    python3 scripts/cuts.py a.glb b.glb --only 0 8 4 5 --above .1 --stats     fail if anything outside that sphere changed by over 0.1 mm
+    python3 scripts/cuts.py case.blend --between lid rim              where two parts touch, gape or run into each other, as a map and cut open
     python3 scripts/cuts.py a.glb b.glb c.glb --above .1                      where each step differs by over 0.1 mm and how much surface that covers
     python3 scripts/cuts.py old.glb new.glb --along handle --count 12         small cuts across it from end to end, and how far apart the versions are on each
     python3 scripts/cuts.py case.blend --part hinge                           a broad section of the hinge with its surroundings
@@ -54,6 +57,14 @@ For each successive pair, the command samples vertices, triangle centres and poi
 The whole model stands below from three sides, redder where its surface lies further from the version before, with the number of each place on it. A hollow number lies behind or inside. Then come the places that changed most, each cut through and enlarged, with a line across its gap. `--places` draws up to nine of them instead of three, or none with 0.
 
 `--above .1` counts gaps over 0.1 mm in the colours and areas. The default is one millionth of the larger model’s longest dimension in each pair to allow for rounding. Export rounding can exceed this. This leaves the cut and peak measurement alone. Each triangle shares its area among its centre and the extra points sampled on it. The two versions have separate estimates in mm² and as a share of their own surface. Nearby samples in touching cubes a sixty-fourth of that longest dimension across count as one place, unless it holds several peaks that lie well apart. This can still join close edits or split one. The command lists the first 24 with their positions and areas, or every one with `--all-places`.
+
+**Comparing steps with numbers alone.** With two or more files, use `--first` to compare the first file with each later one, including unchanged steps. Use `--within X Y Z R` for one place or `--only X Y Z R` to allow edits there and check everywhere else. Either works with successive pairs too. Give the centre and radius in world mm. The boundary belongs to the sphere. Each sample on either version counts where it starts, before grouping, and looks for the nearest surface anywhere on the other. Even a small sphere probes the nearest point to its centre on each surface it reaches. A pair missing the whole region is marked as such. If the sphere misses every model, check its centre and radius. Area percentages still refer to the whole side. A change that stays on the same surface can be invisible.
+
+Use plain `--stats` or name any of `gap area places`. The peak includes distances below `--above`. Only `--only` makes a change stop a script. It reports every pair and exits 1 if any outside sample exceeds the threshold. Errors also give a nonzero exit. Check the outside counts before treating a failure as a change.
+
+**Two parts of one file.** Give `--between` two object names. The page maps where they touch in grey, where they gape in yellow and where they run into each other in red, each stronger the further it goes. Below that it cuts both open, and shows the widest gap and the deepest overlap up close. `--bare` leaves out the words, and plain `--stats` prints the numbers and draws nothing. Add `--ground` if one was left out. Look along the world axis closest to the line between their bounding box centres, or use `--plane z` or `--plane 1,0,1` to choose the direction across the joint. A 129 by 129 grid covers the overlap of the projected bounds. Only lines hitting both parts count. If they miss, try a direction closer to perpendicular to the joint.
+
+On each line the closest pair of crossings picks a point on the first part. Its gap is the distance to the nearest surface of the second, zero for penetration or within rounding. Name the part you want to check first, for example a sheet over a support. The median, 95th percentile and largest gap include those zeros. Contact counts lines without penetration within the printed allowance for close neighbours, so a small measurable gap can still count as touching. For closed parts the crossings mark alternating stretches of solid and air. The report gives the longest stretch of shared solid and, in either direction, the deepest sampled surface point inside the other part and its distance to the nearest surface there. A sheet can lie inside a solid but has no inside of its own. With two open parts only separation is measured. A gap alone cannot rule out a crossing. These estimates can miss narrow features, extra layers or grazing crossings. Open edges, overlapping shells and self-intersections can make the inside ambiguous. Try another direction to check a doubtful result.
 
 ## Which line made what
 
@@ -95,9 +106,17 @@ Median and p95 give the middle and 95th percentile of nearest outline distances 
 | `edges` | its own lines: edges, seams and borders of paint or shade | its own lines. Dark is where both run, yellow only the picture's, red only the model's |
 | `together` | pale, under the rest | the outlines of up to six versions at once, each in a colour of its own |
 | `levels` | its light in eight steps, with a line between them like the heights on a map | the same, so that a form that turns at another place shows |
+| `direction` | short strokes along hair, grain, folds or brushed metal, where they're clear | the same strokes, dark where they run as in the picture, red where they run another way, yellow where only the picture has them, grey where only the model has |
+| `distance` | how far away things are as `--depth` says | red where the model is nearer than that, yellow where it's farther |
 | `difference` | not shown | mid grey where it's as light as the picture once both are exposed alike, lighter or darker where it's that. Hatched is where only one of them is, or neither |
 
 On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Gaps are measured between the outlines, and for `edges` between the lines. The full sheet always has `color` and `apart`, unless it's of traced shapes alone, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+
+**Which way its detail runs.** `--as direction` gives the angle between the two and the spot where most of it is off. A stroke has no root or tip, and plain or noisy places get none. With `--pictures` it also saves a map for your own script: red is the cosine of twice the angle and green its sine, each running from -1 to 1 as 0 to 1, and blue is how clear it is. Twice the angle, because a strand that runs up also runs down. Most hair shaders want a plain direction instead, so halve the angle and decide yourself which end is the root. For the way the edges of a mesh run, use the look `mesh`.
+
+**How far away it is.** A picture alone holds no distances, but programs that guess them from one picture exist, and `--as distance --depth front=guessed.png` holds the model against such a guess. Near may be light or dark and the scale any, since the points from `sight.py` in that view settle it. That takes at least four of them, half of all that are in the view, that agree with each other and lie at clearly different distances. Otherwise the model itself settles it, which the sheet says, and then one wrong part shifts all the rest a little. The file is of the whole picture at any size. One of the view alone works where its shape or its exact size shows that. A guess is smooth and often wrong about thin things, backs and mirrors. Take it as a hint where to look, never as a measurement.
+
+**A picture by itself.** `beside.py photo.png --box photo,420,80,160,120` enlarges a place without any model and puts the picture's own dots on the frame, to read places off for `--box`, `--trace` and `sight.py`. `--unit px` does that on any sheet, and `--as direction` works there too.
 
 ### Trace a shape and see how far off the model is
 
@@ -151,6 +170,8 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 ## Files for games
 
 **glTF and GLB** hold triangles, so quads and their loops live in the source file. They keep colour, roughness, metal and relief as pictures. A plain Principled material goes over as it is. What's worked out by other nodes, such as noise or a mix, has to be baked first, and a bump node isn't a normal map until it is.
+
+**Fur, stone or brushwork from a picture.** `game.py thing.blend --paint picture.png` takes one clean spot of each of the model's plain colours from the picture and grows it over every part in that colour. Nothing has to line up. `paint.png` beside the game files shows the spots it took, so look there first when a part comes out wrong: a spot can hold some of the background. `--paint "#c8b090=40,300,120,90"` names a better one and `--paint "#c8b090=none"` leaves that colour plain.
 
 **Lights** can come out hundreds of times too strong or too weak when export and import count them differently. The commands here use `export_import_convert_lighting_mode='COMPAT'` both ways.
 

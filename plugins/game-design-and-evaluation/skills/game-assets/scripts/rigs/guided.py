@@ -19,6 +19,7 @@ from ties import highest
 from . import choosing, framing, places, reading, viewing
 from .moves import Track
 from .repertoire import Turn
+from .setups import MOVING, WHOLE
 from .viewing import Look
 
 NEWS = 0.15  # how much of what a view shows has to be new for it to be worth its time, and half as much on the way round all of it
@@ -266,7 +267,7 @@ class Guide:
 
     def far(self, seconds):
         """Once round all of it, always from as far away, and then from right above and right below."""
-        model, room, why = self.part, self.room, "all of it, always from as far away"
+        model, room, why = self.part, self.room, f"{WHOLE}, always from as far away"
         lens, up = room.lens or 60.0, viewing.natural(model) if room.up is None else room.up
         away, card = viewing.circle(model, room.shape, up, lens), viewing.thin_as_a_card(model)
         whole = lambda around: Look(model.middle, around, up, lens, away).above(self.lowest)
@@ -285,7 +286,7 @@ class Guide:
             turned = 90 if eye.far > 1.3 * along.far else 0  # something long lies along the picture
             eye = along if turned else eye
             seen = Look(eye.at - eye.turn[:, 2] * eye.far, turned, steep, lens, eye.far)
-            made.append(Stretch(name, "all of it", long, lambda share, seen=seen: seen._replace(around=seen.around + 8 * (2 * share - 1), far=1.03 * seen.far)))
+            made.append(Stretch(name, WHOLE, long, lambda share, seen=seen: seen._replace(around=seen.around + 8 * (2 * share - 1), far=1.03 * seen.far)))
         return made
 
     def near(self, seconds):
@@ -378,7 +379,7 @@ class Guide:
         edges = [0.0, *((a + b) / 2 for a, b in zip(moments, moments[1:])), 1.0]
         made = []
         for when, begin, end in zip(moments, edges, edges[1:]):
-            name, why = f"{places.titled(move)}, {when * move.seconds:.1f} s", f"how it moves, {100 * when:.0f}% through"
+            name, why = f"{places.titled(move)}, {when * move.seconds:.1f} s", f"{MOVING}, {100 * when:.0f}% through"
             made.append(Stretch(name, why, (end - begin) * move.seconds, lambda share: look, (when - begin) / (end - begin), (move.name, begin, end)))
         found = [*self.rough_search.moving(move, self.feet), *self.opens(move)]
         if self.told.only is not None:

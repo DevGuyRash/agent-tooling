@@ -372,11 +372,12 @@ class Surface:
 
     @cached_property
     def cuts(self):
-        """The pairs of triangles that really go through each other as the surface stands. What only touches, such as a crate on a
-        floor, doesn't."""
+        """The pairs of triangles that really go through each other as the surface stands, and the middle of the line each pair shares. What only touches, such as a crate on a floor, doesn't."""
         pairs = self.at_rest[1]
         three = self.points[self.corners]
-        return pairs[np.isfinite(meeting(three[pairs[:, 0]], three[pairs[:, 1]], 1e-5 * self.size)).all((1, 2))]
+        ends = meeting(three[pairs[:, 0]], three[pairs[:, 1]], 1e-5 * self.size)
+        good = np.isfinite(ends).all((1, 2))
+        return pairs[good], ends[good].mean(1)
 
     def crossings(self, points):
         """A search tree over these positions and the pairs of triangles that cut or touch each other. An ink outline has none."""

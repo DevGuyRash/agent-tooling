@@ -46,7 +46,7 @@ def shared(points, faces, other, triangles):
     return np.isin(here, there[np.unique(triangles)]), np.isin(face[len(triangles):], face[:len(triangles)])
 
 
-def sample(source, target, threshold):
+def sample(source, target, threshold, region=None, outside=False, probe=None):
     """One centre per triangle and extra samples by area, so even a hole in a large face can show. Corners count for distance alone."""
     points, faces = source
     other, triangles = target
@@ -64,7 +64,6 @@ def sample(source, target, threshold):
         return Side(points[:0], area[:0], area[:0], total, (0, points[0], points[0]), spread, surface)
     vertices = np.unique(faces[area > 0])
     vertices = vertices[~still[vertices]]
-    spread[vertices] = corners = far(points[vertices])
     # Even steps across the area, with two irrational rotations inside each triangle.
     # Random clusters otherwise leave apparent holes and split a single changed face.
     cumulative = area.cumsum()
@@ -73,18 +72,32 @@ def sample(source, target, threshold):
     u, v = np.sort((sequence[:, None] * np.sqrt([2, 3])) % 1, axis=1).T[:, :, None]
     inside = u * a[ids] + (v - u) * b[ids] + (1 - v) * c[ids]
     weights = area / (1 + np.bincount(ids, minlength=len(area)))
-    # The middle of a small face is about as far off as its corners, and can't be further than the furthest by more than the face's size. It needs measuring only where one
-    # of them lies on the other surface, so that what's between them settles whether the face counts.
     changed = np.flatnonzero(area)
-    middles, each = points[faces[changed]].mean(1), spread[faces[changed]]
-    wide = np.max([np.abs(p - q).max(1) for p, q in ((a, b), (b, c), (c, a))], axis=0)[changed]
-    look = (wide > np.ptp(points[faces[changed]].reshape(-1, 3), axis=0).max() / 256) | (each.min(1) <= threshold)
-    between = each.mean(1)
-    between[look] = far(middles[look])
-    np.maximum.at(spread, faces[changed[look]], between[look, None])
+    middles = points[faces[changed]].mean(1)
     sites = np.concatenate([middles, points[vertices], inside])
     area = np.concatenate([weights[changed], np.zeros(len(vertices)), weights[ids]])
-    distances = np.concatenate([between, corners, far(inside)])
+    if region:
+        # No drawing needs the spread. Measure only samples on the requested side, including
+        # face centres directly since their corners may lie across the boundary.
+        selected = (np.linalg.norm(sites - region[:3], axis=1) <= region[3]) != outside
+        sites, area = sites[selected], area[selected]
+        if probe is not None:
+            sites = np.vstack((sites, probe))
+            area = np.append(area, 0.)
+        distances = far(sites)
+        if not len(sites):
+            return Side(sites, distances, area, total, (0, points[0], points[0]), spread, surface)
+    else:
+        # The middle of a small face is about as far off as its corners, and can't be further than the furthest by more than the face's size. It needs measuring only where one
+        # of them lies on the other surface, so that what's between them settles whether the face counts.
+        spread[vertices] = corners = far(points[vertices])
+        each = spread[faces[changed]]
+        wide = np.max([np.abs(p - q).max(1) for p, q in ((a, b), (b, c), (c, a))], axis=0)[changed]
+        look = (wide > np.ptp(points[faces[changed]].reshape(-1, 3), axis=0).max() / 256) | (each.min(1) <= threshold)
+        between = each.mean(1)
+        between[look] = far(middles[look])
+        np.maximum.at(spread, faces[changed[look]], between[look, None])
+        distances = np.concatenate([between, corners, far(inside)])
     i = ties.highest(distances, 1e-6)
     keep = distances > threshold
     return Side(sites[keep], distances[keep], area[keep], total, (distances[i], sites[i], surface.nearest(sites[i])[0]), spread, surface)
@@ -137,12 +150,12 @@ def numbers(values):
 
 
 class Step:
-    def __init__(self, models, i, args):
+    def __init__(self, models, i, args, region=None, outside=False, probes=(None, None)):
         self.first = i
         pair, names = [(one.points, one.faces) for one in models[i:i + 2]], [one.name for one in models]
         span = max(np.ptp(points, axis=0).max() for points, _ in pair)
         self.threshold = span * 1e-6 if args.above is None else args.above
-        self.sides = [sample(*pair, self.threshold), sample(*pair[::-1], self.threshold)]
+        self.sides = [sample(pair[j], pair[1-j], self.threshold, region, outside, probes[j]) for j in (0, 1)]
         which = ties.highest([side.peak[0] for side in self.sides], 1e-6)
         a, b = i + which, i + 1 - which
         far, start, end = self.sides[which].peak
@@ -155,6 +168,8 @@ class Step:
             np.concatenate([side.points for side in self.sides]), np.concatenate([side.distances for side in self.sides]))
         self.count = 0
         self.span = span
+        if args.stats and "gap" not in args.stats and not len(self.points):  # else the gap above says it
+            say(args, "places", f"  places: 0, from {names[i]} to {names[i+1]}")
         self.places = self.group(span / 64, args, f"from {names[i]} to {names[i+1]},") if len(self.points) else []
 
     def chosen(self, many):

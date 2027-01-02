@@ -112,6 +112,11 @@ class Game(unittest.TestCase):
         self.assertTrue(found, done.stdout + done.stderr)
         return json.loads(found.group(1))
 
+    def test_the_body_stays_under_its_cover(self):
+        for name in "Snow", "Cap":
+            self.assertIn("keeps 30% of the triangles", self.game(f"{name}.blend"))
+            self.assertEqual(self.blender("snow.py", self.work / name), {f"{name}.glb": 0, f"{name}_lod1.glb": 0, f"{name}_lod2.glb": 0})
+
     def test_a_lid_on_a_still_hinge_keeps_swinging(self):
         self.game("Chest.blend")
         for name in ("Chest.glb", "Chest_lod1.glb", "Chest_lod2.glb"):
@@ -275,6 +280,7 @@ class Game(unittest.TestCase):
     def test_drawn_colours_can_be_painted(self):
         said = self.game("Drawn.blend", "--paint", self.work / "Strokes.png", "--paint", "#59cb3f=0,0,1024,1024", "--name", "Painted ball")
         self.assertIn("painted #59cb3f", said)
+        self.assertTrue((self.work / "Drawn" / "paint.png").is_file())  # where each colour came from
         said = self.game("Door.blend", "--paint", self.work / "Strokes.png", "--paint", "#bc9559=none", "--paint", "#e7cb7c=none", "--name", "Bare door")
         self.assertIn("one flat colour each", said)  # a picture of which nothing was used
 

@@ -17,6 +17,9 @@ files put them.
   python3 cuts.py old.glb new.glb --along "0,0,5 40,0,8 60,10,8" --count 15
   python3 cuts.py old.glb new.glb --bare              only the cuts and their rulers, close together
   python3 cuts.py old.glb new.glb --stats             only the numbers, without a picture
+  python3 cuts.py a.glb b.glb c.glb --first --within 0 8 4 5 --stats gap
+  python3 cuts.py old.glb new.glb --only 0 8 4 5 --above .1 --stats
+  python3 cuts.py case.blend --between lid rim          where two parts touch, gape or run into each other
   python3 cuts.py old.glb new.glb --stats gap places  only those
 """
 import argparse
@@ -61,6 +64,11 @@ def parse(argv):
     p.add_argument("--ground", "--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
     p.add_argument("--all-places", action="store_true", help="print every group of changed samples (default first 24 per pair)")
     p.add_argument("--above", type=float, metavar="MM", help="map and measure area above this gap (default one millionth of model size)")
+    p.add_argument("--first", action="store_true", help="with --stats compare each later file with the first")
+    region = p.add_mutually_exclusive_group()
+    region.add_argument("--within", nargs=4, type=float, metavar=("X", "Y", "Z", "R"), help="with --stats measure samples in this world sphere (mm)")
+    region.add_argument("--only", nargs=4, type=float, metavar=("X", "Y", "Z", "R"), help="with --stats report changes outside this allowed sphere (mm) and exit nonzero if any exceed --above")
+    p.add_argument("--between", nargs=2, metavar=("A", "B"), help="where two objects of one file touch, gape or run into each other, looked at along the --plane normal (default the world axis nearest to the line between their centres)")
     p.add_argument("--radius", type=float, help="show this many mm each way from the cross")
     p.add_argument("--places", type=int, default=3, metavar="N", help="draw that many of the places that changed up close (default 3, 0 to 9)")
     p.add_argument("--bare", action="store_true", help="only the cuts with their rulers, close together, for whoever checks it while working")
@@ -82,6 +90,17 @@ def parse(argv):
         p.error("--mark sets the plane's position. Give three finite coordinates and omit =distance")
     if not 2 <= args.count <= 48:
         p.error("--count takes 2 to 48")
+    region = args.within or args.only
+    if region and (not all(map(math.isfinite, region)) or region[3] <= 0):
+        p.error("give X Y Z and a positive radius in mm, all finite")
+    if args.between:
+        if len(args.files) != 1 or region or args.stats or args.along or args.part or args.mark or any(getattr(args, one) != p.get_default(one) for one in ("first", "above", "radius", "places", "all_places", "count")) or (args.plane and args.plane[1] is not None):
+            p.error("--between takes one file, and besides that only --plane with a direction alone, --stats without names, --bare, --ground, --engine and -o")
+    elif args.first or region:
+        if args.stats is None or args.along or args.part or args.mark or args.radius or args.output or args.bare:
+            p.error("use --stats without picture or cut settings for --first, --within or --only")
+        if len(args.files) < 2 or args.plane or set(args.stats) - {"gap", "area", "places"}:
+            p.error("give two or more versions and --stats, optionally naming gap, area or places")
     args.way = None
     if args.stats and "along" in args.stats and not args.along:
         p.error("--stats along needs --along, which says where the cuts run")

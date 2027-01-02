@@ -1041,6 +1041,102 @@ class Sections(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(re.search(r"SEEN (.*)", done.stdout)[1])
 
+    def test_first_and_only_measure_the_requested_side_of_the_boundary(self):
+        for name, x, y in (("base", 0, 1), ("edit", .003, 1), ("last", .003, 1.007)):
+            (self.work / f"{name}.obj").write_text(self.box("tab", .01, x) + self.box("body", .01, y), encoding="utf-8")
+        files = "base.obj", "edit.obj", "last.obj"
+        ball = "0", "0", "0", "25"
+        said = self.cut(*files, "--first", "--within", *ball, "--stats", "gap")
+        gaps = re.findall(r"3D gap (\S+) mm", said)
+        self.assertEqual(len(gaps), 2)
+        for gap in gaps:
+            self.assertAlmostEqual(float(gap), 3, delta=.001)
+        self.assertIn("Base", said.split("3D gap")[-1])
+        self.assertIn("outside: 0 places", self.cut(*files[:2], "--only", *ball, "--stats"))
+        said = self.cut(*files, "--only", *ball, "--above", ".1", "--stats", fails=True)
+        self.assertIn("outside: 0 places", said)
+        peak = re.search(r"peak (\S+) mm at \(([^,]+)", said)
+        self.assertAlmostEqual(float(peak[1]), 7, delta=.001)
+        self.assertGreater(float(peak[2]), 980)
+        self.assertIn("outside: 0 places", self.cut(*files[1:], "--only", *ball, "--above", "8", "--stats"))
+        # A step that changed nothing is there as well.
+        (self.work / "same.obj").write_bytes((self.work / "base.obj").read_bytes())
+        said = self.cut("base.obj", "edit.obj", "same.obj", "--first", "--stats", "places")
+        self.assertEqual([int(many) for many in re.findall(r"places: (\d+)", said)], [1, 0], said)
+        self.assertFalse(list(self.work.glob("*.png")))
+
+    def test_tiny_sphere_and_a_missing_step(self):
+        # Far smaller than the spacing on a broad face. Only the original face reaches the sphere.
+        for name, x in (("a", 0), ("b", .002), ("c", .003), ("d", 0)):
+            (self.work / f"{name}.obj").write_text(self.box("block", .1, x), encoding="utf-8")
+        said = self.cut("a.obj", "b.obj", "c.obj", "d.obj", "--within", "100", "11", "12", ".001", "--stats", "gap")
+        self.assertIn("neither has a surface", said)
+        self.assertEqual([round(float(n), 3) for n in re.findall(r"3D gap (\S+) mm", said)], [2, 3])
+
+    def test_a_gap_is_never_measured_through_solid(self):
+        # A plate 10 mm thick between two blocks of one clip: a large one 12 mm below it and a small one 1.5 mm above. Beside the small one the nearest way to it from the plate's underside leads through the plate.
+        def block(low, high, half):  # OBJ is Y up
+            places = [(x * half, y, z * half) for x in (-1, 1) for y in (low, high) for z in (-1, 1)]
+            return "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "f -8 -7 -5 -6\nf -4 -2 -1 -3\nf -8 -4 -3 -7\nf -6 -5 -1 -2\nf -8 -6 -2 -4\nf -7 -3 -1 -5\n"
+
+        for small, hidden in ("", False), (block(.0115, .02, .01), True):
+            (self.work / "clip.obj").write_text(f"o plate\n{block(0, .01, .05)}o clip\n{block(-.03, -.012, .05)}{small}", encoding="utf-8")
+            said = self.cut("clip.obj", "--between", "plate", "clip", "--plane", "z", "--stats")
+            self.assertEqual("lines left out" in said, hidden, said)
+            self.assertAlmostEqual(float(re.search(r"largest gap (\S+) mm", said)[1]), 12, delta=.01)
+        for odd in ("--places", "5"), ("--count", "4"), ("--all-places",):
+            self.assertIn("--between takes one file", self.cut("clip.obj", "--between", "plate", "clip", *odd, fails=True))
+
+    def test_slant_and_open_surfaces(self):
+        # Parallel sheets separated by 10 mm vertically, so 10/sqrt(2) mm along their normal.
+        obj = ""
+        for name, high in (("small", 0), ("large", .01)):
+            size = .1 if high else .05
+            obj += f"o {name}\n" + "".join(f"v {x} {x + high} {z}\n" for x, z in ((-size, -size), (size, -size), (size, size), (-size, size))) + "f -4 -3 -2 -1\n"
+        (self.work / "layers.obj").write_text(obj, encoding="utf-8")
+        said = self.cut("layers.obj", "--between", "small", "large", "--plane", "z", "--stats")
+        self.assertAlmostEqual(float(re.search(r"largest gap (\S+) mm", said)[1]), 10 / math.sqrt(2), delta=.001)
+        self.assertEqual(said.count("No inside measured"), 2)
+        self.assertNotIn("deepest inside 0", said)
+
+    def test_touching_separated_and_buried_boxes(self):
+        for x, gap, depth in ((.03, 0, 0), (.041, 11, 0), (0, 0, 10)):
+            (self.work / "fit.obj").write_text(self.box("outer", .02) + self.box("inner", .01, x), encoding="utf-8")
+            said = self.cut("fit.obj", "--between", "inner", "outer", "--plane", "x", "--stats")
+            self.assertAlmostEqual(float(re.search(r"largest gap (\S+) mm", said)[1]), gap, delta=.001)
+            self.assertAlmostEqual(float(re.search(r"deepest inside (\S+) mm", said)[1]), depth, delta=.001)
+            self.assertIn("contact 100%" if x == .03 else "contact 0%", said)
+
+        (self.work / "far.obj").write_text(self.box("one", .01, 5) + self.box("two", .01, 5.02), encoding="utf-8")
+        self.assertIn("contact 100%", self.cut("far.obj", "--between", "one", "two", "--stats"))
+        self.assertIn("nothing matches --between", self.cut("far.obj", "--between", "one", "typo", "--stats", fails=True))
+
+    def test_ball_in_plate_and_sheet_bridging_a_recess(self):
+        said = self.cut(str(HERE / "compare" / "fit.py"), "--between", "Ball", "Plate", "--ground", "--stats")
+        depth = re.search(r"deepest inside (\S+) mm at \(([^)]+)\)", said)
+        self.assertAlmostEqual(float(depth[1]), 2, delta=.01)
+        self.assertLess(math.dist(tuple(map(float, depth[2].split(","))), (0, 0, -2)), .01)
+        said = self.cut(str(HERE / "compare" / "fit.py"), "--between", "Sheet", "Tray", "--stats")
+        gap = re.search(r"largest gap (\S+) mm at \(([^)]+)\)", said)
+        self.assertAlmostEqual(float(gap[1]), 4, delta=.001)
+        x, y, z = map(float, gap[2].split(","))
+        self.assertLess(max(abs(x - 100), abs(y)), 6.01)
+        self.assertAlmostEqual(z, 0, delta=.001)
+        self.assertIn("deepest inside 0 mm", said)
+        self.assertRegex(said, r"contact 7[45][.\d]*%")
+
+    def test_how_two_parts_meet_as_a_picture(self):
+        # A ball sunk 2 mm into a plate does both, and a sheet over a recess only gapes, over a quarter of its surface, and rests on the rest.
+        fit = str(HERE / "compare" / "fit.py")
+        self.cut(fit, "--between", "Ball", "Plate", "--ground", "-o", "ball.png")
+        self.cut(fit, "--between", "Sheet", "Tray", "--bare", "-o", "sheet.png")
+        ball, sheet = self.seen("ball.png"), self.seen("sheet.png")
+        self.assertGreater(ball["new"][0], 1000)
+        self.assertEqual(sheet["new"][0], 0)
+        self.assertGreater(sheet["gone"][0], 1000)
+        self.assertGreater(sheet["kept"][0], 2.9 * sheet["gone"][0])
+        self.assertLess(sheet["size"][1], self.seen("ball.png")["size"][1])
+
     def test_what_stayed_what_is_new_and_what_is_gone_in_either_direction(self):
         for name, half in (("big", .5), ("small", .25)):
             (self.work / f"{name}.obj").write_text(self.box("body", half), encoding="utf-8")

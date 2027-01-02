@@ -67,8 +67,9 @@ class Window:
         return first <= last, a + along * ((first + last) / 2)[:, None]
 
 
-def frame(page, window, band=14, words=23, z=1):
-    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0."""
+def frame(page, window, band=14, words=23, z=1, unit="mm", down=False):
+    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0, or as many as there's room for. down: for a picture, whose dots are counted from the top, which the window holds as
+    less than nothing."""
     w, edge = window, band * 0.45
     for more, colour in (edge + 2.5, "ink"), (edge, "paper"):
         page.panel(w.x - band - more, w.y - band - more, w.wide + 2 * (band + more), w.tall + 2 * (band + more), colour, z=z)
@@ -85,12 +86,17 @@ def frame(page, window, band=14, words=23, z=1):
                         page.panel(x, w.y - band if side else w.y + w.tall, right - x, band, "ink", z=z)
         if not words:
             continue
-        named = [i * w.step for i in range(math.ceil(w.low[k] / w.step), math.floor(w.high[k] / w.step) + 1) if i % 5 == 0]
-        for i, value in enumerate(named):
+        first, last = math.ceil(w.low[k] / w.step), math.floor(w.high[k] / w.step)
+        for every in (5, 10, 20, 40, 100):
+            named = [(told(-i * w.step if k and down else i * w.step, w.step * 5) if i else "0", i * w.step) for i in range(first, last + 1) if i % every == 0]
+            if not k and named:
+                named[0] = f"{named[0][0]} {unit}", named[0][1]
+            if max((letters.width(text, "text", words) + words * 0.6 if k == 0 else words * 1.15 for text, _ in named), default=0) <= every * w.step * w.unit:
+                break
+        for text, value in named:
             place = w.put([value, w.low[1]] if k == 0 else [w.low[0], value])
-            text = told(value, w.step * 5) if value else "0"
             if k == 0:
-                page.words(text + (" mm" if i == 0 else ""), place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
+                page.words(text, place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
             else:
                 page.words(text, w.x - band - words * 0.85, place[1] + words * 0.35, "note", size=words, align="right")
 
@@ -151,14 +157,16 @@ def free(place, taken, full, low, high, size=44, least=60, most=460):
     return best[1] if best else np.asarray(place, float)
 
 
-def swatch(page, x, y, colour, name, says, draw=None):
-    """One line of the key. draw(x, y): draws into the square in place of a colour."""
+def swatch(page, x, y, colour, name, says, draw=None, room=400):
+    """One line of the key. draw(x, y): draws into the square in place of a colour. room: how long its name may be."""
     if draw:
         draw(x, y)
     else:
         page.panel(x, y, 66, 66, "ink")
         page.panel(x + 2.4, y + 2.4, 61.2, 61.2, colour)
-    page.words(name, x + 92, y + (29 if says else 44), "label", size=30)
+    face = page.style("label").face
+    size = min(30, max(22, 30 * room / max(letters.width(name, face, 30), 1e-9)))
+    page.words(letters.lines(name, face, size, room, most=1)[0], x + 92, y + (29 if says else 44), "label", size=size)
     if says:
         page.words(says, x + 92, y + 63, "note", size=25)
 

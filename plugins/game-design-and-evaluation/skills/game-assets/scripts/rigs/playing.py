@@ -33,8 +33,8 @@ class Part(NamedTuple):
     back: bool = False
 
 
-def _owners(objects):
-    """Everything that can carry movement for these: they themselves and whatever decides where they are and what shape they have."""
+def _reached(objects):
+    """These and whatever decides where they are and what shape they have."""
     found, look = {}, list(objects)
     while look:
         ob = look.pop()
@@ -43,7 +43,12 @@ def _owners(objects):
         found[ob.as_pointer()] = ob
         if isinstance(ob, bpy.types.Object):
             look += [ob.parent, getattr(ob.data, "shape_keys", None), *_looked_at(ob)]
-    return [ob for ob in found.values() if ob.animation_data]
+    return list(found.values())
+
+
+def _owners(objects):
+    """Everything that can carry movement for these."""
+    return [ob for ob in _reached(objects) if ob.animation_data]
 
 
 def _looked_at(ob):
@@ -185,8 +190,11 @@ class Playing:
         for owner in _owners(objects):
             data = owner.animation_data
             self.kept.append((owner, data.action, data.action_slot, data.use_nla, [(track, track.mute, track.is_solo) for track in data.nla_tracks]))
+        self.held = [(ob.data, ob.data.pose_position) for ob in _reached(objects) if getattr(ob, "pose", None)]  # also bones that only follow something else
         rate = frames / seconds(turns)  # pictures for every second of theirs
         try:
+            for bones, _ in self.held:
+                bones.pose_position = "POSE"  # held at rest, as a model that was opened to be measured is, no movement would show
             for owner, *_, tracks in self.kept:
                 for track, *_ in tracks:
                     track.is_solo, track.mute = False, True
@@ -253,11 +261,13 @@ class Playing:
             data.use_nla, data.action = use, action
             if action and slot:
                 data.action_slot = slot
+        for bones, position in self.held:
+            bones.pose_position = position
         for owner, path, value in self.poses:  # what nothing moves any more would stay where its last movement left it
             if value is not None:
                 holder, _, name = path.rpartition(".")
                 setattr(owner.path_resolve(holder) if holder else owner, name, value)
-        self.kept, self.poses = [], []
+        self.kept, self.held, self.poses = [], [], []
 
 
 def _get(owner, path):

@@ -33,7 +33,7 @@ import wants
 from look import unharmed
 from rigs.taking import bake
 from .unfold import _loops
-from . import coat, door, look, parts, proof, shapes, shipped, unfold
+from . import coat, door, look, parts, proof, samples, shapes, shipped, unfold
 
 PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
@@ -517,6 +517,7 @@ def thin(todo):
 
 
 SMALL = 24                                              # a box has nothing to give, and nothing is to become less than one
+CULL_LIMIT = 120000
 STEPS = (.6, .4, .27, .18, .12, .08, .05, .032, .02, .012)
 
 
@@ -609,6 +610,24 @@ def _unbend(o):
         me.update()
     if "gde free" in o.vertex_groups:
         o.vertex_groups.remove(o.vertex_groups["gde free"])
+
+
+def _seams(o, weld=False):
+    """Look for an edge shared by two pieces. After cutting, thin the halves together, except sheets laid back to back."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    same = bmesh.ops.find_doubles(bm, verts=bm.verts[:], dist=max(o.dimensions) * 1e-6)["targetmap"]
+    if not weld:
+        shared = any(a in same and b in same and same[a] != same[b] and bm.edges.get((same[a], same[b])) for a, b in (e.verts for e in bm.edges))
+        bm.free()
+        return shared
+    met = {*same, *same.values()}
+    flat = {v for f in bm.faces if all(v in met for v in f.verts) for v in f.verts}
+    same = {v: to for v, to in same.items() if v not in flat and to not in flat}
+    if same:
+        bmesh.ops.weld_verts(bm, targetmap=same)
+        bm.to_mesh(o.data)
+    bm.free()
 
 
 def _fewer(o, ratio):
@@ -730,6 +749,7 @@ class _Eyes:
     def __init__(self, P, F, reach, rays):
         self.bvh, self.bit = BVHTree.FromPolygons(P.tolist(), F.tolist()), reach * 1e-4
         self.wide = min(.5, reach * .5)
+        self.distant = False
         d = np.random.default_rng(0).normal(size=(rays, 3))
         self.ways = d / np.linalg.norm(d, axis=1)[:, None]
         self.pairs = [(Vector(x), Vector(-x)) for x in self.ways]
@@ -746,6 +766,9 @@ class _Eyes:
                 d = self.pairs[j][0 if up[j] else 1]
                 _, side, hit, far = cast(p, d)
                 if hit is None or far > wide and side.dot(d) < 0:
+                    # A long slanting ray can run between close layers. From afar, count a room only where there is space across the gap too.
+                    if self.distant and hit is not None and self.bvh.find_nearest(p + d * (far / 2), wide / 2)[0] is not None:
+                        continue
                     self.last = j
                     return True
         return False
@@ -817,11 +840,12 @@ def _around(groups, reach, pixel, spots=80, most=60):
     return seen, [min(r) for r in rooms]
 
 
-def _unseen(lows, reach, pixel, both):
+def _unseen(lows, reach, pixel, both, distant=False):
     """Which faces of each light part nobody could ever see. both: an open one shows its back as well."""
     P, F = _world(lows)
     each, F = [len(t) for t in F], np.concatenate(F)
     eyes = _Eyes(P, F, reach, 40)
+    eyes.distant = distant
     v = P[F]
     n, _ = _normals(v)
     ways = np.repeat([2 if both and len(_edges(o.data)[0]) * 2 != len(o.data.loops) else 1 for o in lows], each)
@@ -1169,9 +1193,10 @@ def _gltf_occlusion(nt):
     return n
 
 
-def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods=(.45, .15), cull=None, solid=True, views=("front-left", "left", "back", "front"), check=True, movers=None, paint=None, stood=None):
+def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods=..., cull=None, solid=True, views=("front-left", "left", "back", "front"), check=True, movers=None, paint=None, stood=None):
     """Make the game version. tris is how many triangles to aim for; without it, as few as keep every part looking round in a 1000-pixel picture. tex is the texture size; without it, about one dot for each pixel of that picture.
     Leaves <name>.glb, its lighter LODs, a collision shape, the textures, the .blend and before-after.png in folder.
+    lods: shares of the full triangle count. By default keep 45% and 15%, raising the latter to 30% where covered faces come off before thinning.
     quads: new even topology for skin that bends (the default when there is a rig). cull: cut hidden faces (the default without one).
     movers: {object name: the carrier that moves it}, for parts that swing or turn by themselves without bones.
     paint: (pictures, {"#rrggbb": (x, y, width, height) or None}), pictures whose surfaces to grow over every plain colour, and where the person says to take them."""
@@ -1299,7 +1324,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     if cull:
         op = [lo for lo, g in zip(lows, groups) if g["kind"] == "solid" and len(g["at"]) == 1 and not g["open"]]
         before = sum(count(o) for o in op)
-        if op and before < 120000:
+        if op and before < CULL_LIMIT:
             for o, h in zip(op, _unseen(op, R, pixel, both)):
                 _drop(o, h)
             after = sum(count(o) for o in op)
@@ -1518,7 +1543,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 print('  %s, %d%% of it, shows nowhere clean in the picture, so it stays plain. Say where with --paint "%s=x,y,width,height"' % (
                     coat.tag(colours[i]), 100 * (which == i).sum() / worn.sum(), coat.tag(colours[i])))
             if spots:
-                coat.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
+                samples.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
             laid = bool(spots or direct or over)
             if laid:
                 plain = ims["color"][..., :3].copy()
@@ -1720,6 +1745,17 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     played = _export(path, game + rides + fittings + ([arm] if arm else []))
     n0 = sum(count(o) for o in game)
     sizes = [(os.path.basename(path), n0, os.path.getsize(path))]
+    hidden = ()
+    # What lies hidden uses up triangles that its cover needs, and a cover with few sinks into it. Only on the one fixed opaque mesh: a moving part, an instance or a room may be seen from somewhere else.
+    fixed = len(game) == 1 and len(groups) > 1 and all(g["kind"] == "solid" and not g["open"] and not g["many"] for g in groups)
+    if lods and cull and fixed and not arm and role != "place" and SMALL < n0 < CULL_LIMIT:
+        hidden, = _unseen(game, R, pixel, both, distant=True)
+        if len(hidden) < n0 / 10 and not _seams(game[0]):
+            hidden = ()                         # too little to matter, and nothing to join
+    if lods is ...:
+        lods = (.45, .30 if len(hidden) else .15)
+        if len(hidden):
+            print("  something lies close under its surface, so the copy for far away keeps 30% of the triangles and not 15%, or it would show through")
     for i, k in enumerate(lods or ()):
         small, done, thinned = [], {}, []
         for o in game:
@@ -1736,8 +1772,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 thinned.append((c, o, [m for m in c.modifiers if m.show_viewport]))
                 for m in thinned[-1][2]:
                     m.show_viewport = False
+                target = max(k * count(c), SMALL)       # the share is of the full mesh, before any cuts
+                if len(hidden) and n0 - len(hidden) >= target:
+                    _drop(c, hidden)
+                    _seams(c, weld=True)
                 _bend(c, _posed(c, bends))
-                _fewer(c, max(k, SMALL / count(c)))
+                _fewer(c, target / count(c))
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
         new = [bpy.data.meshes.new_from_object(c.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg) for c, _, _ in thinned]

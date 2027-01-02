@@ -8,6 +8,8 @@
   beside.py measured.json car.glb --places details.txt -o details.png
   beside.py measured.json a.glb b.glb c.glb --as together,edges,over --bare
   beside.py measured.json car.glb --trace shapes.json
+  beside.py measured.json car.glb --as distance --depth side=guessed.png
+  beside.py photo.png --box photo,420,80,160,120      up close, with its pixels on the frame
 
 The files share sight.py's coordinates in metres. Nothing moves to fit a version.
 Repeat --near or --box, or leave both out for the whole pictures. The sheet
@@ -36,8 +38,8 @@ import revisions
 from typed import Reader
 
 
-LOOKS = "color", "grey", "clay", "mesh", "lines", "apart", "over", "edges", "together", "levels", "difference"
-COUNTED = "edges", "difference"  # which have numbers of their own, beside those of the outline
+LOOKS = "color", "grey", "clay", "mesh", "lines", "apart", "over", "edges", "together", "levels", "difference", "direction", "distance"
+COUNTED = "edges", "difference", "direction", "distance"  # which have numbers of their own, beside those of the outline
 MOST = 6  # outlines that can be told apart over one picture
 UNITS = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4}
 LARGE = 1024  # large enough to judge a detail by
@@ -45,8 +47,8 @@ LARGE = 1024  # large enough to judge a detail by
 
 def main():
     parser = Reader(description=__doc__, allow_abbrev=False)
-    parser.add_argument("measured", metavar="MEASURED.json")
-    parser.add_argument("files", nargs="+", type=revisions.model, metavar="[NAME=]MODEL")
+    parser.add_argument("measured", metavar="MEASURED.json", help="from sight.py. Without a model it can be a picture")
+    parser.add_argument("files", nargs="*", type=revisions.model, metavar="[NAME=]MODEL")
     parser.add_argument("--near", action="append", default=[], metavar="PLACE", help="sight point or first model's part, or X,Y,Z. Append ,RADIUS in metres")
     parser.add_argument("--box", action="append", default=[], metavar="VIEW,X,Y,W,H[,ZOOM]", help="pixels from the view's top left. Zoom is a multiplier")
     parser.add_argument("--places", metavar="FILE", help="one PLACE or box per line, as above, without flags")
@@ -56,23 +58,29 @@ def main():
     parser.add_argument("--as", dest="looks", metavar="LOOK[,LOOK]", help="what to compare, any of color, grey (light and dark alone), clay (its form beside the picture in grey), mesh (that with the lines of its triangles), lines "
                         "(over the picture, its outline, where one part of it stands in front of another and strong changes of shade) and apart (red where only the model is, yellow where only the picture "
                         "has something, and the widest gap), over (the model half see-through on the picture), edges (the lines both have in themselves, over each other), together (the outlines of all versions on one picture), "
-                        "levels (light as the heights on a map) and difference (where the model is lighter or darker). The sheet always has color and apart, unless it's of traced shapes alone, and with --bare or --pictures they're the default")
+                        "levels (light as the heights on a map), difference (where the model is lighter or darker), direction (which way hair, grain or folds run, in both) and distance (where the model is nearer or farther than --depth says). The sheet always has color and apart, unless it's of traced shapes alone, and with --bare or --pictures they're the default")
     parser.add_argument("--bare", action="store_true", help="only the tiles, close together: each picture, and under it every version in every look")
     parser.add_argument("--size", type=int, metavar="DOTS", help=f"how long the longer side of a tile is (default {LARGE})")
     parser.add_argument("--pictures", metavar="FOLDER", help="save every tile as a picture of its own too, which stays sharp where a large sheet gets shrunk to be looked at")
-    parser.add_argument("--unit", choices=UNITS, default="mm", help="what lengths are given in (default mm)")
-    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing. --as edges and difference add theirs")
+    parser.add_argument("--unit", choices=[*UNITS, "px"], help="what lengths are given in (default mm). px puts the picture's own dots on every frame, counted from its left and its top, to read places off for --box, --trace "
+                        "and sight.py")
+    parser.add_argument("--stats", action="store_true", help="print the numbers and draw nothing. --as edges, difference, direction and distance add theirs")
     parser.add_argument("--contrast", action="store_true", help="stretch subject tones separately in each tile, up to fourfold")
     parser.add_argument("--light", action="append", default=[], metavar="VIEW=RIGHT,UP,OUT", help="direction to the sun in a picture, OUT towards the viewer (default -1,1,1)")
+    parser.add_argument("--depth", action="append", default=[], metavar="VIEW=FILE", help="how far away everything in that picture is, as another program guessed it: a grey picture, at best of 16 or 32 bits, or a .npy, "
+                        "of the same picture at any size. Near may be light or dark, and the scale any. For --as distance")
     parser.add_argument("--ground", "--all", action="store_true", help="keep the floor or backdrop that a model was photographed on")
     parser.add_argument("--cpu", action="store_true", help="ask for the processor even with a graphics card")
     parser.add_argument("-o", "--out", default="beside.png", help="PNG sheet (default beside.png)")
     args = parser.parse_args()
     measured, out = Path(args.measured).absolute(), Path(args.out).absolute()
-    if not measured.is_file() or measured.suffix.lower() != ".json" or out.suffix.lower() != ".png":
-        parser.error("give the .json from sight.py and a .png for the sheet")
+    if not measured.is_file() or measured.suffix.lower() != ".json" and args.files or out.suffix.lower() != ".png":
+        parser.error("give the .json from sight.py, or a picture and no model, and a .png for the sheet")
+    args.unit = args.unit or ("mm" if args.files else "px")
+    if not args.files and (args.stats or args.trace or args.unit != "px" or args.depth or set((args.looks or "direction").split(",")) != {"direction"}):
+        parser.error("without a model there's only the picture, in its own dots, and --as direction")
     args.asked = bool(args.looks)
-    args.looks = list(dict.fromkeys(one.strip().replace("colour", "color") for one in (args.looks or ("color,apart" if args.bare or args.pictures else "color")).split(",")))
+    args.looks = [] if not args.files and not args.looks else list(dict.fromkeys(one.strip().replace("colour", "color") for one in (args.looks or ("color,apart" if args.bare or args.pictures else "color")).split(",")))
     if strange := [one for one in args.looks if one not in LOOKS]:
         parser.error(f"--as {strange[0]}: choose from {', '.join(LOOKS)}")
     args.size = args.size or LARGE
@@ -84,6 +92,18 @@ def main():
         args.looks = [one for one in args.looks if one in COUNTED]
     if args.pictures and Path(args.pictures).exists() and not Path(args.pictures).is_dir():
         parser.error(f"--pictures {args.pictures}: that's a file, give a folder")
+    args.depths = {}
+    for entry in args.depth:
+        view, found, file = entry.partition("=")
+        if not found or not Path(file).is_file():
+            parser.error(f"--depth {entry}: give VIEW=FILE, with a file that's there")
+        if view in args.depths:
+            parser.error(f"--depth {view}=...: one file for each view")
+        args.depths[view] = str(Path(file).absolute())
+    if args.depths and "distance" not in args.looks:
+        args.looks.append("distance")
+    if "distance" in args.looks and not args.depths:
+        parser.error("--as distance needs --depth VIEW=FILE, which another program made from that picture")
     args.measured, args.traces = str(measured), args.trace and str(Path(args.trace).absolute())
     args.models = []
     for entry in args.files:
@@ -104,7 +124,7 @@ def main():
         if not args.places_list:
             parser.error("no places in the file, give one point or box per line")
     files = [model["file"] for model in args.models]
-    read = [measured, *files, *filter(None, (args.places, args.trace))]
+    read = [measured, *files, *filter(None, (args.places, args.trace)), *args.depths.values()]
 
     def may(*written):
         """Stop before anything is written, unless all of it can be."""
@@ -114,7 +134,7 @@ def main():
 
     if not args.stats:
         may(out)
-    args.long = UNITS[args.unit]
+    args.long = UNITS.get(args.unit, 1)
     args.engine = "cpu" if args.cpu else "auto"
     args.out, args.pictures = str(out), args.pictures and str(Path(args.pictures).absolute())
     with record.timed(files, "testing", "beside.py", begin=False), tempfile.TemporaryDirectory(prefix="beside-") as folder:
