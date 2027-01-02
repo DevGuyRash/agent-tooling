@@ -13,6 +13,7 @@ import looks
 from looks.drawing import dots as d
 from looks.survey.model import TONES
 import picture
+import ties
 
 FEWEST = 4  # points that have to agree before they say how large everything is
 NEAR = 0.03  # how far off such a point may be, as a share of the model's size
@@ -40,7 +41,8 @@ class Parted(NamedTuple):
 
 
 def read(path, whole, crop):
-    """One value for each dot of a view. whole: how large its picture is, as (wide, tall). crop: which part of that the view is, as sight.py keeps it. The file may be of either, at any size."""
+    """One value for each dot of a view. whole: how large its picture is, as (wide, tall). crop: which part of that the view is, as sight.py keeps it. The file may be of either, at any size. Where the
+    two have one shape it's of the picture, unless it has the view's very size."""
     if Path(path).suffix.lower() == ".npy":
         value = np.load(path, allow_pickle=False).squeeze().astype(np.float32)
         if value.ndim != 2:
@@ -52,7 +54,7 @@ def read(path, whole, crop):
     of_all, of_view = (abs(shape * b / a - 1) for a, b in (whole, (wide, tall)))
     if min(of_all, of_view) > 0.02:
         raise ValueError(f"{path} is {value.shape[1]} x {value.shape[0]}, which is neither the shape of the picture ({whole[0]} x {whole[1]}) nor of the view ({wide} x {tall})")
-    if of_view <= of_all:
+    if value.shape == (tall, wide) or of_all > 0.02:
         return resized(value, wide, tall)
     return resized(value, *whole)[top : top + tall, left : left + wide]
 
@@ -127,7 +129,7 @@ def parted(guess, deep, both, least):
     half, most = np.percentile(far, [50, 95])
 
     def most_of(way):
-        y, x = np.unravel_index((way * around).argmax(), around.shape)
+        y, x = np.unravel_index(ties.highest(way * around), around.shape)
         much = float(way * around[y, x])
         return ((x + 0.5, y + 0.5), much) if much > max(1.5 * half, least) else None
 

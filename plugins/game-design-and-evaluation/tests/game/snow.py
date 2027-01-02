@@ -7,7 +7,7 @@ import sys
 import bpy
 
 found = {}
-for path in Path(sys.argv[-1]).glob("Snow*.glb"):
+for path in Path(sys.argv[-1]).glob("*.glb"):
     if "collision" in path.stem:
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)

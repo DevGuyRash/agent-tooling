@@ -97,6 +97,8 @@ def main():
         view, found, file = entry.partition("=")
         if not found or not Path(file).is_file():
             parser.error(f"--depth {entry}: give VIEW=FILE, with a file that's there")
+        if view in args.depths:
+            parser.error(f"--depth {view}=...: one file for each view")
         args.depths[view] = str(Path(file).absolute())
     if args.depths and not args.asked:
         args.looks.append("distance")

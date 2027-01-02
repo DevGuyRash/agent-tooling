@@ -161,14 +161,16 @@ def doubled_faces(m):
 @fact("modelling", "Runs through itself", "share of its triangles that cut another one", "share", "counted",
       beware="Parts that are pushed into each other to join them do that on purpose, and nobody sees it")
 def runs_through_itself(m):
-    s, pairs = m.surface, m.surface.cuts
+    import ties
+
+    s, (pairs, lines) = m.surface, m.surface.cuts
     if not len(pairs):
         return 0.0
     both, which, many = np.unique(np.sort(s.origin[pairs], axis=1), axis=0, return_inverse=True, return_counts=True)
     which, said = which.reshape(-1), []
-    for i in np.argsort(-many)[:4]:  # cuts.py --between says of two parts how deep that goes
-        places, (one, other) = s.centers[pairs[which == i]].mean(1), (m.parts[j].name for j in both[i])
-        middle = places[np.linalg.norm(places - np.median(places, axis=0), axis=1).argmin()]
+    for i in ties.highest_first(many)[:4]:  # cuts.py --between says of two parts how deep that goes
+        places, (one, other) = lines[which == i], (m.parts[j].name for j in both[i])
+        middle = places[ties.highest(-np.linalg.norm(places - np.median(places, axis=0), axis=1))]
         said.append(f"{one} {'and ' + other if one != other else 'and itself'} {many[i]:,} near {_spot(middle)}")
     return Known(len(np.unique(pairs)) / len(s.corners), note=f"{quantity(len(pairs), 'crossing')}: {listing(said, 4)}" + (f", and {quantity(len(many) - 4, 'more pair')}" if len(many) > 4 else ""))
 
@@ -176,11 +178,13 @@ def runs_through_itself(m):
 @fact("modelling", "Folds back on itself", "edges where the surface turns round by 150 degrees or more, so that one face lies on its neighbour", "count", "counted",
       beware="A blade or a thin wedge does that along its edge on purpose. In skin or cloth it's a crumpled place")
 def folds_back(m):
+    import ties
+
     sharp = np.flatnonzero(m.meets.turn >= 150)
     if not len(sharp):
         return 0
-    worst = sharp[m.meets.long[sharp].argmax()]
-    return Known(len(sharp), note=f"{m.length(float(m.meets.long[sharp].sum()))} in all, the longest on {m.where(m.meets.one[worst])}")
+    worst = sharp[ties.highest(m.meets.long[sharp])]
+    return Known(len(sharp), note=f"{m.length(float(m.meets.long[sharp].sum()))} in all, the longest on {m.parts[m.of[m.meets.one[worst]]].name} near {_spot(m.meets.ends[worst].mean(0))}")
 
 
 @fact("modelling", "Loose points", "points no face uses, which weigh something and show nothing", "count", "counted")

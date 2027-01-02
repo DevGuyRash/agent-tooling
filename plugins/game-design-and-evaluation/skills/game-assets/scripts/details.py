@@ -1,5 +1,6 @@
 """Fixed, off-centre photographs and their outline distances. Inside Blender for beside.py."""
 
+from itertools import zip_longest
 import json
 import math
 from pathlib import Path
@@ -171,7 +172,7 @@ def gaps(a, b, step, between):
 
 def grey(rgb):
     """Only how light it is."""
-    return np.repeat((rgb @ np.float32([0.21, 0.72, 0.07]))[..., None], 3, 2)
+    return np.repeat((rgb @ held.LIGHT)[..., None], 3, 2)
 
 
 def steps(deep, solid, least):
@@ -359,7 +360,7 @@ class Detail:
         inside = np.zeros_like(edge)
         if "lines" in looks_ or not self.plain:
             # Strong changes of shade show details even inside a solid crop. Only the silhouette enters the measurement.
-            lightness = model[..., :3] @ np.float32([0.21, 0.72, 0.07])
+            lightness = model[..., :3] @ held.LIGHT
             fine = max(1, round(max(self.width, self.height) / 512))  # a larger tile shows more grain, which isn't a detail of its form
             dy, dx = np.gradient(picture.blur(lightness, fine) * fine)
             strength = np.hypot(dx, dy)
@@ -392,9 +393,10 @@ class Detail:
             take["difference"] = f"lighter or darker than the picture, {says}"
         if "direction" in looks_:
             ours, both = self.grain(over, solid, label), self.mask & solid if self.plain else solid
-            says = self.ways(grain.held(self.runs, ours, both))
+            found = grain.held(self.runs, ours, both)
+            says = self.ways(found)
             report.append(f"  direction: {says}")
-            take["looks"]["direction"] = self.add(13, f"{label}, direction", grain.parted(held.pale(over, solid), self.runs, ours, both), f"{label}   /   dark: as in the picture, red: another way, yellow: only the picture's, grey: only its own", says, None) if not self.args.stats else None
+            take["looks"]["direction"] = self.add(13, f"{label}, direction", grain.parted(held.pale(over, solid), self.runs, ours, both, found.worst and found.worst[0]), f"{label}   /   dark: as in the picture, red: another way, yellow: only the picture's, grey: only its own", says, None) if not self.args.stats else None
             take["direction"] = says
         if "grey" in looks_:
             take["looks"]["grey"] = self.add(4, f"{label}, grey", grey(over), f"{label}   /   grey", note, alpha[..., 0] >= 0.5)
@@ -567,12 +569,13 @@ class Detail:
             report.append("  distance: the file says the same for all of it")
             return
         off, found = distance.parted(guess, deep, both, 0.002 * size)
+        unit_ = "mm" if self.counted else self.args.unit  # no picture's dots go into its depth
         long = 1000 / self.args.long
-        says = [f"half within {told(found.half * long)} {self.args.unit} of it, 95 % within {told(found.most * long)}"]
+        says = [f"half within {told(found.half * long)} {unit_} of it, 95 % within {told(found.most * long)}"]
         for what, one in ("near", found.near), ("far", found.far):
             if one:
                 x, y = np.array(one[0]) / self.scale + self.box[:2]
-                says.append(f"{told(one[1] * long)} {self.args.unit} too {what} around ({x:.0f}, {y:.0f})")
+                says.append(f"{told(one[1] * long)} {unit_} too {what} around ({x:.0f}, {y:.0f})")
         if abs(found.deep - 1) >= 0.03 and by.endswith("points"):
             says.append(f"From front to back {100 * found.deep:.0f} % as deep as the picture")
         says = ". ".join([*says, by[0].upper() + by[1:]])
@@ -583,11 +586,11 @@ class Detail:
         step = even((high - low) * long, 14) / long
         if "distance" not in self.partners:
             shown = np.isfinite(self.value) & (self.mask if self.plain else solid)
-            self.also["distance"] = f", a line every {told(step * long)} {self.args.unit}"
-            self.partners["distance"] = self.add(14, "picture, distance", distance.levels(np.where(shown, np.nan_to_num(guess), high), shown, low, high, step), f"{self.title}   /   how far away, as the file has it", f"a line every {told(step * long)} {self.args.unit}", None)
+            self.also["distance"] = f", a line every {told(step * long)} {unit_}"
+            self.partners["distance"] = self.add(14, "picture, distance", distance.levels(np.where(shown, np.nan_to_num(guess), high), shown, low, high, step), f"{self.title}   /   how far away, as the file has it", f"a line every {told(step * long)} {unit_}", None)
         full = max(found.most, 0.01 * size)
-        self.takes[-1]["looks"]["distance"] = self.add(15, f"{label}, distance", distance.painted(off, deep, solid, both, low, high, step, full), f"{label}   /   red: nearer than the picture, yellow: farther, fully from {told(full * long)} {self.args.unit} on", says, None)
-        self.takes[-1]["distance"] = f"{says}. Full colour from {told(full * long)} {self.args.unit} on"
+        self.takes[-1]["looks"]["distance"] = self.add(15, f"{label}, distance", distance.painted(off, deep, solid, both, low, high, step, full), f"{label}   /   red: nearer than the picture, yellow: farther, fully from {told(full * long)} {unit_} on", says, None)
+        self.takes[-1]["distance"] = f"{says}. Full colour from {told(full * long)} {unit_} on"
 
     def lines(self, room, sun, light, label, size):
         """The model's lines over the picture. By now it wears the coat that tells how far away it is, from 0 to 1 over size metres."""
@@ -614,6 +617,7 @@ def sheet(details, path):
     counted = any(d.counted for d in details)
     gap, rows = 64 if counted else 16, []
     for some in ([d for d in details if not d.trace], [d for d in details if d.trace]):
+        some = [d for d in some if d.rows]
         for d in some:
             d.rows.sort(key=lambda row: row[0])
         if len(some) == 1:
@@ -621,16 +625,20 @@ def sheet(details, path):
             many = min(max(round(math.sqrt(len(one.rows) * one.height / one.width)), 1), 4, len(one.rows))
             rows += [[(one, row) for row in one.rows[i : i + many]] for i in range(0, len(one.rows), many)]
         for start in range(0, len(some) if len(some) > 1 else 0, 3):
-            rows += [[(d, d.rows[k]) for d in some[start : start + 3]] for k in range(len(some[start].rows))]
+            # One that has fewer, such as a view that another program guessed no distance for, leaves its place empty.
+            rows += [[(d, row) if row else None for d, row in zip(some[start : start + 3], across)] for across in zip_longest(*(d.rows for d in some[start : start + 3]))]
             rows.append([])
+    if not any(rows):
+        raise Problem("none of these places has anything to draw with this --as")
     wide, across = max(460, max(d.width for d in details)), max(map(len, rows))
     page = Page((wide + gap) * across + gap, looks.named("survey"))
     tall = {image: asking.picture_size(image)[1] for d in details for _, image, *_ in d.rows}  # one with a key under it is taller
     y = gap
     for row in rows:
-        notes = [Words(one[3], "note", size=18, most=3) for _, one in row]
+        row = [(i, *cell) for i, cell in enumerate(row) if cell]
+        notes = [Words(one[3], "note", size=18, most=3) for *_, one in row]
         head = math.ceil(40 + 14 * counted + max((note.tall(page, wide) for note in notes), default=0))
-        for i, ((d, (_, image, title, _, _)), note) in enumerate(zip(row, notes)):
+        for (i, d, (_, image, title, _, _)), note in zip(row, notes):
             x = gap + i * (wide + gap)
             title, size = fitted(title, page.style(style := "title" if title.startswith(d.title) else "label").face, 24, wide)
             Words(title, style, size=size, most=1).put(page, x, y, wide)
@@ -638,7 +646,7 @@ def sheet(details, path):
             page.picture(image, x + (wide - d.width) // 2, y + head, d.width, tall[image], z=2)
             if counted:
                 held.framed(page, d.box, d.each, d.counted, x + (wide - d.width) // 2, y + head, d.width, 7)
-        y += max(tall[one[1]] for _, one in row) + head + gap if row else gap
+        y += max(tall[one[1]] for *_, one in row) + head + gap if row else gap
     page.panel(0, 0, page.wide, y, page.wears.colours["ground"], z=-1)
     paint.paint(page.marks, page.wide, y, 1, path)
 
@@ -703,11 +711,8 @@ def alone(path):
 
 
 def run(work, args):
-    seen = views.load(args.measured) if args.measured.endswith(".json") else alone(args.measured)
+    seen = views.load(args.measured) if args.measured.lower().endswith(".json") else alone(args.measured)
     report = [f"Outline gaps within each crop in source pixels. Approximate {args.unit} at the selected depth."] * bool(args.models)
-    if not args.models:
-        details = [Detail(work, j, seen[key], key, *rest, None, args) for j, (key, *rest) in enumerate(places(seen, args.places_list, report, None))]
-        report += [f"{d.title}: {d.info}" for d in details]
     for v in seen.values():
         art = Path(v.art)
         if not art.is_absolute():
@@ -718,6 +723,9 @@ def run(work, args):
         if not args.stats and Path(args.out).exists() and art.samefile(args.out):
             raise ValueError(f"{art} is a reference and stays as it is")
     (work / "read.json").write_text(json.dumps([v.art for v in seen.values()]), encoding="utf-8")
+    if not args.models:
+        details = [Detail(work, j, seen[key], key, *rest, None, args) for j, (key, *rest) in enumerate(places(seen, args.places_list, report, None))]
+        report += [f"{d.title}: {d.info}" for d in details]
     if strange := set(args.depths) - set(seen):
         raise ValueError(f"--depth {min(strange)}=...: choose from {', '.join(seen)}")
     lights, missing = {}, ()

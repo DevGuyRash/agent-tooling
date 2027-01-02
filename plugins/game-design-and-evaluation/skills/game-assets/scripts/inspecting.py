@@ -18,6 +18,7 @@ from belongings import left_out, unchanged, way
 import laying
 from making import Making, shorter, weight
 from photo.work import Trouble, Works, written
+from rigs.setups import MOVING, WHOLE
 import revisions
 import signing
 
@@ -71,7 +72,8 @@ def look_over(home, made, args, was):
             raise Trouble(f"--frames {' '.join(lost)}: this film has pictures 1 to {told[0]['frames']}")
         beats, ask.columns = [next(((name, why, first, last, i) for name, why, first, last, _ in beats if first <= i <= last), ("", "", i, i, i)) for i in args.frames], 1
     places = [works.frames(one, [best - 1 for *_, best in beats]) for one in told]
-    ask.inspected = [dict(number=best, at=(best - 1) / options["fps"], name=name, why=why, pictures=[str(place / f"{best - 1:05d}.png") for place in places]) for name, why, _, _, best in beats]
+    kinds = ["" for _ in beats] if args.frames else grouped(why for _, why, *_ in beats)  # those that somebody asked for stay in their order
+    ask.inspected = [dict(number=best, at=(best - 1) / options["fps"], name=name, why=why, kind=kind, pictures=[str(place / f"{best - 1:05d}.png") for place in places]) for (name, why, _, _, best), kind in zip(beats, kinds)]
     sheet = home / (f"frame{'s' * (len(args.frames) > 1)}-{'-'.join(map(str, args.frames))}.png" if args.frames else SHEET)
     sheets = made.picture(laying.lay(ask), made.wide, sheet)
     filmed = list(was.get("film", ()))
@@ -82,6 +84,14 @@ def look_over(home, made, args, was):
         filmed.append(name)
     return dict(sheets=[one.name for one in sheets], film=filmed, frames=told[0]["frames"], seconds=told[0]["seconds"], moments=[{key: value for key, value in one.items() if key != "pictures"} for one in ask.inspected],
                 left=[list(one) for one in left], without=[[model.name, model.told["aside"]] for model in ask.models if model.told["aside"]])
+
+
+def grouped(reasons):
+    """Which group of the sheet each moment belongs to, by the reason the camera gave. Once the model has begun to move, whatever is seen from close by is part of a movement."""
+    found = []
+    for why in reasons:
+        found.append(MOVING if MOVING in found or why.startswith(MOVING) else WHOLE if why.startswith(WHOLE) else "")
+    return found
 
 
 def beside(models, marked):

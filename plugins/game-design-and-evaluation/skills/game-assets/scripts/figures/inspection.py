@@ -15,10 +15,10 @@ SIZE = 21  # of what's said under a picture
 def inspection(ask, models):
     pairs, asked = len(models) > 1, ask.columns or ask.of("inspection").columns
     boxes, groups = [Gap(30), Words(ask.title, "title", "type", tag="h1"), Gap(20)], {}
-    for one in ask.inspected:  # once it has begun to move, whatever is seen from close by is part of a movement
-        groups.setdefault(MOVING if MOVING in groups or one["why"].startswith(MOVING) else WHOLE if one["why"].startswith(WHOLE) else "", []).append(one)
+    for one in ask.inspected:
+        groups.setdefault(one.get("kind", ""), []).append(one)
     round_ = len(groups.get(WHOLE, ()))  # in one row, or in two
-    for kind, heading, says, columns in (WHOLE, "All round", "every side from as far away", 3 if pairs else max(3, round_ if round_ < 7 else (round_ + 1) // 2)), ("", "Up close", "whatever is worth a look on this one", 2 if pairs else 3), (MOVING, "In motion", "each of its movements, and what shows only there", 2 if pairs else 4):
+    for kind, heading, says, columns in (WHOLE, "All round", "every side from as far away", 3 if pairs else max(3, round_ if round_ < 7 else (round_ + 1) // 2)), ("", "Up close", "whatever is worth a look on this one", 2 if pairs else 3), (MOVING, "In motion", "each of its movements, with the time within it, and what shows only there", 2 if pairs else 4):
         if some := groups.get(kind):
             if len(groups) > 1:
                 boxes += [Gap(12), headed(heading, says), Gap(16)]
@@ -61,5 +61,5 @@ def moment(paper, one, shape, versions=()):
     name = one["name"][:1].upper() + one["name"][1:]
     pictures = [Picture(file, shape, says=f"{one['number']}: {name}") for file in one["pictures"]]
     told = [Words(model.name, "note", "soft", size=19, most=1) for model in versions]
-    why = [Gap(5), Words(f"{one['why'][:1].upper()}{one['why'][1:]}, at {one['at']:.1f} s", "note", size=18, most=3)] if one["why"] and not one["why"].startswith((WHOLE, MOVING)) else []
+    why = [Gap(5), Words(f"{one['why'][:1].upper()}{one['why'][1:]}, at {one['at']:.1f} s", "note", size=18, most=3)] if one["why"] and (not one.get("kind") or not one["why"].startswith(one["kind"])) else []
     return Stack(Grid(pictures, columns=len(pictures), gap=6, below=0), Grid(told, columns=len(told), gap=6, below=0) if told else None, Gap(9), numbered(paper, one, name), *why)

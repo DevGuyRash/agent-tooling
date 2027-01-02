@@ -1059,6 +1059,10 @@ class Sections(unittest.TestCase):
         self.assertAlmostEqual(float(peak[1]), 7, delta=.001)
         self.assertGreater(float(peak[2]), 980)
         self.assertIn("outside: 0 places", self.cut(*files[1:], "--only", *ball, "--above", "8", "--stats"))
+        # A step that changed nothing is there as well.
+        (self.work / "same.obj").write_bytes((self.work / "base.obj").read_bytes())
+        said = self.cut("base.obj", "edit.obj", "same.obj", "--first", "--stats", "places")
+        self.assertEqual([int(many) for many in re.findall(r"places: (\d+)", said)], [1, 0], said)
         self.assertFalse(list(self.work.glob("*.png")))
 
     def test_tiny_sphere_and_a_missing_step(self):

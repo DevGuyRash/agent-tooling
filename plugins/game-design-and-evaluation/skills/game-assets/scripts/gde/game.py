@@ -1746,10 +1746,12 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
     n0 = sum(count(o) for o in game)
     sizes = [(os.path.basename(path), n0, os.path.getsize(path))]
     hidden = ()
-    # Only the one fixed opaque mesh. A moving part, an instance or a room may be seen from somewhere else.
+    # What lies hidden uses up triangles that its cover needs, and a cover with few sinks into it. Only on the one fixed opaque mesh: a moving part, an instance or a room may be seen from somewhere else.
     fixed = len(game) == 1 and len(groups) > 1 and all(g["kind"] == "solid" and not g["open"] and not g["many"] for g in groups)
-    if lods and cull and fixed and not arm and role != "place" and SMALL < n0 < CULL_LIMIT and _seams(game[0]):
+    if lods and cull and fixed and not arm and role != "place" and SMALL < n0 < CULL_LIMIT:
         hidden, = _unseen(game, R, pixel, both, distant=True)
+        if len(hidden) < n0 / 10 and not _seams(game[0]):
+            hidden = ()                         # too little to matter, and nothing to join
     if lods is ...:
         lods = (.45, .30 if len(hidden) else .15)
     for i, k in enumerate(lods or ()):

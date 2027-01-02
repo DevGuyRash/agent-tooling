@@ -68,7 +68,7 @@ class Window:
 
 
 def frame(page, window, band=14, words=23, z=1, unit="mm", down=False):
-    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0. down: for a picture, whose dots are counted from the top, which the window holds as
+    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0, or as many as there's room for. down: for a picture, whose dots are counted from the top, which the window holds as
     less than nothing."""
     w, edge = window, band * 0.45
     for more, colour in (edge + 2.5, "ink"), (edge, "paper"):
@@ -86,12 +86,17 @@ def frame(page, window, band=14, words=23, z=1, unit="mm", down=False):
                         page.panel(x, w.y - band if side else w.y + w.tall, right - x, band, "ink", z=z)
         if not words:
             continue
-        named = [i * w.step for i in range(math.ceil(w.low[k] / w.step), math.floor(w.high[k] / w.step) + 1) if i % 5 == 0]
-        for i, value in enumerate(named):
+        first, last = math.ceil(w.low[k] / w.step), math.floor(w.high[k] / w.step)
+        for every in (5, 10, 20, 40, 100):
+            named = [(told(-i * w.step if k and down else i * w.step, w.step * 5) if i else "0", i * w.step) for i in range(first, last + 1) if i % every == 0]
+            if not k and named:
+                named[0] = f"{named[0][0]} {unit}", named[0][1]
+            if max((letters.width(text, "text", words) + words * 0.6 if k == 0 else words * 1.15 for text, _ in named), default=0) <= every * w.step * w.unit:
+                break
+        for text, value in named:
             place = w.put([value, w.low[1]] if k == 0 else [w.low[0], value])
-            text = told(-value if k and down else value, w.step * 5) if value else "0"
             if k == 0:
-                page.words(text + (f" {unit}" if i == 0 else ""), place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
+                page.words(text, place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
             else:
                 page.words(text, w.x - band - words * 0.85, place[1] + words * 0.35, "note", size=words, align="right")
 

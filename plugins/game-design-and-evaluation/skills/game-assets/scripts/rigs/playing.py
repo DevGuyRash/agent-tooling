@@ -33,8 +33,8 @@ class Part(NamedTuple):
     back: bool = False
 
 
-def _owners(objects):
-    """Everything that can carry movement for these: they themselves and whatever decides where they are and what shape they have."""
+def _reached(objects):
+    """These and whatever decides where they are and what shape they have."""
     found, look = {}, list(objects)
     while look:
         ob = look.pop()
@@ -43,7 +43,12 @@ def _owners(objects):
         found[ob.as_pointer()] = ob
         if isinstance(ob, bpy.types.Object):
             look += [ob.parent, getattr(ob.data, "shape_keys", None), *_looked_at(ob)]
-    return [ob for ob in found.values() if ob.animation_data]
+    return list(found.values())
+
+
+def _owners(objects):
+    """Everything that can carry movement for these."""
+    return [ob for ob in _reached(objects) if ob.animation_data]
 
 
 def _looked_at(ob):
@@ -185,7 +190,7 @@ class Playing:
         for owner in _owners(objects):
             data = owner.animation_data
             self.kept.append((owner, data.action, data.action_slot, data.use_nla, [(track, track.mute, track.is_solo) for track in data.nla_tracks]))
-        self.held = [(owner.data, owner.data.pose_position) for owner, *_ in self.kept if getattr(owner, "pose", None)]
+        self.held = [(ob.data, ob.data.pose_position) for ob in _reached(objects) if getattr(ob, "pose", None)]  # also bones that only follow something else
         rate = frames / seconds(turns)  # pictures for every second of theirs
         try:
             for bones, _ in self.held:

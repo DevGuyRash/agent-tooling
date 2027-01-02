@@ -770,6 +770,17 @@ for dark in False, True:
         grey(self.work / "other.png", [[i * j for j in range(90)] for i in range(90)])
         self.assertIn("neither the shape", self.see("right.obj", "--depth", "front=other.png", "--stats", ok=False))
         self.assertIn("needs --depth", self.see("right.obj", "--as", "distance", ok=False))
+        self.assertIn("one file for each", self.see("right.obj", "--depth", "front=beside.png", "--depth", "front=far is light.png", ok=False))
+        # Where the picture has the very shape of the view that's a part of it, its size says which of them a file is of.
+        measured["views"]["front"].update(crop=[0, 0, 200, 160])
+        measured["views"]["side"] = dict(measured["views"]["front"])
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        (self.work / "card.png").write_bytes(png(400, 320, (255, 255, 255), *((x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        grey(self.work / "whole.png", [[round(20000 * one) if one else 65535 for one in [*row, *[None] * 200]] for row in deep] + [[65535] * 400] * 160)
+        for file in "whole.png", "far is light.png":
+            out, = re.findall(r"^  distance: (.*)$", self.see("out.obj", "--depth", f"side={file}", "--as", "distance", "--bare", "--unit", "px"), re.M)
+            self.assertAlmostEqual(float(re.search(r"([0-9.]+) mm too near", out)[1]), 40, delta=2)  # no number of the picture's dots
+            self.assertGreater(min(self.size(self.work / "beside.png")), 500)  # although the first view has nothing to show
 
     def test_a_picture_by_itself_has_its_own_dots_on_its_frame(self):
         picture = self.work / "card.png"
@@ -779,6 +790,11 @@ for dark in False, True:
         self.assertTrue((self.work / "beside.png").is_file())
         self.assertEqual(picture.read_bytes(), png(440, 180, (255, 255, 255), (90, 50, 80, 70, (180, 35, 30)), (305, 60, 40, 35, (180, 35, 30))))
         self.assertIn("without a model", self.see("--stats", ok=False))
+        # What sight.py measured may go without a model too, from any folder and whatever its name is spelled like.
+        (self.work / "card.json").rename(self.work / "Card.JSON")
+        told = subprocess.run([sys.executable, KIT / "beside.py", self.work / "Card.JSON", "-o", self.work / "other.png"], text=True, capture_output=True, timeout=120)
+        self.assertEqual(told.returncode, 0, told.stdout + told.stderr)
+        (self.work / "Card.JSON").rename(self.work / "card.json")
         self.assertIn(" px", self.see("second.obj", "--near", "side,.16", "--unit", "px", "--stats"))
 
     def test_repeat_boxes_and_keep_originals(self):
@@ -814,10 +830,13 @@ class Places(unittest.TestCase):
             places = [(across + x * half, y * half, z * half) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
             return f"o {name}\n" + "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "f -8 -7 -5 -6\nf -4 -2 -1 -3\nf -8 -4 -3 -7\nf -6 -5 -1 -2\nf -8 -6 -2 -4\nf -7 -3 -1 -5\n"
 
+        # A fastener that goes through a wide wall near one of its corners.
+        wall = "o wall\nv 20 0 0\nv 32 0 0\nv 20 6 0\nf -3 -2 -1\n"
+        pin = "o pin\nv 20.05 .1 -.1\nv 20.05 .1 .1\nv 20.05 .15 0\nf -3 -2 -1\n"
         flap = "o flap\nv 5 0 0\nv 6 0 0\nv 5 0 1\nv 5 .05 .9\nf -4 -3 -2\nf -3 -4 -1\n"  # two triangles on one edge a metre long, one nearly flat on the other
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder, "parts.obj")
-            file.write_text(box("lid", 0.1, 0) + box("rim", 0.05, 0.1) + box("knob", 0.1, 1) + flap, encoding="utf-8")
+            file.write_text(box("lid", 0.1, 0) + box("rim", 0.05, 0.1) + box("knob", 0.1, 1) + wall + pin + flap, encoding="utf-8")
             done = subprocess.run([sys.executable, KIT / "facts", file, "--pick", "runs_through_itself", "folds_back", "--json"], text=True, capture_output=True, timeout=600)
         known = json.loads(done.stdout)["models"][0]["known"]
         place = lambda said: [float(one) for one in re.search(r"near (\S+?),(\S+?),([-.\de]+)", said).groups()]
@@ -826,9 +845,12 @@ class Places(unittest.TestCase):
         self.assertNotIn("knob", through)
         for at, middle in zip(place(through), (0.1, 0, 0)):
             self.assertAlmostEqual(at, middle, delta=0.06)  # somewhere along where the rim enters the lid
+        for at, middle in zip(place(through[through.index("wall"):]), (20.05, 0, 0.12)):
+            self.assertAlmostEqual(at, middle, delta=0.03)
         self.assertEqual(known["folds_back"]["value"], 1)
         self.assertIn("1.00 m in all, the longest on flap", folds)
-        self.assertGreater(place(folds)[0], 5)
+        for at, middle in zip(place(folds), (5.5, 0, 0)):  # halfway along the edge
+            self.assertAlmostEqual(at, middle, delta=1e-4)
 
 
 class Facts(unittest.TestCase):

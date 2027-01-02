@@ -6,11 +6,12 @@ from typing import NamedTuple
 
 import numpy as np
 
+from gde.held import LIGHT
 from gde.matched import between
 import looks
 from looks.drawing import dots as d
+import ties
 
-LIGHT = np.float32([0.21, 0.72, 0.07])
 FAINT = 0.006, 0.03  # how much the light has to change from dot to dot, as a share of itself, before that's a line at all, and for a clear one
 CLEAR = 0.35  # what's less clear than that isn't drawn or counted
 ALIKE, APART = 15, 45  # degrees
@@ -30,11 +31,6 @@ def grain(rgb, mask, fine=1):
     real, imaginary, strength, share = (d.softened(one, 2.6 * fine) for one in (total.real, total.imag, strength, inside))
     sure = d.smooth(np.sqrt(strength / np.maximum(share, 1e-3)) / fine, *FAINT)
     return np.where(mask, (real + 1j * imaginary) / np.maximum(strength, 1e-9) * sure, 0).astype(np.complex64)
-
-
-def degrees(way):
-    """From 0 to 180, 0 for level and 90 for upright, turning as a clock runs backwards."""
-    return np.degrees(-np.angle(way) / 2) % 180
 
 
 def off(one, other):
@@ -64,7 +60,7 @@ def held(theirs, ours, both):
     wide = max(both.shape) / 40
     share = d.softened(same.astype(np.float32), wide)
     around = np.where(share > 0.15, d.softened(np.where(same, far, 0), wide) / np.maximum(share, 1e-3), 0)
-    y, x = np.unravel_index(around.argmax(), around.shape)
+    y, x = np.unravel_index(ties.highest(around), around.shape)
     return Held(float(np.median(far[same])), float(np.mean(far[same] > APART)), float(bare), ((x + 0.5, y + 0.5), float(around[y, x])) if around[y, x] > ALIKE else None)
 
 
@@ -121,9 +117,9 @@ def drawn(art, way):
     return stroked(art, *curves(way, each, long), "ink", thick)
 
 
-def parted(art, theirs, ours, both):
+def parted(art, theirs, ours, both, worst=None):
     """The model's directions over a pale picture of it: dark where they run as the picture's do, red where they run another way, grey where the picture has none to tell by. And in yellow the picture's
-    own where the model has none."""
+    own where the model has none. worst: where most of it runs another way, which gets a ring."""
     each, long, thick = sizes(ours.shape)
     lines, clear = curves(ours, each, long)
     places = lines[:, lines.shape[1] // 2]
@@ -138,6 +134,11 @@ def parted(art, theirs, ours, both):
     for low, high, tone in (ALIKE, 30, "#b0443a"), (30, 91, "new"):
         some = known & (far > low) & (far <= high)
         art = stroked(art, lines[some], clear[some], tone, thick * 1.2)
+    if worst:
+        turn = np.linspace(0, 2 * np.pi, 49)
+        ring = np.array(worst) + long * 0.9 * np.stack([np.cos(turn), np.sin(turn)], 1)
+        for tone, more in ("paper", 3.2), ("ink", 1.3):
+            art = d.over(art, d.tint(looks.named("survey").colours[tone]), d.strokes(ring[:-1], ring[1:], thick * more, *ours.shape))
     return art
 
 

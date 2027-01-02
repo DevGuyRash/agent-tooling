@@ -91,8 +91,9 @@ def map_(joint, window, path):
 
 def told_of(joint):
     """What it comes to, in a sentence or two."""
-    share = 100 * fit.touches(joint).mean()
-    says = ["They touch all over where they face each other." if share > 99.95 else "They touch nowhere." if not share else f"They touch on {told(share)} % of where they face each other."]
+    share, inside = 100 * fit.touches(joint).mean(), 100 * joint.inside.mean()
+    says = ["They touch all over where they face each other." if share > 99.95 else f"They touch on {told(share)} % of where they face each other." if share else
+            f"They run into each other on {told(inside)} % of where they face each other." if inside else "They touch nowhere."]
     for place, name in places(joint):
         says.append(f"The {name.lower()} is {told(place.far)} mm.")
     return " ".join(says)
