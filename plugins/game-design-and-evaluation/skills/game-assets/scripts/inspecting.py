@@ -29,7 +29,7 @@ SHEET, TOLD, SAID = "sheet.png", "inspected.json", 6  # the first sheet, what's 
 def inspect(args, models, options, tell):
     """Makes it, or says where it lies."""
     options = dict(options, parts=["inspection"], stages=[], light=options["light"] or LIGHT, eyes=options["eyes"] or "agent", numbers=["triangles"])
-    options["look"] = "graphite" if options["look"] == "auto" else options["look"]
+    options["look"] = "survey" if options["look"] == "auto" else options["look"]
     ask = asking.asked(models, options)
     if not 0 < len(ask.models) < 3 or any(model.flat for model in ask.models):
         raise Trouble("--inspect takes one model, or two versions of one to see them side by side")

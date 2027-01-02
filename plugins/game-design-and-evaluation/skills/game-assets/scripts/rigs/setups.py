@@ -363,7 +363,7 @@ LIGHTS = {
         "the same light from every side and from below, as strong as the model needs, before plain grey, so that nothing on it stays dark",
         (*AROUND, Lamp(-20, -50, 0.35, 80, 5600)),
         (5800, 5600, 0.42),
-        Ground("#74797f", "#8b9096", "#a2a7ac", 0.7, 0.9),
+        Ground("#7f8c96", "#98a5ae", "#b3bec5", 0.7, 0.9),
         level=1.3,
         most=3.5,
         burns=0.95,

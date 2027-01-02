@@ -83,6 +83,11 @@ for frame, turn in (1, 0), (12, 0.5), (24, 0):  # it only turns round, so that i
 moves.action.name = "Turn"
 bpy.context.scene.frame_set(1)
 save("Waving")
+for frame, lean in (1, 0), (12, 1.2), (24, 0):  # and the same one bowing, as it was bound
+    rig.pose.bones["Post"].rotation_euler = lean, 0, 0
+    rig.pose.bones["Post"].keyframe_insert("rotation_euler", frame=frame)
+moves.action.name = "Bow"
+save("Bowing")
 file = out / "Waving.glb"
 data = file.read_bytes()
 size = struct.unpack("<I", data[12:16])[0]

@@ -678,6 +678,18 @@ class Show(unittest.TestCase):
         self.show("Broken.glb", "--inspect", ok=False)
         self.assertFalse((self.work / "Broken-inspected").exists())
 
+    def test_what_bones_move_is_seen_to_move_when_it_is_looked_over(self):
+        """It bows, which brings its arm down. Opened to be measured, its bones are held at rest, where no movement shows."""
+        asked = "Bowing.glb", "--inspect", "--quality", "draft"
+        self.show(*asked)
+        home = self.work / "Bowing-inspected"
+        moments = [one["number"] for one in json.loads((home / "inspected.json").read_text(encoding="utf-8"))["moments"] if one["name"].startswith("Bow, ")]
+        self.assertGreater(len(moments), 1)
+        for number in moments:
+            self.show(*asked, "--frames", number)
+        heights = [seen["blue"][2] - seen["red"][2] for seen in (self.seen(home / f"frame-{number}.png") for number in moments)]
+        self.assertGreater(max(heights) - min(heights), 0.05, heights)
+
     def test_two_versions_are_looked_over_side_by_side(self):
         self.show("Old=Crate.glb", "New=Other.glb", "--inspect", "--quality", "draft", "-o", "both")
         told = json.loads((self.work / "both" / "inspected.json").read_text(encoding="utf-8"))

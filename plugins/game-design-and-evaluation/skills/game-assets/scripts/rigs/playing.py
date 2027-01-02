@@ -185,8 +185,11 @@ class Playing:
         for owner in _owners(objects):
             data = owner.animation_data
             self.kept.append((owner, data.action, data.action_slot, data.use_nla, [(track, track.mute, track.is_solo) for track in data.nla_tracks]))
+        self.held = [(owner.data, owner.data.pose_position) for owner, *_ in self.kept if getattr(owner, "pose", None)]
         rate = frames / seconds(turns)  # pictures for every second of theirs
         try:
+            for bones, _ in self.held:
+                bones.pose_position = "POSE"  # held at rest, as a model that was opened to be measured is, no movement would show
             for owner, *_, tracks in self.kept:
                 for track, *_ in tracks:
                     track.is_solo, track.mute = False, True
@@ -253,11 +256,13 @@ class Playing:
             data.use_nla, data.action = use, action
             if action and slot:
                 data.action_slot = slot
+        for bones, position in self.held:
+            bones.pose_position = position
         for owner, path, value in self.poses:  # what nothing moves any more would stay where its last movement left it
             if value is not None:
                 holder, _, name = path.rpartition(".")
                 setattr(owner.path_resolve(holder) if holder else owner, name, value)
-        self.kept, self.poses = [], []
+        self.kept, self.held, self.poses = [], [], []
 
 
 def _get(owner, path):
