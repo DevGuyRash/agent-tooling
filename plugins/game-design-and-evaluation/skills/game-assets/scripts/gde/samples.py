@@ -30,7 +30,8 @@ def card(page, x, y, wide, number, colour, art, box):
     spot = art[max(top, 0) : top + down, max(left, 0) : left + across]
     page.panel(x - 2.5, y - 2.5, wide + 5, SPOT + 5, "ink", z=1)
     page.panel(x, y, SWATCH, SPOT, colour)
-    page.picture(spot, x + SWATCH, y, wide - SWATCH, SPOT, z=2)
+    page.panel(x + SWATCH, y, wide - SWATCH, SPOT, "field")
+    page.picture(spot, x + SWATCH, y, wide - SWATCH, SPOT, z=2, fill=False)  # whole, since what's wrong with it may lie at its rim
     gauge.number(page, (x + SWATCH, y + SPOT - 34), number, 23)
     page.words(colour, x, y + SPOT + 44, "label", size=29)
     page.words(f"{left}, {top}, {across} × {down} px", x + wide, y + SPOT + 44, "note", size=22, align="right")

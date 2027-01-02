@@ -1,5 +1,5 @@
 """A model looked over: the moments of a film that show most, each with its number and time, what it shows and why that's worth a look. inspecting.py finds them."""
-from rigs.guided import MOVES, WHOLE
+from rigs.setups import MOVING, WHOLE
 
 from . import figure
 from .kit import Drawing, Gap, Grid, Picture, Stack, Words
@@ -16,9 +16,9 @@ def inspection(ask, models):
     pairs, asked = len(models) > 1, ask.columns or ask.of("inspection").columns
     boxes, groups = [Gap(30), Words(ask.title, "title", "type", tag="h1"), Gap(20)], {}
     for one in ask.inspected:  # once it has begun to move, whatever is seen from close by is part of a movement
-        groups.setdefault(MOVES if MOVES in groups or one["why"].startswith(MOVES) else WHOLE if one["why"].startswith(WHOLE) else "", []).append(one)
+        groups.setdefault(MOVING if MOVING in groups or one["why"].startswith(MOVING) else WHOLE if one["why"].startswith(WHOLE) else "", []).append(one)
     round_ = len(groups.get(WHOLE, ()))  # in one row, or in two
-    for kind, heading, says, columns in (WHOLE, "All round", "every side from as far away", 3 if pairs else max(3, round_ if round_ < 7 else (round_ + 1) // 2)), ("", "Up close", "whatever is worth a look on this one", 2 if pairs else 3), (MOVES, "In motion", "each of its movements, and what shows only there", 2 if pairs else 4):
+    for kind, heading, says, columns in (WHOLE, "All round", "every side from as far away", 3 if pairs else max(3, round_ if round_ < 7 else (round_ + 1) // 2)), ("", "Up close", "whatever is worth a look on this one", 2 if pairs else 3), (MOVING, "In motion", "each of its movements, and what shows only there", 2 if pairs else 4):
         if some := groups.get(kind):
             if len(groups) > 1:
                 boxes += [Gap(12), headed(heading, says), Gap(16)]
@@ -61,5 +61,5 @@ def moment(paper, one, shape, versions=()):
     name = one["name"][:1].upper() + one["name"][1:]
     pictures = [Picture(file, shape, says=f"{one['number']}: {name}") for file in one["pictures"]]
     told = [Words(model.name, "note", "soft", size=19, most=1) for model in versions]
-    why = [Gap(5), Words(f"{one['why'][:1].upper()}{one['why'][1:]}, at {one['at']:.1f} s", "note", size=18, most=3)] if one["why"] and not one["why"].startswith((WHOLE, MOVES)) else []
+    why = [Gap(5), Words(f"{one['why'][:1].upper()}{one['why'][1:]}, at {one['at']:.1f} s", "note", size=18, most=3)] if one["why"] and not one["why"].startswith((WHOLE, MOVING)) else []
     return Stack(Grid(pictures, columns=len(pictures), gap=6, below=0), Grid(told, columns=len(told), gap=6, below=0) if told else None, Gap(9), numbered(paper, one, name), *why)

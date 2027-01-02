@@ -1107,6 +1107,18 @@ class Sections(unittest.TestCase):
         self.assertIn("deepest inside 0 mm", said)
         self.assertRegex(said, r"contact 7[45][.\d]*%")
 
+    def test_how_two_parts_meet_as_a_picture(self):
+        # A ball sunk 2 mm into a plate does both, and a sheet over a recess only gapes, over a quarter of its surface, and rests on the rest.
+        fit = str(HERE / "compare" / "fit.py")
+        self.cut(fit, "--between", "Ball", "Plate", "--ground", "-o", "ball.png")
+        self.cut(fit, "--between", "Sheet", "Tray", "--bare", "-o", "sheet.png")
+        ball, sheet = self.seen("ball.png"), self.seen("sheet.png")
+        self.assertGreater(ball["new"][0], 1000)
+        self.assertEqual(sheet["new"][0], 0)
+        self.assertGreater(sheet["gone"][0], 1000)
+        self.assertGreater(sheet["kept"][0], 2.9 * sheet["gone"][0])
+        self.assertLess(sheet["size"][1], self.seen("ball.png")["size"][1])
+
     def test_what_stayed_what_is_new_and_what_is_gone_in_either_direction(self):
         for name, half in (("big", .5), ("small", .25)):
             (self.work / f"{name}.obj").write_text(self.box("body", half), encoding="utf-8")

@@ -472,6 +472,7 @@ MOVES = {
 # --- films that find their own way -------------------------------------------------------------------------------------------------------
 
 PARTS = "circles", "places", "moves"
+WHOLE, MOVING = "all of it", "how it moves"  # what the reason for a view begins with that shows the whole model, or one of its movements
 
 
 class Told(NamedTuple):

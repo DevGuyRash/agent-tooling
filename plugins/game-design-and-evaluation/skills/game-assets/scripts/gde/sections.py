@@ -395,8 +395,11 @@ def main():
     door.KEEPS = args.ground
     try:
         if args.between:
-            from gde import fit
-            fit.report(opened(*args.models[0]), args.between, args.plane)
+            from gde import fit, joints
+            joint = fit.measured(opened(*args.models[0]), args.between, args.plane)
+            fit.say(joint)
+            for note in joints.draw(path, args, joint) if args.stats is None else ():
+                print(note)
             return
         args.part = args.along if args.along and not args.way else args.part
         models = [read(name, file, args.part if i == len(args.models) - 1 else None) for i, (name, file) in enumerate(args.models)]

@@ -1,5 +1,8 @@
 """Air along parallel lines through two parts, and the depth of either surface inside the other."""
+from __future__ import annotations
+
 from bisect import bisect_right
+from typing import NamedTuple
 
 import numpy as np
 
@@ -10,6 +13,29 @@ import measure
 from measure import Problem
 from neighbours import Groups, allowance
 import ties
+
+COUNT = 129  # lines each way. Odd, so that the centre itself is measured, for instance at the pole of a ball
+
+
+class Joint(NamedTuple):
+    """How two parts meet. Lengths in mm."""
+
+    parts: tuple  # the two of them
+    surfaces: tuple
+    closed: tuple  # whether each has an inside
+    direction: np.ndarray
+    low: np.ndarray  # where the lines begin, to the right and up on a plane that they stand on, as sections.frame gives it
+    spacing: np.ndarray
+    lines: np.ndarray  # the number of each line that meets both, counted upwards and then to the right
+    points: np.ndarray  # on the first part, where the line comes nearest to the second
+    ends: np.ndarray
+    gaps: np.ndarray
+    inside: np.ndarray  # whether they share any room there
+    shared: np.ndarray  # and how much of the line lies in both
+    limit: float  # what still counts as touching
+    unresolved: int
+    overlap: tuple | None  # how long the longest shared stretch is, and where it begins
+    deepest: tuple | None  # how deep, where, the nearest place on the other and that one's name
 
 
 def object_surface(parts, groups, name):
@@ -52,17 +78,15 @@ def grid(left, right, direction):
     width = max(left.size, right.size)
     reach = 2 * width + np.linalg.norm(left.origin - right.origin)
 
-    # Odd so the centre itself is measured, for instance at the pole of a ball.
-    count = 129
-    spacing = (high - low) / count
-    places = low + (np.indices((count, count)).reshape(2, -1).T + .5) * spacing
-    return centre + places @ axes - reach * direction, spacing, reach * 1e-6
+    spacing = (high - low) / COUNT
+    places = low + (np.indices((COUNT, COUNT)).reshape(2, -1).T + .5) * spacing
+    return centre + places @ axes - reach * direction, low + axes @ centre, spacing, reach * 1e-6
 
 
 def trace(starts, direction, step, left, right, closed_a, closed_b, tolerance):
     """Keep the facing point on the first part, but check for buried surfaces in both directions."""
     gaps, buried, skipped, overlaps = [], [[], []], 0, []
-    for start in starts:
+    for line, start in enumerate(starts):
         x, y = [crossings(s, start, direction, step) for s in (left, right)]
         if not x or not y:
             continue
@@ -71,14 +95,14 @@ def trace(starts, direction, step, left, right, closed_a, closed_b, tolerance):
             continue
         # A line may cross several layers. Count air only at the closest meeting on it.
         gap, at, _ = ties.best(((abs(i - j), i, j) for i in x for j in y), key=lambda one: -one[0])
-        inside = False
+        inside, most = False, 0.
         if closed_a and closed_b:  # coincident ends can enclose shared solid with no buried endpoint
             for lo, hi in zip(x[::2], x[1::2]):
                 for bottom, top in zip(y[::2], y[1::2]):
                     first, last = max(lo, bottom), min(hi, top)
                     if last - first > tolerance:
                         overlaps.append((last - first, start + first * direction))
-                        inside = True
+                        inside, most = True, max(most, last - first)
         for k, (own, other, solid) in enumerate(((x, y, closed_b), (y, x, closed_a))):
             if solid:
                 for h in own:
@@ -86,59 +110,66 @@ def trace(starts, direction, step, left, right, closed_a, closed_b, tolerance):
                     if i % 2 and other[i - 1] + tolerance < h < other[i] - tolerance:
                         buried[k].append(start + h * direction)
                         inside = True
-        gaps.append((start + at * direction, gap > tolerance and not inside, inside))
+        gaps.append((start + at * direction, gap > tolerance and not inside, inside, most, line))
     if not gaps:
         raise Problem("no resolved lines through both parts. Try another --plane direction")
     return gaps, buried, skipped, overlaps
 
 
-def clearance(gaps, right, tolerance, contact_limit):
+def clearance(gaps, right, tolerance):
     # A slanted or curved joint can look much wider along the line than it really is.
-    points, air, inside = map(np.asarray, zip(*gaps))
+    points, air, inside, shared, lines = map(np.asarray, zip(*gaps))
     distances = np.zeros(len(gaps))
     ends = np.zeros_like(points)
     if air.any():
         ends[air], distances[air], _ = right.find(points[air])
         distances[distances <= tolerance] = 0
-    contact = np.count_nonzero((distances <= contact_limit) & ~inside)
-    return points, ends, distances, contact
+    return points, ends, distances, inside, shared, lines
 
 
-def report(parts, names, plane):
+def measured(parts, names, plane):
     groups = Groups(parts)
     (a, left, closed_a), (b, right, closed_b) = [object_surface(parts, groups, name) for name in names]
     if a is b:
         raise Problem("--between needs two different objects")
     direction = unit(np.asarray(plane[0])) if plane else np.eye(3)[ties.highest(abs(right.origin - left.origin))]
-    starts, spacing, step = grid(left, right, direction)
+    starts, low, spacing, step = grid(left, right, direction)
     smaller = min(np.linalg.norm(np.ptp(s.points, axis=0)) for s in (left, right))
     extent = max(np.abs(s.points + s.origin).max() for s in (left, right))
     tolerance = max(step, allowance(0, extent))
-    contact_limit = max(tolerance, allowance(smaller, extent))
     gaps, buried, skipped, overlaps = trace(starts, direction, step, left, right, closed_a, closed_b, tolerance)
-    points, ends, distances, contact = clearance(gaps, right, tolerance, contact_limit)
-    print(f"{a.name} to {b.name} along ({numbers(direction)}), spacing {numbers(spacing)} mm, {len(gaps)} lines, {skipped} unresolved")
-    print(f"contact {100*contact/len(gaps):.4g}% ({contact}) within {contact_limit:.5g} mm")
-    i = ties.highest(distances, 1e-6)
-    median, high = np.percentile(distances, [50, 95])
-    print(f"gap median, p95 {median:.6g}, {high:.6g} mm, largest gap {distances.max():.6g} mm" +
-          (f" at ({numbers(points[i])}) to ({numbers(ends[i])})" if distances[i] else ""))
-    if overlaps:
-        thick, point = ties.best(overlaps, key=lambda one: one[0])
+    points, ends, distances, inside, shared, lines = clearance(gaps, right, tolerance)
+    peaks = []
+    for some, target, name in ((buried[0], right, b.name), (buried[1], left, a.name)):
+        if some:
+            near, depth, _ = target.find(some)
+            i = ties.highest(depth, 1e-6)
+            peaks.append((depth[i], some[i], near[i], name))
+    return Joint((a, b), (left, right), (closed_a, closed_b), direction, low, spacing, lines, points, ends, distances, inside, shared, max(tolerance, allowance(smaller, extent)), skipped,
+                 ties.best(overlaps, key=lambda one: one[0]) if overlaps else None, ties.best(peaks, key=lambda one: one[0]) if peaks else None)
+
+
+def touches(joint):
+    return (joint.gaps <= joint.limit) & ~joint.inside
+
+
+def say(joint):
+    a, b = joint.parts
+    contact, many = np.count_nonzero(touches(joint)), len(joint.lines)
+    print(f"{a.name} to {b.name} along ({numbers(joint.direction)}), spacing {numbers(joint.spacing)} mm, {many} lines, {joint.unresolved} unresolved")
+    print(f"contact {100*contact/many:.4g}% ({contact}) within {joint.limit:.5g} mm")
+    i = ties.highest(joint.gaps, 1e-6)
+    median, high = np.percentile(joint.gaps, [50, 95])
+    print(f"gap median, p95 {median:.6g}, {high:.6g} mm, largest gap {joint.gaps.max():.6g} mm" +
+          (f" at ({numbers(joint.points[i])}) to ({numbers(joint.ends[i])})" if joint.gaps[i] else ""))
+    if joint.overlap:
+        thick, point = joint.overlap
         print(f"longest shared solid along a line {thick:.6g} mm from ({numbers(point)})")
-    for part, closed in ((a, closed_a), (b, closed_b)):
+    for part, closed in zip(joint.parts, joint.closed):
         if not closed:
             print(f"{part.name} is open or non-manifold. No inside measured for it")
-    if not (closed_a or closed_b):
-        return
-    peaks = []
-    for points, target, name in ((buried[0], right, b.name), (buried[1], left, a.name)):
-        if points:
-            near, depth, _ = target.find(points)
-            i = ties.highest(depth, 1e-6)
-            peaks.append((depth[i], points[i], near[i], name))
-    if peaks:
-        depth, point, near, name = ties.best(peaks, key=lambda one: one[0])
+    if joint.deepest:
+        depth, point, near, name = joint.deepest
         print(f"deepest inside {depth:.6g} mm at ({numbers(point)}), nearest {name} ({numbers(near)})")
-    else:
-        print("deepest inside 0 mm for " + " and ".join(part.name for part, closed in ((a, closed_a), (b, closed_b)) if closed))
+    elif any(joint.closed):
+        print("deepest inside 0 mm for " + " and ".join(part.name for part, closed in zip(joint.parts, joint.closed) if closed))

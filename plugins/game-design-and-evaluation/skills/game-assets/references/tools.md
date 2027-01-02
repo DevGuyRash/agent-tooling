@@ -25,7 +25,7 @@ They are in `scripts`, next to this folder. They open `.blend`, `.glb`, `.gltf`,
     python3 scripts/cuts.py old.glb new.glb --bare                            only the cuts. --stats prints the numbers and draws nothing
     python3 scripts/cuts.py a.glb b.glb c.glb --first --within 0 8 4 5 --stats gap   each against the first within 5 mm of (0, 8, 4)
     python3 scripts/cuts.py a.glb b.glb --only 0 8 4 5 --above .1 --stats     fail if anything outside that sphere changed by over 0.1 mm
-    python3 scripts/cuts.py case.blend --between lid rim --plane z --stats    gap and penetration where two parts meet
+    python3 scripts/cuts.py case.blend --between lid rim              where two parts touch, gape or run into each other, as a map and cut open
     python3 scripts/cuts.py a.glb b.glb c.glb --above .1                      where each step differs by over 0.1 mm and how much surface that covers
     python3 scripts/cuts.py old.glb new.glb --along handle --count 12         small cuts across it from end to end, and how far apart the versions are on each
     python3 scripts/cuts.py case.blend --part hinge                           a broad section of the hinge with its surroundings
@@ -62,7 +62,7 @@ The whole model stands below from three sides, redder where its surface lies fur
 
 Use plain `--stats` or name any of `gap area places`. The peak includes distances below `--above`. Only `--only` makes a change stop a script. It reports every pair and exits 1 if any outside sample exceeds the threshold. Errors also give a nonzero exit. Check the outside counts before treating a failure as a change.
 
-**Two parts of one file.** Give `--between` two object names and plain `--stats`. Add `--ground` if one was left out. Look along the world axis closest to the line between their bounding box centres, or use `--plane z` or `--plane 1,0,1` to choose the direction across the joint. A 129 by 129 grid covers the overlap of the projected bounds. Only lines hitting both parts count. If they miss, try a direction closer to perpendicular to the joint.
+**Two parts of one file.** Give `--between` two object names. The page maps where they touch in grey, where they gape in yellow and where they run into each other in red, each stronger the further it goes. Below that it cuts both open, and shows the widest gap and the deepest overlap up close. `--bare` leaves out the words, and plain `--stats` prints the numbers and draws nothing. Add `--ground` if one was left out. Look along the world axis closest to the line between their bounding box centres, or use `--plane z` or `--plane 1,0,1` to choose the direction across the joint. A 129 by 129 grid covers the overlap of the projected bounds. Only lines hitting both parts count. If they miss, try a direction closer to perpendicular to the joint.
 
 On each line the closest pair of crossings picks a point on the first part. Its gap is the distance to the nearest surface of the second, zero for penetration or within rounding. Name the part you want to check first, for example a sheet over a support. The median, 95th percentile and largest gap include those zeros. Contact counts lines without penetration within the printed allowance for close neighbours, so a small measurable gap can still count as touching. For closed parts the crossings mark alternating stretches of solid and air. The report gives the longest stretch of shared solid and, in either direction, the deepest sampled surface point inside the other part and its distance to the nearest surface there. A sheet can lie inside a solid but has no inside of its own. With two open parts only separation is measured. A gap alone cannot rule out a crossing. These estimates can miss narrow features, extra layers or grazing crossings. Open edges, overlapping shells and self-intersections can make the inside ambiguous. Try another direction to check a doubtful result.
 
@@ -106,9 +106,17 @@ Median and p95 give the middle and 95th percentile of nearest outline distances 
 | `edges` | its own lines: edges, seams and borders of paint or shade | its own lines. Dark is where both run, yellow only the picture's, red only the model's |
 | `together` | pale, under the rest | the outlines of up to six versions at once, each in a colour of its own |
 | `levels` | its light in eight steps, with a line between them like the heights on a map | the same, so that a form that turns at another place shows |
+| `direction` | short strokes along hair, grain, folds or brushed metal, where they're clear | the same strokes, dark where they run as in the picture, red where they run another way, yellow where only the picture has them, grey where only the model has |
+| `distance` | how far away things are as `--depth` says | red where the model is nearer than that, yellow where it's farther |
 | `difference` | not shown | mid grey where it's as light as the picture once both are exposed alike, lighter or darker where it's that. Hatched is where only one of them is, or neither |
 
 On bare tiles the outline is cyan, the rim of a part in front is green and a change of shade is pink. On the full sheet the first two are dark and the last is red. Gaps are measured between the outlines, and for `edges` between the lines. The full sheet always has `color` and `apart`, unless it's of traced shapes alone, and bare tiles and saved pictures have those two unless `--as` says otherwise. The widest gap is the widest that ends inside the frame, so the 95th percentile can be larger.
+
+**Which way its detail runs.** `--as direction` gives the angle between the two and the spot where most of it is off. A stroke has no root or tip, and plain or noisy places get none. With `--pictures` it also saves a map for your own script: red is the cosine of twice the angle and green its sine, each running from -1 to 1 as 0 to 1, and blue is how clear it is. Twice the angle, because a strand that runs up also runs down. Most hair shaders want a plain direction instead, so halve the angle and decide yourself which end is the root. For the way the edges of a mesh run, use the look `mesh`.
+
+**How far away it is.** A picture alone holds no distances, but programs that guess them from one picture exist, and `--as distance --depth front=guessed.png` holds the model against such a guess. Near may be light or dark and the scale any, since the points from `sight.py` in that view settle it. With fewer than four that agree, the model itself settles it, which the sheet says, and then one wrong part shifts all the rest a little. A guess is smooth and often wrong about thin things, backs and mirrors. Take it as a hint where to look, never as a measurement.
+
+**A picture by itself.** `beside.py photo.png --box photo,420,80,160,120` enlarges a place without any model and puts the picture's own dots on the frame, to read places off for `--box`, `--trace` and `sight.py`. `--unit px` does that on any sheet, and `--as direction` works there too.
 
 ### Trace a shape and see how far off the model is
 

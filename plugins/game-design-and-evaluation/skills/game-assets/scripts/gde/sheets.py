@@ -149,6 +149,7 @@ class Drawer:
             for part in reversed(self.shown):  # so that a small one inside a large one is seen
                 where, one = parts[part]
                 art[where] = d.over(art[where], d.tint(self.wash(part)), one)
+            art = self.clash(art, parts)
             moved = [[np.zeros(len(line) - 1, bool) for line, _, _ in new]]
         # A shape of a few dots gets its line from its own edge, or the lines of a rope's fibres would run together into a blot.
         small = [closes and np.ptp(line, axis=0).max() < 24 * fine for line, closes, _ in new]
@@ -164,6 +165,10 @@ class Drawer:
     def wash(self, part):
         """The colour of a part of a single model. The smallest share one if there are more than that."""
         return (*WASHES, OTHERS)[min(self.shown.index(part), len(WASHES))]
+
+    def clash(self, art, parts):
+        """Whether parts run into each other isn't what a cut through a whole model is about. parts: for each where it's solid and how much of each dot there."""
+        return art
 
     def view(self, axes, window, trace):
         """The whole model from one side: redder where it moved further, what's gone as yellow glass, and the line of the cut."""

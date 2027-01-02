@@ -275,6 +275,7 @@ class Game(unittest.TestCase):
     def test_drawn_colours_can_be_painted(self):
         said = self.game("Drawn.blend", "--paint", self.work / "Strokes.png", "--paint", "#59cb3f=0,0,1024,1024", "--name", "Painted ball")
         self.assertIn("painted #59cb3f", said)
+        self.assertTrue((self.work / "Drawn" / "paint.png").is_file())  # where each colour came from
         said = self.game("Door.blend", "--paint", self.work / "Strokes.png", "--paint", "#bc9559=none", "--paint", "#e7cb7c=none", "--name", "Bare door")
         self.assertIn("one flat colour each", said)  # a picture of which nothing was used
 

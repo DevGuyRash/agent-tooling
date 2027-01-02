@@ -19,9 +19,9 @@ from ties import highest
 from . import choosing, framing, places, reading, viewing
 from .moves import Track
 from .repertoire import Turn
+from .setups import MOVING, WHOLE
 from .viewing import Look
 
-WHOLE, MOVES = "all of it", "how it moves"  # what the reason for a view begins with that shows the whole model, or one of its movements
 NEWS = 0.15  # how much of what a view shows has to be new for it to be worth its time, and half as much on the way round all of it
 ALWAYS = {"asked", "eye", "face", "hand", "ground", "free"}  # what one goes near to whatever else has shown it, since it's about more than its surface
 AROUND = "the front", "the front left", "the left", "the back left", "the back", "the back right", "the right", "the front right"
@@ -379,7 +379,7 @@ class Guide:
         edges = [0.0, *((a + b) / 2 for a, b in zip(moments, moments[1:])), 1.0]
         made = []
         for when, begin, end in zip(moments, edges, edges[1:]):
-            name, why = f"{places.titled(move)}, {when * move.seconds:.1f} s", f"{MOVES}, {100 * when:.0f}% through"
+            name, why = f"{places.titled(move)}, {when * move.seconds:.1f} s", f"{MOVING}, {100 * when:.0f}% through"
             made.append(Stretch(name, why, (end - begin) * move.seconds, lambda share: look, (when - begin) / (end - begin), (move.name, begin, end)))
         found = [*self.rough_search.moving(move, self.feet), *self.opens(move)]
         if self.told.only is not None:
