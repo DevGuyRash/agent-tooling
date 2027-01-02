@@ -39,7 +39,7 @@ SHAPE = {
         size=[1, 0.5, 2], beside_a_person=2 / 1.75, triangles=12, corner_points=8, four_sided=NONE, parts=1, heaviest_part=NONE, shells=1,
         groups_that_touch=1, stops_just_short=0, open_edges=0, overfull_edges=0, clashing_faces=0, inside_out=0, doubled_faces=0, runs_through_itself=0, loose_points=0, empty_faces=0,
         slivers=0, surface_area=2 * (1 * 0.5 + 1 * 2 + 0.5 * 2), space_it_fills=(1, 0.002), depth=0.5, proportions=0.5, fills_its_outline=(1, 0.01), left_matches_right=1,
-        would_it_stand=(0.25, 0.005), stands_on=1, thinnest=0.5, not_closed=0, hidden_surface=0, corners_in_one_step=1, shaded_as_if_cut=0,
+        would_it_stand=(0.25, 0.005), stands_on=1, thinnest=0.5, not_closed=0, hidden_surface=0, corners_in_one_step=1, folds_back=0, shaded_as_if_cut=0,
         # Its front and back are four triangles of one square metre each, more than half of the surface, and nothing on it is larger.
         triangle_size=math.sqrt(1 * 4 / math.sqrt(3)),
         big_middle_and_small=1, gaps_in_its_outline=(0, 0.01), how_high_its_weight_is=(0.5, 0.003), crumbs=0, placed_copies=0, pivots_far_off=NONE, uneven_scales=0, steps_left_open=NONE, fine_forms=(0, 0.01),
@@ -804,6 +804,31 @@ for dark in False, True:
         self.assertIn("No plain background", told)
         self.assertNotIn("Median", told)
         self.assertNotEqual(out.read_bytes(), before)
+
+
+class Places(unittest.TestCase):
+    """A fault that's counted is also named and placed, so that somebody can go there."""
+
+    def test_which_parts_run_through_each_other_and_where_a_surface_folds_back(self):
+        def box(name, half, across):  # OBJ is Y up
+            places = [(across + x * half, y * half, z * half) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+            return f"o {name}\n" + "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "f -8 -7 -5 -6\nf -4 -2 -1 -3\nf -8 -4 -3 -7\nf -6 -5 -1 -2\nf -8 -6 -2 -4\nf -7 -3 -1 -5\n"
+
+        flap = "o flap\nv 5 0 0\nv 6 0 0\nv 5 0 1\nv 5 .05 .9\nf -4 -3 -2\nf -3 -4 -1\n"  # two triangles on one edge a metre long, one nearly flat on the other
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "parts.obj")
+            file.write_text(box("lid", 0.1, 0) + box("rim", 0.05, 0.1) + box("knob", 0.1, 1) + flap, encoding="utf-8")
+            done = subprocess.run([sys.executable, KIT / "facts", file, "--pick", "runs_through_itself", "folds_back", "--json"], text=True, capture_output=True, timeout=600)
+        known = json.loads(done.stdout)["models"][0]["known"]
+        place = lambda said: [float(one) for one in re.search(r"near (\S+?),(\S+?),([-.\de]+)", said).groups()]
+        through, folds = (known[name]["note"] for name in ("runs_through_itself", "folds_back"))
+        self.assertIn("lid and rim", through)
+        self.assertNotIn("knob", through)
+        for at, middle in zip(place(through), (0.1, 0, 0)):
+            self.assertAlmostEqual(at, middle, delta=0.06)  # somewhere along where the rim enters the lid
+        self.assertEqual(known["folds_back"]["value"], 1)
+        self.assertIn("1.00 m in all, the longest on flap", folds)
+        self.assertGreater(place(folds)[0], 5)
 
 
 class Facts(unittest.TestCase):
