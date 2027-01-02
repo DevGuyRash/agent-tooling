@@ -171,6 +171,8 @@ The add-on then starts there by itself after a few seconds, if starting by itsel
 
 **glTF and GLB** hold triangles, so quads and their loops live in the source file. They keep colour, roughness, metal and relief as pictures. A plain Principled material goes over as it is. What's worked out by other nodes, such as noise or a mix, has to be baked first, and a bump node isn't a normal map until it is.
 
+**Fur, stone or brushwork from a picture.** `game.py thing.blend --paint picture.png` takes one clean spot of each of the model's plain colours from the picture and grows it over every part in that colour. Nothing has to line up. `paint.png` beside the game files shows the spots it took, so look there first when a part comes out wrong: a spot can hold some of the background. `--paint "#c8b090=40,300,120,90"` names a better one and `--paint "#c8b090=none"` leaves that colour plain.
+
 **Lights** can come out hundreds of times too strong or too weak when export and import count them differently. The commands here use `export_import_convert_lighting_mode='COMPAT'` both ways.
 
 **A strange route.** Before you send a model through a tool you don't know, send an unchanged copy there and back and compare the two.
