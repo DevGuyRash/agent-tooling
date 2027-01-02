@@ -112,6 +112,11 @@ class Game(unittest.TestCase):
         self.assertTrue(found, done.stdout + done.stderr)
         return json.loads(found.group(1))
 
+    def test_the_body_stays_under_both_halves_of_its_cover(self):
+        self.game("Snow.blend")
+        dark = self.blender("snow.py", self.work / "Snow")
+        self.assertEqual(dark, {"Snow.glb": 0, "Snow_lod1.glb": 0, "Snow_lod2.glb": 0})
+
     def test_a_lid_on_a_still_hinge_keeps_swinging(self):
         self.game("Chest.blend")
         for name in ("Chest.glb", "Chest_lod1.glb", "Chest_lod2.glb"):
