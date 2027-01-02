@@ -1754,6 +1754,8 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
             hidden = ()                         # too little to matter, and nothing to join
     if lods is ...:
         lods = (.45, .30 if len(hidden) else .15)
+        if len(hidden):
+            print("  something lies close under its surface, so the copy for far away keeps 30% of the triangles and not 15%, or it would show through")
     for i, k in enumerate(lods or ()):
         small, done, thinned = [], {}, []
         for o in game:

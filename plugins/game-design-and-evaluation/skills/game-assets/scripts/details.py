@@ -105,6 +105,8 @@ def places(seen, specs, report, subject):
             box = tuple(map(int, fields[1:5]))
             yield name, "Detail", box, float(fields[5]) if len(fields) == 6 else None, scale(seen[name], box)
             continue
+        if seen[next(iter(seen))].rotation is None:
+            raise Problem(f"{spec}: nobody has measured this picture, so give --box {next(iter(seen))},X,Y,W,H in its own dots")
         size = subject.size * 0.06 if subject else np.ptp(list(seen.points.values()), axis=0).max() * 0.1 if seen.points else 1
         if len(fields) in (3, 4):
             center = np.array(fields[:3], float)
@@ -541,6 +543,7 @@ class Detail:
     def distance(self, room, sun, light, label, near, far, points, size, report):
         """Where the model is nearer or farther than some other program took the picture to be. By now it wears the coat that tells how far away it is, from 0 to 1 between near and far metres.
         points: what sight.py measured. size: of the whole model, in metres."""
+        named = "distance" if self.only else f"{self.title}, {label}, distance"  # by now every place has said the rest
         room.scene.cycles.use_denoising = False  # see lines
         model = self.draw(room, sun, light, look_="Raw", depth="16")
         room.scene.cycles.use_denoising = True
@@ -550,23 +553,24 @@ class Detail:
         if self.plain:
             both &= ~picture.spread(~self.mask, max(2, max(self.width, self.height) // 200))
         if both.sum() < 64:
-            report.append("  distance: nothing of both in this frame")
+            report.append(f"  {named}: nothing of both in this frame")
             return
         v = self.view
         away = points @ v.rotation[2] + v.shift[2]
         places = v.project(points)
         inside_ = (away > 0) & (places >= 0).all(1) & (places < [v.width, v.height]).all(1)
-        scale = distance.by_points(self.far_off, places[inside_], away[inside_], size)
-        if scale:
-            scale, many = scale
+        scales, many = distance.by_points(self.far_off, places[inside_], away[inside_], size)
+        if scales:
+            scale, unsure = distance.nearer(scales, self.value, deep, both)
             by = f"to scale by {many} of {inside_.sum()} measured points"
+            by += ". They lie too close together in depth to say whether the file has distances or one divided by them, so that goes by the model" * unsure
         else:
             scale = distance.by_model(self.value, deep, both)
             by = "to scale by the model itself, so this can't tell if all of it is too flat or too deep"
         guess = scale.metres(self.value) if scale else self.value
         both &= np.isfinite(guess)
         if not scale or both.sum() < 64:
-            report.append("  distance: the file says the same for all of it")
+            report.append(f"  {named}: the file says the same for all of it")
             return
         off, found = distance.parted(guess, deep, both, 0.002 * size)
         unit_ = "mm" if self.counted else self.args.unit  # no picture's dots go into its depth
@@ -576,21 +580,29 @@ class Detail:
             if one:
                 x, y = np.array(one[0]) / self.scale + self.box[:2]
                 says.append(f"{told(one[1] * long)} {unit_} too {what} around ({x:.0f}, {y:.0f})")
-        if abs(found.deep - 1) >= 0.03 and by.endswith("points"):
+        if abs(found.deep - 1) >= 0.03 and scales:
             says.append(f"From front to back {100 * found.deep:.0f} % as deep as the picture")
         says = ". ".join([*says, by[0].upper() + by[1:]])
-        report.append(f"  distance: {says}")
+        report.append(f"  {named}: {says}")
         if self.args.stats:
             return
-        low, high = np.percentile(np.concatenate([deep[both], guess[both]]), [1, 99])
-        step = even((high - low) * long, 14) / long
-        if "distance" not in self.partners:
+        if "distance" not in self.partners:  # the levels of the first version go for all
+            low, high = np.percentile(np.concatenate([deep[both], guess[both]]), [1, 99])
+            self.steps = low, high, (step := even((high - low) * long, 14) / long)
             shown = np.isfinite(self.value) & (self.mask if self.plain else solid)
             self.also["distance"] = f", a line every {told(step * long)} {unit_}"
             self.partners["distance"] = self.add(14, "picture, distance", distance.levels(np.where(shown, np.nan_to_num(guess), high), shown, low, high, step), f"{self.title}   /   how far away, as the file has it", f"a line every {told(step * long)} {unit_}", None)
-        full = max(found.most, 0.01 * size)
-        self.takes[-1]["looks"]["distance"] = self.add(15, f"{label}, distance", distance.painted(off, deep, solid, both, low, high, step, full), f"{label}   /   red: nearer than the picture, yellow: farther, fully from {told(full * long)} {unit_} on", says, None)
-        self.takes[-1]["distance"] = f"{says}. Full colour from {told(full * long)} {unit_} on"
+        self.takes[-1]["parted"] = label, says, (off, deep, solid, both, *self.steps), max(found.most, 0.01 * size), long, unit_
+
+    def parted(self):
+        """Draw how far each version parts from the distances in the file, all by one scale, so that the redder one is further off."""
+        full = max((take["parted"][3] for take in self.takes if "parted" in take), default=0)
+        for take in self.takes:
+            if "parted" in take:
+                label, says, drawn, _, long, unit_ = take.pop("parted")
+                from_ = f"rom {told(full * long)} {unit_} on"
+                take["looks"]["distance"] = self.add(15, f"{label}, distance", distance.painted(*drawn, full), f"{label}   /   red: nearer than the picture, yellow: farther, fully f{from_}", says, None)
+                take["distance"] = f"{says}. Full colour f{from_}"
 
     def lines(self, room, sun, light, label, size):
         """The model's lines over the picture. By now it wears the coat that tells how far away it is, from 0 to 1 over size metres."""
@@ -747,6 +759,10 @@ def run(work, args):
             missing, why = {detail.trace.part for detail in details if detail.trace and detail.trace.part}, {}
             if not details:
                 raise ValueError("no views in this file")
+            if unused := set(args.depths) - {detail.name for detail in details}:
+                raise Problem(f"--depth {min(unused)}=...: none of the places you ask for is in that view")
+            for detail in details:
+                detail.only = len(details) == 1
             report.extend(f"{d.title}: {d.info} ({d.method})" for d in details)
             if any(d.width < d.box[2] or d.height < d.box[3] for d in details):
                 report.append("Gaps measured on reduced tiles. One tile pixel spans 1 / zoom source pixels.")
@@ -790,6 +806,7 @@ def run(work, args):
     for name in sorted(missing):
         raise ValueError(f"no version has that part: {why[name]}")
     for detail in details:
+        detail.parted()
         if "together" in detail.looks:
             report.append(f"{detail.title}, {detail.together([model['name'] or revisions.beside(model['file']).stem for model in args.models])}")
     if args.pictures:

@@ -1,4 +1,4 @@
-"""A model looked over: the moments of a film that show most, each with its number and time, what it shows and why that's worth a look. inspecting.py finds them."""
+"""A model looked over: the moments of a film that show most, each with its number and what it shows, and from up close or in motion also when that is and why it's worth a look. inspecting.py finds them."""
 from rigs.setups import MOVING, WHOLE
 
 from . import figure

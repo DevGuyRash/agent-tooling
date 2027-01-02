@@ -349,7 +349,7 @@ class Sheet:
     def key(self, entries):
         wide = (self.inner - 2 * self.gap) / 3
         for i, (colour, name, says, draw) in enumerate(entries):
-            gauge.swatch(self.page, self.edge + (i % 3) * (wide + self.gap), self.y + (i // 3) * 104, colour, name, says, draw)
+            gauge.swatch(self.page, self.edge + (i % 3) * (wide + self.gap), self.y + (i // 3) * 104, colour, name, says, draw, wide - 92)
         self.y += (len(entries) + 2) // 3 * 104 - 38
 
 
@@ -504,7 +504,7 @@ def draw(path, args, pair, step, steps, models, axes=None, at=None, low=None, hi
         if any(one.unseen for one in drawers):
             entries.append((None, "An open number", "the place is out of sight there", lambda x, y: gauge.number(page, (x + 33, y + 33), 1, 22, True)))
     if not step and len(pair[-1].parts) > 1:
-        entries += [(drawer.wash(part), fitted(pair[-1].parts[part], "strong", 30, 330)[0], "", None) for part in drawer.shown[:len(WASHES)]]
+        entries += [(drawer.wash(part), pair[-1].parts[part], "", None) for part in drawer.shown[:len(WASHES)]]
         if (more := len(drawer.shown) - len(WASHES)) > 0:
             entries.append((OTHERS, f"{more} smaller part{'s' * (more > 1)}", "", None))
     if any(one.skins for one in drawers):

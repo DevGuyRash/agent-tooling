@@ -94,7 +94,7 @@ def parse(argv):
     if region and (not all(map(math.isfinite, region)) or region[3] <= 0):
         p.error("give X Y Z and a positive radius in mm, all finite")
     if args.between:
-        if len(args.files) != 1 or region or args.first or args.stats or args.above is not None or args.along or args.part or args.mark or args.radius or (args.plane and args.plane[1] is not None):
+        if len(args.files) != 1 or region or args.stats or args.along or args.part or args.mark or any(getattr(args, one) != p.get_default(one) for one in ("first", "above", "radius", "places", "all_places", "count")) or (args.plane and args.plane[1] is not None):
             p.error("--between takes one file, and besides that only --plane with a direction alone, --stats without names, --bare, --ground, --engine and -o")
     elif args.first or region:
         if args.stats is None or args.along or args.part or args.mark or args.radius or args.output or args.bare:

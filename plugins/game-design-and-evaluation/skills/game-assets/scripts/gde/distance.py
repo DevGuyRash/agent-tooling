@@ -17,6 +17,7 @@ import ties
 
 FEWEST = 4  # points that have to agree before they say how large everything is
 NEAR = 0.03  # how far off such a point may be, as a share of the model's size
+UNSURE = 3  # how many times as far off one kind of scale has to be at those points before the other is surely the right one
 DEEP = 0.1  # and how much farther away than the nearest one the farthest has to be. Points at one distance say nothing of how deep it is
 
 
@@ -48,7 +49,10 @@ def read(path, whole, crop):
         if value.ndim != 2:
             raise ValueError(f"{path}: one value for each dot is needed, and this has the shape {value.shape}")
     else:
-        value = picture.load(path)[..., 0]
+        art = picture.load(path)[..., :3]
+        if (np.ptp(art, axis=-1) > 0.03).mean() > 0.01:
+            raise ValueError(f"{path} is in colour, and a colour says nothing of how far. Save the distances themselves, in grey or as .npy")
+        value = art[..., 0]
     left, top, wide, tall = crop
     shape = value.shape[1] / value.shape[0]
     of_all, of_view = (abs(shape * b / a - 1) for a, b in (whole, (wide, tall)))
@@ -72,15 +76,15 @@ def resized(value, wide, tall):
 
 
 def by_points(value, places, deep, size):
-    """To scale by measured points, and how many of them agree on it, or None. places: where they lie in the dots of value. deep: how far away they are. Those that are hidden there, or were
-    marked badly, don't agree with the rest."""
+    """To scale by measured points, and how many of them agree on it, or ((), 0). places: where they lie in the dots of value. deep: how far away they are. Those that are hidden there, or were
+    marked badly, don't agree with the rest. Gives two of them where the points can't tell a distance from one divided by it, as when they lie close together in depth."""
     if len(places) < FEWEST:
-        return None
+        return (), 0
     seen = between(value, places)
     seen, deep = seen[np.isfinite(seen)], deep[np.isfinite(seen)]
-    best = None
+    found = []
     for inverse in False, True:
-        goal = 1 / deep if inverse else deep
+        goal, best = 1 / deep if inverse else deep, None
         for i, j in combinations(range(len(seen)), 2):
             if abs(seen[i] - seen[j]) < 1e-9:
                 continue
@@ -95,7 +99,18 @@ def by_points(value, places, deep, size):
             rank = int(good.sum()), -float(far[good].mean()) if good.any() else 0
             if best is None or rank > best[0]:
                 best = rank, one
-    return (best[1], best[0][0]) if best and best[0][0] >= max(FEWEST, 0.5 * len(seen)) else None
+        if best and best[0][0] >= max(FEWEST, 0.5 * len(seen)):
+            found.append(best)
+    found.sort(key=lambda one: one[0], reverse=True)
+    alike = [one for (many, miss), one in found if many == found[0][0][0] and -miss <= UNSURE * max(-found[0][0][1], 1e-6 * size)]
+    return alike, found[0][0][0] if found else 0
+
+
+def nearer(scales, value, deep, both):
+    """Whichever of these fits the model better, and whether it matters which."""
+    made = [scale.metres(value[both]) for scale in scales]
+    far = [float(np.median(np.nan_to_num(abs(one - deep[both]), nan=np.inf))) for one in made]
+    return scales[int(np.argmin(far))], len(made) > 1 and not np.nanmax(abs(made[0] - made[1])) < 0.01 * np.ptp(deep[both])
 
 
 def _off(scale, seen, deep):

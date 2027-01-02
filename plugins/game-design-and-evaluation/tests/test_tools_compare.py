@@ -1073,6 +1073,20 @@ class Sections(unittest.TestCase):
         self.assertIn("neither has a surface", said)
         self.assertEqual([round(float(n), 3) for n in re.findall(r"3D gap (\S+) mm", said)], [2, 3])
 
+    def test_a_gap_is_never_measured_through_solid(self):
+        # A plate 10 mm thick between two blocks of one clip: a large one 12 mm below it and a small one 1.5 mm above. Beside the small one the nearest way to it from the plate's underside leads through the plate.
+        def block(low, high, half):  # OBJ is Y up
+            places = [(x * half, y, z * half) for x in (-1, 1) for y in (low, high) for z in (-1, 1)]
+            return "".join(f"v {x} {y} {z}\n" for x, y, z in places) + "f -8 -7 -5 -6\nf -4 -2 -1 -3\nf -8 -4 -3 -7\nf -6 -5 -1 -2\nf -8 -6 -2 -4\nf -7 -3 -1 -5\n"
+
+        for small, hidden in ("", False), (block(.0115, .02, .01), True):
+            (self.work / "clip.obj").write_text(f"o plate\n{block(0, .01, .05)}o clip\n{block(-.03, -.012, .05)}{small}", encoding="utf-8")
+            said = self.cut("clip.obj", "--between", "plate", "clip", "--plane", "z", "--stats")
+            self.assertEqual("lines left out" in said, hidden, said)
+            self.assertAlmostEqual(float(re.search(r"largest gap (\S+) mm", said)[1]), 12, delta=.01)
+        for odd in ("--places", "5"), ("--count", "4"), ("--all-places",):
+            self.assertIn("--between takes one file", self.cut("clip.obj", "--between", "plate", "clip", *odd, fails=True))
+
     def test_slant_and_open_surfaces(self):
         # Parallel sheets separated by 10 mm vertically, so 10/sqrt(2) mm along their normal.
         obj = ""

@@ -168,7 +168,7 @@ class Step:
             np.concatenate([side.points for side in self.sides]), np.concatenate([side.distances for side in self.sides]))
         self.count = 0
         self.span = span
-        if args.stats and not len(self.points):  # else the gap of 0 mm above says it
+        if args.stats and "gap" not in args.stats and not len(self.points):  # else the gap above says it
             say(args, "places", f"  places: 0, from {names[i]} to {names[i+1]}")
         self.places = self.group(span / 64, args, f"from {names[i]} to {names[i+1]},") if len(self.points) else []
 

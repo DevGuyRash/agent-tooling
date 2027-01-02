@@ -77,7 +77,7 @@ def main():
     if not measured.is_file() or measured.suffix.lower() != ".json" and args.files or out.suffix.lower() != ".png":
         parser.error("give the .json from sight.py, or a picture and no model, and a .png for the sheet")
     args.unit = args.unit or ("mm" if args.files else "px")
-    if not args.files and (args.stats or args.trace or args.unit != "px" or set((args.looks or "direction").split(",")) != {"direction"}):
+    if not args.files and (args.stats or args.trace or args.unit != "px" or args.depth or set((args.looks or "direction").split(",")) != {"direction"}):
         parser.error("without a model there's only the picture, in its own dots, and --as direction")
     args.asked = bool(args.looks)
     args.looks = [] if not args.files and not args.looks else list(dict.fromkeys(one.strip().replace("colour", "color") for one in (args.looks or ("color,apart" if args.bare or args.pictures else "color")).split(",")))
@@ -100,7 +100,7 @@ def main():
         if view in args.depths:
             parser.error(f"--depth {view}=...: one file for each view")
         args.depths[view] = str(Path(file).absolute())
-    if args.depths and not args.asked:
+    if args.depths and "distance" not in args.looks:
         args.looks.append("distance")
     if "distance" in args.looks and not args.depths:
         parser.error("--as distance needs --depth VIEW=FILE, which another program made from that picture")

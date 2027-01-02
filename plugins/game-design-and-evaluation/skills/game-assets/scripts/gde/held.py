@@ -20,6 +20,7 @@ LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh"
          "difference": "lighter or darker than the picture", "direction": "which way its detail runs", "distance": "how far away it is"}
 VERSIONS = ("blue", "#1663c7"), ("red", "#d8322a"), ("green", "#178a4c"), ("purple", "#8b3fb5"), ("orange", "#d97a00"), ("teal", "#0a8f9c")  # for the outlines of several versions over one picture
 PARTED = {"color", "apart"}  # what a sheet has of a place anyway, and of a traced shape if somebody asks for it
+ALONE = "#93a5b0"  # what the picture has nothing to tell by
 LIGHT = np.float32([0.21, 0.72, 0.07])
 BANDS = 8
 
@@ -177,13 +178,13 @@ def apart(detail, take, path, edges, gap=None):
     return path
 
 
-def framed(page, box, each, counted, x, top, wide, band=9):
+def framed(page, box, each, counted, x, top, wide, band=9, words=15):
     """The frame of a tile, which is its ruler. box: what it shows of the picture, as left, top, wide and tall in dots. each: how long one of them is. counted: whether the ruler has the picture's own dots
     on it, with their numbers, so that a place can be read off. Gives its window."""
     size = np.array(box[2:]) * each
     low = np.array([box[0], -box[1] - box[3]]) if counted else np.zeros(2)
     window = Window(low, low + size, x, top, wide, exact=True, most=40)
-    gauge.frame(page, window, band, 15 * counted, unit="px", down=True)
+    gauge.frame(page, window, band, words * counted, unit="px", down=True)
     return window
 
 
@@ -193,7 +194,7 @@ class Sheet:
 
     def frame(self, detail, art, x, top, wide):
         """One tile in its ruler. Gives its window."""
-        window = framed(self.page, detail.box, detail.each, detail.counted, x, top, wide)
+        window = framed(self.page, detail.box, detail.each, detail.counted, x, top, wide, words=24 if wide == INNER else 15)  # beside another there's less room
         self.page.picture(art, window.x, window.y, window.wide, window.tall, z=2)
         return window
 
@@ -395,7 +396,7 @@ def draw(details, labels, path, folder, args):
         entries += [("#808080", "Mid grey", "as light as the picture", None), (None, "Hatched", "only one of them, or neither", lambda x, y: [page.line([(x + k, y + 60), (x + k + 22, y + 6)], 6, "gone", fade=0.5) for k in (0, 20, 40)])]
     if "direction" in args.looks and labels:
         entries += [(None, "Dark strokes", "run as in the picture", strokes("ink")), (None, "Red strokes", "run another way", strokes("new")), (None, "Yellow strokes", "only in the picture", strokes("gone")),
-                    (None, "Grey strokes", "the picture shows none there", strokes("#93a5b0"))]
+                    (None, "Grey strokes", "the picture shows none there", strokes(ALONE))]
     if "distance" in args.looks:
         entries += [(None, "Reddened", "nearer than the picture", lambda x, y: washes(x, y, "new")), (None, "Yellowed", "farther away than it", lambda x, y: washes(x, y, "gone"))]
     for i, one in enumerate(entries):

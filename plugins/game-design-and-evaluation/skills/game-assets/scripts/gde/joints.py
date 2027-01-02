@@ -107,11 +107,18 @@ def draw(path, args, joint):
     page = Page(WIDE, wears)
     sheet = Sheet(drawer, page, 40, 90, 40) if args.bare else Sheet(drawer, page, 100)
     if not args.bare:
-        title, size = fitted(" and ".join(part.name for part in joint.parts), "serif", 150, INNER)
-        page.words(title, EDGE - size * 0.04, 196, "name", size=size)
+        a, b = (part.name for part in joint.parts)
+        lines, foot = [f"{a} and {b}"], 196
+        if gauge.letters.width(lines[0], "serif", 90) > INNER:  # then each has a line of its own
+            lines = [f"{a} and", b]
+        size = min(fitted(line, "serif", 150 if len(lines) == 1 else 110, INNER)[1] for line in lines)
+        for line in lines:
+            page.words(gauge.letters.lines(line, "serif", size, INNER, most=1)[0], EDGE - size * 0.04, foot, "name", size=size)
+            foot += size * 1.08
+        foot += 74 - size * 1.08
         says, small = fitted(told_of(joint), "text", 32, INNER)
-        page.words(says, EDGE + 2, 270, "body", "soft", small)
-        sheet.y = 332
+        page.words(says, EDGE + 2, foot, "body", "soft", small)
+        sheet.y = foot + 62
 
     def heading(text, says=""):
         if not args.bare:
@@ -169,9 +176,10 @@ def draw(path, args, joint):
         if inside.any():
             most = joint.shared.max()
             entries.append((None, "One in the other", f"stronger is more, up to {told(most)} mm" if most else "a sheet inside a solid", paler("new")))
-        entries += [(drawer.wash(k), fitted(part.name, "strong", 30, 330)[0], "on the cuts", None) for k, part in enumerate(joint.parts)]
+        entries += [(drawer.wash(k), part.name, "on the cuts", None) for k, part in enumerate(joint.parts)]
         sheet.key(entries)
         sheet.y += 90
     page.panel(0, 0, WIDE, sheet.y, wears.colours["ground"], z=-9)
     paint.paint(page.marks, WIDE, sheet.y, 1 if args.bare else FINER, path)
-    return [*dict.fromkeys(drawer.room.notes), *(f"{joint.unresolved} lines only graze an edge and aren't on the map" for _ in range(joint.unresolved > 0))]
+    return [*dict.fromkeys(drawer.room.notes), *(f"{joint.unresolved} lines only graze an edge and aren't on the map" for _ in range(joint.unresolved > 0)),
+            *(f"{joint.hidden} lines aren't on the map, since the nearest way to the other part leads through solid there" for _ in range(joint.hidden > 0))]

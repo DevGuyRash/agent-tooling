@@ -686,7 +686,7 @@ class Show(unittest.TestCase):
                 self.show(*asked)
                 home = self.work / f"{Path(model).stem}-inspected"
                 told = json.loads((home / "inspected.json").read_text(encoding="utf-8"))["moments"]
-                moments = [one["number"] for one in told if "Bow, " in one["name"] or one["kind"] == "how it moves"]
+                moments = [one["number"] for one in told if re.match(r"Bow\S*, [0-9.]+ s$", one["name"])]
                 self.assertGreater(len(moments), 1)
                 for number in moments:
                     self.show(*asked, "--frames", number)

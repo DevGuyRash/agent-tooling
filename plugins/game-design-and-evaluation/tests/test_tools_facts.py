@@ -770,6 +770,11 @@ for dark in False, True:
         grey(self.work / "other.png", [[i * j for j in range(90)] for i in range(90)])
         self.assertIn("neither the shape", self.see("right.obj", "--depth", "front=other.png", "--stats", ok=False))
         self.assertIn("needs --depth", self.see("right.obj", "--as", "distance", ok=False))
+        picture = [(x, y, 1, 1, (round(255 * (one - 1.75) / .25), 40, 200)) for y, row in enumerate(deep) for x, one in enumerate(row) if one]
+        (self.work / "colours.png").write_bytes(png(200, 160, (255, 255, 255), *picture))
+        self.assertIn("is in colour", self.see("right.obj", "--depth", "front=colours.png", "--stats", ok=False))
+        alone = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--depth", "card=other.png"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertIn("error", alone.stderr)
         self.assertIn("one file for each", self.see("right.obj", "--depth", "front=beside.png", "--depth", "front=far is light.png", ok=False))
         # Where the picture has the very shape of the view that's a part of it, its size says which of them a file is of.
         measured["views"]["front"].update(crop=[0, 0, 200, 160])
@@ -777,10 +782,34 @@ for dark in False, True:
         (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
         (self.work / "card.png").write_bytes(png(400, 320, (255, 255, 255), *((x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
         grey(self.work / "whole.png", [[round(20000 * one) if one else 65535 for one in [*row, *[None] * 200]] for row in deep] + [[65535] * 400] * 160)
+        self.assertIn("none of the places", self.see("right.obj", "--depth", "side=whole.png", "--box", "front,10,10,90,90", "--stats", ok=False))
+        self.assertRegex(self.see("right.obj", "--depth", "side=whole.png", "--stats"), r"side .*, right, distance: half within")  # since that view isn't the last that was spoken of
         for file in "whole.png", "far is light.png":
-            out, = re.findall(r"^  distance: (.*)$", self.see("out.obj", "--depth", f"side={file}", "--as", "distance", "--bare", "--unit", "px"), re.M)
+            out, = re.findall(r"distance: (.*)$", self.see("out.obj", "--depth", f"side={file}", "--as", "distance", "--bare", "--unit", "px"), re.M)
             self.assertAlmostEqual(float(re.search(r"([0-9.]+) mm too near", out)[1]), 40, delta=2)  # no number of the picture's dots
             self.assertGreater(min(self.size(self.work / "beside.png")), 500)  # although the first view has nothing to show
+
+    def test_points_that_cannot_tell_which_kind_of_distance_a_file_has(self):
+        # A board that runs from 2 to 4 m away. All that was measured lies within 340 mm of depth, and the file is coarse.
+        self.flat("board.obj")
+        (self.work / "board.obj").write_text("o Board\nv -1 -.6 0\nv 1 -.6 -2\nv 1 .6 -2\nv -1 .6 0\nf 1 2 3 4\n", encoding="utf-8")
+
+        def far(x, y):  # where the line through a dot comes to the board
+            way = (x - 100) / 200
+            deep = 3 / (1 - way)  # since it's as far away as 3 m and what it is to the right
+            return deep if abs(way * deep) <= 1 and abs((80 - y) / 200 * deep) <= .6 else None
+
+        deep = [[far(x + .5, y + .5) for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        self.front({})
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["points"] = {f"p{i}": [x, x + 1, z] for i, (x, z) in enumerate([(-.17, -.3), (0, .3), (.17, -.2), (-.1, .1), (.1, .4)])}
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        for name, made in ("plain", lambda one: one / 4), ("inverse", lambda one: 2 / one):
+            grey(self.work / f"{name}.png", [[round(60 * made(one)) * 1000 if one else 0 for one in row] for row in deep])
+            says = re.search(r"^  distance: (.*)$", self.see("board.obj", "--depth", f"front={name}.png", "--stats"), re.M)[1]
+            self.assertIn("by 5 of 5 measured points. They lie too close together", says)
+            self.assertLess(float(re.search(r"half within ([0-9.]+)", says)[1]), 100, says)  # by the wrong kind it's 152
 
     def test_a_picture_by_itself_has_its_own_dots_on_its_frame(self):
         picture = self.work / "card.png"
@@ -790,6 +819,8 @@ for dark in False, True:
         self.assertTrue((self.work / "beside.png").is_file())
         self.assertEqual(picture.read_bytes(), png(440, 180, (255, 255, 255), (90, 50, 80, 70, (180, 35, 30)), (305, 60, 40, 35, (180, 35, 30))))
         self.assertIn("without a model", self.see("--stats", ok=False))
+        told = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--near", "1,2,3"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertIn("--box card,X,Y,W,H", told.stdout + told.stderr)
         # What sight.py measured may go without a model too, from any folder and whatever its name is spelled like.
         (self.work / "card.json").rename(self.work / "Card.JSON")
         told = subprocess.run([sys.executable, KIT / "beside.py", self.work / "Card.JSON", "-o", self.work / "other.png"], text=True, capture_output=True, timeout=120)

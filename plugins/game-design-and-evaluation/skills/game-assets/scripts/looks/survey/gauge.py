@@ -157,14 +157,16 @@ def free(place, taken, full, low, high, size=44, least=60, most=460):
     return best[1] if best else np.asarray(place, float)
 
 
-def swatch(page, x, y, colour, name, says, draw=None):
-    """One line of the key. draw(x, y): draws into the square in place of a colour."""
+def swatch(page, x, y, colour, name, says, draw=None, room=400):
+    """One line of the key. draw(x, y): draws into the square in place of a colour. room: how long its name may be."""
     if draw:
         draw(x, y)
     else:
         page.panel(x, y, 66, 66, "ink")
         page.panel(x + 2.4, y + 2.4, 61.2, 61.2, colour)
-    page.words(name, x + 92, y + (29 if says else 44), "label", size=30)
+    face = page.style("label").face
+    size = min(30, max(22, 30 * room / max(letters.width(name, face, 30), 1e-9)))
+    page.words(letters.lines(name, face, size, room, most=1)[0], x + 92, y + (29 if says else 44), "label", size=size)
     if says:
         page.words(says, x + 92, y + 63, "note", size=25)
 

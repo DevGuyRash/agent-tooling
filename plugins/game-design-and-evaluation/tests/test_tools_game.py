@@ -114,7 +114,7 @@ class Game(unittest.TestCase):
 
     def test_the_body_stays_under_its_cover(self):
         for name in "Snow", "Cap":
-            self.game(f"{name}.blend")
+            self.assertIn("keeps 30% of the triangles", self.game(f"{name}.blend"))
             self.assertEqual(self.blender("snow.py", self.work / name), {f"{name}.glb": 0, f"{name}_lod1.glb": 0, f"{name}_lod2.glb": 0})
 
     def test_a_lid_on_a_still_hinge_keeps_swinging(self):

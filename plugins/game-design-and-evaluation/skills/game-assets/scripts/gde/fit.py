@@ -34,6 +34,7 @@ class Joint(NamedTuple):
     shared: np.ndarray  # and how much of the line lies in both
     limit: float  # what still counts as touching
     unresolved: int
+    hidden: int  # lines left out because solid lies between the nearest places
     overlap: tuple | None  # how long the longest shared stretch is, and where it begins
     deepest: tuple | None  # how deep, where, the nearest place on the other and that one's name
 
@@ -116,15 +117,19 @@ def trace(starts, direction, step, left, right, closed_a, closed_b, tolerance):
     return gaps, buried, skipped, overlaps
 
 
-def clearance(gaps, right, tolerance):
-    # A slanted or curved joint can look much wider along the line than it really is.
+def clearance(gaps, left, right, closed, direction, step, tolerance):
+    """How far apart they are on each line, and how many lines are left out. A slanted or curved joint can look much wider along the line than it really is, so the nearest place on the other part counts.
+    Where the way there leads through solid, the two don't face each other, and no number would say how far apart they are."""
     points, air, inside, shared, lines = map(np.asarray, zip(*gaps))
-    distances = np.zeros(len(gaps))
-    ends = np.zeros_like(points)
+    distances, ends, faces = np.zeros(len(gaps)), np.zeros_like(points), np.ones(len(gaps), bool)
     if air.any():
         ends[air], distances[air], _ = right.find(points[air])
         distances[distances <= tolerance] = 0
-    return points, ends, distances, inside, shared, lines
+    for i in np.flatnonzero(distances):
+        faces[i] = not any(solid and len(crossings(part, points[i] + (ends[i] - points[i]) * share, direction, step)) % 2 for part, solid in zip((left, right), closed) for share in (.25, .5, .75))
+    if not faces.any():
+        raise Problem("the two face each other on no line. Try another --plane direction")
+    return *(one[faces] for one in (points, ends, distances, inside, shared, lines)), int((~faces).sum())
 
 
 def measured(parts, names, plane):
@@ -138,14 +143,14 @@ def measured(parts, names, plane):
     extent = max(np.abs(s.points + s.origin).max() for s in (left, right))
     tolerance = max(step, allowance(0, extent))
     gaps, buried, skipped, overlaps = trace(starts, direction, step, left, right, closed_a, closed_b, tolerance)
-    points, ends, distances, inside, shared, lines = clearance(gaps, right, tolerance)
+    points, ends, distances, inside, shared, lines, hidden = clearance(gaps, left, right, (closed_a, closed_b), direction, step, tolerance)
     peaks = []
     for some, target, name in ((buried[0], right, b.name), (buried[1], left, a.name)):
         if some:
             near, depth, _ = target.find(some)
             i = ties.highest(depth, 1e-6)
             peaks.append((depth[i], some[i], near[i], name))
-    return Joint((a, b), (left, right), (closed_a, closed_b), direction, low, spacing, lines, points, ends, distances, inside, shared, max(tolerance, allowance(smaller, extent)), skipped,
+    return Joint((a, b), (left, right), (closed_a, closed_b), direction, low, spacing, lines, points, ends, distances, inside, shared, max(tolerance, allowance(smaller, extent)), skipped, hidden,
                  ties.best(overlaps, key=lambda one: one[0]) if overlaps else None, ties.best(peaks, key=lambda one: one[0]) if peaks else None)
 
 
@@ -165,6 +170,8 @@ def say(joint):
     if joint.overlap:
         thick, point = joint.overlap
         print(f"longest shared solid along a line {thick:.6g} mm from ({numbers(point)})")
+    if joint.hidden:
+        print(f"{joint.hidden} lines left out, where the nearest way to the other part leads through solid")
     for part, closed in zip(joint.parts, joint.closed):
         if not closed:
             print(f"{part.name} is open or non-manifold. No inside measured for it")

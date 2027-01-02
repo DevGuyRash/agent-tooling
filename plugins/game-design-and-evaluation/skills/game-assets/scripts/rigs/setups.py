@@ -360,7 +360,7 @@ LIGHTS = {
         most=0,
     ),
     "open": Light(
-        "the same light from every side and from below, as strong as the model needs, before plain grey, so that nothing on it stays dark",
+        "the same light from every side and from below, as strong as the model needs, before a cool grey, so that nothing on it stays dark",
         (*AROUND, Lamp(-20, -50, 0.35, 80, 5600)),
         (5800, 5600, 0.42),
         Ground("#7f8c96", "#98a5ae", "#b3bec5", 0.7, 0.9),

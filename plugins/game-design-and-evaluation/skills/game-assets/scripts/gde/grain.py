@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from gde.held import LIGHT
+from gde.held import ALONE, LIGHT
 from gde.matched import between
 import looks
 from looks.drawing import dots as d
@@ -127,7 +127,7 @@ def parted(art, theirs, ours, both, worst=None):
     known, far = abs(other) >= CLEAR, off(between(ours, places), other)
     lacks = np.where((abs(d.softened(abs(ours), 2)) < CLEAR) & both, theirs, 0)
     more, sure = curves(lacks, each, long, 5)
-    art = stroked(art, lines[~known], clear[~known], "#93a5b0", thick)
+    art = stroked(art, lines[~known], clear[~known], ALONE, thick)
     art = stroked(art, more, sure, "ink", thick * 1.9)
     art = stroked(art, more, sure, "gone", thick * 1.25)
     art = stroked(art, lines[known & (far <= ALIKE)], clear[known & (far <= ALIKE)], "ink", thick)
