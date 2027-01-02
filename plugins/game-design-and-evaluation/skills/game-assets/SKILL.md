@@ -21,6 +21,9 @@ They're in [scripts](scripts) and open `.blend`, `.glb`, `.gltf`, `.fbx`, `.obj`
     python3 scripts/beside.py measured.json new.glb --trace a.json     a shape traced in a picture against that part of the model: how many mm off, and which way
     python3 scripts/cuts.py old.glb new.glb                            what changed, cut through and measured, from three sides and place by place
     python3 scripts/cuts.py old.glb new.glb --bare                     only the cuts, to look at while you work. --stats prints the numbers alone
+    python3 scripts/cuts.py a.glb b.glb c.glb --first --within 0 8 4 5 --stats gap   each against the first within 5 mm of (0, 8, 4)
+    python3 scripts/cuts.py a.glb b.glb --only 0 8 4 5 --above .1 --stats   fail if anything outside that sphere changed by over 0.1 mm
+    python3 scripts/cuts.py case.blend --between lid rim --plane z --stats   gap and penetration where two parts meet
     python3 scripts/lines.py build.py                                  which line of the program made which part, or with --at what made one spot
     python3 scripts/show.py thing.glb -o thing.png                     the page to show people
     python3 scripts/facts thing.blend                                  what can be measured of it

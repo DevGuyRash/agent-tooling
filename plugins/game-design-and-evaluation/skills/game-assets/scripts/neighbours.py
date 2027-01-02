@@ -25,13 +25,17 @@ def touching(a, b):
     return (p + q) / 2
 
 
+def allowance(smaller, extent):
+    """Visible contact at the smaller object's scale, allowing for rounding far from world zero."""
+    return TOUCHING * smaller + 1e-6 * extent
+
+
 def met(surface, owner):
     """The contacts of the surface that are contacts for these two parts as well. The surface allows as much air as nobody can see in a picture of the whole, and in a wide scene that's a
     lot for a button. So one thing far away would join it to what it hovers over."""
     pairs, places = surface.contacts
     size = np.array([np.linalg.norm(np.ptp(part.points, axis=0)) if len(part.points) else 0 for part in surface.parts])
-    blur = 1e-6 * np.abs(surface.points).max()  # what a file can't tell apart this far from its middle
-    limit = TOUCHING * size[surface.origin[pairs]].min(1) + blur
+    limit = allowance(size[surface.origin[pairs]].min(1), np.abs(surface.points).max())
     keep = np.ones(len(pairs), bool)
     for i in np.flatnonzero((surface.origin[pairs[:, 0]] != surface.origin[pairs[:, 1]]) | (owner[pairs[:, 0]] != owner[pairs[:, 1]])).tolist():
         place = Vector(places[i])
@@ -75,7 +79,7 @@ class Groups:
                     raise Problem(f"{self.names[i]!r} belongs to both {self.names[old]!r} and {name!r}. Choose one group")
                 self.ids[i - 1] = group
 
-    def resolve(self, selector):
+    def resolve(self, selector, request="--group member"):
         kind, sep, name = selector.partition(":")
         objects = range(1, len(self.ids) + 1)
         if sep and kind in ("collection", "parent"):
@@ -92,7 +96,7 @@ class Groups:
                 found = [i for i in objects if fnmatchcase(self.names[i], selector)]
             if found:
                 return found
-        raise Problem(f"nothing matches --group member {selector!r}. Choices: {measure.listing(sorted(set(choices)), 30) or 'none'}")
+        raise Problem(f"nothing matches {request} {selector!r}. Choices: {measure.listing(sorted(set(choices)), 30) or 'none'}")
 
     def describe(self):
         return dict(objects=[dict(id=i, name=self.names[i]) for i in range(1, len(self.ids) + 1)],
