@@ -8,6 +8,7 @@ import bpy
 import numpy as np
 
 import studio
+from photo import stills
 from rigs.taking import take, video
 from . import door, look
 from .coat import _lab, _linear
@@ -162,6 +163,9 @@ def film(work, ask):
         if s.cycles.device == "GPU":
             (Path(work) / "gpu").write_bytes(b"cycles")  # Cycles can use a card even where EEVEE cannot. Retry on the processor if it fails.
         s.render.engine, s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces, s.cycles.use_animated_seed = "CYCLES", samples, not ask["pixels"], 4, False
+    # Pixel art counts colours in the rendered samples. Rounding can change that number.
+    if len(frames) > 1 and not span and not ask["pixels"]:
+        stills.prepare()
     part = Path(work, "one.png")
 
     notes = set()

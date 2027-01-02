@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from test_tools_facts import png
+
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent / "skills" / "game-assets" / "scripts"
 
@@ -641,6 +643,51 @@ class Part(unittest.TestCase):
                 self.assertIn(choice, told)
         self.assertFalse((self.work / self._testMethodName).exists())
         self.assertIn("one model", self.look("Case.blend", "Cap", "--facts", code=2))
+
+
+class Stills(unittest.TestCase):
+    def test_only_independent_meshes_can_be_replaced(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "guards.py"], cwd=folder, capture_output=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_all_sizes_use_one_finished_mesh_only_for_a_fixed_model(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            seen = work / "renders"
+            env = dict(os.environ, BLENDER_SYSTEM_SCRIPTS=str(HERE / "look" / "stills"), GDE_RENDERS=str(seen))
+            subprocess.run([sys.executable, KIT / "run.py", HERE / "look" / "rounded.py", work], cwd=work, check=True, capture_output=True, timeout=120)
+            # Two disjoint cubes, each with 6 * 4**2 quads and two more vertices than faces.
+            finished, live = "196", "8 MIRROR SUBSURF"
+            turn = ["--turn", "--fps", "1", "--size", "96x96"]
+            boxes = [(x, 20, w, 120, (100, 100, 100)) for x, w in [(20, 240), (300, 100), (440, 240)]]
+            (work / "sides.png").write_bytes(png(700, 160, (0, 255, 0), *boxes))
+            sheet = ["--sides", "sides.png", "--width", "800", "--meant", "still=they want a statue", "--meant", "plain=they want one solid colour"]
+            around = ["--jobs", "1", "--fresh", "--engine", (work / "engine").read_text(), "--parts", "around", "--quality", "draft", "--wide", "480"]
+            for command, options, name, model, expected in [
+                ("look.py", sheet, "sheet.png", "still.blend", finished),
+                ("look.py", ["--to-paint"], "guide.png", "moving.blend", live),
+                ("look.py", ["--to-paint"], "guide.png", "pattern.blend", live),
+                ("film.py", turn, "turn.gif", "still.blend", finished),
+                ("show.py", around, "around.png", "paint.blend", finished),
+            ]:
+                with self.subTest(command=command, model=model):
+                    seen.write_bytes(b"")
+                    original = (work / model).read_bytes()
+                    out = work / name
+                    out.unlink(missing_ok=True)
+                    done = subprocess.run([sys.executable, KIT / command, model, *options, "-o", out], cwd=work, env=env, capture_output=True, timeout=600)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    if options == sheet:
+                        self.assertIn(b"the outline in red is from sides.png", done.stdout)
+                    self.assertEqual((work / model).read_bytes(), original)
+                    self.assertGreater(out.stat().st_size, 100)
+                    events = seen.read_text(encoding="utf-8").splitlines()
+                    self.assertGreaterEqual(len(events), 4)
+                    for event in events:
+                        engine, shape = event.split(" ", 1)
+                        # Without EEVEE the processor draws it, from the model as it is: Cycles keeps its data from picture to picture.
+                        self.assertEqual(shape, live if command == "show.py" and engine == "CYCLES" else expected)
 
 
 if __name__ == "__main__":
