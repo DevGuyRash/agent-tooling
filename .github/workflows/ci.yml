@@ -590,7 +590,7 @@ jobs:
       # -----------------------------
       - name: Install sccache (opt-in)
         if: steps.cfg.outputs.use_sccache == 'true'
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: Start sccache (opt-in, best-effort)
         if: steps.cfg.outputs.use_sccache == 'true'
