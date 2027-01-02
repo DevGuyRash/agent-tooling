@@ -177,12 +177,13 @@ def apart(detail, take, path, edges, gap=None):
     return path
 
 
-def framed(page, detail, x, top, wide, band=9):
-    """The frame of a tile, which is its ruler. One that counts the picture's dots begins where the tile does and has its numbers on it, so that a place can be read off. Gives its window."""
-    size = np.array(detail.box[2:]) * detail.each
-    low = np.array([detail.box[0], -detail.box[1] - detail.box[3]]) if detail.counted else np.zeros(2)
+def framed(page, box, each, counted, x, top, wide, band=9):
+    """The frame of a tile, which is its ruler. box: what it shows of the picture, as left, top, wide and tall in dots. each: how long one of them is. counted: whether the ruler has the picture's own dots
+    on it, with their numbers, so that a place can be read off. Gives its window."""
+    size = np.array(box[2:]) * each
+    low = np.array([box[0], -box[1] - box[3]]) if counted else np.zeros(2)
     window = Window(low, low + size, x, top, wide, exact=True, most=40)
-    gauge.frame(page, window, band, 15 * detail.counted, unit="px", down=True)
+    gauge.frame(page, window, band, 15 * counted, unit="px", down=True)
     return window
 
 
@@ -192,7 +193,7 @@ class Sheet:
 
     def frame(self, detail, art, x, top, wide):
         """One tile in its ruler. Gives its window."""
-        window = framed(self.page, detail, x, top, wide)
+        window = framed(self.page, detail.box, detail.each, detail.counted, x, top, wide)
         self.page.picture(art, window.x, window.y, window.wide, window.tall, z=2)
         return window
 

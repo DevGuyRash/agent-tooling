@@ -765,19 +765,3 @@ def relief(tall, which, dot, strength=1.2):
         ok = (np.roll(which, 1, axis) == which) & (np.roll(which, -1, axis) == which) & (which >= 0)
         out[..., k] = np.where(ok, (a - b) / (2 * dot[..., k]) * strength, 0)
     return np.clip(out, -.6, .6)
-
-
-def show(path, spots):
-    """The pictures with each spot marked, so a wrong one can be put right. spots: {colour: (picture, box)}."""
-    tiles = []
-    for picture in dict.fromkeys(p for p, _ in spots.values()):
-        a = look.load(picture)
-        for name, (p, (x, y, w, h)) in spots.items():
-            if p != picture:
-                continue
-            for q, r in (((x, y), (x + w, y)), ((x + w, y), (x + w, y + h)), ((x + w, y + h), (x, y + h)), ((x, y + h), (x, y))):
-                look.line(a, q, r, (0, 0, 0), 5)
-                look.line(a, q, r, (1, 1, 1), 2)
-            look.write(a, x, y + h + 3, name.lstrip("#"), k=max(1, a.shape[1] // 700))
-        tiles.append(a)
-    look.save(path, look.grid(tiles, 1))

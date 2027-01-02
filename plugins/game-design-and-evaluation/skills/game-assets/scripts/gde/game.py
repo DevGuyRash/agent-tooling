@@ -33,7 +33,7 @@ import wants
 from look import unharmed
 from rigs.taking import bake
 from .unfold import _loops
-from . import coat, door, look, parts, proof, shapes, shipped, unfold
+from . import coat, door, look, parts, proof, samples, shapes, shipped, unfold
 
 PLACE = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale", "delta_location", "delta_rotation_euler", "delta_rotation_quaternion", "delta_scale")   # what says where a thing is
 
@@ -1518,7 +1518,7 @@ def ship(folder, name, tris=None, tex=None, obs=None, arm=None, quads=None, lods
                 print('  %s, %d%% of it, shows nowhere clean in the picture, so it stays plain. Say where with --paint "%s=x,y,width,height"' % (
                     coat.tag(colours[i]), 100 * (which == i).sum() / worn.sum(), coat.tag(colours[i])))
             if spots:
-                coat.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
+                samples.show(os.path.join(folder, "paint.png"), {coat.tag(colours[i]): v for i, v in spots.items()})
             laid = bool(spots or direct or over)
             if laid:
                 plain = ims["color"][..., :3].copy()

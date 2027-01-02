@@ -637,7 +637,7 @@ def sheet(details, path):
             note.put(page, x, y + 33, wide)
             page.picture(image, x + (wide - d.width) // 2, y + head, d.width, tall[image], z=2)
             if counted:
-                held.framed(page, d, x + (wide - d.width) // 2, y + head, d.width, 7)
+                held.framed(page, d.box, d.each, d.counted, x + (wide - d.width) // 2, y + head, d.width, 7)
         y += max(tall[one[1]] for _, one in row) + head + gap if row else gap
     page.panel(0, 0, page.wide, y, page.wears.colours["ground"], z=-1)
     paint.paint(page.marks, page.wide, y, 1, path)

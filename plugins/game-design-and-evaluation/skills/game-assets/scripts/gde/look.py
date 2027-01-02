@@ -75,29 +75,6 @@ def write(a, x, y, text, color=(1, 1, 1), back=(0, 0, 0), k=2):
     return a
 
 
-def line(a, p, q, color, w=1):
-    n = int(max(abs(q[0] - p[0]), abs(q[1] - p[1]), 1)) + 1
-    xs, ys = np.linspace(p[0], q[0], n), np.linspace(p[1], q[1], n)
-    for dx in range(-(w // 2), (w + 1) // 2):
-        for dy in range(-(w // 2), (w + 1) // 2):
-            X, Y = np.round(xs + dx).astype(int), np.round(ys + dy).astype(int)
-            m = (X >= 0) & (Y >= 0) & (X < a.shape[1]) & (Y < a.shape[0])
-            a[Y[m], X[m]] = color
-    return a
-
-
-def grid(tiles, cols, gap=4, back=.12):
-    """Several pictures on one page."""
-    H, W = max(t.shape[0] for t in tiles), max(t.shape[1] for t in tiles)
-    rows = math.ceil(len(tiles) / cols)
-    out = np.full((rows * (H + gap) + gap, cols * (W + gap) + gap, 3), back, np.float32)
-    for i, t in enumerate(tiles):
-        r, c = divmod(i, cols)
-        y, x = gap + r * (H + gap) + (H - t.shape[0]) // 2, gap + c * (W + gap) + (W - t.shape[1]) // 2
-        out[y:y + t.shape[0], x:x + t.shape[1]] = t
-    return out
-
-
 CPU_ONLY = False  # set by the launcher for the lifetime of a processor-only job
 _without_card = None
 _reported = False
