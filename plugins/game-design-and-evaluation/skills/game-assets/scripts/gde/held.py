@@ -17,7 +17,7 @@ import picture
 
 WHOLE = "Whole"  # the place that a picture has when nobody asks for one
 LOOKS = {"grey": "light and dark alone", "clay": "in clay, for its form", "mesh": "in clay, with its triangles", "levels": "levels of light", "over": "laid over the picture", "edges": "its lines and the picture's",
-         "difference": "lighter or darker than the picture"}
+         "difference": "lighter or darker than the picture", "direction": "which way its detail runs", "distance": "how far away it is"}
 VERSIONS = ("blue", "#1663c7"), ("red", "#d8322a"), ("green", "#178a4c"), ("purple", "#8b3fb5"), ("orange", "#d97a00"), ("teal", "#0a8f9c")  # for the outlines of several versions over one picture
 PARTED = {"color", "apart"}  # what a sheet has of a place anyway, and of a traced shape if somebody asks for it
 LIGHT = np.float32([0.21, 0.72, 0.07])
@@ -177,15 +177,22 @@ def apart(detail, take, path, edges, gap=None):
     return path
 
 
+def framed(page, detail, x, top, wide, band=9):
+    """The frame of a tile, which is its ruler. One that counts the picture's dots begins where the tile does and has its numbers on it, so that a place can be read off. Gives its window."""
+    size = np.array(detail.box[2:]) * detail.each
+    low = np.array([detail.box[0], -detail.box[1] - detail.box[3]]) if detail.counted else np.zeros(2)
+    window = Window(low, low + size, x, top, wide, exact=True, most=40)
+    gauge.frame(page, window, band, 15 * detail.counted, unit="px", down=True)
+    return window
+
+
 class Sheet:
     def __init__(self, page):
         self.page, self.y = page, 0
 
     def frame(self, detail, art, x, top, wide):
         """One tile in its ruler. Gives its window."""
-        size = np.array(detail.box[2:]) * detail.each
-        window = Window((0, 0), size, x, top, wide, exact=True, most=40)
-        gauge.frame(self.page, window, 9, 0)
+        window = framed(self.page, detail, x, top, wide)
         self.page.picture(art, window.x, window.y, window.wide, window.tall, z=2)
         return window
 
@@ -210,6 +217,14 @@ class Sheet:
             gauge.gap(self.page, *((np.array(one) * scale * window.unit + [window.x, window.y]) for one in (gap["start"], gap["end"])))
         return window
 
+    def alone(self, detail):
+        """A picture without any model."""
+        self.caption(EDGE, INNER, "The picture", "", f"bars of {told(gauge.step(detail.box[2] * detail.each, 40))} {detail.unit}, from its left and top")
+        self.y += 92 + self.frame(detail, detail.ground, EDGE, self.y + 92, INNER).tall + 9 + 50
+        if "direction" in detail.partners:
+            self.caption(EDGE, INNER, LOOKS["direction"].capitalize(), "", "where it clearly runs one way")
+            self.y += 92 + self.frame(detail, detail.partners["direction"], EDGE, self.y + 92, INNER).tall + 9 + 50
+
     def detail(self, detail, labels, folder, edges):
         """The picture and the newest version, and where each version parts from it. For a single one that's the largest: under the two where they're wide, beside them where they aren't, and in one row with
         them where they're tall."""
@@ -218,7 +233,7 @@ class Sheet:
         half, third = (INNER - GAP) / 2, (INNER - 2 * GAP) / 3
         under, beside = tall <= 0.8, alone and 0.8 < tall <= 1.3
         wide = half if under or not alone else third
-        bars = f"bars of {told(gauge.step(detail.box[2] * detail.each, 40))} {detail.unit}"
+        bars = f"bars of {told(gauge.step(detail.box[2] * detail.each, 40))} {detail.unit}" + ", from its left and top" * detail.counted
         top = self.y
         for i, (name, says, art) in enumerate((("The picture", bars, detail.ground), (labels[-1], "from the same camera", detail.takes[-1]["art"]))):
             x = EDGE + (0 if beside else i * (wide + GAP))
@@ -245,12 +260,12 @@ class Sheet:
     def dressed(self, detail, labels):
         """The looks somebody asked for, each beside what it's to be held against, and then every version at once."""
         several = len(labels) > 1
-        for group in ("grey", "clay", "mesh"), ("levels",), ("over",), ("edges",), ("difference",):
+        for group in ("grey", "clay", "mesh"), ("levels",), ("over",), ("edges",), ("difference",), ("direction",), ("distance",):
             tiles = [(name if several else LOOKS[look].capitalize(), "", take.get(look) or LOOKS[look] * several, take["looks"][look]) for look in group for name, take in zip(labels, detail.takes) if look in take["looks"]]
             if tiles and "grey" in group:
                 tiles.insert(0, ("The picture in grey", "", "", detail.grey))
-            if tiles and "levels" in group:
-                tiles.insert(0, ("The picture", "", LOOKS["levels"], detail.partners["levels"]))
+            if tiles and group[0] in detail.partners:
+                tiles.insert(0, ("The picture", "", LOOKS[group[0]] + detail.also.get(group[0], ""), detail.partners[group[0]]))
             self.tiles(detail, tiles)
         if "together" in detail.partners and any(len(take["outline"]) for take in detail.takes):
             self.together(detail, labels)
@@ -320,12 +335,13 @@ def draw(details, labels, path, folder, args):
         groups.setdefault(one.place, []).append(one)
     title = called(next(iter(groups)))
     if len(groups) > 1 or title == WHOLE:  # which says nothing by itself
-        title = labels[0] if len(labels) == 1 else "Beside the picture"
+        title = labels[0] if len(labels) == 1 else "Beside the picture" if labels else "The picture"
     title, size = fitted(title, "serif", 150, INNER)
     page.words(title, EDGE - size * 0.04, 196, "name", size=size)
     seen = len({one.name for one in details})
-    who = "Held" if title == listed(labels) else f"{listed(labels)}, held"
-    says, small = fitted(f"{who} against {'the picture, from the same camera' if seen == 1 else f'{seen} pictures, each from its own camera'}.", "text", 30, INNER)
+    who = "Held" if not labels or title == listed(labels) else f"{listed(labels)}, held"
+    says = f"{who} against {'the picture, from the same camera' if seen == 1 else f'{seen} pictures, each from its own camera'}." if labels else "Places count from its left and its top, in its own dots."
+    says, small = fitted(says, "text", 30, INNER)
     page.words(says, EDGE + 2, 270, "body", "soft", small)
     sheet = Sheet(page)
     sheet.y = 360
@@ -342,15 +358,26 @@ def draw(details, labels, path, folder, args):
                     sheet.detail(one, labels, folder, "lines" in args.looks)
                 else:
                     sheet.dressed(one, labels)
-            else:
+            elif labels:
                 sheet.detail(one, labels, folder, "lines" in args.looks)
+            else:
+                sheet.alone(one)
             sheet.y += 44
     shapes, details = [one for one in details if one.trace], [one for one in details if not one.trace or PARTED & set(one.looks)]
-    plain = [one for one in details if one.plain]
+    plain = [one for one in details if one.plain and labels]
     wide = (INNER - 2 * GAP) / 3
 
     def line(tone):
         return lambda x, y: page.line([(x, y + 50), (x + 20, y + 22), (x + 44, y + 30), (x + 66, y + 10)], 3, tone)
+
+    def washes(x, y, tone):
+        for k in range(6):
+            page.panel(x + 11 * k, y, 11, 66, tone, fade=(k + 0.5) / 6)
+        for k in range(3):
+            page.line([(x, y + 14 + 20 * k), (x + 66, y + 8 + 20 * k)], 1.6, "ink")
+
+    def strokes(tone):
+        return lambda x, y: [page.line([(x + k, y + 56 - k / 3), (x + k + 14, y + 32 - k / 3), (x + k + 32, y + 18 - k / 3)], 3.4, tone) for k in (0, 11, 22, 33)]
 
     entries = [("new", "Only the model", "it sticks out there", None), ("gone", "Only the picture", "the model lacks that", None), (None, "Its outline", "and where a part stands in front" if "lines" in args.looks else "over the picture, washed pale", line("ink")),
                (None, "The widest gap", "that ends inside the frame", lambda x, y: gauge.gap(page, (x + 2, y + 33), (x + 64, y + 33)))] if plain else []
@@ -359,12 +386,17 @@ def draw(details, labels, path, folder, args):
         entries += [(None, "A yellow line", "traced in the picture" + also, line("gone")), (None, "A red line", "the same on the model" + also, line("new"))]
     elif "edges" in args.looks:
         entries += [(None, "A yellow line", "only in the picture", line("gone")), (None, "A red line", "only on the model", line("new"))]
-    elif "lines" in args.looks or len(plain) < len(details):
+    elif labels and ("lines" in args.looks or len(plain) < len(details)):
         entries.append((None, "A red line", "a strong change of shade on it" if len(plain) == len(details) else "the model over the picture", line("newline")))
     if "edges" in args.looks:
         entries.append((None, "A dark line", "both, as near as it says", line("ink")))
     if "difference" in args.looks:
         entries += [("#808080", "Mid grey", "as light as the picture", None), (None, "Hatched", "only one of them, or neither", lambda x, y: [page.line([(x + k, y + 60), (x + k + 22, y + 6)], 6, "gone", fade=0.5) for k in (0, 20, 40)])]
+    if "direction" in args.looks and labels:
+        entries += [(None, "Dark strokes", "run as in the picture", strokes("ink")), (None, "Red strokes", "run another way", strokes("new")), (None, "Yellow strokes", "only in the picture", strokes("gone")),
+                    (None, "Grey strokes", "the picture shows none there", strokes("#93a5b0"))]
+    if "distance" in args.looks:
+        entries += [(None, "Reddened", "nearer than the picture", lambda x, y: washes(x, y, "new")), (None, "Yellowed", "farther away than it", lambda x, y: washes(x, y, "gone"))]
     for i, one in enumerate(entries):
         gauge.swatch(page, EDGE + (i % 3) * (wide + GAP), sheet.y + (i // 3) * 104, *one)
     sheet.y += (len(entries) + 2) // 3 * 104 + 52

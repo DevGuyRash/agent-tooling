@@ -67,8 +67,9 @@ class Window:
         return first <= last, a + along * ((first + last) / 2)[:, None]
 
 
-def frame(page, window, band=14, words=23, z=1):
-    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0."""
+def frame(page, window, band=14, words=23, z=1, unit="mm", down=False):
+    """The frame is the ruler: each bar is one step of it, and every fifth has its number beside it, if words isn't 0. down: for a picture, whose dots are counted from the top, which the window holds as
+    less than nothing."""
     w, edge = window, band * 0.45
     for more, colour in (edge + 2.5, "ink"), (edge, "paper"):
         page.panel(w.x - band - more, w.y - band - more, w.wide + 2 * (band + more), w.tall + 2 * (band + more), colour, z=z)
@@ -88,9 +89,9 @@ def frame(page, window, band=14, words=23, z=1):
         named = [i * w.step for i in range(math.ceil(w.low[k] / w.step), math.floor(w.high[k] / w.step) + 1) if i % 5 == 0]
         for i, value in enumerate(named):
             place = w.put([value, w.low[1]] if k == 0 else [w.low[0], value])
-            text = told(value, w.step * 5) if value else "0"
+            text = told(-value if k and down else value, w.step * 5) if value else "0"
             if k == 0:
-                page.words(text + (" mm" if i == 0 else ""), place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
+                page.words(text + (f" {unit}" if i == 0 else ""), place[0], w.y + w.tall + band + words * 1.8, "note", size=words, align="middle")
             else:
                 page.words(text, w.x - band - words * 0.85, place[1] + words * 0.35, "note", size=words, align="right")
 

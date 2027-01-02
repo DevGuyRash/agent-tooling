@@ -284,6 +284,15 @@ MISLED = {
 KNOWN = SHAPE, SURFACE, MOVEMENT, LIT, IN_A_GAME, MISSED, MISLED
 
 
+def grey(path, rows):
+    """A picture of one value for each dot, in 16 bits."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    data = b"".join(b"\0" + struct.pack(f">{len(row)}H", *row) for row in rows)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 16, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(data)) + chunk(b"IEND", b""))
+
+
 def png(wide, tall, ground, *boxes):
     """A picture of one colour, with rectangles on it, each (left, top, width, height, colour). A colour of four numbers says how solid it is too."""
     rows = [bytearray(bytes(ground) * wide) for _ in range(tall)]
@@ -684,6 +693,93 @@ bpy.ops.wm.save_as_mainfile(filepath="pane.blend")
         red = self.read("shares", f"tiles/{tile.name}")[0][1]
         # Its frame is 128 pixels wide and 1024 dots. Both rims are drawn about 3 dots thick, the outer one 320 pixels long and the inner one 160.
         self.assertGreater(red, 1.25 * 320 * 8 * 3)
+
+    def test_which_way_stripes_run(self):
+        def stripe(x, y, turned):
+            """Whether a place, in pixels from the middle and up, lies on a dark one of the stripes that run that many degrees up from level."""
+            return (y * math.cos(math.radians(turned)) - x * math.sin(math.radians(turned))) % 12 < 6
+
+        rows = [[((70,) * 3 if stripe(x - 100, 80 - y, 30) else (160,) * 3) if (x - 100) ** 2 + (y - 80) ** 2 < 45**2 else (255,) * 3 for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, colour) for y, row in enumerate(rows) for x, colour in enumerate(row) if colour != (255,) * 3)))
+        self.front({})
+        for turned in 30, 50:  # boards of 60 mm, every other one dark, in a frame that goes on past the picture's disc
+            (self.work / f"by{turned}.py").write_text(f"""import math
+import bpy
+ways = math.cos(math.radians({turned})), math.sin(math.radians({turned}))
+for dark in False, True:
+    boards = [k for k in range(-12, 12) if (k % 2 == 0) is dark]
+    places = [(a * ways[0] - b * ways[1], 0, a * ways[1] + b * ways[0]) for k in boards for a, b in ((-.6, k * .06), (.6, k * .06), (.6, k * .06 + .06), (-.6, k * .06 + .06))]
+    mesh = bpy.data.meshes.new("Boards")
+    mesh.from_pydata(places, [], [tuple(range(4 * i, 4 * i + 4)) for i in range(len(boards))])
+    paint = bpy.data.materials.new("Paint")
+    paint.use_nodes = True
+    paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.06, .06, .06, 1) if dark else (.35, .35, .35, 1)
+    mesh.materials.append(paint)
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("Boards", mesh))
+""", encoding="utf-8")
+        told = self.see("by30.py", "by50.py", "--as", "direction", "--bare", "--pictures", "tiles")
+        for expected, actual in zip((0, 20), re.findall(r"direction: half within ([0-9]+)°", told)):
+            self.assertAlmostEqual(float(actual), expected, delta=2)
+        self.assertEqual(told.count("direction: half within"), 2)
+        self.assertEqual(sorted(tile.name.split("whole-front-")[1] for tile in (self.work / "tiles").iterdir()),
+                         ["by30-direction-map.png", "by30-direction.png", "by50-direction-map.png", "by50-direction.png", "picture-direction-map.png", "picture-direction.png", "picture.png"])
+        # The file for other programs says the same of the picture: red is the cosine of twice the angle and green the sine.
+        red, green, clear = self.read("middle", next((self.work / "tiles").glob("*picture-direction-map.png")))[0]
+        self.assertAlmostEqual(math.degrees(math.atan2(green - 127.5, red - 127.5)) / 2, 30, delta=2)
+        self.assertGreater(clear, 200)
+        # What's all of one colour runs nowhere.
+        self.flat("plain.obj", Card=(0, [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]))
+        self.assertRegex(self.see("plain.obj", "--as", "direction", "--stats"), r"direction: on (9[0-9]|100) % of what runs clearly in the picture the model has no direction")
+
+    def test_how_far_away_it_is_by_what_another_program_guessed(self):
+        # Three boards, 0, 100 and 200 mm nearer than 2 m, and a fourth version whose middle one stands out by 40 mm more.
+        boards = (-.6, 0), (-.2, .1), (.2, .2)
+        corners = lambda left: [(left, -.5), (left + .4, -.5), (left + .4, .5), (left, .5)]
+        self.flat("right.obj", **{f"B{i}": (near, corners(left)) for i, (left, near) in enumerate(boards)})
+        self.flat("out.obj", **{f"B{i}": (near + .04 * (i == 1), corners(left)) for i, (left, near) in enumerate(boards)})
+
+        def far(x, y):
+            return min((2 - near for left, near in boards if left <= (x - 100) / 200 * (2 - near) < left + .4 and abs((80 - y) / 200 * (2 - near)) < .5), default=None)
+
+        deep = [[far(x + .5, y + .5) for x in range(200)] for y in range(160)]
+        (self.work / "card.png").write_bytes(png(440, 180, (255, 255, 255), *((20 + x, y, 1, 1, (90, 110, 130)) for y, row in enumerate(deep) for x, one in enumerate(row) if one)))
+        self.front({})
+        grey(self.work / "near is light.png", [[round(200000 / one - 90000) if one else 0 for one in row] for row in deep])
+        grey(self.work / "far is light.png", [[round(20000 * one) if one else 65535 for one in row] for row in deep])
+        for file in "near is light.png", "far is light.png":
+            told = self.see("right.obj", "out.obj", "--depth", f"front={file}", "--stats")
+            right, out = re.findall(r"^  distance: (.*)$", told, re.M)
+            self.assertIn("by the model itself", right)
+            # Put to scale by the model that has the fault, the 40 mm spread over all three boards.
+            self.assertLess(float(re.search(r"half within ([0-9.]+)", right)[1]), 1)
+            self.assertTrue(10 < float(re.search(r"half within ([0-9.]+)", out)[1]) < 30, out)
+        # Places that were measured say how large it all is, whatever the model does. One of them lies behind the boards, where nobody can see it.
+        measured = json.loads((self.work / "card.json").read_text(encoding="utf-8"))
+        measured["points"] = dict(a=[-.5, 0, .3], b=[-.4, 0, -.3], c=[0, -.1, .2], d=[.4, -.2, .3], e=[.5, -.2, -.3], hidden=[0, .6, 0])
+        (self.work / "card.json").write_text(json.dumps(measured), encoding="utf-8")
+        told = self.see("right.obj", "out.obj", "--depth", "front=near is light.png", "--as", "distance")
+        right, out = re.findall(r"^  distance: (.*)$", told, re.M)
+        for says in right, out:
+            self.assertIn("by 5 of 6 measured points", says)
+        self.assertNotIn("too near", right)
+        self.assertAlmostEqual(float(re.search(r"([0-9.]+) mm too near", out)[1]), 40, delta=2)
+        x = float(re.search(r"too near around \(([0-9]+), ", out)[1])
+        self.assertTrue(79 < x < 122, out)
+        self.assertNotIn("too far", out)
+        # A file that can't be of that picture, and one that's missing.
+        grey(self.work / "other.png", [[i * j for j in range(90)] for i in range(90)])
+        self.assertIn("neither the shape", self.see("right.obj", "--depth", "front=other.png", "--stats", ok=False))
+        self.assertIn("needs --depth", self.see("right.obj", "--as", "distance", ok=False))
+
+    def test_a_picture_by_itself_has_its_own_dots_on_its_frame(self):
+        picture = self.work / "card.png"
+        told = subprocess.run([sys.executable, KIT / "beside.py", "card.png", "--box", "card,80,40,120,90"], cwd=self.work, text=True, capture_output=True, timeout=120)
+        self.assertEqual(told.returncode, 0, told.stdout + told.stderr)
+        self.assertIn("(80, 40)  ·  120 × 90 px", told.stdout)
+        self.assertTrue((self.work / "beside.png").is_file())
+        self.assertEqual(picture.read_bytes(), png(440, 180, (255, 255, 255), (90, 50, 80, 70, (180, 35, 30)), (305, 60, 40, 35, (180, 35, 30))))
+        self.assertIn("without a model", self.see("--stats", ok=False))
+        self.assertIn(" px", self.see("second.obj", "--near", "side,.16", "--unit", "px", "--stats"))
 
     def test_repeat_boxes_and_keep_originals(self):
         (self.work / "places.txt").write_text("front,102,2,80,72,4\n", encoding="utf-8")
