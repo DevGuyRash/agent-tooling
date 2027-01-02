@@ -26,8 +26,9 @@ jobs:
       pull-requests: write
       checks: read
       statuses: read
-    uses: DevGuyRash/.github/.github/workflows/automerge-repository.yml@d82fa4449bb81f7183d144405b1f7677d0f62e6f # main
+    uses: DevGuyRash/.github/.github/workflows/automerge-repository.yml@6b7be8f4e4e1ed4d26a1115ce53183307a0ddffb # main
     with:
+      rebase-limit: 2
       required-check: "Plugin audit (changed plugins)"
       trusted-bot-id: '29139614' # renovate[bot]
       workflow-pin-check: ci.yml
